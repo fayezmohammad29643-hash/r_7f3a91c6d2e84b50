@@ -300,6 +300,10 @@ void main() {
         markdown,
       );
 
+      // The database row can become visible just before the editor's
+      // autosave coordinator clears its Saving state. Wait for the real
+      // toolbar action to become enabled before simulating the user tap.
+      await _waitForToolbarActionEnabled(tester, 'Attach file');
       await tester.tap(find.byTooltip('Attach file'));
       NotePage? pageWithAttachment;
       var attachments = await _runOutsideFakeAsync(
@@ -658,6 +662,25 @@ Future<NotePage> _waitForSavedMarkdown(
     if (page?.contentMd == expectedMarkdown) return page!;
   }
   throw TestFailure('The expected Markdown source was not persisted.');
+}
+
+Future<void> _waitForToolbarActionEnabled(
+  WidgetTester tester,
+  String tooltip,
+) async {
+  final button = find.byWidgetPredicate(
+    (widget) => widget is IconButton && widget.tooltip == tooltip,
+  );
+  for (var attempt = 0; attempt < 24; attempt++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    if (button.evaluate().length == 1 &&
+        tester.widget<IconButton>(button).onPressed != null) {
+      return;
+    }
+  }
+  throw TestFailure(
+    'The "$tooltip" toolbar action did not become enabled after autosave.',
+  );
 }
 
 Future<List<String>> _referenceProjection(
