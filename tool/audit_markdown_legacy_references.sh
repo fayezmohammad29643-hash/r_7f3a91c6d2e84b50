@@ -11,15 +11,15 @@ mapfile -t hits < <(
     ':(exclude)tool/audit_markdown_legacy_references.sh' || true
 )
 
-printf 'Phase 9 legacy-reference inventory: %s matching lines\n' "\${#hits[@]}"
+printf 'Phase 9 legacy-reference inventory: %s matching lines\n' "${#hits[@]}"
 migration_count=0
 test_count=0
 historical_count=0
 spec_count=0
 unclassified_count=0
 
-for hit in "\${hits[@]}"; do
-  path="\${hit%%:*}"
+for hit in "${hits[@]}"; do
+  path="${hit%%:*}"
   case "$path" in
     lib/core/database/notes_schema.dart|lib/core/database/local_user_db.dart)
       classification='MIGRATION_CLEANUP'
