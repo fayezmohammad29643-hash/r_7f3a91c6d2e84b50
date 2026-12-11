@@ -203,6 +203,7 @@ void main() {
         source.id,
         markdown,
       );
+      await _waitForEditorSavedState(tester);
       expect(saved.title, 'Metadata changed during editing');
       expect(saved.summary, 'Written independently of the Markdown source.');
       expect(saved.contentMd, markdown);
@@ -330,6 +331,7 @@ void main() {
       }
       expect(pageWithAttachment, isNotNull);
       expect(attachments, hasLength(1));
+      await _waitForEditorSavedState(tester);
       final attachedPage = pageWithAttachment!;
       final attachment = attachments.single;
       expect(
