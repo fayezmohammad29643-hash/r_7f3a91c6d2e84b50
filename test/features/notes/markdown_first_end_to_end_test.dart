@@ -172,13 +172,17 @@ void main() {
         );
 
         await tester.tap(find.byTooltip('Preview'));
-        await tester.pumpAndSettle();
+        // A focused EditableText keeps its caret ticker active; use bounded
+        // frames instead of pumpAndSettle, which waits for every ticker.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         expect(
           find.byKey(const ValueKey<String>('note-markdown-preview')),
           findsOneWidget,
         );
         await tester.tap(find.byTooltip('Edit'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
 
         // Dispose the editor before restoring the historical source, then
         // reopen it from the repository's current row.
