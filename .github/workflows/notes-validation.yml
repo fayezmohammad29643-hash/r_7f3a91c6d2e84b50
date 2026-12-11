@@ -43,7 +43,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Verify changed Dart formatting
+      - name: Capture required Dart formatting changes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -53,8 +53,15 @@ jobs:
             changed_dart_files="$(git diff --name-only --diff-filter=ACMRT HEAD^ HEAD -- '*.dart')"
           fi
           if [ -n "$changed_dart_files" ]; then
-            printf '%s\n' "$changed_dart_files" | xargs -r dart format --output=none --set-exit-if-changed
+            while IFS= read -r file; do
+              if [ -n "$file" ]; then
+                echo "=== $file ==="
+                dart format "$file" >/dev/null
+                git --no-pager diff --no-ext-diff --unified=4 -- "$file" || true
+              fi
+            done <<< "$changed_dart_files"
           fi
+          exit 1
 
       - name: Analyze the complete Flutter application
         run: flutter analyze --no-pub
