@@ -27,23 +27,32 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    print('PHASE10 E2E: before temp directory');
     final temporaryDirectory = await Directory.systemTemp.createTemp(
       'observant-markdown-first-e2e-',
     );
+    print('PHASE10 E2E: temp directory created');
     final documentsDirectory = Directory(
       temporaryDirectory.path + '/documents',
     );
     final exportDirectory = Directory(temporaryDirectory.path + '/exports');
     await documentsDirectory.create(recursive: true);
+    print('PHASE10 E2E: documents directory created');
+    print('PHASE10 E2E: before database open');
 
     final database = await databaseFactoryFfi.openDatabase(
       temporaryDirectory.path + '/notes.db',
     );
+    print('PHASE10 E2E: database opened');
     try {
       await database.execute('PRAGMA foreign_keys = ON');
+      print('PHASE10 E2E: foreign keys enabled');
       await NotesSchema.create(database);
+      print('PHASE10 E2E: schema created');
       expect(await NotesSearchIndex.ensure(database), isTrue);
+      print('PHASE10 E2E: FTS ensured');
       await NoteReferenceIndex.ensure(database);
+      print('PHASE10 E2E: reference schema ensured');
 
       final fileStore = NoteFileStore(
         documentsDirectory: () async => documentsDirectory,
@@ -52,6 +61,7 @@ void main() {
         database: database,
         noteFileStore: fileStore,
       );
+      print('PHASE10 E2E: repository constructed');
       await repository.initialize();
       print('PHASE10 E2E: repository initialized');
 
