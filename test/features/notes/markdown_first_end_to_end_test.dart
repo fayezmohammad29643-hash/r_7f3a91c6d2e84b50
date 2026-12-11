@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -154,6 +153,7 @@ void main() {
         // page snapshot. All writes and subsequent repository operations still
         // use the real SQLite-backed NotesRepository implementation.
         final editorRepository = _EditorNotesRepository(
+          tester: tester,
           database: database,
           noteFileStore: fileStore,
           initialPage: page,
@@ -178,7 +178,8 @@ void main() {
                       required String pageId,
                       required String folder,
                       required int maxBytes,
-                    }) => Zone.root.run(
+                    }) => _runOutsideFakeAsync(
+                      tester,
                       () => fileStore.storePlatformFile(
                         pickedFile: pickedFile,
                         pageId: pageId,
@@ -214,13 +215,12 @@ void main() {
       );
 
       debugPrint('PHASE10 E2E: metadata update returned');
-      var saved = await _waitForSavedMarkdown(
-        tester,
-        repository,
-        source.id,
-        markdown,
-      );
       await _waitForEditorSavedState(tester);
+      var saved = (await _runOutsideFakeAsync(
+        tester,
+        () => repository.getPageById(source.id),
+      ))!;
+      expect(saved.contentMd, markdown);
       expect(saved.title, 'Metadata changed during editing');
       expect(saved.summary, 'Written independently of the Markdown source.');
       expect(saved.contentMd, markdown);
@@ -311,45 +311,30 @@ void main() {
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
         markdown,
       );
-      saved = await _waitForSavedMarkdown(
-        tester,
-        repository,
-        source.id,
-        markdown,
-      );
-
-      // The repository transaction commits before its derived-reference
-      // refresh finishes. Wait for the editor's visible Saved state so this
-      // media action does not race the in-flight autosave.
       await _waitForEditorSavedState(tester);
+      saved = (await _runOutsideFakeAsync(
+        tester,
+        () => repository.getPageById(source.id),
+      ))!;
+      expect(saved.contentMd, markdown);
+
+      // Start media insertion only after the editor visibly completes the
+      // previous source write.
       await tester.tap(find.byTooltip('Attach file'));
-      NotePage? pageWithAttachment;
-      var attachments = await _runOutsideFakeAsync(
+      await _waitForEditorTextContains(
+        tester,
+        'observant-attachment://',
+      );
+      await _waitForEditorSavedState(tester);
+      final attachedPage = (await _runOutsideFakeAsync(
+        tester,
+        () => repository.getPageById(source.id),
+      ))!;
+      final attachments = await _runOutsideFakeAsync(
         tester,
         () => repository.getAttachments(source.id),
       );
-      for (var attempt = 0; attempt < 24; attempt++) {
-        await tester.pump(const Duration(milliseconds: 100));
-        pageWithAttachment = await _runOutsideFakeAsync(
-          tester,
-          () => repository.getPageById(source.id),
-        );
-        attachments = await _runOutsideFakeAsync(
-          tester,
-          () => repository.getAttachments(source.id),
-        );
-        if (pageWithAttachment != null &&
-            attachments.length == 1 &&
-            pageWithAttachment.contentMd.contains(
-              'observant-attachment://' + attachments.single.id,
-            )) {
-          break;
-        }
-      }
-      expect(pageWithAttachment, isNotNull);
       expect(attachments, hasLength(1));
-      await _waitForEditorSavedState(tester);
-      final attachedPage = pageWithAttachment!;
       final attachment = attachments.single;
       expect(
         attachedPage.contentMd,
@@ -607,11 +592,13 @@ void main() {
 
 class _EditorNotesRepository extends NotesRepository {
   _EditorNotesRepository({
+    required this.tester,
     required Database database,
     required NoteFileStore noteFileStore,
     required this.initialPage,
   }) : super(database: database, noteFileStore: noteFileStore);
 
+  final WidgetTester tester;
   final NotePage initialPage;
 
   @override
@@ -622,9 +609,8 @@ class _EditorNotesRepository extends NotesRepository {
     return pageId == initialPage.id ? initialPage : null;
   }
 
-  // sqflite_common_ffi awaits native/isolated work that must run outside
-  // WidgetTest's FakeAsync zone. Keep the production repository implementation
-  // intact; only move its real persistence operation into the real async zone.
+  // Keep the production repository under test. Its SQLite work runs outside
+  // FakeAsync, while the E2E test waits for the UI to finish before reading.
   @override
   Future<NotePage> saveMarkdownContent({
     required String pageId,
@@ -632,10 +618,8 @@ class _EditorNotesRepository extends NotesRepository {
     required int expectedContentVersion,
     List<NoteAttachment> attachments = const [],
   }) {
-    // Run sqflite_common_ffi's asynchronous calls in the real root zone.
-    // WidgetTester.runAsync cannot be nested with the E2E test's independent
-    // database reads; Zone.root avoids FakeAsync without holding that lock.
-    return Zone.root.run(
+    return _runOutsideFakeAsync(
+      tester,
       () => super.saveMarkdownContent(
         pageId: pageId,
         contentMd: contentMd,
@@ -689,21 +673,21 @@ Future<void> _waitForEditor(WidgetTester tester) async {
   fail('The Markdown editor did not finish loading.');
 }
 
-Future<NotePage> _waitForSavedMarkdown(
+Future<void> _waitForEditorTextContains(
   WidgetTester tester,
-  NotesRepository repository,
-  String pageId,
-  String expectedMarkdown,
+  String expectedText,
 ) async {
-  for (var attempt = 0; attempt < 24; attempt++) {
-    await tester.pump(const Duration(milliseconds: 100));
-    final page = await _runOutsideFakeAsync(
-      tester,
-      () => repository.getPageById(pageId),
-    );
-    if (page?.contentMd == expectedMarkdown) return page!;
+  final editor = find.byKey(
+    const ValueKey<String>('note-markdown-content-field'),
+  );
+  for (var attempt = 0; attempt < 120; attempt++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    final field = tester.widget<TextField>(editor);
+    if (field.controller?.text.contains(expectedText) ?? false) return;
   }
-  throw TestFailure('The expected Markdown source was not persisted.');
+  throw TestFailure(
+    'The Markdown editor did not insert the expected text: $expectedText',
+  );
 }
 
 Future<void> _waitForEditorSavedState(WidgetTester tester) async {
