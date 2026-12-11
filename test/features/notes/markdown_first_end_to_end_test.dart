@@ -91,6 +91,7 @@ void main() {
         tester,
         () => repository.getCategoryById(NoteCategory.defaultJournalId),
       ))!;
+      debugPrint('PHASE10 E2E: default category loaded');
       final target = await _runOutsideFakeAsync(
         tester,
         () => repository.createPage(
@@ -99,6 +100,7 @@ void main() {
           contentMd: '# Target',
         ),
       );
+      debugPrint('PHASE10 E2E: target page created');
       const originalMarkdown =
           '# Original source\n\nThis saved revision must be restorable.';
       final source = await _runOutsideFakeAsync(
@@ -110,6 +112,7 @@ void main() {
           contentMd: originalMarkdown,
         ),
       );
+      debugPrint('PHASE10 E2E: source page created');
 
       final pdfBytes = <int>[
         0x25,
@@ -162,12 +165,14 @@ void main() {
         await _waitForEditor(tester);
       }
 
+      debugPrint('PHASE10 E2E: before opening editor');
       await openEditor(source);
       debugPrint('PHASE10 E2E: editor opened');
       final editor = find.byKey(
         const ValueKey<String>('note-markdown-content-field'),
       );
       await tester.enterText(editor, markdown);
+      debugPrint('PHASE10 E2E: Markdown entered in editor');
 
       // Change Metadata while the source buffer is dirty. The subsequent
       // content autosave must not write stale title/summary values back.
