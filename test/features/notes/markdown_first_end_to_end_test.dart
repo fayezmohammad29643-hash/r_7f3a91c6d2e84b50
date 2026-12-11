@@ -27,12 +27,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    print('PHASE10 E2E: before temp directory');
+    debugPrint('PHASE10 E2E: before temp directory');
     final temporaryDirectory = await _runOutsideFakeAsync(
       tester,
       () => Directory.systemTemp.createTemp('observant-markdown-first-e2e-'),
     );
-    print('PHASE10 E2E: temp directory created');
+    debugPrint('PHASE10 E2E: temp directory created');
     final documentsDirectory = Directory(
       temporaryDirectory.path + '/documents',
     );
@@ -41,8 +41,8 @@ void main() {
       tester,
       () => documentsDirectory.create(recursive: true),
     );
-    print('PHASE10 E2E: documents directory created');
-    print('PHASE10 E2E: before database open');
+    debugPrint('PHASE10 E2E: documents directory created');
+    debugPrint('PHASE10 E2E: before database open');
 
     final database = await _runOutsideFakeAsync(
       tester,
@@ -50,18 +50,18 @@ void main() {
         temporaryDirectory.path + '/notes.db',
       ),
     );
-    print('PHASE10 E2E: database opened');
+    debugPrint('PHASE10 E2E: database opened');
     try {
       await _runOutsideFakeAsyncVoid(
         tester,
         () => database.execute('PRAGMA foreign_keys = ON'),
       );
-      print('PHASE10 E2E: foreign keys enabled');
+      debugPrint('PHASE10 E2E: foreign keys enabled');
       await _runOutsideFakeAsyncVoid(
         tester,
         () => NotesSchema.create(database),
       );
-      print('PHASE10 E2E: schema created');
+      debugPrint('PHASE10 E2E: schema created');
       expect(
         await _runOutsideFakeAsync(
           tester,
@@ -69,12 +69,12 @@ void main() {
         ),
         isTrue,
       );
-      print('PHASE10 E2E: FTS ensured');
+      debugPrint('PHASE10 E2E: FTS ensured');
       await _runOutsideFakeAsyncVoid(
         tester,
         () => NoteReferenceIndex.ensure(database),
       );
-      print('PHASE10 E2E: reference schema ensured');
+      debugPrint('PHASE10 E2E: reference schema ensured');
 
       final fileStore = NoteFileStore(
         documentsDirectory: () async => documentsDirectory,
@@ -83,12 +83,12 @@ void main() {
         database: database,
         noteFileStore: fileStore,
       );
-      print('PHASE10 E2E: repository constructed');
+      debugPrint('PHASE10 E2E: repository constructed');
       await _runOutsideFakeAsyncVoid(
         tester,
         () => repository.initialize(),
       );
-      print('PHASE10 E2E: repository initialized');
+      debugPrint('PHASE10 E2E: repository initialized');
 
       final category = (await _runOutsideFakeAsync(
         tester,
@@ -166,7 +166,7 @@ void main() {
       }
 
       await openEditor(source);
-      print('PHASE10 E2E: editor opened');
+      debugPrint('PHASE10 E2E: editor opened');
       final editor = find.byKey(
         const ValueKey<String>('note-markdown-content-field'),
       );
@@ -183,7 +183,7 @@ void main() {
         ),
       );
 
-      print('PHASE10 E2E: metadata update returned');
+      debugPrint('PHASE10 E2E: metadata update returned');
       var saved = await _waitForSavedMarkdown(
         tester,
         repository,
@@ -193,7 +193,7 @@ void main() {
       expect(saved.title, 'Metadata changed during editing');
       expect(saved.summary, 'Written independently of the Markdown source.');
       expect(saved.contentMd, markdown);
-      print('PHASE10 E2E: markdown autosaved');
+      debugPrint('PHASE10 E2E: markdown autosaved');
 
       expect(
         await _runOutsideFakeAsync(
@@ -222,7 +222,7 @@ void main() {
         ),
         hasLength(1),
       );
-      print('PHASE10 E2E: references and backlinks indexed');
+      debugPrint('PHASE10 E2E: references and backlinks indexed');
       final searchResults = await _runOutsideFakeAsync(
         tester,
         () => repository.searchPageEntries('e2ejourneysearchneedle'),
@@ -238,7 +238,7 @@ void main() {
         find.byKey(const ValueKey<String>('note-markdown-preview')),
         findsOneWidget,
       );
-      print('PHASE10 E2E: preview visible');
+      debugPrint('PHASE10 E2E: preview visible');
       await tester.tap(find.byTooltip('Edit'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -248,7 +248,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
 
-      print('PHASE10 E2E: editor closed');
+      debugPrint('PHASE10 E2E: editor closed');
       final revisions = await _runOutsideFakeAsync(
         tester,
         () => repository.getPageRevisions(source.id),
@@ -274,7 +274,7 @@ void main() {
 
       // Reopen the real editor after restore and save the intended journey
       // source again, this time inserting a binary through its picker flow.
-      print('PHASE10 E2E: revision restored');
+      debugPrint('PHASE10 E2E: revision restored');
       await openEditor(restored, attachFile: true);
       await tester.enterText(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
@@ -339,7 +339,7 @@ void main() {
         ),
         pdfBytes,
       );
-      print('PHASE10 E2E: attachment stored and resolved');
+      debugPrint('PHASE10 E2E: attachment stored and resolved');
 
       // Templates omit attachment identities while preserving the rest of
       // the source text as Markdown.
@@ -366,7 +366,7 @@ void main() {
       expect(templatePage.contentMd, template.contentMd);
       expect(templatePage.contentMd, contains('e2ejourneysearchneedle'));
 
-      print('PHASE10 E2E: Markdown template created');
+      debugPrint('PHASE10 E2E: Markdown template created');
       final transfer = NoteTransferService(
         repository: repository,
         fileStore: fileStore,
@@ -417,7 +417,7 @@ void main() {
         pdfBytes,
       );
 
-      print('PHASE10 E2E: Observant bundle round-trip complete');
+      debugPrint('PHASE10 E2E: Observant bundle round-trip complete');
 
       // Deleting the target entity never mutates the source Markdown.
       final sourceBeforeTargetDeletion = (await _runOutsideFakeAsync(
@@ -445,7 +445,7 @@ void main() {
 
       // Delete every disposable projection and rebuild twice. The source
       // rows and their content versions must remain unchanged.
-      print(
+      debugPrint(
         'PHASE10 E2E: target deletion preserved source and marked broken link',
       );
       final sourceVersionBeforeRebuild =
@@ -469,7 +469,7 @@ void main() {
         ),
         isTrue,
       );
-      print('PHASE10 E2E: first full index rebuild complete');
+      debugPrint('PHASE10 E2E: first full index rebuild complete');
 
       final firstProjection = await _referenceProjection(tester, database);
       final firstSearch = await _runOutsideFakeAsync(
@@ -494,7 +494,7 @@ void main() {
         ),
         isTrue,
       );
-      print('PHASE10 E2E: second full index rebuild complete');
+      debugPrint('PHASE10 E2E: second full index rebuild complete');
       expect(await _referenceProjection(tester, database), firstProjection);
       final secondSearch = await _runOutsideFakeAsync(
         tester,
@@ -552,7 +552,7 @@ void main() {
         ),
         isEmpty,
       );
-      print('PHASE10 E2E: SQLite contract and foreign keys verified');
+      debugPrint('PHASE10 E2E: SQLite contract and foreign keys verified');
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
