@@ -55,6 +55,7 @@ void main() {
           noteFileStore: fileStore,
         );
         await repository.initialize();
+        print('PHASE10 E2E: repository initialized');
 
         final category = (await repository.getCategoryById(
           NoteCategory.defaultJournalId,
@@ -128,6 +129,7 @@ void main() {
         }
 
         await openEditor(source);
+        print('PHASE10 E2E: editor opened');
         final editor = find.byKey(
           const ValueKey<String>('note-markdown-content-field'),
         );
@@ -141,6 +143,7 @@ void main() {
           summary: 'Written independently of the Markdown source.',
         );
 
+        print('PHASE10 E2E: metadata update returned');
         var saved = await _waitForSavedMarkdown(
           tester,
           repository,
@@ -150,6 +153,7 @@ void main() {
         expect(saved.title, 'Metadata changed during editing');
         expect(saved.summary, 'Written independently of the Markdown source.');
         expect(saved.contentMd, markdown);
+        print('PHASE10 E2E: markdown autosaved');
 
         expect(await repository.rebuildNoteIndex(source.id), isTrue);
         final links = await repository.getLinks(source.id);
@@ -163,6 +167,7 @@ void main() {
           isTrue,
         );
         expect(await repository.getPageBacklinks(target.id), hasLength(1));
+        print('PHASE10 E2E: references and backlinks indexed');
         final searchResults = await repository.searchPageEntries(
           'e2ejourneysearchneedle',
         );
@@ -180,6 +185,7 @@ void main() {
           find.byKey(const ValueKey<String>('note-markdown-preview')),
           findsOneWidget,
         );
+        print('PHASE10 E2E: preview visible');
         await tester.tap(find.byTooltip('Edit'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
@@ -189,6 +195,7 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
 
+        print('PHASE10 E2E: editor closed');
         final revisions = await repository.getPageRevisions(source.id);
         final originalRevision = revisions.firstWhere(
           (revision) => revision.contentMd == originalMarkdown,
@@ -208,6 +215,7 @@ void main() {
 
         // Reopen the real editor after restore and save the intended journey
         // source again, this time inserting a binary through its picker flow.
+        print('PHASE10 E2E: revision restored');
         await openEditor(restored, attachFile: true);
         await tester.enterText(
           find.byKey(const ValueKey<String>('note-markdown-content-field')),
@@ -254,6 +262,7 @@ void main() {
         );
         expect(resolution.isResolved, isTrue);
         expect(await File(resolution.filePath!).readAsBytes(), pdfBytes);
+        print('PHASE10 E2E: attachment stored and resolved');
 
         // Templates omit attachment identities while preserving the rest of
         // the source text as Markdown.
@@ -274,6 +283,7 @@ void main() {
         expect(templatePage.contentMd, template.contentMd);
         expect(templatePage.contentMd, contains('e2ejourneysearchneedle'));
 
+        print('PHASE10 E2E: Markdown template created');
         final transfer = NoteTransferService(
           repository: repository,
           fileStore: fileStore,
@@ -306,6 +316,8 @@ void main() {
           pdfBytes,
         );
 
+        print('PHASE10 E2E: Observant bundle round-trip complete');
+
         // Deleting the target entity never mutates the source Markdown.
         final sourceBeforeTargetDeletion = (await repository.getPageById(
           source.id,
@@ -324,12 +336,14 @@ void main() {
 
         // Delete every disposable projection and rebuild twice. The source
         // rows and their content versions must remain unchanged.
+        print('PHASE10 E2E: target deletion preserved source and marked broken link');
         final sourceVersionBeforeRebuild =
             sourceAfterTargetDeletion.contentVersion;
         await database.delete('note_pages_fts');
         await database.delete('note_markdown_references');
         await database.delete('note_index_state');
         expect(await repository.rebuildAllNoteIndexes(), isTrue);
+        print('PHASE10 E2E: first full index rebuild complete');
 
         final firstProjection = await _referenceProjection(database);
         final firstSearch = await repository.searchPageEntries(
@@ -344,6 +358,7 @@ void main() {
         expect(rebuiltSource.contentVersion, sourceVersionBeforeRebuild);
 
         expect(await repository.rebuildAllNoteIndexes(), isTrue);
+        print('PHASE10 E2E: second full index rebuild complete');
         expect(await _referenceProjection(database), firstProjection);
         final secondSearch = await repository.searchPageEntries(
           'e2ejourneysearchneedle',
@@ -385,6 +400,7 @@ void main() {
         final attachmentColumns = await columns('note_attachments');
         expect(attachmentColumns, isNot(contains('block_id')));
         expect(await database.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+        print('PHASE10 E2E: SQLite contract and foreign keys verified');
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
@@ -394,6 +410,7 @@ void main() {
         }
       }
     },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 }
 
