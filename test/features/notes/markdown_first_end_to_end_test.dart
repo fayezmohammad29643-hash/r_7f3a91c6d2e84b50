@@ -93,7 +93,10 @@ void main() {
           '#e2e-tag',
         ].join('\n\n');
 
-        Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
+        Future<void> openEditor(
+          NotePage page, {
+          bool attachFile = false,
+        }) async {
           await tester.pumpWidget(
             MaterialApp(
               home: NoteMarkdownEditorScreen(
