@@ -63,6 +63,7 @@ class NoteInlineMarkdownShortcut {
   final int end;
   final String text;
   final String? url;
+
   /// Number of leading UTF-16 code units to style when [text] also carries
   /// trailing characters (for example the space after a terminal exponent).
   final int? formatLength;

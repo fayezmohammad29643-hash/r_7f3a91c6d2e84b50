@@ -149,23 +149,26 @@ void main() {
       );
     });
 
-    test('does not let a fake fence inside a comment hide later wiki links', () {
-      const source = '%% note\n```md\n%%\n[[visible page]]';
-      final codeRanges = NoteMarkdownExtensions.codeRanges(source);
-      expect(
-        NoteMarkdownExtensions.isOffsetInsideCodeRanges(
-          codeRanges,
-          source.indexOf('[[visible'),
-        ),
-        isFalse,
-      );
-      expect(
-        NoteObsidianSyntax.extractWikiLinks(source)
-            .map((link) => link.target),
-        ['visible page'],
-      );
-      expect(NoteObsidianSyntax.extractTags(source), isEmpty);
-    });
+    test(
+      'does not let a fake fence inside a comment hide later wiki links',
+      () {
+        const source = '%% note\n```md\n%%\n[[visible page]]';
+        final codeRanges = NoteMarkdownExtensions.codeRanges(source);
+        expect(
+          NoteMarkdownExtensions.isOffsetInsideCodeRanges(
+            codeRanges,
+            source.indexOf('[[visible'),
+          ),
+          isFalse,
+        );
+        expect(
+          NoteObsidianSyntax.extractWikiLinks(source)
+              .map((link) => link.target),
+          ['visible page'],
+        );
+        expect(NoteObsidianSyntax.extractTags(source), isEmpty);
+      },
+    );
 
     test('does not expose footnotes inside comments', () {
       const source = 'visible [^real] %% [^hidden] and ^[private] %%';
@@ -175,7 +178,8 @@ void main() {
     });
 
     test('extracts inline footnotes and references but ignores inline and fenced code', () {
-      const source = 'Claim [^source] and inline ^[details] plus `[^code]`.\n'
+      const source =
+          'Claim [^source] and inline ^[details] plus `[^code]`.\n'
           '```md\n[^fenced]: hidden\n^[also-hidden]\n```';
       final tokens = NoteMarkdownExtensions.extractInlineFootnotes(source);
       expect(tokens, hasLength(2));
