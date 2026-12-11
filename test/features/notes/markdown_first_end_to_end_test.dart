@@ -223,7 +223,6 @@ void main() {
       expect(saved.contentMd, markdown);
       expect(saved.title, 'Metadata changed during editing');
       expect(saved.summary, 'Written independently of the Markdown source.');
-      expect(saved.contentMd, markdown);
       debugPrint('PHASE10 E2E: markdown autosaved');
 
       expect(
@@ -321,10 +320,7 @@ void main() {
       // Start media insertion only after the editor visibly completes the
       // previous source write.
       await tester.tap(find.byTooltip('Attach file'));
-      await _waitForEditorTextContains(
-        tester,
-        'observant-attachment://',
-      );
+      await _waitForEditorTextContains(tester, 'observant-attachment://');
       await _waitForEditorSavedState(tester);
       final attachedPage = (await _runOutsideFakeAsync(
         tester,
