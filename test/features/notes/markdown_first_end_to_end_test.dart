@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -153,7 +154,6 @@ void main() {
         // page snapshot. All writes and subsequent repository operations still
         // use the real SQLite-backed NotesRepository implementation.
         final editorRepository = _EditorNotesRepository(
-          tester: tester,
           database: database,
           noteFileStore: fileStore,
           initialPage: page,
@@ -178,8 +178,7 @@ void main() {
                       required String pageId,
                       required String folder,
                       required int maxBytes,
-                    }) => _runOutsideFakeAsync(
-                      tester,
+                    }) => Zone.root.run(
                       () => fileStore.storePlatformFile(
                         pickedFile: pickedFile,
                         pageId: pageId,
@@ -588,13 +587,11 @@ void main() {
 
 class _EditorNotesRepository extends NotesRepository {
   _EditorNotesRepository({
-    required this.tester,
     required Database database,
     required NoteFileStore noteFileStore,
     required this.initialPage,
   }) : super(database: database, noteFileStore: noteFileStore);
 
-  final WidgetTester tester;
   final NotePage initialPage;
 
   @override
@@ -605,8 +602,8 @@ class _EditorNotesRepository extends NotesRepository {
     return pageId == initialPage.id ? initialPage : null;
   }
 
-  // Keep the production repository under test. Its SQLite work runs outside
-  // FakeAsync, while the E2E test waits for the UI to finish before reading.
+  // sqflite_common_ffi work must not be scheduled by WidgetTest's FakeAsync
+  // timers. The E2E waits for the visible Saved state before database reads.
   @override
   Future<NotePage> saveMarkdownContent({
     required String pageId,
@@ -614,8 +611,7 @@ class _EditorNotesRepository extends NotesRepository {
     required int expectedContentVersion,
     List<NoteAttachment> attachments = const [],
   }) {
-    return _runOutsideFakeAsync(
-      tester,
+    return Zone.root.run(
       () => super.saveMarkdownContent(
         pageId: pageId,
         contentMd: contentMd,
