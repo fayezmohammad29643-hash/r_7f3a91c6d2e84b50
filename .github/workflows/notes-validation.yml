@@ -66,6 +66,12 @@ jobs:
             echo "pubspec.lock is not tracked; the resolved dependency graph was checked instead."
           fi
 
+      - name: Diagnose E2E Dart formatter output
+        run: |
+          cp test/features/notes/markdown_first_end_to_end_test.dart "$RUNNER_TEMP/markdown_first_end_to_end_test.dart"
+          dart format "$RUNNER_TEMP/markdown_first_end_to_end_test.dart" >/dev/null
+          diff -u test/features/notes/markdown_first_end_to_end_test.dart "$RUNNER_TEMP/markdown_first_end_to_end_test.dart" || true
+
       - name: Verify changed Dart formatting
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
