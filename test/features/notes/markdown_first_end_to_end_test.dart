@@ -148,12 +148,20 @@ void main() {
       ].join('\n\n');
 
       Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
+        // The widget's initial read is deliberately backed by the supplied
+        // page snapshot. All writes and subsequent repository operations still
+        // use the real SQLite-backed NotesRepository implementation.
+        final editorRepository = _EditorNotesRepository(
+          database: database,
+          noteFileStore: fileStore,
+          initialPage: page,
+        );
         await tester.pumpWidget(
           MaterialApp(
             home: NoteMarkdownEditorScreen(
               category: category,
               page: page,
-              repository: repository,
+              repository: editorRepository,
               fileStore: fileStore,
               pickFile: attachFile
                   ? () async => PlatformFile(
@@ -572,6 +580,24 @@ void main() {
       }
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
+}
+
+class _EditorNotesRepository extends NotesRepository {
+  _EditorNotesRepository({
+    required Database database,
+    required NoteFileStore noteFileStore,
+    required this.initialPage,
+  }) : super(database: database, noteFileStore: noteFileStore);
+
+  final NotePage initialPage;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<NotePage?> getPageById(String pageId) async {
+    return pageId == initialPage.id ? initialPage : null;
+  }
 }
 
 class _AsyncTestValue<T> {
