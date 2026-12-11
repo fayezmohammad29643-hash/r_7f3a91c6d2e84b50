@@ -2035,6 +2035,13 @@ class NotesRepository {
   /// Deleting a note never rewrites another note's Markdown source.
   Future<void> removeIncomingReferencesForDeletedPage(String pageId) async {
     final db = await _database;
+    await _markIncomingReferencesPending(db, pageId);
+  }
+
+  static Future<void> _markIncomingReferencesPending(
+    DatabaseExecutor db,
+    String pageId,
+  ) async {
     await db.rawUpdate(
       '''
       UPDATE note_index_state
@@ -2322,6 +2329,12 @@ class NotesRepository {
         limit: 1,
       );
       if (rows.isEmpty) return;
+
+      // Invalidate backlinks before deleting the target, in the same
+      // transaction. The next index pass re-resolves unchanged Markdown
+      // references as broken instead of keeping stale "resolved" projections.
+      await _markIncomingReferencesPending(txn, pageId);
+
       // Queue managed page media before SQLite cascades attachment/revision
       // rows. The cleanup queue itself intentionally survives that cascade.
       await cleanup.queuePageFilesForPermanentDeletion(txn, pageId);

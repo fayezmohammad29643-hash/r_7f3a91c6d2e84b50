@@ -38,6 +38,9 @@ for hit in "${hits[@]}"; do
       classification='HISTORICAL_PHASE_DOCUMENT'
       historical_count=$((historical_count + 1))
       ;;
+    docs/phase-10-final-validation.md)
+      classification='PHASE_10_VALIDATION_REPORT'
+      ;;
     docs/architecture/*|docs/notes-markdown-specification.md)
       classification='CURRENT_ARCHITECTURE_OR_AUDIT_DOCUMENT'
       spec_count=$((spec_count + 1))
@@ -58,7 +61,7 @@ printf 'Totals: local_migration=%s supabase_history=%s tests=%s historical_docs=
   "$migration_count" "$supabase_history_count" "$test_count" "$historical_count" "$spec_count" "$ci_guard_count" "$unclassified_count"
 
 if [ "$unclassified_count" -ne 0 ]; then
-  echo 'Unclassified legacy references remain; classify or remove them before Phase 9 can pass.'
+  echo 'Unclassified legacy references remain; classify or remove them before the Markdown-first architecture audit can pass.'
   exit 1
 fi
 
