@@ -300,10 +300,10 @@ void main() {
         markdown,
       );
 
-      // The database row can become visible just before the editor's
-      // autosave coordinator clears its Saving state. Wait for the real
-      // toolbar action to become enabled before simulating the user tap.
-      await _waitForToolbarActionEnabled(tester, 'Attach file');
+      // The repository transaction commits before its derived-reference
+      // refresh finishes. Wait for the editor's visible Saved state so this
+      // media action does not race the in-flight autosave.
+      await _waitForEditorSavedState(tester);
       await tester.tap(find.byTooltip('Attach file'));
       NotePage? pageWithAttachment;
       var attachments = await _runOutsideFakeAsync(
@@ -664,22 +664,22 @@ Future<NotePage> _waitForSavedMarkdown(
   throw TestFailure('The expected Markdown source was not persisted.');
 }
 
-Future<void> _waitForToolbarActionEnabled(
-  WidgetTester tester,
-  String tooltip,
-) async {
-  final button = find.byWidgetPredicate(
-    (widget) => widget is IconButton && widget.tooltip == tooltip,
-  );
-  for (var attempt = 0; attempt < 24; attempt++) {
-    await tester.pump(const Duration(milliseconds: 50));
-    if (button.evaluate().length == 1 &&
-        tester.widget<IconButton>(button).onPressed != null) {
-      return;
-    }
+Future<void> _waitForEditorSavedState(WidgetTester tester) async {
+  final saving = find.text('Saving…');
+  final failed = find.text('Save failed');
+  for (var attempt = 0; attempt < 80; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (find.text('Saved').evaluate().isNotEmpty) return;
+    if (failed.evaluate().isNotEmpty) break;
   }
+  final status = saving.evaluate().isNotEmpty
+      ? 'Saving…'
+      : failed.evaluate().isNotEmpty
+      ? 'Save failed'
+      : 'not visible';
   throw TestFailure(
-    'The "$tooltip" toolbar action did not become enabled after autosave.',
+    'The editor did not reach its visible Saved state after autosave '
+    '(last status: $status).',
   );
 }
 
