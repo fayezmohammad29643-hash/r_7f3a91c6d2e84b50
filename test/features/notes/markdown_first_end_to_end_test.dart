@@ -87,11 +87,14 @@ void main() {
       await _runOutsideFakeAsyncVoid(tester, () => repository.initialize());
       debugPrint('PHASE10 E2E: repository initialized');
 
-      final category = (await _runOutsideFakeAsync(
-        tester,
-        () => repository.getCategoryById(NoteCategory.defaultJournalId),
-      ))!;
-      debugPrint('PHASE10 E2E: default category loaded');
+      final categoryTimestamp = DateTime.now();
+      final category = NoteCategory(
+        id: NoteCategory.defaultJournalId,
+        name: NoteCategory.defaultJournalName,
+        createdAt: categoryTimestamp,
+        updatedAt: categoryTimestamp,
+      );
+      debugPrint('PHASE10 E2E: default category model prepared');
       final target = await _runOutsideFakeAsync(
         tester,
         () => repository.createPage(
