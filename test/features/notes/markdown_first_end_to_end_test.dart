@@ -178,14 +178,26 @@ void main() {
                       required String pageId,
                       required String folder,
                       required int maxBytes,
-                    }) => Zone.root.run(
-                      () => fileStore.storePlatformFile(
+                    }) => Zone.root.run(() {
+                      // The widget test's fake async zone can leave the
+                      // recursively-created parent chain unavailable to
+                      // real picker file I/O. Ensure the complete destination
+                      // folder synchronously in the same root zone used by
+                      // NoteFileStore before it creates the pending file.
+                      Directory(
+                        documentsDirectory.path +
+                            '/notes/pages/' +
+                            pageId +
+                            '/' +
+                            folder,
+                      ).createSync(recursive: true);
+                      return fileStore.storePlatformFile(
                         pickedFile: pickedFile,
                         pageId: pageId,
                         folder: folder,
                         maxBytes: maxBytes,
-                      ),
-                    )
+                      );
+                    })
                   : null,
             ),
           ),
@@ -317,18 +329,8 @@ void main() {
       expect(saved.contentMd, markdown);
 
       // Start media insertion only after the editor visibly completes the
-      // previous source write. The picker callback deliberately runs in the
-      // root zone for real file I/O; create its owning page directory outside
-      // WidgetTest's FakeAsync zone so recursive directory creation is not
-      // coupled to the fake timer scheduler. NoteFileStore still creates the
-      // final attachments subdirectory itself.
-      final pageMediaDirectory = Directory(
-        documentsDirectory.path + '/notes/pages/' + source.id,
-      );
-      await _runOutsideFakeAsyncVoid(
-        tester,
-        () => pageMediaDirectory.create(recursive: true),
-      );
+      // previous source write. The picker storage callback provisions its
+      // destination directory in the same root zone as the file-store I/O.
       await tester.tap(find.byTooltip('Attach file'));
       await _waitForEditorTextContains(tester, 'observant-attachment://');
       await _waitForEditorSavedState(tester);
