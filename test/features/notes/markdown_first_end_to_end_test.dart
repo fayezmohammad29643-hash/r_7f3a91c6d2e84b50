@@ -84,10 +84,7 @@ void main() {
         noteFileStore: fileStore,
       );
       debugPrint('PHASE10 E2E: repository constructed');
-      await _runOutsideFakeAsyncVoid(
-        tester,
-        () => repository.initialize(),
-      );
+      await _runOutsideFakeAsyncVoid(tester, () => repository.initialize());
       debugPrint('PHASE10 E2E: repository initialized');
 
       final category = (await _runOutsideFakeAsync(
@@ -389,10 +386,8 @@ void main() {
       );
       final imported = await _runOutsideFakeAsync(
         tester,
-        () => transfer.importBundle(
-          bytes: bundleBytes,
-          categoryId: category.id,
-        ),
+        () =>
+            transfer.importBundle(bytes: bundleBytes, categoryId: category.id),
       );
       final importedAttachments = await _runOutsideFakeAsync(
         tester,
@@ -529,9 +524,7 @@ void main() {
           (await _runOutsideFakeAsync(
             tester,
             () => database.rawQuery('PRAGMA table_info($table)'),
-          ))
-              .map((row) => row['name']?.toString() ?? '')
-              .toSet();
+          )).map((row) => row['name']?.toString() ?? '').toSet();
 
       expect(
         await columns('note_pages'),
@@ -640,16 +633,16 @@ Future<List<String>> _referenceProjection(
   final rows = await _runOutsideFakeAsync(
     tester,
     () => database.query(
-    'note_markdown_references',
-    columns: [
-      'source_page_id',
-      'target_type',
-      'target_id',
-      'status',
-      'source_content_version',
-      'source_start',
-      'source_end',
-    ],
+      'note_markdown_references',
+      columns: [
+        'source_page_id',
+        'target_type',
+        'target_id',
+        'status',
+        'source_content_version',
+        'source_start',
+        'source_end',
+      ],
       orderBy: 'source_page_id ASC, source_start ASC, target_type ASC',
     ),
   );
