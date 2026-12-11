@@ -1,0 +1,436 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:observant/core/database/notes_schema.dart';
+import 'package:observant/core/database/notes_search_index.dart';
+import 'package:observant/features/notes/data/note_attachment_resolver.dart';
+import 'package:observant/features/notes/data/note_file_store.dart';
+import 'package:observant/features/notes/data/note_reference_index.dart';
+import 'package:observant/features/notes/data/note_transfer_service.dart';
+import 'package:observant/features/notes/data/notes_repository.dart';
+import 'package:observant/features/notes/models/note_category.dart';
+import 'package:observant/features/notes/models/note_page.dart';
+import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
+
+void main() {
+  setUpAll(sqfliteFfiInit);
+
+  testWidgets(
+    'real editor-to-SQLite journey keeps Markdown canonical across indexes, '
+    'attachments, revisions and bundle transfer',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final temporaryDirectory = await Directory.systemTemp.createTemp(
+        'observant-markdown-first-e2e-',
+      );
+      final documentsDirectory = Directory(
+        temporaryDirectory.path + '/documents',
+      );
+      final exportDirectory = Directory(
+        temporaryDirectory.path + '/exports',
+      );
+      await documentsDirectory.create(recursive: true);
+
+      final database = await databaseFactoryFfi.openDatabase(
+        temporaryDirectory.path + '/notes.db',
+      );
+      try {
+        await database.execute('PRAGMA foreign_keys = ON');
+        await NotesSchema.create(database);
+        expect(await NotesSearchIndex.ensure(database), isTrue);
+        await NoteReferenceIndex.ensure(database);
+
+        final fileStore = NoteFileStore(
+          documentsDirectory: () async => documentsDirectory,
+        );
+        final repository = NotesRepository(
+          database: database,
+          noteFileStore: fileStore,
+        );
+        await repository.initialize();
+
+        final category = (await repository.getCategoryById(
+          NoteCategory.defaultJournalId,
+        ))!;
+        final target = await repository.createPage(
+          categoryId: category.id,
+          title: 'Target note',
+          contentMd: '# Target',
+        );
+        const originalMarkdown =
+            '# Original source\n\nThis saved revision must be restorable.';
+        final source = await repository.createPage(
+          categoryId: category.id,
+          title: 'Journey note',
+          summary: 'Metadata remains independent.',
+          contentMd: originalMarkdown,
+        );
+
+        final pdfBytes = <int>[
+          0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37, 0x0A,
+          0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A,
+        ];
+        final markdown = [
+          '# رحلة Markdown-first',
+          'مرحبا بالعالم — Observant 😃',
+          'English text with e2ejourneysearchneedle.',
+          '- [ ] مراجعة الملاحظة',
+          '> [!NOTE]\n> احتفظ بالنص الأصلي كما كُتب.',
+          '| الحقل | القيمة |\n| --- | --- |\n| الحالة | جاهز |',
+          '[ملاحظة الهدف](observant://note/' + target.id + ')',
+          '[آية](observant://quran/ayah/s2%3Aa255)',
+          '[وثائق](https://example.com/guide)',
+          '#e2e-tag',
+        ].join('\n\n');
+
+        Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: NoteMarkdownEditorScreen(
+                category: category,
+                page: page,
+                repository: repository,
+                fileStore: fileStore,
+                pickFile: attachFile
+                    ? () async => PlatformFile(
+                        name: 'journey.pdf',
+                        size: pdfBytes.length,
+                        bytes: Uint8List.fromList(pdfBytes),
+                      )
+                    : null,
+              ),
+            ),
+          );
+          await _waitForEditor(tester);
+        }
+
+        await openEditor(source);
+        final editor = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        await tester.enterText(editor, markdown);
+
+        // Change Metadata while the source buffer is dirty. The subsequent
+        // content autosave must not write stale title/summary values back.
+        await repository.updatePageMetadata(
+          pageId: source.id,
+          title: 'Metadata changed during editing',
+          summary: 'Written independently of the Markdown source.',
+        );
+
+        var saved = await _waitForSavedMarkdown(
+          tester,
+          repository,
+          source.id,
+          markdown,
+        );
+        expect(saved.title, 'Metadata changed during editing');
+        expect(
+          saved.summary,
+          'Written independently of the Markdown source.',
+        );
+        expect(saved.contentMd, markdown);
+
+        expect(await repository.rebuildNoteIndex(source.id), isTrue);
+        final links = await repository.getLinks(source.id);
+        expect(
+          links.any(
+            (link) =>
+                link.targetType == 'obsidian_page' &&
+                link.targetId == target.id &&
+                link.metadata['status'] == 'resolved',
+          ),
+          isTrue,
+        );
+        expect(await repository.getPageBacklinks(target.id), hasLength(1));
+        final searchResults = await repository.searchPageEntries(
+          'e2ejourneysearchneedle',
+        );
+        expect(
+          searchResults.map((entry) => entry.page.id),
+          contains(source.id),
+        );
+
+        await tester.tap(find.byTooltip('Preview'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-preview')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byTooltip('Edit'));
+        await tester.pumpAndSettle();
+
+        // Dispose the editor before restoring the historical source, then
+        // reopen it from the repository's current row.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+
+        final revisions = await repository.getPageRevisions(source.id);
+        final originalRevision = revisions.firstWhere(
+          (revision) => revision.contentMd == originalMarkdown,
+        );
+        await repository.restorePageRevision(
+          pageId: source.id,
+          revisionId: originalRevision.id,
+        );
+        final restored = (await repository.getPageById(source.id))!;
+        expect(restored.contentMd, originalMarkdown);
+        expect(restored.title, 'Metadata changed during editing');
+        expect(
+          restored.summary,
+          'Written independently of the Markdown source.',
+        );
+        expect(restored.contentVersion, greaterThan(saved.contentVersion));
+
+        // Reopen the real editor after restore and save the intended journey
+        // source again, this time inserting a binary through its picker flow.
+        await openEditor(restored, attachFile: true);
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          markdown,
+        );
+        saved = await _waitForSavedMarkdown(
+          tester,
+          repository,
+          source.id,
+          markdown,
+        );
+
+        await tester.tap(find.byTooltip('Attach file'));
+        NotePage? pageWithAttachment;
+        var attachments = await repository.getAttachments(source.id);
+        for (var attempt = 0; attempt < 24; attempt++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          pageWithAttachment = await repository.getPageById(source.id);
+          attachments = await repository.getAttachments(source.id);
+          if (pageWithAttachment != null &&
+              attachments.length == 1 &&
+              pageWithAttachment.contentMd.contains(
+                'observant-attachment://' + attachments.single.id,
+              )) {
+            break;
+          }
+        }
+        expect(pageWithAttachment, isNotNull);
+        expect(attachments, hasLength(1));
+        final attachedPage = pageWithAttachment!;
+        final attachment = attachments.single;
+        expect(
+          attachedPage.contentMd,
+          contains('observant-attachment://' + attachment.id),
+        );
+
+        final resolver = NoteAttachmentResolver(
+          repository: repository,
+          fileStore: fileStore,
+        );
+        final resolution = await resolver.resolve(
+          pageId: source.id,
+          uri: 'observant-attachment://' + attachment.id,
+        );
+        expect(resolution.isResolved, isTrue);
+        expect(await File(resolution.filePath!).readAsBytes(), pdfBytes);
+
+        // Templates omit attachment identities while preserving the rest of
+        // the source text as Markdown.
+        final template = await repository.createTemplate(
+          name: 'Journey template',
+          title: attachedPage.title,
+          summary: attachedPage.summary,
+          contentMd: attachedPage.contentMd,
+        );
+        expect(
+          template.contentMd,
+          isNot(contains('observant-attachment://' + attachment.id)),
+        );
+        final templatePage = await repository.createPageFromTemplate(
+          categoryId: category.id,
+          templateId: template.id,
+        );
+        expect(templatePage.contentMd, template.contentMd);
+        expect(templatePage.contentMd, contains('e2ejourneysearchneedle'));
+
+        final transfer = NoteTransferService(
+          repository: repository,
+          fileStore: fileStore,
+          exportDirectoryProvider: () async => exportDirectory,
+        );
+        final bundle = await transfer.exportBundle(
+          page: attachedPage,
+          attachments: await repository.getAttachments(source.id),
+        );
+        final imported = await transfer.importBundle(
+          bytes: await bundle.readAsBytes(),
+          categoryId: category.id,
+        );
+        final importedAttachments = await repository.getAttachments(
+          imported.page.id,
+        );
+        expect(imported.page.title, attachedPage.title);
+        expect(imported.page.summary, attachedPage.summary);
+        expect(imported.page.propertiesJson, attachedPage.propertiesJson);
+        expect(importedAttachments, hasLength(1));
+        expect(
+          imported.page.contentMd,
+          attachedPage.contentMd.replaceAll(
+            'observant-attachment://' + attachment.id,
+            'observant-attachment://' + importedAttachments.single.id,
+          ),
+        );
+        expect(
+          await File(importedAttachments.single.localPath).readAsBytes(),
+          pdfBytes,
+        );
+
+        // Deleting the target entity never mutates the source Markdown.
+        final sourceBeforeTargetDeletion =
+            (await repository.getPageById(source.id))!.contentMd;
+        await repository.permanentlyDeletePage(target.id);
+        final sourceAfterTargetDeletion =
+            (await repository.getPageById(source.id))!;
+        expect(sourceAfterTargetDeletion.contentMd, sourceBeforeTargetDeletion);
+        final brokenLinks = await repository.getLinks(source.id);
+        final brokenTarget = brokenLinks.singleWhere(
+          (link) => link.targetType == 'obsidian_page',
+        );
+        expect(brokenTarget.targetId, target.id);
+        expect(brokenTarget.metadata['status'], 'broken');
+
+        // Delete every disposable projection and rebuild twice. The source
+        // rows and their content versions must remain unchanged.
+        final sourceVersionBeforeRebuild =
+            sourceAfterTargetDeletion.contentVersion;
+        await database.delete('note_pages_fts');
+        await database.delete('note_markdown_references');
+        await database.delete('note_index_state');
+        expect(await repository.rebuildAllNoteIndexes(), isTrue);
+
+        final firstProjection = await _referenceProjection(database);
+        final firstSearch = await repository.searchPageEntries(
+          'e2ejourneysearchneedle',
+        );
+        expect(
+          firstSearch.map((entry) => entry.page.id),
+          containsAll([source.id, imported.page.id, templatePage.id]),
+        );
+        final rebuiltSource = (await repository.getPageById(source.id))!;
+        expect(rebuiltSource.contentMd, sourceBeforeTargetDeletion);
+        expect(rebuiltSource.contentVersion, sourceVersionBeforeRebuild);
+
+        expect(await repository.rebuildAllNoteIndexes(), isTrue);
+        expect(await _referenceProjection(database), firstProjection);
+        final secondSearch = await repository.searchPageEntries(
+          'e2ejourneysearchneedle',
+        );
+        expect(
+          secondSearch.map((entry) => entry.page.id).toSet(),
+          firstSearch.map((entry) => entry.page.id).toSet(),
+        );
+        final linksAfterRepeat = await repository.getLinks(source.id);
+        expect(
+          linksAfterRepeat.singleWhere(
+            (link) => link.targetType == 'obsidian_page',
+          ).metadata['status'],
+          'broken',
+        );
+
+        // Final SQLite contract: one Markdown body column per note, revision
+        // and template, with no Block table or attachment-to-Block foreign key.
+        final tableNames = (await database.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table'",
+        )).map((row) => row['name']?.toString() ?? '').toSet();
+        expect(tableNames, isNot(contains('note_blocks')));
+
+        Future<Set<String>> columns(String table) async =>
+            (await database.rawQuery('PRAGMA table_info($table)'))
+                .map((row) => row['name']?.toString() ?? '')
+                .toSet();
+
+        expect(
+          await columns('note_pages'),
+          containsAll(['content_md', 'content_version', 'properties_json']),
+        );
+        final revisionColumns = await columns('note_revisions');
+        expect(revisionColumns, contains('content_md'));
+        expect(revisionColumns, isNot(contains('blocks_json')));
+        final templateColumns = await columns('note_templates');
+        expect(templateColumns, contains('content_md'));
+        expect(templateColumns, isNot(contains('blocks_json')));
+        final attachmentColumns = await columns('note_attachments');
+        expect(attachmentColumns, isNot(contains('block_id')));
+        expect(await database.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        if (database.isOpen) await database.close();
+        if (await temporaryDirectory.exists()) {
+          await temporaryDirectory.delete(recursive: true);
+        }
+      }
+    },
+  );
+}
+
+Future<void> _waitForEditor(WidgetTester tester) async {
+  final editor = find.byKey(
+    const ValueKey<String>('note-markdown-content-field'),
+  );
+  for (var attempt = 0; attempt < 24; attempt++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    if (editor.evaluate().isNotEmpty) return;
+  }
+  fail('The Markdown editor did not finish loading.');
+}
+
+Future<NotePage> _waitForSavedMarkdown(
+  WidgetTester tester,
+  NotesRepository repository,
+  String pageId,
+  String expectedMarkdown,
+) async {
+  for (var attempt = 0; attempt < 24; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    final page = await repository.getPageById(pageId);
+    if (page?.contentMd == expectedMarkdown) return page!;
+  }
+  throw TestFailure('The expected Markdown source was not persisted.');
+}
+
+Future<List<String>> _referenceProjection(Database database) async {
+  final rows = await database.query(
+    'note_markdown_references',
+    columns: [
+      'source_page_id',
+      'target_type',
+      'target_id',
+      'status',
+      'source_content_version',
+      'source_start',
+      'source_end',
+    ],
+    orderBy: 'source_page_id ASC, source_start ASC, target_type ASC',
+  );
+  return rows
+      .map(
+        (row) => [
+          row['source_page_id'],
+          row['target_type'],
+          row['target_id'],
+          row['status'],
+          row['source_content_version'],
+          row['source_start'],
+          row['source_end'],
+        ].join('|'),
+      )
+      .toList(growable: false);
+}

@@ -6,6 +6,19 @@
 name: Build Observant APK
 
 on:
+  # Build the release target for pull requests that change app or test code.
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'assets/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/build_apk.yml'
+
   # Run validation automatically for direct changes to the production branch.
   push:
     # Keep continuous integration focused on the single active update branch.
@@ -410,7 +423,8 @@ jobs:
       # 1. إرسال ملف الـ APK أولاً ومباشرة إلى تليجرام فور انتهاء البناء
       # -----------------------------------------------------------------------
       - name: Send APK to Telegram
-        if: success()
+        # Pull-request verification must never distribute a release build.
+        if: success() && github.event_name != 'pull_request'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

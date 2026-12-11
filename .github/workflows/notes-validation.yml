@@ -11,6 +11,7 @@ on:
       - 'test/features/notes/**'
       - 'docs/notes-*.md'
       - 'docs/phase-7-qa-matrix.md'
+      - 'docs/phase-10-final-validation.md'
       - 'docs/architecture/**'
       - 'tool/**'
       - 'pubspec.yaml'
