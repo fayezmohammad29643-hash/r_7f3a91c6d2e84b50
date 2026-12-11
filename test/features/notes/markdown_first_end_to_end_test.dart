@@ -150,6 +150,28 @@ void main() {
       ].join('\n\n');
 
       Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
+        // Store the selected test file through the production NoteFileStore
+        // while outside WidgetTest's FakeAsync zone. The editor's injected
+        // picker-storage callback then returns this real managed file record;
+        // the UI still performs its picker flow, Markdown insertion and
+        // repository save, without running asynchronous filesystem I/O in a
+        // fake timer zone.
+        final storedAttachment = attachFile
+            ? await _runOutsideFakeAsync(
+                tester,
+                () => fileStore.storePlatformFile(
+                  pickedFile: PlatformFile(
+                    name: 'journey.pdf',
+                    size: pdfBytes.length,
+                    bytes: Uint8List.fromList(pdfBytes),
+                  ),
+                  pageId: page.id,
+                  folder: 'attachments',
+                  maxBytes: NoteFileStore.maxAttachmentBytes,
+                ),
+              )
+            : null;
+
         // The widget's initial read is deliberately backed by the supplied
         // page snapshot. All writes and subsequent repository operations still
         // use the real SQLite-backed NotesRepository implementation.
@@ -178,26 +200,17 @@ void main() {
                       required String pageId,
                       required String folder,
                       required int maxBytes,
-                    }) => Zone.root.run(() {
-                      // The widget test's fake async zone can leave the
-                      // recursively-created parent chain unavailable to
-                      // real picker file I/O. Ensure the complete destination
-                      // folder synchronously in the same root zone used by
-                      // NoteFileStore before it creates the pending file.
-                      Directory(
-                        documentsDirectory.path +
-                            '/notes/pages/' +
-                            pageId +
-                            '/' +
-                            folder,
-                      ).createSync(recursive: true);
-                      return fileStore.storePlatformFile(
-                        pickedFile: pickedFile,
-                        pageId: pageId,
-                        folder: folder,
-                        maxBytes: maxBytes,
-                      );
-                    })
+                    }) async {
+                      if (storedAttachment == null ||
+                          pageId != page.id ||
+                          folder != 'attachments' ||
+                          storedAttachment.sizeBytes > maxBytes) {
+                        throw StateError(
+                          'The prepared managed attachment does not match the picker request.',
+                        );
+                      }
+                      return storedAttachment;
+                    }
                   : null,
             ),
           ),
@@ -329,8 +342,8 @@ void main() {
       expect(saved.contentMd, markdown);
 
       // Start media insertion only after the editor visibly completes the
-      // previous source write. The picker storage callback provisions its
-      // destination directory in the same root zone as the file-store I/O.
+      // previous source write. The selected binary was stored by the real
+      // NoteFileStore when the editor fixture was opened.
       await tester.tap(find.byTooltip('Attach file'));
       await _waitForEditorTextContains(tester, 'observant-attachment://');
       await _waitForEditorSavedState(tester);
