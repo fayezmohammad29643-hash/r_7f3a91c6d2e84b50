@@ -13,6 +13,7 @@ import 'package:observant/features/notes/data/note_file_store.dart';
 import 'package:observant/features/notes/data/note_reference_index.dart';
 import 'package:observant/features/notes/data/note_transfer_service.dart';
 import 'package:observant/features/notes/data/notes_repository.dart';
+import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
@@ -152,6 +153,7 @@ void main() {
         // page snapshot. All writes and subsequent repository operations still
         // use the real SQLite-backed NotesRepository implementation.
         final editorRepository = _EditorNotesRepository(
+          tester: tester,
           database: database,
           noteFileStore: fileStore,
           initialPage: page,
@@ -168,6 +170,22 @@ void main() {
                       name: 'journey.pdf',
                       size: pdfBytes.length,
                       bytes: Uint8List.fromList(pdfBytes),
+                    )
+                  : null,
+              storePlatformFile: attachFile
+                  ? ({
+                      required PlatformFile pickedFile,
+                      required String pageId,
+                      required String folder,
+                      required int maxBytes,
+                    }) => _runOutsideFakeAsync(
+                      tester,
+                      () => fileStore.storePlatformFile(
+                        pickedFile: pickedFile,
+                        pageId: pageId,
+                        folder: folder,
+                        maxBytes: maxBytes,
+                      ),
                     )
                   : null,
             ),
@@ -590,11 +608,13 @@ void main() {
 
 class _EditorNotesRepository extends NotesRepository {
   _EditorNotesRepository({
+    required this.tester,
     required Database database,
     required NoteFileStore noteFileStore,
     required this.initialPage,
   }) : super(database: database, noteFileStore: noteFileStore);
 
+  final WidgetTester tester;
   final NotePage initialPage;
 
   @override
@@ -603,6 +623,27 @@ class _EditorNotesRepository extends NotesRepository {
   @override
   Future<NotePage?> getPageById(String pageId) async {
     return pageId == initialPage.id ? initialPage : null;
+  }
+
+  // sqflite_common_ffi awaits native/isolated work that must run outside
+  // WidgetTest's FakeAsync zone. Keep the production repository implementation
+  // intact; only move its real persistence operation into the real async zone.
+  @override
+  Future<NotePage> saveMarkdownContent({
+    required String pageId,
+    required String contentMd,
+    required int expectedContentVersion,
+    List<NoteAttachment> attachments = const [],
+  }) {
+    return _runOutsideFakeAsync(
+      tester,
+      () => super.saveMarkdownContent(
+        pageId: pageId,
+        contentMd: contentMd,
+        expectedContentVersion: expectedContentVersion,
+        attachments: attachments,
+      ),
+    );
   }
 }
 
