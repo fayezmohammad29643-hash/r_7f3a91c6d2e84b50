@@ -6,6 +6,8 @@
 **Audited HEAD before Phase 2:** 9c42cdc0340b15aa73cbca93bd875121db91273d  
 **Purpose:** Record the pre-migration implementation verified in source before changing the local notes schema.
 
+> **Reading guide:** Sections 1–12 are a historical baseline audit of the implementation as it existed on 2026-12-10, before the Markdown-first migration. Descriptions such as “current implementation” in those sections refer to that audited baseline, not to the present branch. The active design is documented in [Observant Notes — Markdown-first Architecture](observant-notes-markdown-first.md); Phase 9 completion is recorded in §14.
+
 ## 1. Executive finding
 
 The audited implementation is still block/Quill based. Markdown exists as a projection/export and preview format, but it is not the durable current note body. The database is at schema version 14.
