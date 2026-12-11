@@ -2032,7 +2032,6 @@ class NotesRepository {
         await NoteReferenceIndex.isFullyCurrent(db);
   }
 
-
   /// Deleting a note never rewrites another note's Markdown source.
   Future<void> removeIncomingReferencesForDeletedPage(String pageId) async {
     final db = await _database;

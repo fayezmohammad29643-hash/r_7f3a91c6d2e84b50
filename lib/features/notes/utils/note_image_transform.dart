@@ -65,8 +65,10 @@ class NoteImageTransform {
   }) {
     final safeWidth = scaledWidth(startingWidth: width, scale: 1);
     final savedOffset = clampedOffset(
-      offset: Offset(offsetX ?? _asDouble(original['canvas_offset_x']),
-          offsetY ?? _asDouble(original['canvas_offset_y'])),
+      offset: Offset(
+        offsetX ?? _asDouble(original['canvas_offset_x']),
+        offsetY ?? _asDouble(original['canvas_offset_y']),
+      ),
       maxHorizontal: math.max(0.0, safeWidth - minWidth),
     );
     return <String, dynamic>{
