@@ -28,30 +28,52 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     print('PHASE10 E2E: before temp directory');
-    final temporaryDirectory = await Directory.systemTemp.createTemp(
-      'observant-markdown-first-e2e-',
+    final temporaryDirectory = await _runOutsideFakeAsync(
+      tester,
+      () => Directory.systemTemp.createTemp('observant-markdown-first-e2e-'),
     );
     print('PHASE10 E2E: temp directory created');
     final documentsDirectory = Directory(
       temporaryDirectory.path + '/documents',
     );
     final exportDirectory = Directory(temporaryDirectory.path + '/exports');
-    await documentsDirectory.create(recursive: true);
+    await _runOutsideFakeAsyncVoid(
+      tester,
+      () => documentsDirectory.create(recursive: true),
+    );
     print('PHASE10 E2E: documents directory created');
     print('PHASE10 E2E: before database open');
 
-    final database = await databaseFactoryFfi.openDatabase(
-      temporaryDirectory.path + '/notes.db',
+    final database = await _runOutsideFakeAsync(
+      tester,
+      () => databaseFactoryFfi.openDatabase(
+        temporaryDirectory.path + '/notes.db',
+      ),
     );
     print('PHASE10 E2E: database opened');
     try {
-      await database.execute('PRAGMA foreign_keys = ON');
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => database.execute('PRAGMA foreign_keys = ON'),
+      );
       print('PHASE10 E2E: foreign keys enabled');
-      await NotesSchema.create(database);
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => NotesSchema.create(database),
+      );
       print('PHASE10 E2E: schema created');
-      expect(await NotesSearchIndex.ensure(database), isTrue);
+      expect(
+        await _runOutsideFakeAsync(
+          tester,
+          () => NotesSearchIndex.ensure(database),
+        ),
+        isTrue,
+      );
       print('PHASE10 E2E: FTS ensured');
-      await NoteReferenceIndex.ensure(database);
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => NoteReferenceIndex.ensure(database),
+      );
       print('PHASE10 E2E: reference schema ensured');
 
       final fileStore = NoteFileStore(
@@ -62,24 +84,34 @@ void main() {
         noteFileStore: fileStore,
       );
       print('PHASE10 E2E: repository constructed');
-      await repository.initialize();
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => repository.initialize(),
+      );
       print('PHASE10 E2E: repository initialized');
 
-      final category = (await repository.getCategoryById(
-        NoteCategory.defaultJournalId,
+      final category = (await _runOutsideFakeAsync(
+        tester,
+        () => repository.getCategoryById(NoteCategory.defaultJournalId),
       ))!;
-      final target = await repository.createPage(
-        categoryId: category.id,
-        title: 'Target note',
-        contentMd: '# Target',
+      final target = await _runOutsideFakeAsync(
+        tester,
+        () => repository.createPage(
+          categoryId: category.id,
+          title: 'Target note',
+          contentMd: '# Target',
+        ),
       );
       const originalMarkdown =
           '# Original source\n\nThis saved revision must be restorable.';
-      final source = await repository.createPage(
-        categoryId: category.id,
-        title: 'Journey note',
-        summary: 'Metadata remains independent.',
-        contentMd: originalMarkdown,
+      final source = await _runOutsideFakeAsync(
+        tester,
+        () => repository.createPage(
+          categoryId: category.id,
+          title: 'Journey note',
+          summary: 'Metadata remains independent.',
+          contentMd: originalMarkdown,
+        ),
       );
 
       final pdfBytes = <int>[
@@ -142,10 +174,13 @@ void main() {
 
       // Change Metadata while the source buffer is dirty. The subsequent
       // content autosave must not write stale title/summary values back.
-      await repository.updatePageMetadata(
-        pageId: source.id,
-        title: 'Metadata changed during editing',
-        summary: 'Written independently of the Markdown source.',
+      await _runOutsideFakeAsync(
+        tester,
+        () => repository.updatePageMetadata(
+          pageId: source.id,
+          title: 'Metadata changed during editing',
+          summary: 'Written independently of the Markdown source.',
+        ),
       );
 
       print('PHASE10 E2E: metadata update returned');
@@ -160,8 +195,17 @@ void main() {
       expect(saved.contentMd, markdown);
       print('PHASE10 E2E: markdown autosaved');
 
-      expect(await repository.rebuildNoteIndex(source.id), isTrue);
-      final links = await repository.getLinks(source.id);
+      expect(
+        await _runOutsideFakeAsync(
+          tester,
+          () => repository.rebuildNoteIndex(source.id),
+        ),
+        isTrue,
+      );
+      final links = await _runOutsideFakeAsync(
+        tester,
+        () => repository.getLinks(source.id),
+      );
       expect(
         links.any(
           (link) =>
@@ -171,10 +215,17 @@ void main() {
         ),
         isTrue,
       );
-      expect(await repository.getPageBacklinks(target.id), hasLength(1));
+      expect(
+        await _runOutsideFakeAsync(
+          tester,
+          () => repository.getPageBacklinks(target.id),
+        ),
+        hasLength(1),
+      );
       print('PHASE10 E2E: references and backlinks indexed');
-      final searchResults = await repository.searchPageEntries(
-        'e2ejourneysearchneedle',
+      final searchResults = await _runOutsideFakeAsync(
+        tester,
+        () => repository.searchPageEntries('e2ejourneysearchneedle'),
       );
       expect(searchResults.map((entry) => entry.page.id), contains(source.id));
 
@@ -198,15 +249,24 @@ void main() {
       await tester.pump();
 
       print('PHASE10 E2E: editor closed');
-      final revisions = await repository.getPageRevisions(source.id);
+      final revisions = await _runOutsideFakeAsync(
+        tester,
+        () => repository.getPageRevisions(source.id),
+      );
       final originalRevision = revisions.firstWhere(
         (revision) => revision.contentMd == originalMarkdown,
       );
-      await repository.restorePageRevision(
-        pageId: source.id,
-        revisionId: originalRevision.id,
+      await _runOutsideFakeAsync(
+        tester,
+        () => repository.restorePageRevision(
+          pageId: source.id,
+          revisionId: originalRevision.id,
+        ),
       );
-      final restored = (await repository.getPageById(source.id))!;
+      final restored = (await _runOutsideFakeAsync(
+        tester,
+        () => repository.getPageById(source.id),
+      ))!;
       expect(restored.contentMd, originalMarkdown);
       expect(restored.title, 'Metadata changed during editing');
       expect(restored.summary, 'Written independently of the Markdown source.');
@@ -229,11 +289,20 @@ void main() {
 
       await tester.tap(find.byTooltip('Attach file'));
       NotePage? pageWithAttachment;
-      var attachments = await repository.getAttachments(source.id);
+      var attachments = await _runOutsideFakeAsync(
+        tester,
+        () => repository.getAttachments(source.id),
+      );
       for (var attempt = 0; attempt < 24; attempt++) {
         await tester.pump(const Duration(milliseconds: 100));
-        pageWithAttachment = await repository.getPageById(source.id);
-        attachments = await repository.getAttachments(source.id);
+        pageWithAttachment = await _runOutsideFakeAsync(
+          tester,
+          () => repository.getPageById(source.id),
+        );
+        attachments = await _runOutsideFakeAsync(
+          tester,
+          () => repository.getAttachments(source.id),
+        );
         if (pageWithAttachment != null &&
             attachments.length == 1 &&
             pageWithAttachment.contentMd.contains(
@@ -255,29 +324,44 @@ void main() {
         repository: repository,
         fileStore: fileStore,
       );
-      final resolution = await resolver.resolve(
-        pageId: source.id,
-        uri: 'observant-attachment://' + attachment.id,
+      final resolution = await _runOutsideFakeAsync(
+        tester,
+        () => resolver.resolve(
+          pageId: source.id,
+          uri: 'observant-attachment://' + attachment.id,
+        ),
       );
       expect(resolution.isResolved, isTrue);
-      expect(await File(resolution.filePath!).readAsBytes(), pdfBytes);
+      expect(
+        await _runOutsideFakeAsync(
+          tester,
+          () => File(resolution.filePath!).readAsBytes(),
+        ),
+        pdfBytes,
+      );
       print('PHASE10 E2E: attachment stored and resolved');
 
       // Templates omit attachment identities while preserving the rest of
       // the source text as Markdown.
-      final template = await repository.createTemplate(
-        name: 'Journey template',
-        title: attachedPage.title,
-        summary: attachedPage.summary,
-        contentMd: attachedPage.contentMd,
+      final template = await _runOutsideFakeAsync(
+        tester,
+        () => repository.createTemplate(
+          name: 'Journey template',
+          title: attachedPage.title,
+          summary: attachedPage.summary,
+          contentMd: attachedPage.contentMd,
+        ),
       );
       expect(
         template.contentMd,
         isNot(contains('observant-attachment://' + attachment.id)),
       );
-      final templatePage = await repository.createPageFromTemplate(
-        categoryId: category.id,
-        templateId: template.id,
+      final templatePage = await _runOutsideFakeAsync(
+        tester,
+        () => repository.createPageFromTemplate(
+          categoryId: category.id,
+          templateId: template.id,
+        ),
       );
       expect(templatePage.contentMd, template.contentMd);
       expect(templatePage.contentMd, contains('e2ejourneysearchneedle'));
@@ -288,16 +372,31 @@ void main() {
         fileStore: fileStore,
         exportDirectoryProvider: () async => exportDirectory,
       );
-      final bundle = await transfer.exportBundle(
-        page: attachedPage,
-        attachments: await repository.getAttachments(source.id),
+      final pageAttachments = await _runOutsideFakeAsync(
+        tester,
+        () => repository.getAttachments(source.id),
       );
-      final imported = await transfer.importBundle(
-        bytes: await bundle.readAsBytes(),
-        categoryId: category.id,
+      final bundle = await _runOutsideFakeAsync(
+        tester,
+        () => transfer.exportBundle(
+          page: attachedPage,
+          attachments: pageAttachments,
+        ),
       );
-      final importedAttachments = await repository.getAttachments(
-        imported.page.id,
+      final bundleBytes = await _runOutsideFakeAsync(
+        tester,
+        () => bundle.readAsBytes(),
+      );
+      final imported = await _runOutsideFakeAsync(
+        tester,
+        () => transfer.importBundle(
+          bytes: bundleBytes,
+          categoryId: category.id,
+        ),
+      );
+      final importedAttachments = await _runOutsideFakeAsync(
+        tester,
+        () => repository.getAttachments(imported.page.id),
       );
       expect(imported.page.title, attachedPage.title);
       expect(imported.page.summary, attachedPage.summary);
@@ -311,22 +410,33 @@ void main() {
         ),
       );
       expect(
-        await File(importedAttachments.single.localPath).readAsBytes(),
+        await _runOutsideFakeAsync(
+          tester,
+          () => File(importedAttachments.single.localPath).readAsBytes(),
+        ),
         pdfBytes,
       );
 
       print('PHASE10 E2E: Observant bundle round-trip complete');
 
       // Deleting the target entity never mutates the source Markdown.
-      final sourceBeforeTargetDeletion = (await repository.getPageById(
-        source.id,
+      final sourceBeforeTargetDeletion = (await _runOutsideFakeAsync(
+        tester,
+        () => repository.getPageById(source.id),
       ))!.contentMd;
-      await repository.permanentlyDeletePage(target.id);
-      final sourceAfterTargetDeletion = (await repository.getPageById(
-        source.id,
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => repository.permanentlyDeletePage(target.id),
+      );
+      final sourceAfterTargetDeletion = (await _runOutsideFakeAsync(
+        tester,
+        () => repository.getPageById(source.id),
       ))!;
       expect(sourceAfterTargetDeletion.contentMd, sourceBeforeTargetDeletion);
-      final brokenLinks = await repository.getLinks(source.id);
+      final brokenLinks = await _runOutsideFakeAsync(
+        tester,
+        () => repository.getLinks(source.id),
+      );
       final brokenTarget = brokenLinks.singleWhere(
         (link) => link.targetType == 'obsidian_page',
       );
@@ -340,35 +450,64 @@ void main() {
       );
       final sourceVersionBeforeRebuild =
           sourceAfterTargetDeletion.contentVersion;
-      await database.delete('note_pages_fts');
-      await database.delete('note_markdown_references');
-      await database.delete('note_index_state');
-      expect(await repository.rebuildAllNoteIndexes(), isTrue);
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => database.delete('note_pages_fts'),
+      );
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => database.delete('note_markdown_references'),
+      );
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => database.delete('note_index_state'),
+      );
+      expect(
+        await _runOutsideFakeAsync(
+          tester,
+          () => repository.rebuildAllNoteIndexes(),
+        ),
+        isTrue,
+      );
       print('PHASE10 E2E: first full index rebuild complete');
 
-      final firstProjection = await _referenceProjection(database);
-      final firstSearch = await repository.searchPageEntries(
-        'e2ejourneysearchneedle',
+      final firstProjection = await _referenceProjection(tester, database);
+      final firstSearch = await _runOutsideFakeAsync(
+        tester,
+        () => repository.searchPageEntries('e2ejourneysearchneedle'),
       );
       expect(
         firstSearch.map((entry) => entry.page.id),
         containsAll([source.id, imported.page.id, templatePage.id]),
       );
-      final rebuiltSource = (await repository.getPageById(source.id))!;
+      final rebuiltSource = (await _runOutsideFakeAsync(
+        tester,
+        () => repository.getPageById(source.id),
+      ))!;
       expect(rebuiltSource.contentMd, sourceBeforeTargetDeletion);
       expect(rebuiltSource.contentVersion, sourceVersionBeforeRebuild);
 
-      expect(await repository.rebuildAllNoteIndexes(), isTrue);
+      expect(
+        await _runOutsideFakeAsync(
+          tester,
+          () => repository.rebuildAllNoteIndexes(),
+        ),
+        isTrue,
+      );
       print('PHASE10 E2E: second full index rebuild complete');
-      expect(await _referenceProjection(database), firstProjection);
-      final secondSearch = await repository.searchPageEntries(
-        'e2ejourneysearchneedle',
+      expect(await _referenceProjection(tester, database), firstProjection);
+      final secondSearch = await _runOutsideFakeAsync(
+        tester,
+        () => repository.searchPageEntries('e2ejourneysearchneedle'),
       );
       expect(
         secondSearch.map((entry) => entry.page.id).toSet(),
         firstSearch.map((entry) => entry.page.id).toSet(),
       );
-      final linksAfterRepeat = await repository.getLinks(source.id);
+      final linksAfterRepeat = await _runOutsideFakeAsync(
+        tester,
+        () => repository.getLinks(source.id),
+      );
       expect(
         linksAfterRepeat
             .singleWhere((link) => link.targetType == 'obsidian_page')
@@ -378,13 +517,19 @@ void main() {
 
       // Final SQLite contract: one Markdown body column per note, revision
       // and template, with no Block table or attachment-to-Block foreign key.
-      final tableNames = (await database.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      final tableNames = (await _runOutsideFakeAsync(
+        tester,
+        () => database.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table'",
+        ),
       )).map((row) => row['name']?.toString() ?? '').toSet();
       expect(tableNames, isNot(contains('note_blocks')));
 
       Future<Set<String>> columns(String table) async =>
-          (await database.rawQuery('PRAGMA table_info($table)'))
+          (await _runOutsideFakeAsync(
+            tester,
+            () => database.rawQuery('PRAGMA table_info($table)'),
+          ))
               .map((row) => row['name']?.toString() ?? '')
               .toSet();
 
@@ -400,17 +545,64 @@ void main() {
       expect(templateColumns, isNot(contains('blocks_json')));
       final attachmentColumns = await columns('note_attachments');
       expect(attachmentColumns, isNot(contains('block_id')));
-      expect(await database.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(
+        await _runOutsideFakeAsync(
+          tester,
+          () => database.rawQuery('PRAGMA foreign_key_check'),
+        ),
+        isEmpty,
+      );
       print('PHASE10 E2E: SQLite contract and foreign keys verified');
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
-      if (database.isOpen) await database.close();
-      if (await temporaryDirectory.exists()) {
-        await temporaryDirectory.delete(recursive: true);
+      if (database.isOpen) {
+        await _runOutsideFakeAsyncVoid(tester, () => database.close());
+      }
+      final tempDirectoryExists = await _runOutsideFakeAsync(
+        tester,
+        () => temporaryDirectory.exists(),
+      );
+      if (tempDirectoryExists) {
+        await _runOutsideFakeAsyncVoid(
+          tester,
+          () => temporaryDirectory.delete(recursive: true),
+        );
       }
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
+}
+
+class _AsyncTestValue<T> {
+  const _AsyncTestValue(this.value);
+
+  final T value;
+}
+
+Future<T> _runOutsideFakeAsync<T>(
+  WidgetTester tester,
+  Future<T> Function() operation,
+) async {
+  final result = await tester.runAsync(
+    () async => _AsyncTestValue<T>(await operation()),
+  );
+  if (result == null) {
+    throw StateError('Real asynchronous test operation did not complete.');
+  }
+  return result.value;
+}
+
+Future<void> _runOutsideFakeAsyncVoid(
+  WidgetTester tester,
+  Future<void> Function() operation,
+) async {
+  final completed = await tester.runAsync(() async {
+    await operation();
+    return true;
+  });
+  if (completed != true) {
+    throw StateError('Real asynchronous test operation did not complete.');
+  }
 }
 
 Future<void> _waitForEditor(WidgetTester tester) async {
@@ -432,14 +624,22 @@ Future<NotePage> _waitForSavedMarkdown(
 ) async {
   for (var attempt = 0; attempt < 24; attempt++) {
     await tester.pump(const Duration(milliseconds: 100));
-    final page = await repository.getPageById(pageId);
+    final page = await _runOutsideFakeAsync(
+      tester,
+      () => repository.getPageById(pageId),
+    );
     if (page?.contentMd == expectedMarkdown) return page!;
   }
   throw TestFailure('The expected Markdown source was not persisted.');
 }
 
-Future<List<String>> _referenceProjection(Database database) async {
-  final rows = await database.query(
+Future<List<String>> _referenceProjection(
+  WidgetTester tester,
+  Database database,
+) async {
+  final rows = await _runOutsideFakeAsync(
+    tester,
+    () => database.query(
     'note_markdown_references',
     columns: [
       'source_page_id',
@@ -450,7 +650,8 @@ Future<List<String>> _referenceProjection(Database database) async {
       'source_start',
       'source_end',
     ],
-    orderBy: 'source_page_id ASC, source_start ASC, target_type ASC',
+      orderBy: 'source_page_id ASC, source_start ASC, target_type ASC',
+    ),
   );
   return rows
       .map(
