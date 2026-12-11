@@ -2335,7 +2335,6 @@ class NotesRepository {
       await txn.delete('note_pages', where: 'id = ?', whereArgs: [pageId]);
     });
     await cleanup.drainCleanupQueue();
-
   }
 
   Future<List<NotePage>> searchPages(

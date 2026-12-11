@@ -23,9 +23,13 @@ void main() {
       temporaryDirectory = await Directory.systemTemp.createTemp(
         'observant-markdown-persistence-',
       );
-      final documentsDirectory = Directory(temporaryDirectory.path + '/documents');
+      final documentsDirectory = Directory(
+        temporaryDirectory.path + '/documents',
+      );
       await documentsDirectory.create(recursive: true);
-      fileStore = NoteFileStore(documentsDirectory: () async => documentsDirectory);
+      fileStore = NoteFileStore(
+        documentsDirectory: () async => documentsDirectory,
+      );
       database = await databaseFactoryFfi.openDatabase(
         '${temporaryDirectory.path}/notes.db',
       );
@@ -52,7 +56,9 @@ void main() {
       required String folder,
       List<int> bytes = const [1, 2, 3, 4],
     }) async {
-      final source = File(temporaryDirectory.path + '/source-' + pageId + '-' + fileName);
+      final source = File(
+        temporaryDirectory.path + '/source-' + pageId + '-' + fileName,
+      );
       await source.writeAsBytes(bytes, flush: true);
       final stored = await fileStore.storePath(
         sourcePath: source.path,
@@ -74,7 +80,6 @@ void main() {
         updatedAt: now,
       );
     }
-
 
     test(
       'creates a new note with its first Markdown body atomically',
@@ -124,28 +129,32 @@ void main() {
       expect(repeated.contentVersion, saved.contentVersion);
     });
 
-    test('a reopened repository reads the same persisted Markdown source', () async {
-      const markdown = '# Durable source\n\nArabic: مرحبا — English: Observant.';
-      final page = await repository.createPage(
-        categoryId: NoteCategory.defaultJournalId,
-        title: 'Reopen canonical content',
-      );
-      final saved = await repository.saveMarkdownContent(
-        pageId: page.id,
-        contentMd: markdown,
-        expectedContentVersion: page.contentVersion,
-      );
+    test(
+      'a reopened repository reads the same persisted Markdown source',
+      () async {
+        const markdown =
+            '# Durable source\n\nArabic: مرحبا — English: Observant.';
+        final page = await repository.createPage(
+          categoryId: NoteCategory.defaultJournalId,
+          title: 'Reopen canonical content',
+        );
+        final saved = await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: markdown,
+          expectedContentVersion: page.contentVersion,
+        );
 
-      final reopenedRepository = NotesRepository(
-        database: database,
-        noteFileStore: fileStore,
-      );
-      await reopenedRepository.initialize();
-      final reopened = await reopenedRepository.getPageById(page.id);
+        final reopenedRepository = NotesRepository(
+          database: database,
+          noteFileStore: fileStore,
+        );
+        await reopenedRepository.initialize();
+        final reopened = await reopenedRepository.getPageById(page.id);
 
-      expect(reopened?.contentMd, markdown);
-      expect(reopened?.contentVersion, saved.contentVersion);
-    });
+        expect(reopened?.contentMd, markdown);
+        expect(reopened?.contentVersion, saved.contentVersion);
+      },
+    );
 
     test('rejects stale writes without replacing the newer body', () async {
       final page = await repository.createPage(
@@ -221,7 +230,10 @@ void main() {
       expect(rows, hasLength(1));
       expect(rows.single['id'], attachment.id);
       expect(columns.any((column) => column['name'] == 'block_id'), isFalse);
-      expect(saved.contentMd, contains('observant-attachment://' + attachment.id));
+      expect(
+        saved.contentMd,
+        contains('observant-attachment://' + attachment.id),
+      );
     });
 
     test(

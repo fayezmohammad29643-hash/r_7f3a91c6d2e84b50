@@ -3,7 +3,11 @@
 /// The helpers intentionally operate on UTF-16 offsets because Flutter text
 /// Flutter text selections use UTF-16 offsets, so these helpers operate on the same indexing convention.
 class SlashCommandToken {
-  const SlashCommandToken({required this.start, required this.end, required this.query});
+  const SlashCommandToken({
+    required this.start,
+    required this.end,
+    required this.query,
+  });
 
   final int start;
   final int end;
@@ -86,7 +90,11 @@ SlashCommandToken? findSlashCommandToken(String text, int caretOffset) {
   if (match == null) return null;
   final slash = prefix.lastIndexOf('/');
   if (slash < 0) return null;
-  return SlashCommandToken(start: slash, end: caretOffset, query: match.group(1) ?? '');
+  return SlashCommandToken(
+    start: slash,
+    end: caretOffset,
+    query: match.group(1) ?? '',
+  );
 }
 
 /// Recognizes Markdown block prefixes at the beginning of a line.
@@ -199,9 +207,8 @@ int _markdownIndentLevel(String whitespace) {
 NoteCalloutMarkdownShortcut? detectNoteCalloutMarkdownShortcut(String line) {
   var value = line.trimLeft();
   value = value.replaceFirst(RegExp(r'^(?:>\s*)+'), '');
-  final match = RegExp(
-    r'^\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-])?(?:[ \t]+(.*))?$',
-  ).firstMatch(value.trimRight());
+  final match = RegExp(r'^\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-])?(?:[ \t]+(.*))?$')
+      .firstMatch(value.trimRight());
   if (match == null) return null;
   final foldMarker = match.group(2);
   return NoteCalloutMarkdownShortcut(
@@ -238,7 +245,8 @@ NoteInlineMarkdownShortcut? detectNoteInlineMarkdownShortcut(
     if (match == null || _isEscaped(prefix, match.start)) return null;
     final content = match.group(contentGroup);
     if (content == null || content.isEmpty) return null;
-    if (delimiter != null && !_hasExactDelimiterRun(text, match.start, caretOffset, delimiter)) {
+    if (delimiter != null &&
+        !_hasExactDelimiterRun(text, match.start, caretOffset, delimiter)) {
       return null;
     }
     return NoteInlineMarkdownShortcut(
@@ -291,8 +299,10 @@ NoteInlineMarkdownShortcut? detectNoteInlineMarkdownShortcut(
   // style as the exponent.)
   final trimmedPrefix = prefix.trimRight();
   final exponent = RegExp(r'\^([0-9]+|[A-Za-z])$').firstMatch(trimmedPrefix);
-  if (exponent != null && !_isEscaped(trimmedPrefix, exponent.start) &&
-      exponent.start > 0 && _isWordCharacter(trimmedPrefix[exponent.start - 1])) {
+  if (exponent != null &&
+      !_isEscaped(trimmedPrefix, exponent.start) &&
+      exponent.start > 0 &&
+      _isWordCharacter(trimmedPrefix[exponent.start - 1])) {
     final trailingWhitespace = prefix.substring(trimmedPrefix.length);
     return NoteInlineMarkdownShortcut(
       kind: 'superscript',
@@ -315,7 +325,11 @@ NoteInlineMarkdownShortcut? detectNoteInlineMarkdownShortcut(
 
   // Inline code is checked before emphasis so Markdown characters inside its
   // content remain literal when the delimiters are removed.
-  final inlineCode = create(RegExp(r'`([^`\n]+)`$'), 'inline_code', delimiter: '`');
+  final inlineCode = create(
+    RegExp(r'`([^`\n]+)`$'),
+    'inline_code',
+    delimiter: '`',
+  );
   if (inlineCode != null) return inlineCode;
 
   final strike = create(
@@ -337,7 +351,8 @@ NoteInlineMarkdownShortcut? detectNoteInlineMarkdownShortcut(
         !_isValidUnderscoreBoundary(text, boldItalic.start, caretOffset)) {
       return null;
     }
-    if (!_hasExactDelimiterRun(text, boldItalic.start, caretOffset, delimiter)) return null;
+    if (!_hasExactDelimiterRun(text, boldItalic.start, caretOffset, delimiter))
+      return null;
     return boldItalic;
   }
 
@@ -352,7 +367,8 @@ NoteInlineMarkdownShortcut? detectNoteInlineMarkdownShortcut(
         !_isValidUnderscoreBoundary(text, bold.start, caretOffset)) {
       return null;
     }
-    if (!_hasExactDelimiterRun(text, bold.start, caretOffset, delimiter)) return null;
+    if (!_hasExactDelimiterRun(text, bold.start, caretOffset, delimiter))
+      return null;
     return bold;
   }
 
@@ -388,11 +404,19 @@ bool _hasExactDelimiterRun(String text, int start, int end, String delimiter) {
     return false;
   }
   var before = 0;
-  for (var index = start - 1; index >= 0 && text.codeUnitAt(index) == marker; index--) {
+  for (
+    var index = start - 1;
+    index >= 0 && text.codeUnitAt(index) == marker;
+    index--
+  ) {
     before++;
   }
   var after = 0;
-  for (var index = end; index < text.length && text.codeUnitAt(index) == marker; index++) {
+  for (
+    var index = end;
+    index < text.length && text.codeUnitAt(index) == marker;
+    index++
+  ) {
     after++;
   }
   return before == 0 && after == 0;
@@ -429,7 +453,8 @@ bool _isWordCharacter(String value) {
 /// Recognizes an opening or closing fenced code marker immediately before
 /// Enter. Both backticks and tildes are accepted, including longer fences.
 NoteCodeFenceShortcut? detectNoteCodeFenceShortcut(String line) {
-  final match = RegExp(r'^ {0,3}(`{3,}|~{3,})([A-Za-z0-9_+#.-]*)$').firstMatch(line);
+  final match = RegExp(r'^ {0,3}(`{3,}|~{3,})([A-Za-z0-9_+#.-]*)$')
+      .firstMatch(line);
   if (match == null) return null;
   return NoteCodeFenceShortcut(
     language: match.group(2) ?? '',
@@ -448,7 +473,11 @@ bool isNoteMarkdownHorizontalRule(String line) {
 
 bool _isEscaped(String text, int offset) {
   var slashCount = 0;
-  for (var index = offset - 1; index >= 0 && text.codeUnitAt(index) == 0x5C; index--) {
+  for (
+    var index = offset - 1;
+    index >= 0 && text.codeUnitAt(index) == 0x5C;
+    index--
+  ) {
     slashCount++;
   }
   return slashCount.isOdd;
