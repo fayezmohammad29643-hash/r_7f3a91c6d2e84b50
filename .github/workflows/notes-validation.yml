@@ -1,6 +1,9 @@
 name: Observant Notes - consolidated validation
 
 on:
+  push:
+    branches:
+      - ci/phase-8-validation-20261211
   pull_request:
     branches:
       - main
