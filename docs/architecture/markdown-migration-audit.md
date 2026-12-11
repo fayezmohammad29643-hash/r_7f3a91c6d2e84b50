@@ -214,7 +214,7 @@ Therefore, the old Repository/Revision/Template/Attachment model references must
 
 ### 14.2 Removed legacy runtime and test artifacts
 
-The Phase 9 cleanup removes the old `NoteBlock` and `NoteDocument` models; Quill and Delta codecs; the block-based unified editor and reading view; Quill embed builders; the old block autosave journal/coordinator; the old block media resolver; block-based attachment reconciliation; and the clipboard importer that produced NoteBlock collections. Tests whose subject was those retired implementations are removed. Markdown engine/editor, repository, autosave, table-model, attachment, revision, transfer and derived-index tests remain the acceptance coverage for their Markdown-first replacements.
+The Phase 9 cleanup removes the old `NoteBlock` and `NoteDocument` models; Quill and Delta codecs; the block-based unified editor and reading view; Quill embed builders; the old block autosave journal/coordinator; the old block media resolver; block-based attachment reconciliation; and the clipboard importer that produced NoteBlock collections. Tests whose subject was those retired implementations are removed. Markdown engine/editor, repository, autosave, GFM table parsing/rendering, attachment, revision, transfer and derived-index tests remain the acceptance coverage for their Markdown-first replacements. The obsolete `NoteTableModel` helper and its `data_json`-shaped unit/stress tests are removed; tables are edited as ordinary Markdown source and remain parsed/rendered by the Markdown engine.
 
 The old revision compatibility getters that synthesized title/Blocks/attachment snapshots are also removed. The public editor route now accepts an explicit Markdown anchor ID rather than a legacy block ID.
 
@@ -235,3 +235,10 @@ The one-time development migration deliberately retains its legacy DROP/check st
 - No replacement block model, compatibility adapter, dual-write path or durable Markdown draft journal was introduced.
 - The existing Markdown specification remains the normative content contract.
 - Phase 10 is not claimed complete by this cleanup. Android/platform builds, performance measurements and the final end-to-end QA report remain the next phase.
+
+### 14.5 Remaining Phase 9 cleanup
+
+- Removed the no-op `removeIncomingReferencesForDeletedBlock` compatibility method. Current page deletion invalidates Markdown-derived references by page identity; there is no block-ID repository API.
+- Removed the obsolete `NoteTableModel` JSON helper and its unit/stress tests. GFM tables remain supported by the Markdown parser and renderer, and a widget test now verifies that a table is edited and autosaved as the exact Markdown source string.
+- The Phase 9 CI audit now searches tracked repository files for the legacy model, schema, repository API, Quill, and table-JSON identifiers. Each match is printed with its path and line and classified as migration cleanup, migration-test evidence, historical phase documentation, or current specification/audit documentation. Any unclassified runtime/source match fails CI.
+- `pubspec.yaml` has no direct Quill dependencies. This branch does not track `pubspec.lock`; CI additionally inspects the resolved Flutter dependency graph after `flutter pub get` to ensure neither `flutter_quill` nor `dart_quill_delta` is brought in transitively.

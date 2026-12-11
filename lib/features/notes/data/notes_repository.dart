@@ -2032,12 +2032,6 @@ class NotesRepository {
         await NoteReferenceIndex.isFullyCurrent(db);
   }
 
-  /// Retained for old repository call sites; references now derive from Markdown.
-  Future<String?> removeIncomingReferencesForDeletedBlock(
-    String blockId,
-  ) async {
-    return null;
-  }
 
   /// Deleting a note never rewrites another note's Markdown source.
   Future<void> removeIncomingReferencesForDeletedPage(String pageId) async {

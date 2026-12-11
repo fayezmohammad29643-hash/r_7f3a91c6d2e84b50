@@ -11,6 +11,8 @@ on:
       - 'test/features/notes/**'
       - 'docs/notes-*.md'
       - 'docs/phase-7-qa-matrix.md'
+      - 'docs/architecture/**'
+      - 'tool/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/notes-validation.yml'
@@ -42,6 +44,26 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Audit Markdown migration references
+        run: bash tool/audit_markdown_legacy_references.sh
+
+      - name: Verify the resolved dependency graph excludes Quill
+        run: |
+          flutter pub deps --json > "$RUNNER_TEMP/observant-pub-deps.json"
+          if grep -Eq '"name"[[:space:]]*:[[:space:]]*"(flutter_quill|dart_quill_delta)"' "$RUNNER_TEMP/observant-pub-deps.json"; then
+            echo "Legacy Quill package found in the resolved dependency graph."
+            exit 1
+          fi
+          if git ls-files --error-unmatch pubspec.lock >/dev/null 2>&1; then
+            if grep -Eq '^[[:space:]]+(flutter_quill|dart_quill_delta):' pubspec.lock; then
+              echo "Legacy Quill package found in tracked pubspec.lock."
+              exit 1
+            fi
+            echo "Tracked pubspec.lock contains no Quill packages."
+          else
+            echo "pubspec.lock is not tracked; the resolved dependency graph was checked instead."
+          fi
 
       - name: Verify changed Dart formatting
         env:

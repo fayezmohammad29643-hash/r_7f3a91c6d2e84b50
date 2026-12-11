@@ -121,6 +121,29 @@ void main() {
       expect(repository.savedBodies, isEmpty);
     });
 
+    testWidgets(
+      'edits a GFM table as Markdown source and autosaves the exact text',
+      (tester) async {
+        await openEditor(tester);
+        const markdown =
+            '| Item | Quantity |\n| --- | ---: |\n| Notebook | 2 |';
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        await tester.enterText(fieldFinder, markdown);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == markdown) break;
+        }
+
+        expect(repository.page?.contentMd, markdown);
+        expect(
+          tester.widget<TextField>(fieldFinder).controller!.text,
+          markdown,
+        );
+      },
+    );
     testWidgets('Undo and Redo restore source text edits', (tester) async {
       await openEditor(tester);
       final fieldFinder = find.byKey(
