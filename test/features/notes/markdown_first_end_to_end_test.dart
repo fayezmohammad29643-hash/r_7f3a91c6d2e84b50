@@ -20,398 +20,387 @@ import 'package:observant/features/notes/screens/note_markdown_editor_screen.dar
 void main() {
   setUpAll(sqfliteFfiInit);
 
-  testWidgets(
-    'real editor-to-SQLite journey keeps Markdown canonical across indexes, '
-    'attachments, revisions and bundle transfer',
-    (tester) async {
-      tester.view.physicalSize = const Size(1280, 1000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('real editor-to-SQLite journey keeps Markdown canonical across indexes, '
+      'attachments, revisions and bundle transfer', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      final temporaryDirectory = await Directory.systemTemp.createTemp(
-        'observant-markdown-first-e2e-',
+    final temporaryDirectory = await Directory.systemTemp.createTemp(
+      'observant-markdown-first-e2e-',
+    );
+    final documentsDirectory = Directory(
+      temporaryDirectory.path + '/documents',
+    );
+    final exportDirectory = Directory(temporaryDirectory.path + '/exports');
+    await documentsDirectory.create(recursive: true);
+
+    final database = await databaseFactoryFfi.openDatabase(
+      temporaryDirectory.path + '/notes.db',
+    );
+    try {
+      await database.execute('PRAGMA foreign_keys = ON');
+      await NotesSchema.create(database);
+      expect(await NotesSearchIndex.ensure(database), isTrue);
+      await NoteReferenceIndex.ensure(database);
+
+      final fileStore = NoteFileStore(
+        documentsDirectory: () async => documentsDirectory,
       );
-      final documentsDirectory = Directory(
-        temporaryDirectory.path + '/documents',
+      final repository = NotesRepository(
+        database: database,
+        noteFileStore: fileStore,
       );
-      final exportDirectory = Directory(temporaryDirectory.path + '/exports');
-      await documentsDirectory.create(recursive: true);
+      await repository.initialize();
+      print('PHASE10 E2E: repository initialized');
 
-      final database = await databaseFactoryFfi.openDatabase(
-        temporaryDirectory.path + '/notes.db',
+      final category = (await repository.getCategoryById(
+        NoteCategory.defaultJournalId,
+      ))!;
+      final target = await repository.createPage(
+        categoryId: category.id,
+        title: 'Target note',
+        contentMd: '# Target',
       );
-      try {
-        await database.execute('PRAGMA foreign_keys = ON');
-        await NotesSchema.create(database);
-        expect(await NotesSearchIndex.ensure(database), isTrue);
-        await NoteReferenceIndex.ensure(database);
+      const originalMarkdown =
+          '# Original source\n\nThis saved revision must be restorable.';
+      final source = await repository.createPage(
+        categoryId: category.id,
+        title: 'Journey note',
+        summary: 'Metadata remains independent.',
+        contentMd: originalMarkdown,
+      );
 
-        final fileStore = NoteFileStore(
-          documentsDirectory: () async => documentsDirectory,
-        );
-        final repository = NotesRepository(
-          database: database,
-          noteFileStore: fileStore,
-        );
-        await repository.initialize();
-        print('PHASE10 E2E: repository initialized');
+      final pdfBytes = <int>[
+        0x25,
+        0x50,
+        0x44,
+        0x46,
+        0x2D,
+        0x31,
+        0x2E,
+        0x37,
+        0x0A,
+        0x25,
+        0xE2,
+        0xE3,
+        0xCF,
+        0xD3,
+        0x0A,
+      ];
+      final markdown = [
+        '# رحلة Markdown-first',
+        'مرحبا بالعالم — Observant 😃',
+        'English text with e2ejourneysearchneedle.',
+        '- [ ] مراجعة الملاحظة',
+        '> [!NOTE]\n> احتفظ بالنص الأصلي كما كُتب.',
+        '| الحقل | القيمة |\n| --- | --- |\n| الحالة | جاهز |',
+        '[ملاحظة الهدف](observant://note/' + target.id + ')',
+        '[آية](observant://quran/ayah/s2%3Aa255)',
+        '[وثائق](https://example.com/guide)',
+        '#e2e-tag',
+      ].join('\n\n');
 
-        final category = (await repository.getCategoryById(
-          NoteCategory.defaultJournalId,
-        ))!;
-        final target = await repository.createPage(
-          categoryId: category.id,
-          title: 'Target note',
-          contentMd: '# Target',
-        );
-        const originalMarkdown =
-            '# Original source\n\nThis saved revision must be restorable.';
-        final source = await repository.createPage(
-          categoryId: category.id,
-          title: 'Journey note',
-          summary: 'Metadata remains independent.',
-          contentMd: originalMarkdown,
-        );
-
-        final pdfBytes = <int>[
-          0x25,
-          0x50,
-          0x44,
-          0x46,
-          0x2D,
-          0x31,
-          0x2E,
-          0x37,
-          0x0A,
-          0x25,
-          0xE2,
-          0xE3,
-          0xCF,
-          0xD3,
-          0x0A,
-        ];
-        final markdown = [
-          '# رحلة Markdown-first',
-          'مرحبا بالعالم — Observant 😃',
-          'English text with e2ejourneysearchneedle.',
-          '- [ ] مراجعة الملاحظة',
-          '> [!NOTE]\n> احتفظ بالنص الأصلي كما كُتب.',
-          '| الحقل | القيمة |\n| --- | --- |\n| الحالة | جاهز |',
-          '[ملاحظة الهدف](observant://note/' + target.id + ')',
-          '[آية](observant://quran/ayah/s2%3Aa255)',
-          '[وثائق](https://example.com/guide)',
-          '#e2e-tag',
-        ].join('\n\n');
-
-        Future<void> openEditor(
-          NotePage page, {
-          bool attachFile = false,
-        }) async {
-          await tester.pumpWidget(
-            MaterialApp(
-              home: NoteMarkdownEditorScreen(
-                category: category,
-                page: page,
-                repository: repository,
-                fileStore: fileStore,
-                pickFile: attachFile
-                    ? () async => PlatformFile(
-                        name: 'journey.pdf',
-                        size: pdfBytes.length,
-                        bytes: Uint8List.fromList(pdfBytes),
-                      )
-                    : null,
-              ),
+      Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: NoteMarkdownEditorScreen(
+              category: category,
+              page: page,
+              repository: repository,
+              fileStore: fileStore,
+              pickFile: attachFile
+                  ? () async => PlatformFile(
+                      name: 'journey.pdf',
+                      size: pdfBytes.length,
+                      bytes: Uint8List.fromList(pdfBytes),
+                    )
+                  : null,
             ),
-          );
-          await _waitForEditor(tester);
-        }
-
-        await openEditor(source);
-        print('PHASE10 E2E: editor opened');
-        final editor = find.byKey(
-          const ValueKey<String>('note-markdown-content-field'),
-        );
-        await tester.enterText(editor, markdown);
-
-        // Change Metadata while the source buffer is dirty. The subsequent
-        // content autosave must not write stale title/summary values back.
-        await repository.updatePageMetadata(
-          pageId: source.id,
-          title: 'Metadata changed during editing',
-          summary: 'Written independently of the Markdown source.',
-        );
-
-        print('PHASE10 E2E: metadata update returned');
-        var saved = await _waitForSavedMarkdown(
-          tester,
-          repository,
-          source.id,
-          markdown,
-        );
-        expect(saved.title, 'Metadata changed during editing');
-        expect(saved.summary, 'Written independently of the Markdown source.');
-        expect(saved.contentMd, markdown);
-        print('PHASE10 E2E: markdown autosaved');
-
-        expect(await repository.rebuildNoteIndex(source.id), isTrue);
-        final links = await repository.getLinks(source.id);
-        expect(
-          links.any(
-            (link) =>
-                link.targetType == 'obsidian_page' &&
-                link.targetId == target.id &&
-                link.metadata['status'] == 'resolved',
-          ),
-          isTrue,
-        );
-        expect(await repository.getPageBacklinks(target.id), hasLength(1));
-        print('PHASE10 E2E: references and backlinks indexed');
-        final searchResults = await repository.searchPageEntries(
-          'e2ejourneysearchneedle',
-        );
-        expect(
-          searchResults.map((entry) => entry.page.id),
-          contains(source.id),
-        );
-
-        await tester.tap(find.byTooltip('Preview'));
-        // A focused EditableText keeps its caret ticker active; use bounded
-        // frames instead of pumpAndSettle, which waits for every ticker.
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(
-          find.byKey(const ValueKey<String>('note-markdown-preview')),
-          findsOneWidget,
-        );
-        print('PHASE10 E2E: preview visible');
-        await tester.tap(find.byTooltip('Edit'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-
-        // Dispose the editor before restoring the historical source, then
-        // reopen it from the repository's current row.
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-
-        print('PHASE10 E2E: editor closed');
-        final revisions = await repository.getPageRevisions(source.id);
-        final originalRevision = revisions.firstWhere(
-          (revision) => revision.contentMd == originalMarkdown,
-        );
-        await repository.restorePageRevision(
-          pageId: source.id,
-          revisionId: originalRevision.id,
-        );
-        final restored = (await repository.getPageById(source.id))!;
-        expect(restored.contentMd, originalMarkdown);
-        expect(restored.title, 'Metadata changed during editing');
-        expect(
-          restored.summary,
-          'Written independently of the Markdown source.',
-        );
-        expect(restored.contentVersion, greaterThan(saved.contentVersion));
-
-        // Reopen the real editor after restore and save the intended journey
-        // source again, this time inserting a binary through its picker flow.
-        print('PHASE10 E2E: revision restored');
-        await openEditor(restored, attachFile: true);
-        await tester.enterText(
-          find.byKey(const ValueKey<String>('note-markdown-content-field')),
-          markdown,
-        );
-        saved = await _waitForSavedMarkdown(
-          tester,
-          repository,
-          source.id,
-          markdown,
-        );
-
-        await tester.tap(find.byTooltip('Attach file'));
-        NotePage? pageWithAttachment;
-        var attachments = await repository.getAttachments(source.id);
-        for (var attempt = 0; attempt < 24; attempt++) {
-          await tester.pump(const Duration(milliseconds: 100));
-          pageWithAttachment = await repository.getPageById(source.id);
-          attachments = await repository.getAttachments(source.id);
-          if (pageWithAttachment != null &&
-              attachments.length == 1 &&
-              pageWithAttachment.contentMd.contains(
-                'observant-attachment://' + attachments.single.id,
-              )) {
-            break;
-          }
-        }
-        expect(pageWithAttachment, isNotNull);
-        expect(attachments, hasLength(1));
-        final attachedPage = pageWithAttachment!;
-        final attachment = attachments.single;
-        expect(
-          attachedPage.contentMd,
-          contains('observant-attachment://' + attachment.id),
-        );
-
-        final resolver = NoteAttachmentResolver(
-          repository: repository,
-          fileStore: fileStore,
-        );
-        final resolution = await resolver.resolve(
-          pageId: source.id,
-          uri: 'observant-attachment://' + attachment.id,
-        );
-        expect(resolution.isResolved, isTrue);
-        expect(await File(resolution.filePath!).readAsBytes(), pdfBytes);
-        print('PHASE10 E2E: attachment stored and resolved');
-
-        // Templates omit attachment identities while preserving the rest of
-        // the source text as Markdown.
-        final template = await repository.createTemplate(
-          name: 'Journey template',
-          title: attachedPage.title,
-          summary: attachedPage.summary,
-          contentMd: attachedPage.contentMd,
-        );
-        expect(
-          template.contentMd,
-          isNot(contains('observant-attachment://' + attachment.id)),
-        );
-        final templatePage = await repository.createPageFromTemplate(
-          categoryId: category.id,
-          templateId: template.id,
-        );
-        expect(templatePage.contentMd, template.contentMd);
-        expect(templatePage.contentMd, contains('e2ejourneysearchneedle'));
-
-        print('PHASE10 E2E: Markdown template created');
-        final transfer = NoteTransferService(
-          repository: repository,
-          fileStore: fileStore,
-          exportDirectoryProvider: () async => exportDirectory,
-        );
-        final bundle = await transfer.exportBundle(
-          page: attachedPage,
-          attachments: await repository.getAttachments(source.id),
-        );
-        final imported = await transfer.importBundle(
-          bytes: await bundle.readAsBytes(),
-          categoryId: category.id,
-        );
-        final importedAttachments = await repository.getAttachments(
-          imported.page.id,
-        );
-        expect(imported.page.title, attachedPage.title);
-        expect(imported.page.summary, attachedPage.summary);
-        expect(imported.page.propertiesJson, attachedPage.propertiesJson);
-        expect(importedAttachments, hasLength(1));
-        expect(
-          imported.page.contentMd,
-          attachedPage.contentMd.replaceAll(
-            'observant-attachment://' + attachment.id,
-            'observant-attachment://' + importedAttachments.single.id,
           ),
         );
-        expect(
-          await File(importedAttachments.single.localPath).readAsBytes(),
-          pdfBytes,
-        );
+        await _waitForEditor(tester);
+      }
 
-        print('PHASE10 E2E: Observant bundle round-trip complete');
+      await openEditor(source);
+      print('PHASE10 E2E: editor opened');
+      final editor = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      await tester.enterText(editor, markdown);
 
-        // Deleting the target entity never mutates the source Markdown.
-        final sourceBeforeTargetDeletion = (await repository.getPageById(
-          source.id,
-        ))!.contentMd;
-        await repository.permanentlyDeletePage(target.id);
-        final sourceAfterTargetDeletion = (await repository.getPageById(
-          source.id,
-        ))!;
-        expect(sourceAfterTargetDeletion.contentMd, sourceBeforeTargetDeletion);
-        final brokenLinks = await repository.getLinks(source.id);
-        final brokenTarget = brokenLinks.singleWhere(
-          (link) => link.targetType == 'obsidian_page',
-        );
-        expect(brokenTarget.targetId, target.id);
-        expect(brokenTarget.metadata['status'], 'broken');
+      // Change Metadata while the source buffer is dirty. The subsequent
+      // content autosave must not write stale title/summary values back.
+      await repository.updatePageMetadata(
+        pageId: source.id,
+        title: 'Metadata changed during editing',
+        summary: 'Written independently of the Markdown source.',
+      );
 
-        // Delete every disposable projection and rebuild twice. The source
-        // rows and their content versions must remain unchanged.
-        print('PHASE10 E2E: target deletion preserved source and marked broken link');
-        final sourceVersionBeforeRebuild =
-            sourceAfterTargetDeletion.contentVersion;
-        await database.delete('note_pages_fts');
-        await database.delete('note_markdown_references');
-        await database.delete('note_index_state');
-        expect(await repository.rebuildAllNoteIndexes(), isTrue);
-        print('PHASE10 E2E: first full index rebuild complete');
+      print('PHASE10 E2E: metadata update returned');
+      var saved = await _waitForSavedMarkdown(
+        tester,
+        repository,
+        source.id,
+        markdown,
+      );
+      expect(saved.title, 'Metadata changed during editing');
+      expect(saved.summary, 'Written independently of the Markdown source.');
+      expect(saved.contentMd, markdown);
+      print('PHASE10 E2E: markdown autosaved');
 
-        final firstProjection = await _referenceProjection(database);
-        final firstSearch = await repository.searchPageEntries(
-          'e2ejourneysearchneedle',
-        );
-        expect(
-          firstSearch.map((entry) => entry.page.id),
-          containsAll([source.id, imported.page.id, templatePage.id]),
-        );
-        final rebuiltSource = (await repository.getPageById(source.id))!;
-        expect(rebuiltSource.contentMd, sourceBeforeTargetDeletion);
-        expect(rebuiltSource.contentVersion, sourceVersionBeforeRebuild);
+      expect(await repository.rebuildNoteIndex(source.id), isTrue);
+      final links = await repository.getLinks(source.id);
+      expect(
+        links.any(
+          (link) =>
+              link.targetType == 'obsidian_page' &&
+              link.targetId == target.id &&
+              link.metadata['status'] == 'resolved',
+        ),
+        isTrue,
+      );
+      expect(await repository.getPageBacklinks(target.id), hasLength(1));
+      print('PHASE10 E2E: references and backlinks indexed');
+      final searchResults = await repository.searchPageEntries(
+        'e2ejourneysearchneedle',
+      );
+      expect(searchResults.map((entry) => entry.page.id), contains(source.id));
 
-        expect(await repository.rebuildAllNoteIndexes(), isTrue);
-        print('PHASE10 E2E: second full index rebuild complete');
-        expect(await _referenceProjection(database), firstProjection);
-        final secondSearch = await repository.searchPageEntries(
-          'e2ejourneysearchneedle',
-        );
-        expect(
-          secondSearch.map((entry) => entry.page.id).toSet(),
-          firstSearch.map((entry) => entry.page.id).toSet(),
-        );
-        final linksAfterRepeat = await repository.getLinks(source.id);
-        expect(
-          linksAfterRepeat
-              .singleWhere((link) => link.targetType == 'obsidian_page')
-              .metadata['status'],
-          'broken',
-        );
+      await tester.tap(find.byTooltip('Preview'));
+      // A focused EditableText keeps its caret ticker active; use bounded
+      // frames instead of pumpAndSettle, which waits for every ticker.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.byKey(const ValueKey<String>('note-markdown-preview')),
+        findsOneWidget,
+      );
+      print('PHASE10 E2E: preview visible');
+      await tester.tap(find.byTooltip('Edit'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-        // Final SQLite contract: one Markdown body column per note, revision
-        // and template, with no Block table or attachment-to-Block foreign key.
-        final tableNames = (await database.rawQuery(
-          "SELECT name FROM sqlite_master WHERE type = 'table'",
-        )).map((row) => row['name']?.toString() ?? '').toSet();
-        expect(tableNames, isNot(contains('note_blocks')));
+      // Dispose the editor before restoring the historical source, then
+      // reopen it from the repository's current row.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
 
-        Future<Set<String>> columns(String table) async =>
-            (await database.rawQuery('PRAGMA table_info($table)'))
-                .map((row) => row['name']?.toString() ?? '')
-                .toSet();
+      print('PHASE10 E2E: editor closed');
+      final revisions = await repository.getPageRevisions(source.id);
+      final originalRevision = revisions.firstWhere(
+        (revision) => revision.contentMd == originalMarkdown,
+      );
+      await repository.restorePageRevision(
+        pageId: source.id,
+        revisionId: originalRevision.id,
+      );
+      final restored = (await repository.getPageById(source.id))!;
+      expect(restored.contentMd, originalMarkdown);
+      expect(restored.title, 'Metadata changed during editing');
+      expect(restored.summary, 'Written independently of the Markdown source.');
+      expect(restored.contentVersion, greaterThan(saved.contentVersion));
 
-        expect(
-          await columns('note_pages'),
-          containsAll(['content_md', 'content_version', 'properties_json']),
-        );
-        final revisionColumns = await columns('note_revisions');
-        expect(revisionColumns, contains('content_md'));
-        expect(revisionColumns, isNot(contains('blocks_json')));
-        final templateColumns = await columns('note_templates');
-        expect(templateColumns, contains('content_md'));
-        expect(templateColumns, isNot(contains('blocks_json')));
-        final attachmentColumns = await columns('note_attachments');
-        expect(attachmentColumns, isNot(contains('block_id')));
-        expect(await database.rawQuery('PRAGMA foreign_key_check'), isEmpty);
-        print('PHASE10 E2E: SQLite contract and foreign keys verified');
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        if (database.isOpen) await database.close();
-        if (await temporaryDirectory.exists()) {
-          await temporaryDirectory.delete(recursive: true);
+      // Reopen the real editor after restore and save the intended journey
+      // source again, this time inserting a binary through its picker flow.
+      print('PHASE10 E2E: revision restored');
+      await openEditor(restored, attachFile: true);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        markdown,
+      );
+      saved = await _waitForSavedMarkdown(
+        tester,
+        repository,
+        source.id,
+        markdown,
+      );
+
+      await tester.tap(find.byTooltip('Attach file'));
+      NotePage? pageWithAttachment;
+      var attachments = await repository.getAttachments(source.id);
+      for (var attempt = 0; attempt < 24; attempt++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        pageWithAttachment = await repository.getPageById(source.id);
+        attachments = await repository.getAttachments(source.id);
+        if (pageWithAttachment != null &&
+            attachments.length == 1 &&
+            pageWithAttachment.contentMd.contains(
+              'observant-attachment://' + attachments.single.id,
+            )) {
+          break;
         }
       }
-    },
-    timeout: const Timeout(Duration(minutes: 2)),
-  );
+      expect(pageWithAttachment, isNotNull);
+      expect(attachments, hasLength(1));
+      final attachedPage = pageWithAttachment!;
+      final attachment = attachments.single;
+      expect(
+        attachedPage.contentMd,
+        contains('observant-attachment://' + attachment.id),
+      );
+
+      final resolver = NoteAttachmentResolver(
+        repository: repository,
+        fileStore: fileStore,
+      );
+      final resolution = await resolver.resolve(
+        pageId: source.id,
+        uri: 'observant-attachment://' + attachment.id,
+      );
+      expect(resolution.isResolved, isTrue);
+      expect(await File(resolution.filePath!).readAsBytes(), pdfBytes);
+      print('PHASE10 E2E: attachment stored and resolved');
+
+      // Templates omit attachment identities while preserving the rest of
+      // the source text as Markdown.
+      final template = await repository.createTemplate(
+        name: 'Journey template',
+        title: attachedPage.title,
+        summary: attachedPage.summary,
+        contentMd: attachedPage.contentMd,
+      );
+      expect(
+        template.contentMd,
+        isNot(contains('observant-attachment://' + attachment.id)),
+      );
+      final templatePage = await repository.createPageFromTemplate(
+        categoryId: category.id,
+        templateId: template.id,
+      );
+      expect(templatePage.contentMd, template.contentMd);
+      expect(templatePage.contentMd, contains('e2ejourneysearchneedle'));
+
+      print('PHASE10 E2E: Markdown template created');
+      final transfer = NoteTransferService(
+        repository: repository,
+        fileStore: fileStore,
+        exportDirectoryProvider: () async => exportDirectory,
+      );
+      final bundle = await transfer.exportBundle(
+        page: attachedPage,
+        attachments: await repository.getAttachments(source.id),
+      );
+      final imported = await transfer.importBundle(
+        bytes: await bundle.readAsBytes(),
+        categoryId: category.id,
+      );
+      final importedAttachments = await repository.getAttachments(
+        imported.page.id,
+      );
+      expect(imported.page.title, attachedPage.title);
+      expect(imported.page.summary, attachedPage.summary);
+      expect(imported.page.propertiesJson, attachedPage.propertiesJson);
+      expect(importedAttachments, hasLength(1));
+      expect(
+        imported.page.contentMd,
+        attachedPage.contentMd.replaceAll(
+          'observant-attachment://' + attachment.id,
+          'observant-attachment://' + importedAttachments.single.id,
+        ),
+      );
+      expect(
+        await File(importedAttachments.single.localPath).readAsBytes(),
+        pdfBytes,
+      );
+
+      print('PHASE10 E2E: Observant bundle round-trip complete');
+
+      // Deleting the target entity never mutates the source Markdown.
+      final sourceBeforeTargetDeletion = (await repository.getPageById(
+        source.id,
+      ))!.contentMd;
+      await repository.permanentlyDeletePage(target.id);
+      final sourceAfterTargetDeletion = (await repository.getPageById(
+        source.id,
+      ))!;
+      expect(sourceAfterTargetDeletion.contentMd, sourceBeforeTargetDeletion);
+      final brokenLinks = await repository.getLinks(source.id);
+      final brokenTarget = brokenLinks.singleWhere(
+        (link) => link.targetType == 'obsidian_page',
+      );
+      expect(brokenTarget.targetId, target.id);
+      expect(brokenTarget.metadata['status'], 'broken');
+
+      // Delete every disposable projection and rebuild twice. The source
+      // rows and their content versions must remain unchanged.
+      print(
+        'PHASE10 E2E: target deletion preserved source and marked broken link',
+      );
+      final sourceVersionBeforeRebuild =
+          sourceAfterTargetDeletion.contentVersion;
+      await database.delete('note_pages_fts');
+      await database.delete('note_markdown_references');
+      await database.delete('note_index_state');
+      expect(await repository.rebuildAllNoteIndexes(), isTrue);
+      print('PHASE10 E2E: first full index rebuild complete');
+
+      final firstProjection = await _referenceProjection(database);
+      final firstSearch = await repository.searchPageEntries(
+        'e2ejourneysearchneedle',
+      );
+      expect(
+        firstSearch.map((entry) => entry.page.id),
+        containsAll([source.id, imported.page.id, templatePage.id]),
+      );
+      final rebuiltSource = (await repository.getPageById(source.id))!;
+      expect(rebuiltSource.contentMd, sourceBeforeTargetDeletion);
+      expect(rebuiltSource.contentVersion, sourceVersionBeforeRebuild);
+
+      expect(await repository.rebuildAllNoteIndexes(), isTrue);
+      print('PHASE10 E2E: second full index rebuild complete');
+      expect(await _referenceProjection(database), firstProjection);
+      final secondSearch = await repository.searchPageEntries(
+        'e2ejourneysearchneedle',
+      );
+      expect(
+        secondSearch.map((entry) => entry.page.id).toSet(),
+        firstSearch.map((entry) => entry.page.id).toSet(),
+      );
+      final linksAfterRepeat = await repository.getLinks(source.id);
+      expect(
+        linksAfterRepeat
+            .singleWhere((link) => link.targetType == 'obsidian_page')
+            .metadata['status'],
+        'broken',
+      );
+
+      // Final SQLite contract: one Markdown body column per note, revision
+      // and template, with no Block table or attachment-to-Block foreign key.
+      final tableNames = (await database.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      )).map((row) => row['name']?.toString() ?? '').toSet();
+      expect(tableNames, isNot(contains('note_blocks')));
+
+      Future<Set<String>> columns(String table) async =>
+          (await database.rawQuery('PRAGMA table_info($table)'))
+              .map((row) => row['name']?.toString() ?? '')
+              .toSet();
+
+      expect(
+        await columns('note_pages'),
+        containsAll(['content_md', 'content_version', 'properties_json']),
+      );
+      final revisionColumns = await columns('note_revisions');
+      expect(revisionColumns, contains('content_md'));
+      expect(revisionColumns, isNot(contains('blocks_json')));
+      final templateColumns = await columns('note_templates');
+      expect(templateColumns, contains('content_md'));
+      expect(templateColumns, isNot(contains('blocks_json')));
+      final attachmentColumns = await columns('note_attachments');
+      expect(attachmentColumns, isNot(contains('block_id')));
+      expect(await database.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      print('PHASE10 E2E: SQLite contract and foreign keys verified');
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      if (database.isOpen) await database.close();
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
+      }
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
 
 Future<void> _waitForEditor(WidgetTester tester) async {
