@@ -36,9 +36,7 @@ void main() {
       final documentsDirectory = Directory(
         temporaryDirectory.path + '/documents',
       );
-      final exportDirectory = Directory(
-        temporaryDirectory.path + '/exports',
-      );
+      final exportDirectory = Directory(temporaryDirectory.path + '/exports');
       await documentsDirectory.create(recursive: true);
 
       final database = await databaseFactoryFfi.openDatabase(
@@ -77,8 +75,21 @@ void main() {
         );
 
         final pdfBytes = <int>[
-          0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37, 0x0A,
-          0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A,
+          0x25,
+          0x50,
+          0x44,
+          0x46,
+          0x2D,
+          0x31,
+          0x2E,
+          0x37,
+          0x0A,
+          0x25,
+          0xE2,
+          0xE3,
+          0xCF,
+          0xD3,
+          0x0A,
         ];
         final markdown = [
           '# رحلة Markdown-first',
@@ -138,10 +149,7 @@ void main() {
           markdown,
         );
         expect(saved.title, 'Metadata changed during editing');
-        expect(
-          saved.summary,
-          'Written independently of the Markdown source.',
-        );
+        expect(saved.summary, 'Written independently of the Markdown source.');
         expect(saved.contentMd, markdown);
 
         expect(await repository.rebuildNoteIndex(source.id), isTrue);
@@ -296,11 +304,13 @@ void main() {
         );
 
         // Deleting the target entity never mutates the source Markdown.
-        final sourceBeforeTargetDeletion =
-            (await repository.getPageById(source.id))!.contentMd;
+        final sourceBeforeTargetDeletion = (await repository.getPageById(
+          source.id,
+        ))!.contentMd;
         await repository.permanentlyDeletePage(target.id);
-        final sourceAfterTargetDeletion =
-            (await repository.getPageById(source.id))!;
+        final sourceAfterTargetDeletion = (await repository.getPageById(
+          source.id,
+        ))!;
         expect(sourceAfterTargetDeletion.contentMd, sourceBeforeTargetDeletion);
         final brokenLinks = await repository.getLinks(source.id);
         final brokenTarget = brokenLinks.singleWhere(
@@ -341,9 +351,9 @@ void main() {
         );
         final linksAfterRepeat = await repository.getLinks(source.id);
         expect(
-          linksAfterRepeat.singleWhere(
-            (link) => link.targetType == 'obsidian_page',
-          ).metadata['status'],
+          linksAfterRepeat
+              .singleWhere((link) => link.targetType == 'obsidian_page')
+              .metadata['status'],
           'broken',
         );
 

@@ -66,9 +66,6 @@ jobs:
             echo "pubspec.lock is not tracked; the resolved dependency graph was checked instead."
           fi
 
-      - name: Diagnostic — show formatted Phase 10 test
-        run: dart format --output=show test/features/notes/markdown_first_end_to_end_test.dart
-
       - name: Verify changed Dart formatting
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
