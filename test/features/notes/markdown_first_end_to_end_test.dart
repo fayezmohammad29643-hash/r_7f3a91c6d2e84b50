@@ -178,26 +178,14 @@ void main() {
                       required String pageId,
                       required String folder,
                       required int maxBytes,
-                    }) async {
-                      // Widget tests use FakeAsync for frame/timer control.
-                      // Run picker file-system I/O through the test binding's
-                      // real async zone so directory creation and file writes
-                      // complete before the editor resumes its callback.
-                      final stored = await tester.runAsync(
-                        () => fileStore.storePlatformFile(
-                          pickedFile: pickedFile,
-                          pageId: pageId,
-                          folder: folder,
-                          maxBytes: maxBytes,
-                        ),
-                      );
-                      if (stored == null) {
-                        throw StateError(
-                          'The attachment store did not complete in the widget test.',
-                        );
-                      }
-                      return stored;
-                    }
+                    }) => Zone.root.run(
+                      () => fileStore.storePlatformFile(
+                        pickedFile: pickedFile,
+                        pageId: pageId,
+                        folder: folder,
+                        maxBytes: maxBytes,
+                      ),
+                    )
                   : null,
             ),
           ),
@@ -329,7 +317,18 @@ void main() {
       expect(saved.contentMd, markdown);
 
       // Start media insertion only after the editor visibly completes the
-      // previous source write.
+      // previous source write. The picker callback deliberately runs in the
+      // root zone for real file I/O; create its owning page directory outside
+      // WidgetTest's FakeAsync zone so recursive directory creation is not
+      // coupled to the fake timer scheduler. NoteFileStore still creates the
+      // final attachments subdirectory itself.
+      final pageMediaDirectory = Directory(
+        documentsDirectory.path + '/notes/pages/' + source.id,
+      );
+      await _runOutsideFakeAsyncVoid(
+        tester,
+        () => pageMediaDirectory.create(recursive: true),
+      );
       await tester.tap(find.byTooltip('Attach file'));
       await _waitForEditorTextContains(tester, 'observant-attachment://');
       await _waitForEditorSavedState(tester);
