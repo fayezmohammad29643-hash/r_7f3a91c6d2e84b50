@@ -686,7 +686,15 @@ Future<void> _waitForEditorSavedState(WidgetTester tester) async {
   final saving = find.text('Saving…');
   final failed = find.text('Save failed');
   for (var attempt = 0; attempt < 80; attempt++) {
+    // Advance the editor's debounce timers in FakeAsync, then yield to the
+    // real event loop. SQLite/FFI work is intentionally launched outside
+    // WidgetTest's fake zone; pumping frames alone does not complete its I/O
+    // Future and can make teardown close the database while a save is active.
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
     if (find.text('Saved').evaluate().isNotEmpty) return;
     if (failed.evaluate().isNotEmpty) break;
   }
