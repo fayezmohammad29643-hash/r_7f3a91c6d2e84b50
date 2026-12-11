@@ -175,7 +175,12 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
                 ),
                 if (templates.isEmpty)
                   Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 12),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      20,
+                      4,
+                      20,
+                      12,
+                    ),
                     child: Text(
                       _t(
                         'لا توجد قوالب محفوظة بعد. يمكنك البدء بأحد القوالب الجاهزة.',
@@ -193,10 +198,8 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    onTap: () => Navigator.pop(
-                      sheetContext,
-                      'saved:${template.id}',
-                    ),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, 'saved:${template.id}'),
                   ),
                 const Divider(),
                 Padding(
@@ -215,10 +218,8 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    onTap: () => Navigator.pop(
-                      sheetContext,
-                      'preset:${preset.id}',
-                    ),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, 'preset:${preset.id}'),
                   ),
               ],
             ),
