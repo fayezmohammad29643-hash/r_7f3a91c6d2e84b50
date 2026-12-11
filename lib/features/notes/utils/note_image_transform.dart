@@ -3,7 +3,7 @@ import 'dart:ui' show Offset;
 
 /// Pure, non-destructive transforms for an image embed inside a note.
 /// The original image file is never rewritten; only these display values are
-/// persisted in the NoteBlock data map.
+/// returned to the Markdown-backed editor for its current image source.
 class NoteImageTransform {
   const NoteImageTransform._();
 
