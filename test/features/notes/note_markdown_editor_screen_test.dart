@@ -1,0 +1,638 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:observant/features/notes/data/note_file_store.dart';
+import 'package:observant/features/notes/data/notes_repository.dart';
+import 'package:observant/features/notes/models/note_attachment.dart';
+import 'package:observant/features/notes/models/note_category.dart';
+import 'package:observant/features/notes/models/note_page.dart';
+import 'package:observant/features/notes/models/note_revision.dart';
+import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
+import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
+
+void main() {
+  group('NoteMarkdownEditorScreen', () {
+    late _MemoryNotesRepository repository;
+    late NoteCategory category;
+
+    setUp(() {
+      repository = _MemoryNotesRepository();
+      repository.failMarkdownSave = false;
+      category = NoteCategory(
+        id: NoteCategory.defaultJournalId,
+        name: NoteCategory.defaultJournalName,
+        createdAt: DateTime.utc(2026, 12, 10),
+        updatedAt: DateTime.utc(2026, 12, 10),
+      );
+    });
+
+    Future<void> openEditor(
+      WidgetTester tester, {
+      NotePage? page,
+      NoteMarkdownImagePicker? pickImage,
+      NoteMarkdownFilePicker? pickFile,
+      NoteMarkdownImageStore? storeImage,
+      NoteMarkdownPlatformFileStore? storePlatformFile,
+      String? initialAnchorId,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NoteMarkdownEditorScreen(
+            category: category,
+            page: page,
+            repository: repository,
+            pickImage: pickImage,
+            pickFile: pickFile,
+            storeImage: storeImage,
+            storePlatformFile: storePlatformFile,
+            initialAnchorId: initialAnchorId,
+          ),
+        ),
+      );
+      final editorFinder = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await tester.pump();
+        if (editorFinder.evaluate().isNotEmpty) return;
+      }
+      fail('Markdown editor did not finish loading.');
+    }
+
+    testWidgets('offers Markdown and bundle transfer actions', (tester) async {
+      await openEditor(tester);
+      await tester.tap(find.byTooltip('Import and export'));
+      await tester.pumpAndSettle();
+      expect(find.text('Export Markdown'), findsOneWidget);
+      expect(find.text('Export Observant bundle'), findsOneWidget);
+      expect(find.text('Import Markdown'), findsOneWidget);
+      expect(find.text('Import Observant bundle'), findsOneWidget);
+    });
+
+    testWidgets('opens the editor at the requested Markdown anchor', (
+      tester,
+    ) async {
+      final now = DateTime.utc(2026, 12, 10);
+      final page = NotePage(
+        id: 'markdown-anchor-navigation-page',
+        categoryId: category.id,
+        title: 'Anchor navigation',
+        contentMd: 'First paragraph.\n\nSecond paragraph.\n^target-section',
+        contentVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+      );
+      repository.page = page;
+
+      await openEditor(tester, page: page, initialAnchorId: 'target-section');
+
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+      );
+      expect(
+        field.controller!.selection.baseOffset,
+        'First paragraph.\n\nSecond paragraph.\n^target-section'.length,
+      );
+      expect(repository.savedBodies, isEmpty);
+    });
+
+    testWidgets('edits source Markdown and autosaves to the repository', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      const markdown = '# Heading\n\nمرحبا **Observant**.';
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        markdown,
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await tester.pump();
+        if (repository.page?.contentMd == markdown) break;
+      }
+
+      expect(repository.page, isNotNull);
+      expect(repository.page!.contentMd, markdown);
+      expect(repository.page!.contentVersion, 1);
+      expect(repository.savedBodies, isEmpty);
+    });
+
+    testWidgets('Undo and Redo restore source text edits', (tester) async {
+      await openEditor(tester);
+      final fieldFinder = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      await tester.enterText(fieldFinder, 'First');
+      await tester.pump();
+      await tester.enterText(fieldFinder, 'Second');
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Undo'));
+      await tester.pump();
+      final field = tester.widget<TextField>(fieldFinder);
+      expect(field.controller!.text, 'First');
+
+      await tester.tap(find.byTooltip('Redo'));
+      await tester.pump();
+      expect(field.controller!.text, 'Second');
+    });
+
+    testWidgets('Arabic input resolves the editor direction to RTL', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: MaterialApp(
+            home: NoteMarkdownEditorScreen(
+              category: category,
+              repository: repository,
+            ),
+          ),
+        ),
+      );
+      final fieldFinder = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await tester.pump();
+        if (fieldFinder.evaluate().isNotEmpty) break;
+      }
+      await tester.enterText(fieldFinder, 'مرحبا Observant');
+      await tester.pump();
+      final field = tester.widget<TextField>(fieldFinder);
+      expect(field.textDirection, TextDirection.rtl);
+    });
+
+    testWidgets('lifecycle pause flushes the latest Markdown source', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      const markdown = 'Saved on lifecycle pause';
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        markdown,
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await tester.pump();
+        if (repository.page?.contentMd == markdown) break;
+      }
+      expect(repository.page?.contentMd, markdown);
+    });
+
+    testWidgets('failed save keeps the editor open with its source intact', (
+      tester,
+    ) async {
+      repository.failMarkdownSave = true;
+      final now = DateTime.utc(2026, 12, 10);
+      final existingPage = NotePage(
+        id: 'markdown-save-failure-page',
+        categoryId: category.id,
+        title: 'Existing note',
+        contentMd: '',
+        contentVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+      );
+      repository.page = existingPage;
+      await openEditor(tester, page: existingPage);
+      const markdown = '# Keep this text';
+      final fieldFinder = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      await tester.enterText(fieldFinder, markdown);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+
+      expect(fieldFinder, findsOneWidget);
+      expect(tester.widget<TextField>(fieldFinder).controller!.text, markdown);
+      expect(find.text('Save failed'), findsOneWidget);
+    });
+
+    testWidgets(
+      'revision history restores Markdown without changing metadata',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10, 12);
+        final page = NotePage(
+          id: 'markdown-revision-page',
+          categoryId: category.id,
+          title: 'Revision metadata',
+          summary: 'Must remain unchanged',
+          contentMd: 'Current Markdown source',
+          contentVersion: 4,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        repository.revisions = [
+          NoteRevision(
+            id: 'markdown-revision-2',
+            pageId: page.id,
+            revisionNumber: 2,
+            contentMd: '# Restored Markdown source',
+            createdAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ];
+
+        await openEditor(tester, page: page);
+        await tester.tap(find.byTooltip('Revision history'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Markdown revision 2'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
+        await tester.pumpAndSettle();
+
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        );
+        expect(field.controller!.text, '# Restored Markdown source');
+        expect(repository.page!.contentMd, '# Restored Markdown source');
+        expect(repository.page!.contentVersion, 5);
+        expect(repository.page!.title, 'Revision metadata');
+        expect(repository.page!.summary, 'Must remain unchanged');
+      },
+    );
+
+    testWidgets(
+      'image insertion stores a page-owned attachment and Markdown URI',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-image-page',
+          categoryId: category.id,
+          title: 'Image note',
+          contentMd: '',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        String? storedPageId;
+        String? storedFolder;
+        String? storedName;
+
+        await openEditor(
+          tester,
+          page: page,
+          pickImage: () async =>
+              XFile('/picked/diagram.png', name: 'diagram.png'),
+          storeImage:
+              ({
+                required sourcePath,
+                required pageId,
+                required folder,
+                required originalName,
+                required maxBytes,
+              }) async {
+                storedPageId = pageId;
+                storedFolder = folder;
+                storedName = originalName;
+                return StoredNoteFile(
+                  path: '/managed/$pageId/$originalName',
+                  sizeBytes: 4,
+                  mimeType: 'image/png',
+                );
+              },
+        );
+
+        await tester.tap(find.byTooltip('Insert image'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 650));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page!.contentMd.contains('observant-attachment://')) {
+            break;
+          }
+        }
+
+        expect(storedPageId, page.id);
+        expect(storedFolder, 'images');
+        expect(storedName, 'diagram.png');
+        expect(
+          repository.page!.contentMd,
+          matches(RegExp(r'!\[diagram\.png\]\(observant-attachment://[^)]+\)')),
+        );
+        expect(repository.savedAttachments, hasLength(1));
+        expect(repository.savedAttachments.single.pageId, page.id);
+        expect(repository.savedAttachments.single.fileName, 'diagram.png');
+      },
+    );
+
+    testWidgets('file insertion stores an attachment and Markdown link URI', (
+      tester,
+    ) async {
+      final now = DateTime.utc(2026, 12, 10);
+      final page = NotePage(
+        id: 'markdown-file-page',
+        categoryId: category.id,
+        title: 'File note',
+        contentMd: '',
+        contentVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+      );
+      repository.page = page;
+      String? storedPageId;
+      String? storedFolder;
+
+      await openEditor(
+        tester,
+        page: page,
+        pickFile: () async => PlatformFile(
+          name: 'report.pdf',
+          size: 8,
+          bytes: Uint8List.fromList([37, 80, 68, 70, 45, 49, 46, 55]),
+        ),
+        storePlatformFile:
+            ({
+              required pickedFile,
+              required pageId,
+              required folder,
+              required maxBytes,
+            }) async {
+              storedPageId = pageId;
+              storedFolder = folder;
+              return StoredNoteFile(
+                path: '/managed/$pageId/${pickedFile.name}',
+                sizeBytes: pickedFile.size,
+                mimeType: 'application/pdf',
+              );
+            },
+      );
+
+      await tester.tap(find.byTooltip('Attach file'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await tester.pump();
+        if (repository.page!.contentMd.contains('observant-attachment://')) {
+          break;
+        }
+      }
+
+      expect(storedPageId, page.id);
+      expect(storedFolder, 'attachments');
+      expect(
+        repository.page!.contentMd,
+        matches(RegExp(r'\[report\.pdf\]\(observant-attachment://[^)]+\)')),
+      );
+      expect(repository.savedAttachments, hasLength(1));
+      expect(repository.savedAttachments.single.mimeType, 'application/pdf');
+    });
+
+    testWidgets('find and replace edits the Markdown source buffer', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      final bodyFinder = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      await tester.enterText(bodyFinder, 'alpha beta alpha');
+      await tester.tap(find.byTooltip('Find and replace'));
+      await tester.pumpAndSettle();
+
+      final findField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == 'Find',
+      );
+      final replaceField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == 'Replace with',
+      );
+      await tester.enterText(findField, 'alpha');
+      await tester.enterText(replaceField, 'gamma');
+      await tester.tap(find.widgetWithText(FilledButton, 'Replace all'));
+      await tester.pump();
+
+      expect(
+        tester.widget<TextField>(bodyFinder).controller!.text,
+        'gamma beta gamma',
+      );
+    });
+
+    testWidgets('toolbar formats selected source as Markdown', (tester) async {
+      await openEditor(tester);
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+      );
+      final controller = field.controller!;
+      controller.value = const TextEditingValue(
+        text: 'selected',
+        selection: TextSelection(baseOffset: 0, extentOffset: 8),
+      );
+      await tester.tap(find.byTooltip('Bold'));
+      await tester.pump();
+      expect(controller.text, '**selected**');
+    });
+
+    testWidgets('preview is derived from the same Markdown buffer', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      const markdown = '# Preview heading\n\n**Bold text**';
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        markdown,
+      );
+      await tester.tap(find.byTooltip('Preview'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(
+        find.byKey(const ValueKey<String>('note-markdown-preview')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        findsNothing,
+      );
+      expect(find.text('Preview heading'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Edit'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+      );
+      expect(field.controller!.text, markdown);
+    });
+
+    testWidgets('legacy editor route name delegates to Markdown editor', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NotePageEditorScreen(
+            category: category,
+            repository: repository,
+          ),
+        ),
+      );
+      final editorFinder = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await tester.pump();
+        if (editorFinder.evaluate().isNotEmpty) break;
+      }
+      expect(editorFinder, findsOneWidget);
+      expect(find.byType(NoteMarkdownEditorScreen), findsOneWidget);
+    });
+  });
+
+  test('continues Markdown list markers on Enter and exits empty items', () {
+    const formatter = MarkdownAutoIndentFormatter();
+    final listResult = formatter.formatEditUpdate(
+      const TextEditingValue(
+        text: '- Item',
+        selection: TextSelection.collapsed(offset: 6),
+      ),
+      const TextEditingValue(
+        text: '- Item\n',
+        selection: TextSelection.collapsed(offset: 7),
+      ),
+    );
+    expect(listResult.text, '- Item\n- ');
+
+    final exitResult = formatter.formatEditUpdate(
+      const TextEditingValue(
+        text: '- ',
+        selection: TextSelection.collapsed(offset: 2),
+      ),
+      const TextEditingValue(
+        text: '- \n',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    expect(exitResult.text, '\n');
+    expect(exitResult.selection.extentOffset, 0);
+  });
+}
+
+class _MemoryNotesRepository extends NotesRepository {
+  NotePage? page;
+  List<NoteRevision> revisions = <NoteRevision>[];
+  bool failMarkdownSave = false;
+  final List<String> savedBodies = <String>[];
+  final List<NoteAttachment> savedAttachments = <NoteAttachment>[];
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<NotePage?> getPageById(String pageId) async =>
+      page?.id == pageId ? page : null;
+
+  @override
+  Future<List<NoteRevision>> getPageRevisions(
+    String pageId, {
+    int limit = 20,
+    int offset = 0,
+  }) async => revisions
+      .where((revision) => revision.pageId == pageId)
+      .skip(offset)
+      .take(limit)
+      .toList(growable: false);
+
+  @override
+  Future<void> restorePageRevision({
+    required String pageId,
+    required String revisionId,
+  }) async {
+    final current = page;
+    if (current == null || current.id != pageId) {
+      throw StateError('Test note not found.');
+    }
+    final revision = revisions.firstWhere(
+      (candidate) => candidate.id == revisionId,
+    );
+    page = current.copyWith(
+      contentMd: revision.contentMd,
+      contentVersion: current.contentVersion + 1,
+      updatedAt: DateTime.utc(2026, 12, 10),
+    );
+  }
+
+  @override
+  Future<NotePage> createPage({
+    required String categoryId,
+    String title = '',
+    String? summary,
+    String contentMd = '',
+    String propertiesJson =
+        '{"version":1,"aliases":[],"properties":[],"tags":[]}',
+    String? coverLocalPath,
+    DateTime? entryDate,
+  }) async {
+    final now = DateTime.utc(2026, 12, 10);
+    page = NotePage(
+      id: 'markdown-editor-test-page',
+      categoryId: categoryId,
+      title: title.trim(),
+      summary: summary,
+      propertiesJson: propertiesJson,
+      contentMd: contentMd,
+      coverLocalPath: coverLocalPath,
+      entryDate: entryDate,
+      createdAt: now,
+      updatedAt: now,
+    );
+    return page!;
+  }
+
+  @override
+  Future<NotePage> updatePageMetadata({
+    required String pageId,
+    required String title,
+    String? summary,
+  }) async {
+    final current = page;
+    if (current == null || current.id != pageId) {
+      throw StateError('Test note not found.');
+    }
+    page = current.copyWith(
+      title: title.trim(),
+      summary: summary,
+      clearSummary: summary == null,
+      updatedAt: DateTime.utc(2026, 12, 10),
+    );
+    return page!;
+  }
+
+  @override
+  Future<NotePage> saveMarkdownContent({
+    required String pageId,
+    required String contentMd,
+    required int expectedContentVersion,
+    List<NoteAttachment> attachments = const [],
+  }) async {
+    if (failMarkdownSave) throw StateError('simulated Markdown save failure');
+    final current = page;
+    if (current == null || current.id != pageId) {
+      throw StateError('Test note not found.');
+    }
+    if (current.contentMd == contentMd) return current;
+    if (current.contentVersion != expectedContentVersion) {
+      throw StateError('Unexpected test content version.');
+    }
+    page = current.copyWith(
+      contentMd: contentMd,
+      contentVersion: current.contentVersion + 1,
+      updatedAt: DateTime.utc(2026, 12, 10),
+    );
+    savedBodies.add(contentMd);
+    savedAttachments
+      ..clear()
+      ..addAll(attachments);
+    return page!;
+  }
+}

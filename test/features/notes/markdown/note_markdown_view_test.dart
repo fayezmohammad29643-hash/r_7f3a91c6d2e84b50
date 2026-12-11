@@ -1,0 +1,199 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
+import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
+import 'package:observant/features/notes/markdown/note_markdown_renderer.dart';
+
+void main() {
+  const engine = NoteMarkdownEngine();
+
+  testWidgets('renders Markdown AST without changing its source', (
+    tester,
+  ) async {
+    const source =
+        '# Heading\n\nA **bold** paragraph.\n\n> [!NOTE] Detail\n> Callout body.';
+    final document = engine.parse(source);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NoteMarkdownView(document: document),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(RichText), findsWidgets);
+    expect(document.source, source);
+  });
+
+  testWidgets('uses inert placeholders for remote images and unsafe HTML', (
+    tester,
+  ) async {
+    const source =
+        '![Remote diagram](https://example.com/diagram.png)\n\n'
+        '<script>run()</script>';
+    final document = engine.parse(source);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NoteMarkdownView(document: document),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(Image), findsNothing);
+    expect(find.byType(RichText), findsWidgets);
+    expect(find.textContaining('Remote diagram'), findsWidgets);
+  });
+
+  testWidgets('isolates inline code as LTR inside an RTL paragraph', (
+    tester,
+  ) async {
+    const source = 'مرحبا بك في الملاحظة `code_value`.';
+    final document = engine.parse(source);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NoteMarkdownView(document: document),
+          ),
+        ),
+      ),
+    );
+
+    final directions = tester
+        .widgetList<Directionality>(find.byType(Directionality))
+        .map((widget) => widget.textDirection)
+        .toSet();
+    expect(directions, contains(TextDirection.rtl));
+    expect(directions, contains(TextDirection.ltr));
+    expect(find.text('code_value'), findsOneWidget);
+  });
+
+  testWidgets('stops recursive self-embeds and shows a finite fallback', (
+    tester,
+  ) async {
+    const source = '![Self](observant://note/note_self)';
+    final document = engine.parse(source);
+    var embedBuilderCalls = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NoteMarkdownView(
+            document: document,
+            currentNoteId: 'note_self',
+            embedBuilder: (context, reference, stack, depth) {
+              embedBuilderCalls++;
+              return const Text('Should not be built');
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(embedBuilderCalls, 0);
+    expect(find.textContaining('Cycle'), findsOneWidget);
+    expect(find.text('Should not be built'), findsNothing);
+  });
+
+  testWidgets('dispatches only validated Markdown link references', (
+    tester,
+  ) async {
+    const source = '[Target](observant://note/page_42)';
+    final document = engine.parse(source);
+    final opened = <String>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NoteMarkdownView(
+            document: document,
+            onOpenReference: (reference) => opened.add(reference.targetId),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Target'));
+    expect(opened, ['page_42']);
+  });
+
+  testWidgets('renders collapsible callout and toggle affordances', (
+    tester,
+  ) async {
+    const source =
+        '> [!WARNING]- Review\n> Callout body.\n\n'
+        '<details>\n<summary>More</summary>\n\nToggle body.\n\n</details>';
+    final document = engine.parse(source);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NoteMarkdownView(document: document),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(ExpansionTile), findsNWidgets(2));
+    expect(find.text('Review'), findsOneWidget);
+    expect(find.text('More'), findsOneWidget);
+  });
+  testWidgets('does not activate reserved Project references', (tester) async {
+    const source =
+        '[Project](observant://project/project_1) and ![Project embed](observant://project/project_2)';
+    final document = engine.parse(source);
+    final opened = <String>[];
+    expect(
+      document.references.every(
+        (reference) => reference.status == NoteMarkdownReferenceStatus.reserved,
+      ),
+      isTrue,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NoteMarkdownView(
+            document: document,
+            onOpenReference: (reference) => opened.add(reference.targetId),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Project'));
+    await tester.tap(find.text('[Project embed]'));
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('delegates attachment links and embeds to injected resolver', (
+    tester,
+  ) async {
+    const source =
+        '![Diagram](observant-attachment://asset_image) and '
+        '[PDF](observant-attachment://asset_pdf)';
+    final document = engine.parse(source);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NoteMarkdownView(
+            document: document,
+            attachmentBuilder: (context, reference) =>
+                Text('resolved:${reference.targetId}'),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('resolved:asset_image'), findsOneWidget);
+    expect(find.text('resolved:asset_pdf'), findsOneWidget);
+  });
+}

@@ -1,0 +1,57 @@
+name: Observant Notes - consolidated validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'lib/core/database/**'
+      - 'lib/features/notes/**'
+      - 'test/core/database/**'
+      - 'test/features/notes/**'
+      - 'docs/notes-*.md'
+      - 'docs/phase-7-qa-matrix.md'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/notes-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: observant-notes-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  notes-quality:
+    name: Format, analyze and full Flutter test suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify changed Phase 8 formatting
+        run: |
+          dart format --output=none --set-exit-if-changed \
+            lib/features/notes/data/note_transfer_service.dart \
+            lib/features/notes/data/notes_repository.dart \
+            lib/features/notes/screens/note_category_screen.dart \
+            lib/features/notes/screens/note_markdown_editor_screen.dart \
+            test/features/notes/note_transfer_service_test.dart
+
+      - name: Analyze the complete Flutter application
+        run: flutter analyze --no-pub
+
+      - name: Run the complete Flutter test suite
+        run: flutter test --no-pub --reporter expanded

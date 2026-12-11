@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Copies of note attachments made right before they are opened. -->
+    <cache-path
+        name="note_open"
+        path="note_open/" />
+</paths>

@@ -1,0 +1,72 @@
+# ============================================================================
+# FILE: .github/workflows/cleanup_all_runs.yml
+# Description: سير عمل مخصص ومستقل لمسح وتطهير جميع الـ Workflow Runs والـ Artifacts السابقة
+# ============================================================================
+
+name: Purge All Workflow Runs
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    name: Delete All Historical Runs and Artifacts
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # -----------------------------------------------------------------------
+      # 1. حذف جميع الـ Artifacts المتراكمة في الحساب لتصفير مساحة الـ 500MB
+      # -----------------------------------------------------------------------
+      - name: Delete All Artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Starting purge of all artifacts..."
+          gh api -H "Accept: application/vnd.github+json" \
+            "/repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq ".artifacts[].id" | while read -r artifact_id; do
+              if [ -n "$artifact_id" ]; then
+                echo "Deleting artifact: $artifact_id"
+                gh api -X DELETE "/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id" || true
+              fi
+          done
+          echo "Artifacts purge completed."
+
+      # -----------------------------------------------------------------------
+      # 2. حذف جميع الـ Runs السابقة في المستودع (لتنظيف الـ 357 تشغيل بالكامل)
+      # -----------------------------------------------------------------------
+      - name: Delete All Previous Runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Starting purge of all workflow runs..."
+          current_run_id="$GITHUB_RUN_ID"
+
+          # تكرار الحذف حتى تنتهي جميع الصفحات
+          while true; do
+            run_ids=$(gh run list --limit 100 --json databaseId -q '.[].databaseId')
+            
+            # إن لم يعد هناك تشغيلات متبقية سوى هذا التشغيل، نتوقف
+            has_other_runs=false
+            for r_id in $run_ids; do
+              if [ -n "$r_id" ] && [ "$r_id" != "$current_run_id" ]; then
+                has_other_runs=true
+                echo "Deleting workflow run: $r_id"
+                gh run delete "$r_id" || true
+              fi
+            done
+
+            if [ "$has_other_runs" = false ]; then
+              echo "No more older runs found."
+              break
+            fi
+            sleep 1
+          done
+          echo "All previous runs have been successfully cleared!"

@@ -1,0 +1,168 @@
+name: Apply project patch
+run-name: Apply ${{ inputs.patch_zip }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_zip:
+        description: ZIP file name committed at the repository root
+        required: true
+        default: Observant-patch-20261018.zip
+        type: string
+      commit_message:
+        description: Commit message for the applied changes
+        required: true
+        default: Apply project patch
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-project-patch-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apply-patch:
+    name: Validate, back up, and apply patch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Validate patch ZIP name
+        env:
+          PATCH_ZIP_INPUT: ${{ inputs.patch_zip }}
+          COMMIT_MESSAGE_INPUT: ${{ inputs.commit_message }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$PATCH_ZIP_INPUT" || "$PATCH_ZIP_INPUT" != "$(basename -- "$PATCH_ZIP_INPUT")" || "$PATCH_ZIP_INPUT" != *.zip ]]; then
+            echo "Enter only a ZIP filename located at the repository root." >&2
+            exit 1
+          fi
+          if [[ ! -f "$GITHUB_WORKSPACE/$PATCH_ZIP_INPUT" ]]; then
+            echo "Patch ZIP not found at repository root: $PATCH_ZIP_INPUT" >&2
+            echo "Commit and push the ZIP before running this workflow." >&2
+            exit 1
+          fi
+          if [[ -z "$COMMIT_MESSAGE_INPUT" || "$COMMIT_MESSAGE_INPUT" == *$'\n'* || "$COMMIT_MESSAGE_INPUT" == *$'\r'* ]]; then
+            echo "Commit message must be a non-empty single line." >&2
+            exit 1
+          fi
+          printf 'PATCH_ZIP=%s\n' "$PATCH_ZIP_INPUT" >> "$GITHUB_ENV"
+          printf 'COMMIT_MESSAGE=%s\n' "$COMMIT_MESSAGE_INPUT" >> "$GITHUB_ENV"
+
+      - name: Safely extract and validate patch package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_WORKSPACE/$PATCH_ZIP" "$RUNNER_TEMP/project-patch" <<'PY'
+          import pathlib
+          import stat
+          import sys
+          import zipfile
+
+          archive = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2]).resolve()
+          destination.mkdir(parents=True, exist_ok=False)
+
+          with zipfile.ZipFile(archive) as zf:
+              members = zf.infolist()
+              if not members:
+                  raise SystemExit("Patch ZIP is empty.")
+              for item in members:
+                  name = item.filename
+                  if not name or "\\" in name or name.startswith("/"):
+                      raise SystemExit(f"Unsafe ZIP path: {name!r}")
+                  parts = name.rstrip("/").split("/")
+                  if any(part in ("", ".", "..") for part in parts):
+                      raise SystemExit(f"Unsafe ZIP path: {name!r}")
+                  if ":" in parts[0]:
+                      raise SystemExit(f"Unsafe ZIP path: {name!r}")
+                  mode = (item.external_attr >> 16) & 0o170000
+                  if mode == stat.S_IFLNK:
+                      raise SystemExit(f"Symbolic links are not allowed in patch ZIPs: {name}")
+                  target = (destination / pathlib.PurePosixPath(name)).resolve()
+                  if target != destination and destination not in target.parents:
+                      raise SystemExit(f"ZIP path escapes extraction folder: {name}")
+              zf.extractall(destination)
+
+          for required in ("PATCH_MANIFEST.yml", "apply_patch.py", "README_PATCH.txt"):
+              if not (destination / required).is_file():
+                  raise SystemExit(f"Required patch file is missing: {required}")
+          if not (destination / "payload").is_dir():
+              raise SystemExit("The patch package has no payload/ directory.")
+          print(f"Patch package validated: {archive.name}")
+          PY
+          echo "PATCH_BUNDLE=$RUNNER_TEMP/project-patch" >> "$GITHUB_ENV"
+
+      - name: Verify project root
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$GITHUB_WORKSPACE/pubspec.yaml" || {
+            echo "pubspec.yaml was not found. Run this workflow in the Flutter project repository." >&2
+            exit 1
+          }
+
+      - name: List affected paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_project_patch.py" \
+            --root "$GITHUB_WORKSPACE" \
+            --bundle "$PATCH_BUNDLE" \
+            --list-paths > "$RUNNER_TEMP/patch-paths.txt"
+          test -s "$RUNNER_TEMP/patch-paths.txt"
+          echo "Files in the patch manifest:"
+          cat "$RUNNER_TEMP/patch-paths.txt"
+
+      - name: Preview all operations without changing files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_project_patch.py" \
+            --root "$GITHUB_WORKSPACE" \
+            --bundle "$PATCH_BUNDLE" \
+            --dry-run
+
+      - name: Apply patch and create backups first
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_project_patch.py" \
+            --root "$GITHUB_WORKSPACE" \
+            --bundle "$PATCH_BUNDLE" \
+            --apply --yes
+
+      - name: Upload backup as a workflow artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: project-patch-backup-${{ github.run_id }}
+          path: .patch_backups/**
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Commit the patched files
+        shell: bash
+        env:
+          COMMIT_MESSAGE: ${{ inputs.commit_message }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            git add -A -- "$path"
+          done < "$RUNNER_TEMP/patch-paths.txt"
+
+          if git diff --cached --quiet; then
+            echo "No file changes to commit. The patch may already be applied."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "$COMMIT_MESSAGE"
+          git push

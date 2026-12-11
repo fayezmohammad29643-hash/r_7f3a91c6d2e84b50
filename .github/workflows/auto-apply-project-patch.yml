@@ -1,0 +1,258 @@
+name: Auto apply project patch
+run-name: Apply project-patch.zip and start APK build
+
+on:
+  push:
+    paths:
+      - 'project-patch.zip'
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - Apply project patch
+    types:
+      - completed
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-apply-project-patch-${{ github.repository }}-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  apply-and-build:
+    name: Validate patch, apply changes, remove ZIP, and dispatch APK build
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the latest commit on the affected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
+          fetch-depth: 0
+
+      - name: Detect project-patch.zip
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f "$GITHUB_WORKSPACE/project-patch.zip" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "Found project-patch.zip; automation will validate it."
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No project-patch.zip exists on this branch; nothing to apply."
+          fi
+
+      - name: Safely extract and validate the patch package
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_WORKSPACE/project-patch.zip" "$RUNNER_TEMP/project-patch-${GITHUB_RUN_ID}" <<'PY'
+          import pathlib
+          import stat
+          import sys
+          import zipfile
+
+          archive = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2]).resolve()
+          required = {"PATCH_MANIFEST.yml", "apply_patch.py", "README_PATCH.txt", "payload"}
+          destination.mkdir(parents=True, exist_ok=False)
+
+          with zipfile.ZipFile(archive) as zf:
+              members = zf.infolist()
+              if not members:
+                  raise SystemExit("Patch ZIP is empty.")
+
+              seen = set()
+              top_level = set()
+              for item in members:
+                  name = item.filename
+                  if not name or "\\" in name or name.startswith("/"):
+                      raise SystemExit(f"Unsafe ZIP path: {name!r}")
+                  parts = name.rstrip("/").split("/")
+                  if any(part in ("", ".", "..") for part in parts):
+                      raise SystemExit(f"Unsafe ZIP path: {name!r}")
+                  if ":" in parts[0]:
+                      raise SystemExit(f"Unsafe ZIP path: {name!r}")
+                  if name in seen:
+                      raise SystemExit(f"Duplicate ZIP entry: {name!r}")
+                  seen.add(name)
+                  top_level.add(parts[0])
+                  mode = (item.external_attr >> 16) & 0o170000
+                  if mode == stat.S_IFLNK:
+                      raise SystemExit(f"Symbolic links are not allowed: {name}")
+                  target = (destination / pathlib.PurePosixPath(name)).resolve()
+                  if target != destination and destination not in target.parents:
+                      raise SystemExit(f"ZIP path escapes extraction folder: {name}")
+
+              if top_level != required:
+                  raise SystemExit(
+                      "Patch ZIP must contain exactly PATCH_MANIFEST.yml, apply_patch.py, "
+                      "README_PATCH.txt, and payload/ at its root. "
+                      f"Found: {sorted(top_level)}"
+                  )
+              for filename in ("PATCH_MANIFEST.yml", "apply_patch.py", "README_PATCH.txt"):
+                  info = zf.getinfo(filename)
+                  if info.is_dir():
+                      raise SystemExit(f"Required component is not a file: {filename}")
+              payload_info = zf.getinfo("payload/") if "payload/" in zf.namelist() else None
+              if payload_info is not None and not payload_info.is_dir():
+                  raise SystemExit("payload/ must be a directory.")
+              if not any(name.startswith("payload/") and not name.endswith("/") for name in zf.namelist()):
+                  raise SystemExit("payload/ must contain at least one file.")
+              zf.extractall(destination)
+
+          if not (destination / "payload").is_dir():
+              raise SystemExit("The patch package has no payload/ directory.")
+          print(f"Validated patch package: {archive.name}")
+          PY
+          echo "PATCH_BUNDLE=$RUNNER_TEMP/project-patch-${GITHUB_RUN_ID}" >> "$GITHUB_ENV"
+
+      - name: List affected paths and protect automation files
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_project_patch.py" \
+            --root "$GITHUB_WORKSPACE" \
+            --bundle "$PATCH_BUNDLE" \
+            --list-paths > "$RUNNER_TEMP/patch-paths.txt"
+          test -s "$RUNNER_TEMP/patch-paths.txt"
+          for protected_path in \
+            '.github/workflows/auto-apply-project-patch.yml' \
+            'project-patch.zip'; do
+            if grep -Fxq "$protected_path" "$RUNNER_TEMP/patch-paths.txt"; then
+              echo "::error::Patch packages may not modify the automation workflow or project-patch.zip." >&2
+              exit 1
+            fi
+          done
+          echo "Patch targets:"
+          cat "$RUNNER_TEMP/patch-paths.txt"
+
+      - name: Detect whether this exact patch was already applied
+        if: steps.detect.outputs.present == 'true'
+        id: state
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_WORKSPACE" "$PATCH_BUNDLE" "$GITHUB_WORKSPACE/.github/scripts/apply_project_patch.py" <<'PY' >> "$GITHUB_OUTPUT"
+          import hashlib
+          import importlib.util
+          import pathlib
+          import sys
+
+          root = pathlib.Path(sys.argv[1]).resolve()
+          bundle = pathlib.Path(sys.argv[2]).resolve()
+          script_path = pathlib.Path(sys.argv[3]).resolve()
+          spec = importlib.util.spec_from_file_location("project_patch_tools", script_path)
+          if spec is None or spec.loader is None:
+              raise SystemExit("Could not load the repository patch validator.")
+          tools = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(tools)
+          manifest = tools.load_manifest(bundle / "PATCH_MANIFEST.yml")
+          operations = manifest.get("operations")
+          if not isinstance(operations, list) or not operations:
+              raise SystemExit("No valid operations found in PATCH_MANIFEST.yml.")
+
+          def digest(path: pathlib.Path) -> str:
+              value = hashlib.sha256()
+              with path.open("rb") as stream:
+                  for block in iter(lambda: stream.read(1024 * 1024), b""):
+                      value.update(block)
+              return value.hexdigest()
+
+          already_applied = True
+          for operation in operations:
+              action = operation.get("action")
+              target_rel = tools.safe_relative(operation.get("path"), "manifest target")
+              tools.ensure_not_sensitive(target_rel)
+              target = tools.resolve_without_symlinks(root, target_rel, "manifest target")
+              if action in ("add", "replace"):
+                  payload_rel = tools.safe_relative(operation.get("payload"), "manifest payload")
+                  payload = tools.resolve_without_symlinks(bundle, payload_rel, "manifest payload")
+                  if not payload.is_file() or not target.is_file() or digest(payload) != digest(target):
+                      already_applied = False
+                      break
+              elif action == "delete":
+                  if target.exists():
+                      already_applied = False
+                      break
+              else:
+                  raise SystemExit(f"Unsupported operation in manifest: {action!r}")
+
+          print(f"already_applied={'true' if already_applied else 'false'}")
+          PY
+          cat "$GITHUB_OUTPUT" | tail -n 1
+
+      - name: Preview operations without changing files
+        if: steps.detect.outputs.present == 'true' && steps.state.outputs.already_applied != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_project_patch.py" \
+            --root "$GITHUB_WORKSPACE" \
+            --bundle "$PATCH_BUNDLE" \
+            --dry-run
+
+      - name: Apply patch and create backups first
+        if: steps.detect.outputs.present == 'true' && steps.state.outputs.already_applied != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_project_patch.py" \
+            --root "$GITHUB_WORKSPACE" \
+            --bundle "$PATCH_BUNDLE" \
+            --apply --yes
+
+      - name: Upload patch backup as an artifact
+        if: always() && steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-patch-backup-${{ github.run_id }}
+          path: .patch_backups/**
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Commit applied paths and delete project-patch.zip
+        if: success() && steps.detect.outputs.present == 'true'
+        env:
+          TARGET_BRANCH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            # A manifest target can be absent and untracked when a delete has
+            # already been applied in the worktree. Only stage paths that Git
+            # can actually resolve; this avoids fatal pathspec errors while
+            # preserving normal staging for existing and tracked deletions.
+            if [[ -e "$path" || -L "$path" ]] || git ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
+              git add -A -- "$path"
+            else
+              echo "::notice::Skipping absent and untracked patch target: $path"
+            fi
+          done < "$RUNNER_TEMP/patch-paths.txt"
+
+          # Delete the uploaded archive only after validation and patch application succeeded.
+          git rm -- project-patch.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Apply project patch and remove project-patch.zip"
+          git push origin "HEAD:${TARGET_BRANCH}"
+          echo "project-patch.zip has been removed from the branch after successful application."
+
+      - name: Start Build Observant APK workflow
+        if: success() && steps.detect.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          TARGET_BRANCH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh workflow run build_apk.yml --repo "$GH_REPOSITORY" --ref "$TARGET_BRANCH"
+          echo "Started Build Observant APK for branch $TARGET_BRANCH after removing project-patch.zip."

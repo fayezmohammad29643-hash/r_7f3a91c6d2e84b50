@@ -1,0 +1,143 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/data/note_markdown_autosave_coordinator.dart';
+
+void main() {
+  group('NoteMarkdownAutosaveCoordinator', () {
+    test('debounces edits and persists only the latest source', () async {
+      var source = 'first';
+      final persisted = <String>[];
+      final coordinator = NoteMarkdownAutosaveCoordinator<String>(
+        captureSnapshot: () => source,
+        persistSnapshot: (snapshot) async => persisted.add(snapshot),
+        debounce: const Duration(milliseconds: 35),
+        maxWait: const Duration(milliseconds: 150),
+      );
+      addTearDown(coordinator.dispose);
+
+      coordinator.markDirty();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      source = 'latest';
+      coordinator.markDirty();
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+
+      expect(persisted, ['latest']);
+      expect(coordinator.isDirty, isFalse);
+    });
+
+    test('max wait persists during continuous edits', () async {
+      var source = 'initial';
+      final persisted = <String>[];
+      final coordinator = NoteMarkdownAutosaveCoordinator<String>(
+        captureSnapshot: () => source,
+        persistSnapshot: (snapshot) async => persisted.add(snapshot),
+        debounce: const Duration(milliseconds: 100),
+        maxWait: const Duration(milliseconds: 55),
+      );
+      addTearDown(coordinator.dispose);
+
+      coordinator.markDirty();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      source = 'edit 1';
+      coordinator.markDirty();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      source = 'edit 2';
+      coordinator.markDirty();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(persisted, contains('edit 2'));
+      expect(coordinator.isDirty, isFalse);
+    });
+
+    test(
+      'serializes an in-flight write and drains a newer generation afterward',
+      () async {
+        final firstStarted = Completer<void>();
+        final releaseFirst = Completer<void>();
+        var source = 'first';
+        var activeWrites = 0;
+        var maxConcurrent = 0;
+        final persisted = <String>[];
+        final coordinator = NoteMarkdownAutosaveCoordinator<String>(
+          captureSnapshot: () => source,
+          debounce: const Duration(hours: 1),
+          maxWait: const Duration(hours: 1),
+          persistSnapshot: (snapshot) async {
+            activeWrites++;
+            if (activeWrites > maxConcurrent) maxConcurrent = activeWrites;
+            if (snapshot == 'first') {
+              firstStarted.complete();
+              await releaseFirst.future;
+            }
+            persisted.add(snapshot);
+            activeWrites--;
+          },
+        );
+        addTearDown(coordinator.dispose);
+
+        coordinator.markDirty();
+        final flush = coordinator.flush();
+        await firstStarted.future.timeout(const Duration(seconds: 2));
+        source = 'second';
+        coordinator.markDirty();
+        releaseFirst.complete();
+        await flush.timeout(const Duration(seconds: 2));
+
+        expect(persisted, ['first', 'second']);
+        expect(maxConcurrent, 1);
+        expect(coordinator.isDirty, isFalse);
+      },
+    );
+
+    test('keeps failed source dirty and retries transient failures', () async {
+      var attempts = 0;
+      final persisted = <String>[];
+      final coordinator = NoteMarkdownAutosaveCoordinator<String>(
+        captureSnapshot: () => 'source retained in controller',
+        debounce: const Duration(hours: 1),
+        maxWait: const Duration(hours: 1),
+        retryBase: const Duration(milliseconds: 10),
+        retryMaximum: const Duration(milliseconds: 20),
+        persistSnapshot: (snapshot) async {
+          attempts++;
+          if (attempts == 1) throw StateError('transient SQLite failure');
+          persisted.add(snapshot);
+        },
+      );
+      addTearDown(coordinator.dispose);
+
+      coordinator.markDirty();
+      await expectLater(coordinator.flush(), throwsA(isA<StateError>()));
+      expect(coordinator.isDirty, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(attempts, 2);
+      expect(persisted, ['source retained in controller']);
+      expect(coordinator.isDirty, isFalse);
+    });
+
+    test(
+      'does not auto-retry a non-retriable content-version conflict',
+      () async {
+        var attempts = 0;
+        final coordinator = NoteMarkdownAutosaveCoordinator<String>(
+          captureSnapshot: () => 'local source',
+          debounce: const Duration(hours: 1),
+          maxWait: const Duration(hours: 1),
+          shouldRetry: (_) => false,
+          persistSnapshot: (snapshot) async {
+            attempts++;
+            throw StateError('version conflict');
+          },
+        );
+        addTearDown(coordinator.dispose);
+
+        coordinator.markDirty();
+        await expectLater(coordinator.flush(), throwsA(isA<StateError>()));
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        expect(attempts, 1);
+        expect(coordinator.isDirty, isTrue);
+      },
+    );
+  });
+}

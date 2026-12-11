@@ -1,0 +1,99 @@
+# ============================================================================
+# FILE: pubspec.yaml
+# إعدادات مشروع ملتزم واعتمادياته الأساسية.
+# ============================================================================
+
+name: observant
+description: "A complete, offline-first prayer times application with live countdown, Hijri calendar, smart reminders, and comprehensive Holy Quran suite."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.13.0 <4.0.0'
+  flutter: '>=3.47.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.2
+  markdown: ^7.3.1
+  crypto: ^3.0.8
+  archive: ^4.7.1
+
+  # إدارة الحالة والخدمات المساعدة
+  provider: ^6.1.2
+  shared_preferences: ^2.3.5
+  path_provider: ^2.1.5
+  http: ^1.2.2
+  file_picker: ^10.3.10
+  image_picker: ^1.2.4
+  share_plus: ^10.1.2
+  pdf: ^3.13.1
+  url_launcher: ^6.3.3
+
+  # فك ضغط نصوص التفسير المضغوطة (Brotli Pure Dart Decoder)
+  brotli: ^0.6.0
+
+  # محرك قواعد البيانات المحلية (Offline User Data, Cities & Holy Quran)
+  sqflite: ^2.4.1
+  path: ^1.9.1
+
+  # المزامنة السحابية
+  supabase_flutter: ^2.8.3
+
+  # مواقيت الصلاة والتقويم الهجري
+  adhan: ^2.0.0-nullsafety.1
+  hijri: ^3.0.0
+
+  # الموقع الجغرافي وحساس البوصلة
+  geolocator: ^13.0.4
+  geocoding: ^5.0.0
+  flutter_compass: ^0.8.1
+
+  # التنبيهات والإشعارات المحلية
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.1
+
+  # مشغل التلاوة الصوتية للأذان والقرآن الكريم
+  audioplayers: ^6.1.1
+
+  cupertino_icons: ^1.0.8
+  material_symbols_icons: ^4.2960.0
+
+  # محرك تحرير الملاحظات الموحد (Delta-based)
+  flutter_quill: ^11.6.0
+  dart_quill_delta: ^10.0.0
+
+  # Rich document rendering: TeX mathematics and native Mermaid diagrams/charts.
+  flutter_math_fork: ^0.7.4
+  mermaid_flutter: ^0.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  sqflite_common_ffi: ^2.4.7
+
+
+flutter:
+  uses-material-design: true
+
+  # مسارات الأصول المحلية للبيانات الثابتة والصوتيات
+  assets:
+    - assets/data/
+    - assets/audio/
+
+  # خط واجهة التطبيق المتغير؛ ملف واحد يدعم الأوزان 100–800
+  fonts:
+    - family: PlaypenSansArabic
+      fonts:
+        - asset: assets/fonts/PlaypenSansArabic.ttf
+
+  # تسجيل خط الرسم العثماني المعتمد لحفص بشكل مستقل عن خط الواجهة
+    - family: UthmanicHafs
+      fonts:
+        - asset: assets/data/uthmanic-hafs-v22.ttf

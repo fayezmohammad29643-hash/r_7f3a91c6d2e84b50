@@ -1,0 +1,443 @@
+# ============================================================================
+# FILE: .github/workflows/build_apk.yml
+# Description: سير بناء APK ‏32-bit لتطبيق ملتزم
+# ============================================================================
+
+name: Build Observant APK
+
+on:
+  # Run validation automatically for direct changes to the production branch.
+  push:
+    # Keep continuous integration focused on the single active update branch.
+    branches:
+      - updates
+
+  # Keep manual runs available for ad-hoc builds and verification.
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Android 32-bit Release APK
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Free space before Android SDK/NDK setup. This APK build does not use
+      # emulators or Android system images; preserve platforms, build-tools and NDKs.
+      - name: Free disk space for Android NDK
+        run: |
+          echo "Disk space before cleanup:"
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          ANDROID_SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          sudo rm -rf "$ANDROID_SDK_DIR/system-images" "$ANDROID_SDK_DIR/emulator"
+          sudo apt-get clean
+          echo "Disk space after cleanup:"
+          df -h /
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      # إعداد كاش Gradle لتسريع البناء
+      - name: Gradle Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          cache: true
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+
+      - name: Setup Android Configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/data assets/audio
+          touch assets/audio/.gitkeep assets/data/.gitkeep
+
+          cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml || true
+          widget_test_preexisted=false
+          if [[ -f test/widget_test.dart ]]; then
+            widget_test_preexisted=true
+          fi
+
+          # --empty skips Flutter's default app widget-test template. The
+          # project owns its own ObservantApp entry point and test suite.
+          flutter create --empty --platforms=android .
+
+          # Guard against Flutter recreating the historical MyApp template
+          # test in a checkout that does not contain that file.
+          if [[ "$widget_test_preexisted" == "false" && -f test/widget_test.dart ]]; then
+            echo "::error::Flutter generated test/widget_test.dart even though it was absent from the checkout. Refusing to analyze a synthetic MyApp test." >&2
+            exit 1
+          fi
+
+          cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml || true
+
+          # Pin Android build tool versions for a reproducible Flutter release build.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          settings_candidates = [
+              Path("android/settings.gradle.kts"),
+              Path("android/settings.gradle"),
+          ]
+          settings_path = next((p for p in settings_candidates if p.exists()), None)
+          if settings_path is None:
+              raise SystemExit("Flutter did not generate Android settings.gradle")
+
+          text = settings_path.read_text(encoding="utf-8")
+          versions = {
+              "com.android.application": "8.11.1",
+              "org.jetbrains.kotlin.android": "2.3.20",
+          }
+          for plugin, version in versions.items():
+              pattern = (
+                  rf'(id\s*\(?\s*["\']{re.escape(plugin)}["\']'
+                  rf'\s*\)?\s+version\s+["\'])[^"\']+'
+                  rf'(["\']\s+apply\s+false)'
+              )
+              text, count = re.subn(pattern, rf'\g<1>{version}\2', text)
+              if count != 1:
+                  raise SystemExit(
+                      f"Could not pin {plugin} in {settings_path}; matches={count}"
+                  )
+          settings_path.write_text(text, encoding="utf-8")
+
+          wrapper_path = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          if not wrapper_path.exists():
+              raise SystemExit("Flutter did not generate Gradle wrapper properties")
+          wrapper_text = wrapper_path.read_text(encoding="utf-8")
+          wrapper_text, count = re.subn(
+              r"^distributionUrl=.*$",
+              r"distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-all.zip",
+              wrapper_text,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          if count != 1:
+              raise SystemExit("Could not pin the Gradle wrapper distribution URL")
+          wrapper_path.write_text(wrapper_text, encoding="utf-8")
+          print("Pinned Android Gradle Plugin 8.11.1, Kotlin 2.3.20, Gradle 8.14.3")
+          PY
+
+          cat << 'EOF' >> android/gradle.properties
+          android.useAndroidX=true
+          android.enableJetifier=true
+          android.suppressUnsupportedCompileSdk=36
+          org.gradle.jvmargs=-Xmx3072M -Dfile.encoding=UTF-8
+          org.gradle.parallel=true
+          org.gradle.caching=true
+          EOF
+
+          cat << 'EOF' > android/build.gradle.kts
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          val newBuildDir: Directory = rootProject.layout.buildDirectory.dir("../../build").get()
+          rootProject.layout.buildDirectory.value(newBuildDir)
+
+          subprojects {
+              val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
+              project.layout.buildDirectory.value(newSubprojectBuildDir)
+              afterEvaluate {
+                  if (project.hasProperty("android")) {
+                      val android = project.extensions.findByName("android")
+                      if (android is com.android.build.gradle.BaseExtension) {
+                          android.compileSdkVersion(36)
+                      }
+                  }
+              }
+          }
+
+          tasks.register<Delete>("clean") {
+              delete(rootProject.layout.buildDirectory)
+          }
+          EOF
+
+          cat << 'EOF' > android/app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("kotlin-android")
+              id("dev.flutter.flutter-gradle-plugin")
+          }
+
+          android {
+              namespace = "com.example.observant"
+              compileSdk = 36
+              ndkVersion = flutter.ndkVersion
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+                  isCoreLibraryDesugaringEnabled = true
+              }
+
+              defaultConfig {
+                  applicationId = "com.example.observant"
+                  minSdk = 21
+                  targetSdk = 34
+                  versionCode = flutter.versionCode
+                  versionName = flutter.versionName
+                  multiDexEnabled = true
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig = signingConfigs.getByName("debug")
+                      isMinifyEnabled = false
+                      isShrinkResources = false
+                  }
+              }
+          }
+
+          flutter {
+              source = "../.."
+          }
+
+          dependencies {
+              coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+          }
+          EOF
+
+      # Verify the notes diagnostics source after flutter create has prepared Android.
+      # This catches a stale/unpatched checkout before spending time installing the NDK/CMake.
+      - name: Verify Notes diagnostics source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f lib/main.dart || {
+            echo "::error::lib/main.dart is missing from the checked-out project." >&2
+            exit 1
+          }
+          if grep -nF "defaultTargetPlatform" lib/main.dart; then
+            echo "::error::The checked-out lib/main.dart still references defaultTargetPlatform. The notes hotfix was not applied to this branch/commit. Run 'Auto apply project patch' and build only after it commits the patched files." >&2
+            exit 1
+          fi
+          if ! grep -qF "notes_diagnostics_ready" lib/main.dart; then
+            echo "::error::Notes diagnostics bootstrap is missing from lib/main.dart. This is not the patched notes-diagnostics source." >&2
+            exit 1
+          fi
+          echo "Notes diagnostics source is present and contains no defaultTargetPlatform reference."
+
+      # تثبيت NDK صراحةً قبل Gradle؛ ففشل تنزيل manifest أو ZIP من مستودع Google
+      # قد يترك حزمة جزئية ويوقف البناء أثناء تهيئة :app. أعد المحاولة بعد تنظيف الكاش الجزئي.
+      - name: Install Android NDK with retry
+        shell: bash
+        env:
+          ANDROID_NDK_VERSION: "28.2.13676358"
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          NDK_DIR="$SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
+
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager غير موجود أو غير قابل للتشغيل: $SDKMANAGER"
+            exit 1
+          fi
+
+          ndk_is_usable() {
+            [[ -f "$NDK_DIR/source.properties" ]] && \
+              grep -Fxq "Pkg.Revision = $ANDROID_NDK_VERSION" "$NDK_DIR/source.properties" && \
+              [[ -x "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]]
+          }
+
+          if ndk_is_usable; then
+            echo "NDK $ANDROID_NDK_VERSION موجود وسليم؛ تخطي التنزيل."
+            exit 0
+          fi
+
+          for attempt in 1 2 3; do
+            echo "تثبيت Android NDK $ANDROID_NDK_VERSION (المحاولة $attempt من 3)..."
+            if "$SDKMANAGER" --install "ndk;$ANDROID_NDK_VERSION" --sdk_root="$SDK_ROOT"; then
+              if ndk_is_usable; then
+                echo "تم تثبيت NDK $ANDROID_NDK_VERSION والتحقق من ملفاته."
+                exit 0
+              fi
+              echo "::warning::نجح sdkmanager لكن فشل التحقق من ملفات NDK."
+            else
+              echo "::warning::فشلت محاولة تثبيت NDK $ANDROID_NDK_VERSION."
+            fi
+
+            # إزالة الملفات المؤقتة/المعطوبة التي قد تنتج عن ZIP غير مكتمل أو manifest عابر.
+            rm -rf "$NDK_DIR" "$SDK_ROOT/temp" "$HOME/.android/cache"
+            if [[ "$attempt" -lt 3 ]]; then
+              sleep $((attempt * 15))
+            fi
+          done
+
+          echo "::error::تعذر تثبيت NDK $ANDROID_NDK_VERSION بعد 3 محاولات. تحقق من اتصال مستودع Android SDK ثم أعد التشغيل."
+          exit 1
+
+      # التحقق من وجود قاعدة بيانات المدن
+      - name: Build Cities Database (If Missing)
+        run: |
+          if [ ! -f "assets/data/cities.db" ]; then
+            pip install requests
+            python tools/download_and_build_cities_db.py
+          else
+            echo "قاعدة بيانات المدن موجودة مسبقاً، تخطي التوليد."
+          fi
+
+      - name: Install dependencies
+        run: |
+          flutter pub get
+          # صمام أمان لتصحيح نصوص Proguard في الحزم القديمة لـ AGP 9
+          find ~/.pub-cache/ -name "build.gradle" -exec sed -i 's/proguard-android\.txt/proguard-android-optimize\.txt/g' {} + 2>/dev/null || true
+
+      # Run code-quality checks before compiling the APK. Both checks are allowed
+      # to finish so the Actions log reports both outcomes in a single run.
+      - name: Run Flutter static analysis
+        id: flutter_analyze
+        continue-on-error: true
+        run: flutter analyze --no-pub
+
+      - name: Run Flutter tests
+        id: flutter_tests
+        continue-on-error: true
+        run: flutter test --no-pub --reporter expanded
+
+      # This explicit gate fails the job if either check failed, which prevents
+      # the APK build, Telegram delivery, and artifact upload from running.
+      - name: Enforce Flutter quality gate
+        shell: bash
+        env:
+          ANALYZE_OUTCOME: ${{ steps.flutter_analyze.outcome }}
+          TESTS_OUTCOME: ${{ steps.flutter_tests.outcome }}
+        run: |
+          set -euo pipefail
+          failed=0
+
+          {
+            echo "## Flutter quality gate"
+            echo "| Check | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$ANALYZE_OUTCOME" == "success" ]]; then
+            echo "| flutter analyze | ✅ Passed |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "| flutter analyze | ❌ $ANALYZE_OUTCOME |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::flutter analyze did not pass (outcome: $ANALYZE_OUTCOME)."
+            failed=1
+          fi
+
+          if [[ "$TESTS_OUTCOME" == "success" ]]; then
+            echo "| flutter test | ✅ Passed |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "| flutter test | ❌ $TESTS_OUTCOME |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::flutter test did not pass (outcome: $TESTS_OUTCOME)."
+            failed=1
+          fi
+
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::Flutter quality gate failed. APK build and delivery steps are blocked."
+            exit 1
+          fi
+
+          echo "Both Flutter quality checks passed. APK build may continue."
+
+      # HTTP 429 من Maven Central تعني تقييدًا مؤقتًا للطلبات، وليس خطأً في كود التطبيق.
+      # أعد محاولة البناء بتأخير تصاعدي فقط عند أخطاء الشبكة المؤقتة؛ أما أخطاء Dart/Gradle الحقيقية فتفشل مباشرة.
+      - name: Build 32-bit ARM APK (retry transient Maven errors)
+        shell: bash
+        run: |
+          set -uo pipefail
+          max_attempts=4
+
+          for attempt in $(seq 1 "$max_attempts"); do
+            log_file="$RUNNER_TEMP/flutter-build-attempt-${attempt}.log"
+            echo "Building release APK (attempt ${attempt}/${max_attempts})..."
+
+            set +e
+            flutter build apk --release --target-platform android-arm 2>&1 | tee "$log_file"
+            build_status=${PIPESTATUS[0]}
+            set -e
+
+            if [[ "$build_status" -eq 0 ]]; then
+              echo "Release APK build succeeded."
+              exit 0
+            fi
+
+            # Retry only known transient repository/network failures (e.g. Maven HTTP 429).
+            if ! grep -Eiq \
+              'Received status code (429|500|502|503|504)|HTTP (429|500|502|503|504)|Too Many Requests|Read timed out|Connection reset|Connection timed out|UnknownHostException|Temporary failure in name resolution|Could not resolve host' \
+              "$log_file"; then
+              echo "::error::Build failed with a non-transient error; skipping retries."
+              exit "$build_status"
+            fi
+
+            if [[ "$attempt" -eq "$max_attempts" ]]; then
+              echo "::error::Build still fails after ${max_attempts} attempts due to transient repository/network errors. Re-run the workflow later."
+              exit "$build_status"
+            fi
+
+            delay=$((30 * (2 ** (attempt - 1))))
+            echo "::warning::A temporary Maven/repository/network error was detected. Retrying in ${delay}s."
+            sleep "$delay"
+          done
+
+      # تجهيز ملف الـ APK
+      - name: Prepare APK File
+        run: |
+          cd build/app/outputs/flutter-apk
+          cp app-release.apk Observant-Release-32bit.apk
+
+      # -----------------------------------------------------------------------
+      # 1. إرسال ملف الـ APK أولاً ومباشرة إلى تليجرام فور انتهاء البناء
+      # -----------------------------------------------------------------------
+      - name: Send APK to Telegram
+        if: success()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          cd build/app/outputs/flutter-apk
+          zip -j Observant-Release-APK.zip Observant-Release-32bit.apk || true
+          ZIP_FILE="Observant-Release-APK.zip"
+
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ] && [ -f "$ZIP_FILE" ]; then
+            echo "جارٍ إرسال الملف إلى تليجرام..."
+            curl -F chat_id="${TELEGRAM_CHAT_ID}" \
+                 -F document=@"$ZIP_FILE" \
+                 -F caption="✅ تم بناء تطبيق Observant (32-bit ARM) بنجاح! 📦📱🕋" \
+                 https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument
+          else
+            echo "تخطي إرسال التليجرام: إما الملف غير موجود أو المفاتيح غير محددة."
+          fi
+
+      # -----------------------------------------------------------------------
+      # 2. رفع الـ Artifact بعد التليجرام مع الحماية التامة ضد أي توقف
+      # -----------------------------------------------------------------------
+      - name: Upload APK Artifact to GitHub
+        continue-on-error: true
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Observant-Release-32bit
+          path: build/app/outputs/flutter-apk/Observant-Release-32bit.apk
+          if-no-files-found: ignore
+          retention-days: 1
