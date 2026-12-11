@@ -457,7 +457,9 @@ class NoteTransferService {
         if (rawName is! String ||
             rawArchivePath is! String ||
             (rawMime != null && rawMime is! String)) {
-          throw const FormatException('بيانات المرفق النصية في manifest غير صالحة.');
+          throw const FormatException(
+            'بيانات المرفق النصية في manifest غير صالحة.',
+          );
         }
         final name = _safeFileName(rawName);
         final archivePath = _validateArchivePath(rawArchivePath);
