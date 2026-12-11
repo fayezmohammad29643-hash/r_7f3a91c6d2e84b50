@@ -3,15 +3,15 @@
 class NoteMarkdownExtensions {
   NoteMarkdownExtensions._();
 
-  static final RegExp _blockIdLine = RegExp(r'^\^([A-Za-z][A-Za-z0-9-]{0,63})\s*$');
+  static final RegExp _anchorLine = RegExp(r'^\^([A-Za-z][A-Za-z0-9-]{0,63})\s*$');
   static final RegExp _footnoteDefinition =
       RegExp(r'^\[\^([^\]\r\n]+)\]:[ \t]*(.*)$');
   static final RegExp _inlineFootnote = RegExp(r'\^\[([^\]\r\n]*)\]');
   static final RegExp _footnoteReference = RegExp(r'\[\^([^\]\r\n]+)\]');
 
-  /// Removes an Obsidian block ID from the last non-empty line, if present.
-  /// Fenced code is opaque: a `^id` line inside an open fence is not a block ID.
-  static NoteBlockIdSuffix? parseBlockIdSuffix(String markdown) {
+  /// Removes an explicit anchor from the last non-empty line, if present.
+  /// Fenced code is opaque: a `^id` line inside an open fence is not a anchor.
+  static NoteAnchorSuffix? parseAnchorSuffix(String markdown) {
     final normalized = markdown.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final lines = normalized.split('\n');
     var candidate = lines.length - 1;
@@ -35,7 +35,7 @@ class NoteMarkdownExtensions {
     return NoteBlockIdSuffix(id: id, content: kept.join('\n'));
   }
 
-  static bool isValidBlockId(String value) =>
+  static bool isValidAnchorId(String value) =>
       RegExp(r'^[A-Za-z][A-Za-z0-9-]{0,63}$').hasMatch(value.trim());
 
   /// Parses one standard footnote definition, including indented continuation

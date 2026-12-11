@@ -68,7 +68,6 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
     this.storeImage,
     this.storePlatformFile,
     this.initialHeading,
-    this.initialBlockId,
     this.initialAnchorId,
   });
 
@@ -81,10 +80,9 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
   final NoteMarkdownImageStore? storeImage;
   final NoteMarkdownPlatformFileStore? storePlatformFile;
 
-  // Legacy navigation hints remain accepted during the staged migration.
-  // They are not translated into persistent Block IDs.
+  // Optional source-navigation hints. Anchors are explicit Markdown syntax;
+  // the editor never creates paragraph or block identities.
   final String? initialHeading;
-  final String? initialBlockId;
   final String? initialAnchorId;
 
   @override

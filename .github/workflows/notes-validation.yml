@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -41,14 +43,18 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Verify changed Phase 8 formatting
+      - name: Verify changed Dart formatting
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          dart format --output=none --set-exit-if-changed \
-            lib/features/notes/data/note_transfer_service.dart \
-            lib/features/notes/data/notes_repository.dart \
-            lib/features/notes/screens/note_category_screen.dart \
-            lib/features/notes/screens/note_markdown_editor_screen.dart \
-            test/features/notes/note_transfer_service_test.dart
+          if [ -n "$BASE_SHA" ]; then
+            changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "$BASE_SHA...HEAD" -- '*.dart')"
+          else
+            changed_dart_files="$(git diff --name-only --diff-filter=ACMRT HEAD^ HEAD -- '*.dart')"
+          fi
+          if [ -n "$changed_dart_files" ]; then
+            printf '%s\n' "$changed_dart_files" | xargs -r dart format --output=none --set-exit-if-changed
+          fi
 
       - name: Analyze the complete Flutter application
         run: flutter analyze --no-pub

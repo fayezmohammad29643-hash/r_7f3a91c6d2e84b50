@@ -1,5 +1,8 @@
 # Notes Phase 3 — Markdown Engine
 
+> **Historical phase record — superseded where it describes the retired Quill/NoteBlock implementation.** This document is retained for audit context, not as the current architecture or an active implementation requirement. The current contract is [Observant Markdown Specification](notes-markdown-specification.md); see [the Markdown-first architecture](architecture/observant-notes-markdown-first.md) for the final system.
+
+
 **Status:** Implemented parser/AST/renderer foundation  
 **Target branch:** \`feature/observant-phase-0-diagnostics-copy\`  
 **Specification:** \`docs/notes-markdown-specification.md\` §§4–13

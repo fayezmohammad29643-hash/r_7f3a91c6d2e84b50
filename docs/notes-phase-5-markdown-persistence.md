@@ -1,5 +1,8 @@
 # Notes Phase 5 — Markdown persistence, autosave and revisions
 
+> **Historical phase record — superseded where it describes the retired Quill/NoteBlock implementation.** This document is retained for audit context, not as the current architecture or an active implementation requirement. The current contract is [Observant Markdown Specification](notes-markdown-specification.md); see [the Markdown-first architecture](architecture/observant-notes-markdown-first.md) for the final system.
+
+
 **Branch:** `feature/observant-phase-0-diagnostics-copy`
 
 ## Persistence contract

@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/models/note_attachment.dart';
-import 'package:observant/features/notes/models/note_block.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_link.dart';
 import 'package:observant/features/notes/models/note_page.dart';
@@ -96,28 +95,6 @@ void main() {
       expect(entry.categoryName, 'الدراسة');
       expect(entry.categoryColorValue, 0xff668274);
       expect(entry.preview, 'ملخص قصير');
-    });
-
-    test('block preserves structured JSON data and ordering', () {
-      final block = NoteBlock(
-        id: 'block-1',
-        pageId: 'page-1',
-        type: 'checklist',
-        data: const {
-          'text': 'مراجعة الملاحظات',
-          'checked': true,
-          'nested': {'count': 2},
-        },
-        orderIndex: 3,
-        createdAt: createdAt,
-        updatedAt: createdAt,
-      );
-
-      final restored = NoteBlock.fromMap(block.toMap());
-      expect(restored.type, 'checklist');
-      expect(restored.orderIndex, 3);
-      expect(restored.data['checked'], isTrue);
-      expect((restored.data['nested'] as Map)['count'], 2);
     });
 
     test('attachment preserves its device-local file reference', () {

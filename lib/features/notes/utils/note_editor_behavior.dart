@@ -1,7 +1,7 @@
 /// Small, deterministic parsing helpers shared by the note editor and tests.
 ///
 /// The helpers intentionally operate on UTF-16 offsets because Flutter text
-/// selections and Quill document offsets use the same indexing convention.
+/// Flutter text selections use UTF-16 offsets, so these helpers operate on the same indexing convention.
 class SlashCommandToken {
   const SlashCommandToken({required this.start, required this.end, required this.query});
 
@@ -24,7 +24,7 @@ class NoteMarkdownShortcut {
   final int? headingLevel;
   final bool checked;
 
-  /// Quill nesting depth. Zero means the top-level list/quote.
+  /// Markdown nesting depth. Zero means the top-level list/quote.
   final int indentLevel;
 }
 
@@ -107,7 +107,7 @@ NoteMarkdownShortcut? detectNoteMarkdownShortcut(String text) {
 
 NoteMarkdownShortcut? _detectUnescapedBlockShortcut(String text) {
   // Count leading spaces/tabs as Markdown nesting. Two spaces or one tab
-  // correspond to one Quill indent level; Quill itself clamps the level to 5.
+  // correspond to one list indentation level; the editor clamps nesting to 5.
   final indentation = RegExp(r'^[ \t]*').firstMatch(text)!.group(0)!;
   final indentLevel = _markdownIndentLevel(indentation);
   final content = text.substring(indentation.length);
@@ -214,7 +214,7 @@ NoteCalloutMarkdownShortcut? detectNoteCalloutMarkdownShortcut(String line) {
 
 /// Detects an inline Markdown wrapper that has just been closed at [caretOffset].
 /// The returned offsets are relative to [text] and can be passed directly to
-/// QuillController.replaceText/formatText.
+/// TextEditingController replacement and selection operations.
 ///
 /// The detector deliberately prefers longer delimiters before shorter ones:
 /// `***bold italic***` must not be mistaken for `**bold**` or `*italic*`.

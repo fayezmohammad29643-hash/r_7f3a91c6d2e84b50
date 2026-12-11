@@ -17,23 +17,6 @@ class NoteRevision {
   final String contentMd;
   final DateTime createdAt;
 
-  // Read-only compatibility projections for the retired Quill history sheet.
-  // They are generated from Markdown in memory and are never persisted.
-  @Deprecated('Use contentMd.')
-  String get titleSnapshot => '';
-
-  @Deprecated('Use contentMd.')
-  List<Map<String, dynamic>> get blocksSnapshot => contentMd.isEmpty
-      ? const []
-      : [
-          {
-            'data': {'text': contentMd},
-          },
-        ];
-
-  @Deprecated('Attachments are independent page-owned records.')
-  List<Map<String, dynamic>> get attachmentsSnapshot => const [];
-
   Map<String, Object?> toMap() => {
     'id': id,
     'page_id': pageId,

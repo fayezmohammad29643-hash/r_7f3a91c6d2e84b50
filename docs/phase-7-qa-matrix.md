@@ -1,5 +1,8 @@
 # Phase 7 — Comprehensive QA & Stress Testing
 
+> **Historical QA record.** Some editor defects below refer to the retired Quill/NoteBlock editor and remain here only as prior investigation evidence. This document is retained for audit context, not as the current architecture or an active implementation requirement. The current contract is [Observant Markdown Specification](notes-markdown-specification.md); see [the Markdown-first architecture](architecture/observant-notes-markdown-first.md) for the final system.
+
+
 ## Objective
 
 Phase 7 is a verification and defect-removal phase. It does not introduce user-facing features. The test strategy treats Observant as an adversarial target: operations are repeated, interrupted, interleaved, and applied at boundary values to expose data loss, incorrect focus, stale state, layout regressions, and interaction conflicts.

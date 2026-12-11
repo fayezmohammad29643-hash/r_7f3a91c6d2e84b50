@@ -195,3 +195,43 @@ The remaining `NoteBlock` call sites found in the repository are not unassigned 
 - End-to-end and platform validation: Phase 10.
 
 Therefore, the old Repository/Revision/Template/Attachment model references must remain tracked as staged work; they must not be mistaken for a defect in the Phase 2 SQLite migration or “fixed” by reintroducing compatibility columns into the new schema.
+
+
+## 14. Phase 9 execution record — removal of legacy content architecture
+
+**Execution branch:** `ci/phase-8-validation-20261211`  
+**Scope:** Phase 9 only. Phase 10 performance, platform-build and final end-to-end work remain outside this change.
+
+### 14.1 Active Markdown path retained
+
+- `NoteMarkdownEditorScreen` edits a single `TextEditingController` string.
+- `NoteMarkdownAutosaveCoordinator` coordinates transient debounce/flush/retry; it does not write a second durable draft or journal.
+- `NotesRepository.saveMarkdownContent` persists the exact string to `note_pages.content_md` with optimistic `content_version` checking and atomic SQLite writes.
+- `NoteMarkdownEngine` parses source to an ephemeral AST; `NoteMarkdownView` renders that AST without changing or serializing the source.
+- `NotesSearchIndex` and `NoteReferenceIndex` build rebuildable projections from Markdown and Metadata.
+- `NoteAttachmentResolver`, `NoteFileStore` and `NoteAttachmentCleanupService` manage page-owned files independently of paragraph identity. `NoteTransferService` imports/exports Markdown and bundles.
+- Revisions and templates store `content_md`; Metadata remains independent.
+
+### 14.2 Removed legacy runtime and test artifacts
+
+The Phase 9 cleanup removes the old `NoteBlock` and `NoteDocument` models; Quill and Delta codecs; the block-based unified editor and reading view; Quill embed builders; the old block autosave journal/coordinator; the old block media resolver; block-based attachment reconciliation; and the clipboard importer that produced NoteBlock collections. Tests whose subject was those retired implementations are removed. Markdown engine/editor, repository, autosave, table-model, attachment, revision, transfer and derived-index tests remain the acceptance coverage for their Markdown-first replacements.
+
+The old revision compatibility getters that synthesized title/Blocks/attachment snapshots are also removed. The public editor route now accepts an explicit Markdown anchor ID rather than a legacy block ID.
+
+### 14.3 Residual legacy identifiers — intentional classifications
+
+| Identifier family | Remaining use | Classification |
+|---|---|---|
+| `note_blocks`, `block_id`, old FTS trigger/index names | `NotesSchema.upgradeToMarkdownV1` checks old development schemas and drops legacy tables, foreign-key columns, triggers and indexes. | Migration cleanup only. These names are not created by the current schema and are not used by active reads/writes. |
+| `blocks_json` | The schema migration checks for and removes old revision/template body columns; tests assert those columns are absent. | Migration cleanup and negative architecture assertions only. |
+| `NoteBlock`, Quill and old document codec names | Preserved only in dated phase records/audit history that now carry a superseded/historical notice. | Historical documentation only; no current runtime model, converter, package or test dependency. |
+| Markdown block syntax terminology | Markdown headings, lists, quotes, tables and AST nodes remain ordinary Markdown concepts. | Not a persistent Block model or parallel content representation. |
+
+The one-time development migration deliberately retains its legacy DROP/check statements. Removing those statements would prevent an existing development database from being safely cleaned when it is upgraded. Historical migrations are not rewritten.
+
+### 14.4 Scope boundaries
+
+- No Supabase migration or live cloud data was changed; note content remains device-local.
+- No replacement block model, compatibility adapter, dual-write path or durable Markdown draft journal was introduced.
+- The existing Markdown specification remains the normative content contract.
+- Phase 10 is not claimed complete by this cleanup. Android/platform builds, performance measurements and the final end-to-end QA report remain the next phase.

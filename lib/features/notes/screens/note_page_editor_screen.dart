@@ -6,15 +6,14 @@ import '../models/note_category.dart';
 import '../models/note_page.dart';
 import 'note_markdown_editor_screen.dart';
 
-/// Public compatibility route. Note bodies are edited and persisted only as
-/// Markdown; the retired Block/Quill editor is no longer instantiated here.
+/// Public route adapter to the Markdown note editor.
 class NotePageEditorScreen extends StatelessWidget {
   const NotePageEditorScreen({
     super.key,
     required this.category,
     this.page,
     this.initialHeading,
-    this.initialBlockId,
+    this.initialAnchorId,
     this.repository,
     this.fileStore,
   });
@@ -22,7 +21,7 @@ class NotePageEditorScreen extends StatelessWidget {
   final NoteCategory category;
   final NotePage? page;
   final String? initialHeading;
-  final String? initialBlockId;
+  final String? initialAnchorId;
   final NotesRepository? repository;
   final NoteFileStore? fileStore;
 
@@ -31,7 +30,7 @@ class NotePageEditorScreen extends StatelessWidget {
     category: category,
     page: page,
     initialHeading: initialHeading,
-    initialBlockId: initialBlockId,
+    initialAnchorId: initialAnchorId,
     repository: repository,
     fileStore: fileStore,
   );

@@ -4,30 +4,30 @@ import 'package:observant/features/notes/utils/note_markdown_extensions.dart';
 
 void main() {
   group('NoteMarkdownExtensions', () {
-    test('extracts a trailing block ID without changing the block text', () {
-      final suffix = NoteMarkdownExtensions.parseBlockIdSuffix('A paragraph.\n\n^source-note');
+    test('extracts a trailing anchor without changing the source text', () {
+      final suffix = NoteMarkdownExtensions.parseAnchorSuffix('A paragraph.\n\n^source-note');
       expect(suffix, isNotNull);
       expect(suffix!.id, 'source-note');
       expect(suffix.content, 'A paragraph.');
     });
 
-    test('does not interpret a caret ID inside a fenced code block as a block ID', () {
+    test('does not interpret a caret ID inside a fenced code block as a anchor', () {
       expect(
-        NoteMarkdownExtensions.parseBlockIdSuffix('```text\n^sample\n```'),
+        NoteMarkdownExtensions.parseAnchorSuffix('```text\n^sample\n```'),
         isNull,
       );
     });
 
     test('does not interpret a caret ID after a code fence hidden in a comment', () {
       expect(
-        NoteMarkdownExtensions.parseBlockIdSuffix('%%\n```text\n%%\n^sample'),
+        NoteMarkdownExtensions.parseAnchorSuffix('%%\n```text\n%%\n^sample'),
         isNotNull,
       );
     });
 
-    test('does not interpret a caret ID inside an unclosed block comment as a block ID', () {
+    test('does not interpret a caret ID inside an unclosed block comment as a anchor', () {
       expect(
-        NoteMarkdownExtensions.parseBlockIdSuffix('paragraph\n%% still hidden\n^sample'),
+        NoteMarkdownExtensions.parseAnchorSuffix('paragraph\n%% still hidden\n^sample'),
         isNull,
       );
     });

@@ -5,7 +5,6 @@ import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
 
 import 'package:observant/core/database/notes_schema.dart';
 import 'package:observant/core/database/notes_search_index.dart';
-import 'package:observant/features/notes/data/note_autosave_coordinator.dart';
 import 'package:observant/features/notes/data/notes_repository.dart';
 import 'package:observant/features/notes/data/note_file_store.dart';
 import 'package:observant/features/notes/models/note_attachment.dart';
@@ -35,9 +34,6 @@ void main() {
       expect(await NotesSearchIndex.ensure(database), isTrue);
       repository = NotesRepository(
         database: database,
-        autosaveJournalStore: NoteAutosaveJournalStore(
-          rootDirectoryProvider: () async => temporaryDirectory,
-        ),
         noteFileStore: fileStore,
       );
       await repository.initialize();
@@ -126,6 +122,29 @@ void main() {
         expectedContentVersion: page.contentVersion,
       );
       expect(repeated.contentVersion, saved.contentVersion);
+    });
+
+    test('a reopened repository reads the same persisted Markdown source', () async {
+      const markdown = '# Durable source\n\nArabic: مرحبا — English: Observant.';
+      final page = await repository.createPage(
+        categoryId: NoteCategory.defaultJournalId,
+        title: 'Reopen canonical content',
+      );
+      final saved = await repository.saveMarkdownContent(
+        pageId: page.id,
+        contentMd: markdown,
+        expectedContentVersion: page.contentVersion,
+      );
+
+      final reopenedRepository = NotesRepository(
+        database: database,
+        noteFileStore: fileStore,
+      );
+      await reopenedRepository.initialize();
+      final reopened = await reopenedRepository.getPageById(page.id);
+
+      expect(reopened?.contentMd, markdown);
+      expect(reopened?.contentVersion, saved.contentVersion);
     });
 
     test('rejects stale writes without replacing the newer body', () async {

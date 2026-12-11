@@ -19,7 +19,6 @@ import 'note_file_store.dart';
 import 'note_reference_index.dart';
 import '../services/note_link_reference_codec.dart';
 import '../services/note_log_service.dart';
-import 'note_autosave_coordinator.dart';
 import 'note_id_generator.dart';
 import '../utils/note_page_metadata_codec.dart';
 
@@ -40,33 +39,6 @@ class NoteContentConflictException implements Exception {
       '). احتُفظ بالتعديلات المحلية ولم يُستبدل المحتوى الأحدث.';
 }
 
-/// Summary of legacy editor recovery diagnostics. Markdown editing no longer
-/// creates or replays a competing durable draft journal.
-class NoteAutosaveRecoveryReport {
-  const NoteAutosaveRecoveryReport({
-    required this.journalCount,
-    required this.recoveredPageIds,
-    required this.discardedPageIds,
-    required this.failedPageIds,
-    required this.cleanupFailedPageIds,
-    required this.elapsedMs,
-    this.scanFailed = false,
-  });
-
-  final int journalCount;
-  final List<String> recoveredPageIds;
-  final List<String> discardedPageIds;
-  final List<String> failedPageIds;
-  final List<String> cleanupFailedPageIds;
-  final int elapsedMs;
-  final bool scanFailed;
-
-  int get recoveredCount => recoveredPageIds.length;
-  int get discardedCount => discardedPageIds.length;
-  int get failedCount => failedPageIds.length;
-  int get cleanupFailedCount => cleanupFailedPageIds.length;
-}
-
 /// Local, offline-first data access for the single Observant notes library.
 ///
 /// Cross-feature relationships are stored as typed references in note_links.
@@ -76,27 +48,20 @@ class NotesRepository {
   NotesRepository({
     LocalUserDB? localUserDB,
     Database? database,
-    NoteAutosaveJournalStore? autosaveJournalStore,
     NoteFileStore? noteFileStore,
   }) : _localUserDB = localUserDB ?? LocalUserDB.instance,
        _databaseOverride = database,
-       _autosaveJournalStore =
-           autosaveJournalStore ?? NoteAutosaveJournalStore.instance,
        _noteFileStore = noteFileStore ?? NoteFileStore();
 
   final LocalUserDB _localUserDB;
   final Database? _databaseOverride;
-  final NoteAutosaveJournalStore _autosaveJournalStore;
   final NoteFileStore _noteFileStore;
   bool _derivedIndexSchemaInitialized = false;
 
   NoteAttachmentCleanupService _attachmentCleanupService(Database db) =>
       NoteAttachmentCleanupService(database: db, fileStore: _noteFileStore);
-  NoteAutosaveRecoveryReport? get lastAutosaveRecoveryReport => null;
 
   static const String _libraryInitializedKey = 'library_initialized';
-  static const String _permanentDeleteJournalKeyPrefix =
-      'autosave_deleted_page:';
 
   Future<Database> get _database async =>
       _databaseOverride ?? await _localUserDB.database;
@@ -254,7 +219,7 @@ class NotesRepository {
     return _buildCollectionEntries(rows);
   }
 
-  /// Searches titles, summaries and every structured content block. FTS5 is
+  /// Searches note titles, summaries and the canonical Markdown body. FTS5 is
   /// used when the platform SQLite build supports it; a substring fallback is
   /// retained so search still works on SQLite builds without FTS5.
   Future<List<NotePageCollectionEntry>> searchPageEntries(
@@ -1221,13 +1186,8 @@ class NotesRepository {
     return rows.map(NotePage.fromMap).toList(growable: false);
   }
 
-  /// Loads one preview per page in bounded batches. SQLite selects the first
-  /// readable text block through the page/order index, avoiding materializing
-  /// every paragraph in Dart when a page contains hundreds of blocks.
-  ///
-  /// JSON1 is available on supported SQLite builds. The previous row-fetch path
-  /// remains as a compatibility fallback for older SQLite builds without JSON1.
-  /// Returns a compact preview derived from the canonical Markdown body.
+  /// Loads compact previews directly from each page's canonical Markdown body.
+  /// This read-only projection never writes back into content_md.
   /// This projection is read-only and never writes back into content_md.
   Future<Map<String, String>> getPagePreviews(List<String> pageIds) async {
     if (pageIds.isEmpty) return const {};
@@ -2368,31 +2328,14 @@ class NotesRepository {
         whereArgs: [pageId],
         limit: 1,
       );
-      if (rows.isEmpty) {
-        await txn.insert('note_library_meta', {
-          'key': '$_permanentDeleteJournalKeyPrefix$pageId',
-          'value': '1',
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-        return;
-      }
+      if (rows.isEmpty) return;
       // Queue managed page media before SQLite cascades attachment/revision
       // rows. The cleanup queue itself intentionally survives that cascade.
       await cleanup.queuePageFilesForPermanentDeletion(txn, pageId);
-      await txn.insert('note_library_meta', {
-        'key': '$_permanentDeleteJournalKeyPrefix$pageId',
-        'value': '1',
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
       await txn.delete('note_pages', where: 'id = ?', whereArgs: [pageId]);
     });
     await cleanup.drainCleanupQueue();
 
-    // This marker remains for compatibility with the retired block editor's
-    // old recovery artifacts. The Markdown editor creates no durable drafts.
-    try {
-      await _autosaveJournalStore.remove(pageId);
-    } catch (_) {
-      // A stale journal cannot recreate a page because recovery is disabled.
-    }
   }
 
   Future<List<NotePage>> searchPages(
