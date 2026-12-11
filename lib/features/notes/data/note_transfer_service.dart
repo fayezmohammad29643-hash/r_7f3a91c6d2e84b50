@@ -550,7 +550,7 @@ class NoteTransferService {
           'تعذر إعادة ربط مرفقات الحزمة: ' + unresolved.join(', '),
         );
       }
-      final expectedArchivePaths = <String>{}
+      final expectedArchivePaths = <String>{
         'manifest.json',
         'content.md',
         ...seenPaths,
