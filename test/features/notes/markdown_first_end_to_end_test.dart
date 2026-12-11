@@ -178,14 +178,26 @@ void main() {
                       required String pageId,
                       required String folder,
                       required int maxBytes,
-                    }) => Zone.root.run(
-                      () => fileStore.storePlatformFile(
-                        pickedFile: pickedFile,
-                        pageId: pageId,
-                        folder: folder,
-                        maxBytes: maxBytes,
-                      ),
-                    )
+                    }) async {
+                      // Widget tests use FakeAsync for frame/timer control.
+                      // Run picker file-system I/O through the test binding's
+                      // real async zone so directory creation and file writes
+                      // complete before the editor resumes its callback.
+                      final stored = await tester.runAsync(
+                        () => fileStore.storePlatformFile(
+                          pickedFile: pickedFile,
+                          pageId: pageId,
+                          folder: folder,
+                          maxBytes: maxBytes,
+                        ),
+                      );
+                      if (stored == null) {
+                        throw StateError(
+                          'The attachment store did not complete in the widget test.',
+                        );
+                      }
+                      return stored;
+                    }
                   : null,
             ),
           ),
