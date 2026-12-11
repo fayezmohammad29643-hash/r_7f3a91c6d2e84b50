@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -153,7 +154,6 @@ void main() {
         // page snapshot. All writes and subsequent repository operations still
         // use the real SQLite-backed NotesRepository implementation.
         final editorRepository = _EditorNotesRepository(
-          tester: tester,
           database: database,
           noteFileStore: fileStore,
           initialPage: page,
@@ -178,8 +178,7 @@ void main() {
                       required String pageId,
                       required String folder,
                       required int maxBytes,
-                    }) => _runOutsideFakeAsync(
-                      tester,
+                    }) => Zone.root.run(
                       () => fileStore.storePlatformFile(
                         pickedFile: pickedFile,
                         pageId: pageId,
@@ -608,13 +607,11 @@ void main() {
 
 class _EditorNotesRepository extends NotesRepository {
   _EditorNotesRepository({
-    required this.tester,
     required Database database,
     required NoteFileStore noteFileStore,
     required this.initialPage,
   }) : super(database: database, noteFileStore: noteFileStore);
 
-  final WidgetTester tester;
   final NotePage initialPage;
 
   @override
@@ -635,8 +632,10 @@ class _EditorNotesRepository extends NotesRepository {
     required int expectedContentVersion,
     List<NoteAttachment> attachments = const [],
   }) {
-    return _runOutsideFakeAsync(
-      tester,
+    // Run sqflite_common_ffi's asynchronous calls in the real root zone.
+    // WidgetTester.runAsync cannot be nested with the E2E test's independent
+    // database reads; Zone.root avoids FakeAsync without holding that lock.
+    return Zone.root.run(
       () => super.saveMarkdownContent(
         pageId: pageId,
         contentMd: contentMd,
