@@ -45,18 +45,44 @@ The test uses stable widget keys/tooltips already exposed by the editor and asse
 
 ## Execution evidence
 
-The workflow runs created by the Phase 10 commit must be recorded here after they finish:
+**Validated source commit:** `35dd4665e849ec9d4338c047a64e9fa538370d6e`  
+**Branch:** `ci/phase-8-validation-20261211`
 
-| Check | Result |
-|---|---|
-| Formatting | Pending this commit's CI run |
-| `flutter analyze` | Pending this commit's CI run |
-| Complete `flutter test` suite | Pending this commit's CI run |
-| Markdown migration audit and Quill dependency guard | Pending this commit's CI run |
-| Android 32-bit ARM release build | Pending this commit's CI run |
-| Performance benchmark metrics | Pending this commit's CI run |
+| Check | Result | Evidence |
+|---|---|---|
+| Formatting | **Passed** | Notes validation run #54 — `Verify changed Dart formatting`. |
+| `flutter analyze` | **Passed** — no issues found | Notes validation run #54 — whole-application analyzer completed successfully. |
+| Complete `flutter test` suite | **Passed — 294 tests, 0 failures** | Notes validation run #54 — `All tests passed!`; the Android workflow repeated the analyzer and full test suite successfully. |
+| Markdown migration audit and Quill dependency guard | **Passed** | Notes validation run #54 — legacy-reference audit and resolved dependency graph check both succeeded. |
+| Android 32-bit ARM release build | **Passed** | APK workflow run #31 — quality gate, Gradle release build and APK preparation succeeded. |
+| APK artifact upload | **Passed** | Artifact `Observant-Release-32bit`, 24,332,649 bytes; SHA-256 `b2fa7aa2bcd8eb9f6f74f44c78871cfaced4959aafb147082962e283a5ea3a3a`. |
+| Performance benchmark | **Passed** | Notes validation run #54 — benchmark completed and emitted the measurements below. |
 
-Previous Phase 9 evidence is not substituted for Phase 10 evidence. The latest pre-Phase-10 notes-validation run was successful on commit `472bfec10dd712212388c897314eb9082a6968a4` (293 tests); Phase 10 results will be entered only from the new commit's completed Actions runs.
+Run links:
+- [Notes validation #54](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/48891746591)
+- [Android APK build #31](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/48891746750)
+- [Download Observant-Release-32bit artifact](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/48891746750/artifacts/16578978002)
+
+### Performance baseline from GitHub Actions
+
+The benchmark used 64 notes with 96 paragraphs each (6,144 paragraphs total). These are CI-run measurements for trend tracking, not device-level service guarantees.
+
+| Measurement | Result |
+|---|---:|
+| Dataset seed | 461.021 ms |
+| Incremental Markdown write p50 / p95 | 34.470 ms / 1,510.874 ms |
+| FTS search p50 / p95 | 116.207 ms / 134.304 ms |
+| Batched preview | 97.169 ms |
+| Collection window p50 / p95 | 36.489 ms / 39.329 ms |
+| Process RSS before seed | 168,189,952 bytes |
+| Process RSS after seed | 175,935,488 bytes |
+| Process RSS after measurements | 200,675,328 bytes |
+| RSS increase from pre-seed to end | 32,485,376 bytes |
+| SQLite row changes for six incremental writes | 263 |
+
+The write p95 is materially higher than its p50; keep it as an observed tail-latency baseline rather than hiding it in an average. No regression threshold was inferred from this single CI runner sample.
+
+The APK workflow also completed its release build and uploaded the 32-bit ARM artifact. Telegram delivery was skipped as designed for a pull-request event.
 
 ## Verification boundary
 
