@@ -181,6 +181,7 @@ class NoteMarkdownAstMetadata {
         break;
       case NoteMarkdownNodeType.underline:
         _addHtmlInlineSyntax(source, range, parentRange, 'u', add);
+        break;
       case NoteMarkdownNodeType.inlineCode:
         _addBacktickDelimiters(source, range, parentRange, add);
         break;
@@ -595,7 +596,7 @@ class NoteMarkdownAstMetadata {
     NoteMarkdownSourceRange range,
     void Function(int start, int end) add,
   ) {
-    final lineStart = source.lastIndexOf('\\n', range.start - 1) + 1;
+    final lineStart = source.lastIndexOf('\n', range.start - 1) + 1;
     for (var index = range.start; index < range.end; index++) {
       if (source.codeUnitAt(index) != 124 || _isEscaped(source, index)) {
         continue;
@@ -694,7 +695,7 @@ class NoteMarkdownAstMetadata {
     void Function(int start, int end) add,
   ) {
     final raw = source.substring(range.start, range.end);
-    final prefix = RegExp(r'^[ \\t]*\\[\\^[^\\]]+\\]:[ \\t]*')
+    final prefix = RegExp(r'^[ \t]*\[\^[^\]]+\]:[ \t]*')
         .firstMatch(raw);
     if (prefix != null) {
       add(range.start + prefix.start, range.start + prefix.end);
@@ -708,7 +709,7 @@ class NoteMarkdownAstMetadata {
   ) {
     final raw = source.substring(range.start, range.end);
     final expression = RegExp(
-      r'</?\\s*(?:table|thead|tbody|tr|th|td)\\b[^>]*>',
+      r'</?\s*(?:table|thead|tbody|tr|th|td)\b[^>]*>',
       caseSensitive: false,
     );
     for (final match in expression.allMatches(raw)) {
