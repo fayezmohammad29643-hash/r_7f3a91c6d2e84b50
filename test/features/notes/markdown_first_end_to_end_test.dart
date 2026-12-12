@@ -108,6 +108,11 @@ void main() {
       debugPrint('PHASE10 E2E: target page created');
       const originalMarkdown =
           '# Original source\n\nThis saved revision must be restorable.';
+      // Live Preview activates the block under the caret. The initial caret
+      // is at the end, so this journey replaces the final paragraph and keeps
+      // the preceding heading block intact.
+      final originalBlockBoundary = originalMarkdown.lastIndexOf('\n\n') + 2;
+      final sourcePrefix = originalMarkdown.substring(0, originalBlockBoundary);
       final source = await _runOutsideFakeAsync(
         tester,
         () => repository.createPage(
@@ -148,6 +153,7 @@ void main() {
         '[وثائق](https://example.com/guide)',
         '#e2e-tag',
       ].join('\n\n');
+      final journeyMarkdown = sourcePrefix + markdown;
 
       Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
         // Store the selected test file through the production NoteFileStore
@@ -239,12 +245,17 @@ void main() {
       );
 
       debugPrint('PHASE10 E2E: metadata update returned');
-      await _waitForEditorSavedState(tester, database, source.id, markdown);
+      await _waitForEditorSavedState(
+        tester,
+        database,
+        source.id,
+        journeyMarkdown,
+      );
       var saved = (await _runOutsideFakeAsync(
         tester,
         () => repository.getPageById(source.id),
       ))!;
-      expect(saved.contentMd, markdown);
+      expect(saved.contentMd, journeyMarkdown);
       expect(saved.title, 'Metadata changed during editing');
       expect(saved.summary, 'Written independently of the Markdown source.');
       debugPrint('PHASE10 E2E: markdown autosaved');
@@ -283,19 +294,20 @@ void main() {
       );
       expect(searchResults.map((entry) => entry.page.id), contains(source.id));
 
-      await tester.tap(find.byTooltip('Preview'));
-      // A focused EditableText keeps its caret ticker active; use bounded
-      // frames instead of pumpAndSettle, which waits for every ticker.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(
-        find.byKey(const ValueKey<String>('note-markdown-preview')),
-        findsOneWidget,
+      // Move the caret into the trailing editor region. The previous block
+      // is rendered in place while the editor remains open.
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('note-markdown-live-editor-end'),
+        ),
       );
-      debugPrint('PHASE10 E2E: preview visible');
-      await tester.tap(find.byTooltip('Edit'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      final trailingEditor = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+      );
+      expect(trailingEditor.controller!.text, isEmpty);
+      expect(find.byType(Table), findsOneWidget);
+      debugPrint('PHASE10 E2E: live preview rendered while editor remains open');
 
       // Dispose the editor before restoring the historical source, then
       // reopen it from the repository's current row.
@@ -334,29 +346,28 @@ void main() {
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
         markdown,
       );
-      await _waitForEditorSavedState(tester, database, source.id, markdown);
+      await _waitForEditorSavedState(
+        tester,
+        database,
+        source.id,
+        journeyMarkdown,
+      );
       saved = (await _runOutsideFakeAsync(
         tester,
         () => repository.getPageById(source.id),
       ))!;
-      expect(saved.contentMd, markdown);
+      expect(saved.contentMd, journeyMarkdown);
 
       // Start media insertion only after the editor visibly completes the
       // previous source write. The selected binary was stored by the real
       // NoteFileStore when the editor fixture was opened.
       await tester.tap(find.byTooltip('Attach file'));
       await _waitForEditorTextContains(tester, 'observant-attachment://');
-      final markdownWithAttachment = tester
-          .widget<TextField>(
-            find.byKey(const ValueKey<String>('note-markdown-content-field')),
-          )
-          .controller!
-          .text;
-      await _waitForEditorSavedState(
+      await _waitForEditorAttachmentSavedState(
         tester,
         database,
         source.id,
-        markdownWithAttachment,
+        sourcePrefix,
       );
       final attachedPage = (await _runOutsideFakeAsync(
         tester,
@@ -744,6 +755,35 @@ Future<void> _waitForEditorSavedState(
 
   throw TestFailure(
     'The editor did not persist the expected canonical Markdown source.',
+  );
+}
+
+Future<void> _waitForEditorAttachmentSavedState(
+  WidgetTester tester,
+  Database database,
+  String pageId,
+  String sourcePrefix,
+) async {
+  for (var attempt = 0; attempt < 80; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    final persisted = await _runOutsideFakeAsync(tester, () async {
+      final rows = await database.query(
+        'note_pages',
+        columns: ['content_md'],
+        where: 'id = ?',
+        whereArgs: [pageId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      final markdown = rows.single['content_md']?.toString() ?? '';
+      return markdown.startsWith(sourcePrefix) &&
+          markdown.contains('observant-attachment://');
+    });
+    if (persisted) return;
+  }
+
+  throw TestFailure(
+    'The inserted attachment URI was not persisted with the Markdown source.',
   );
 }
 

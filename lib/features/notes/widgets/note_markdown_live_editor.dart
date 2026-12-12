@@ -386,6 +386,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
 
     children.add(
       GestureDetector(
+        key: const ValueKey<String>('note-markdown-live-editor-end'),
         behavior: HitTestBehavior.opaque,
         onTap: _activateAtEnd,
         child: const SizedBox(height: 36, width: double.infinity),
