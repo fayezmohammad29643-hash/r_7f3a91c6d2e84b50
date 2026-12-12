@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_position_map.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
-import 'package:observant/features/notes/markdown/note_markdown_decorations.dart';
+import 'package:observant/features/notes/markdown/editor/note_markdown_decorations.dart';
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 
 void main() {
