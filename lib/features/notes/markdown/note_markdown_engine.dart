@@ -2785,7 +2785,7 @@ class _SourceNodeLocation {
   final NoteMarkdownSourceRange contentRange;
   final String type;
 
-  String get textContent => node.textContent;
+  String get textContent => node?.textContent ?? '';
 }
 
 class _SourceMapper {
@@ -2970,7 +2970,7 @@ class _SourceMapper {
     final location = _findLocation(
       node,
       boundary,
-      allowTextContentFallback: node is md.Element,
+      allowTextContentFallback: false,
     );
     if (location != null) return location.range;
     _recordUnmapped(boundary);
