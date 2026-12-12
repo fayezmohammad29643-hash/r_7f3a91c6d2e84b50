@@ -325,7 +325,9 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
             '.',
       );
     }
-    if (transaction.from > before.source.length ||
+    if (transaction.from < 0 ||
+        transaction.to < 0 ||
+        transaction.from > before.source.length ||
         transaction.to > before.source.length ||
         transaction.to < transaction.from) {
       throw RangeError(
