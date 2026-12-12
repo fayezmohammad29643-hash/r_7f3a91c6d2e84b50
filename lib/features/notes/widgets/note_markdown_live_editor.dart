@@ -19,7 +19,8 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
     required this.source,
     required this.selection,
     required this.focusNode,
-    required this.undoController,
+    required this.onUndo,
+    required this.onRedo,
     required this.inputFormatters,
     required this.onChanged,
     this.attachmentBuilder,
@@ -28,7 +29,8 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
   final String source;
   final TextSelection selection;
   final FocusNode focusNode;
-  final UndoHistoryController undoController;
+  final VoidCallback onUndo;
+  final VoidCallback onRedo;
   final List<TextInputFormatter> inputFormatters;
   final ValueChanged<TextEditingValue> onChanged;
   final NoteMarkdownAttachmentBuilder? attachmentBuilder;
@@ -323,31 +325,60 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
 
   Widget _activeEditor(BuildContext context) {
     final fallback = Directionality.maybeOf(context) ?? TextDirection.ltr;
-    return Padding(
-      key: const ValueKey<String>('note-markdown-active-source'),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-      child: TextField(
-        key: const ValueKey<String>('note-markdown-content-field'),
-        controller: _activeController,
-        focusNode: widget.focusNode,
-        undoController: widget.undoController,
-        keyboardType: TextInputType.multiline,
-        textInputAction: TextInputAction.newline,
-        textCapitalization: TextCapitalization.sentences,
-        inputFormatters: widget.inputFormatters,
-        textDirection: resolveNoteTextDirection(
-          _activeController.text,
-          fallback: fallback,
-        ),
-        textAlign: TextAlign.start,
-        minLines: 1,
-        maxLines: null,
-        scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
-        style: const TextStyle(fontSize: 16, height: 1.65),
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
+    return Shortcuts(
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            _UndoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
+            _UndoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true):
+            _RedoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
+            _RedoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.keyY, control: true):
+            _RedoMarkdownIntent(),
+      },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          _UndoMarkdownIntent: CallbackAction<_UndoMarkdownIntent>(
+            onInvoke: (_) {
+              widget.onUndo();
+              return null;
+            },
+          ),
+          _RedoMarkdownIntent: CallbackAction<_RedoMarkdownIntent>(
+            onInvoke: (_) {
+              widget.onRedo();
+              return null;
+            },
+          ),
+        },
+        child: Padding(
+          key: const ValueKey<String>('note-markdown-active-source'),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+          child: TextField(
+            key: const ValueKey<String>('note-markdown-content-field'),
+            controller: _activeController,
+            focusNode: widget.focusNode,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: widget.inputFormatters,
+            textDirection: resolveNoteTextDirection(
+              _activeController.text,
+              fallback: fallback,
+            ),
+            textAlign: TextAlign.start,
+            minLines: 1,
+            maxLines: null,
+            scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
+            style: const TextStyle(fontSize: 16, height: 1.65),
+            decoration: const InputDecoration(
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
         ),
       ),
     );
@@ -471,4 +502,12 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       ..dispose();
     super.dispose();
   }
+}
+
+class _UndoMarkdownIntent extends Intent {
+  const _UndoMarkdownIntent();
+}
+
+class _RedoMarkdownIntent extends Intent {
+  const _RedoMarkdownIntent();
 }

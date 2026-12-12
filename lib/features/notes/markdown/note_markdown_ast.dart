@@ -132,9 +132,13 @@ class NoteMarkdownNode {
     this.isCollapsible = false,
     this.initiallyExpanded = false,
     this.alignment = 'default',
+    this.stableId = '',
+    this.parentStableId = '',
+    List<NoteMarkdownSourceRange> syntaxRanges = const [],
     Map<String, String> attributes = const {},
     List<NoteMarkdownNode> children = const [],
   }) : anchorRange = anchorRange,
+       syntaxRanges = List<NoteMarkdownSourceRange>.unmodifiable(syntaxRanges),
        attributes = Map<String, String>.unmodifiable(attributes),
        children = List<NoteMarkdownNode>.unmodifiable(children);
 
@@ -160,6 +164,18 @@ class NoteMarkdownNode {
   final bool isCollapsible;
   final bool initiallyExpanded;
   final String alignment;
+
+  /// Stable, document-local identity derived from the node's semantic content.
+  /// It is transient and must never be persisted as note content.
+  final String stableId;
+
+  /// Stable identity of the parent node, or an empty string for a document root.
+  final String parentStableId;
+
+  /// Exact source spans occupied by Markdown syntax for this node.
+  /// These ranges are derived from [NoteMarkdownDocument.source].
+  final List<NoteMarkdownSourceRange> syntaxRanges;
+
   final Map<String, String> attributes;
   final List<NoteMarkdownNode> children;
 
@@ -183,6 +199,9 @@ class NoteMarkdownNode {
     bool? isCollapsible,
     bool? initiallyExpanded,
     String? alignment,
+    String? stableId,
+    String? parentStableId,
+    List<NoteMarkdownSourceRange>? syntaxRanges,
     Map<String, String>? attributes,
     List<NoteMarkdownNode>? children,
   }) {
@@ -206,6 +225,9 @@ class NoteMarkdownNode {
       isCollapsible: isCollapsible ?? this.isCollapsible,
       initiallyExpanded: initiallyExpanded ?? this.initiallyExpanded,
       alignment: alignment ?? this.alignment,
+      stableId: stableId ?? this.stableId,
+      parentStableId: parentStableId ?? this.parentStableId,
+      syntaxRanges: syntaxRanges ?? this.syntaxRanges,
       attributes: attributes ?? this.attributes,
       children: children ?? this.children,
     );

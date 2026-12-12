@@ -2,6 +2,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../services/note_link_reference_codec.dart';
 import 'note_markdown_ast.dart';
+import 'note_markdown_ast_metadata.dart';
 import 'note_markdown_safety.dart';
 
 /// Parses Observant Markdown into one ephemeral AST.
@@ -21,7 +22,8 @@ class NoteMarkdownEngine {
       diagnostics: diagnostics,
       depth: 0,
     );
-    final blocks = _attachAnchors(nodes, diagnostics, contentMd);
+    final anchoredBlocks = _attachAnchors(nodes, diagnostics, contentMd);
+    final blocks = NoteMarkdownAstMetadata.annotate(contentMd, anchoredBlocks);
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
     final references = _extractReferences(blocks);
@@ -753,14 +755,15 @@ class NoteMarkdownEngine {
           final htmlRange = _expandHtmlElementRange(source, range, tag);
           return _rawHtmlNode(htmlRange, _slice(source, htmlRange));
         }
+        final htmlRange = _expandHtmlElementRange(source, range, tag);
         return NoteMarkdownNode(
           type: tag == 'u'
               ? NoteMarkdownNodeType.underline
               : tag == 'sup'
               ? NoteMarkdownNodeType.superscript
               : NoteMarkdownNodeType.subscript,
-          range: range,
-          rawSource: raw,
+          range: htmlRange,
+          rawSource: _slice(source, htmlRange),
           children: children,
         );
       case 'br':
@@ -1034,14 +1037,15 @@ class NoteMarkdownEngine {
           final htmlRange = _expandHtmlElementRange(source, range, tag);
           return _rawHtmlNode(htmlRange, _slice(source, htmlRange));
         }
+        final htmlRange = _expandHtmlElementRange(source, range, tag);
         return NoteMarkdownNode(
           type: tag == 'u'
               ? NoteMarkdownNodeType.underline
               : tag == 'sup'
               ? NoteMarkdownNodeType.superscript
               : NoteMarkdownNodeType.subscript,
-          range: range,
-          rawSource: raw,
+          range: htmlRange,
+          rawSource: _slice(source, htmlRange),
           children: children,
         );
       case 'br':

@@ -20,6 +20,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.2
+  characters: ^1.4.0
   markdown: ^7.3.1
   crypto: ^3.0.8
   archive: ^4.7.1
