@@ -11,14 +11,23 @@ enum NoteMarkdownPositionBias { backward, forward }
 /// TextSelection contract. Public mapping methods additionally snap offsets
 /// to extended grapheme-cluster boundaries.
 class NoteMarkdownPositionMap {
-  NoteMarkdownPositionMap({
-    required this.source,
+  factory NoteMarkdownPositionMap({
+    required String source,
     required Iterable<NoteMarkdownSourceRange> hiddenRanges,
-  }) : hiddenRanges = _normalizeRanges(hiddenRanges, source.length),
-       displayText = _buildDisplayText(
-         source,
-         _normalizeRanges(hiddenRanges, source.length),
-       );
+  }) {
+    final normalized = _normalizeRanges(hiddenRanges, source.length);
+    return NoteMarkdownPositionMap._(
+      source,
+      normalized,
+      _buildDisplayText(source, normalized),
+    );
+  }
+
+  NoteMarkdownPositionMap._(
+    this.source,
+    this.hiddenRanges,
+    this.displayText,
+  );
 
   factory NoteMarkdownPositionMap.fromDocument(
     NoteMarkdownDocument document,
