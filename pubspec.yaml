@@ -22,6 +22,7 @@ dependencies:
   intl: ^0.20.2
   characters: ^1.4.0
   markdown: ^7.3.1
+  dart_markdown: ^3.1.7
   crypto: ^3.0.8
   archive: ^4.7.1
 
