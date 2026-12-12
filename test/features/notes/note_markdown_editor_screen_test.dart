@@ -65,7 +65,7 @@ void main() {
 
     testWidgets('offers Markdown and bundle transfer actions', (tester) async {
       await openEditor(tester);
-      await tester.tap(find.byTooltip('Import and export'));
+      await tester.tap(find.byTooltip('Note options'));
       await tester.pumpAndSettle();
       expect(find.text('Export Markdown'), findsOneWidget);
       expect(find.text('Export Observant bundle'), findsOneWidget);
@@ -231,13 +231,16 @@ void main() {
       );
       await tester.enterText(fieldFinder, markdown);
       await tester.pump();
-      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(find.byTooltip('Exit'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
 
       expect(fieldFinder, findsOneWidget);
       expect(tester.widget<TextField>(fieldFinder).controller!.text, markdown);
-      expect(find.text('Save failed'), findsOneWidget);
+      expect(
+        find.textContaining('The latest changes could not be saved'),
+        findsOneWidget,
+      );
     });
 
     testWidgets(
@@ -266,7 +269,9 @@ void main() {
         ];
 
         await openEditor(tester, page: page);
-        await tester.tap(find.byTooltip('Revision history'));
+        await tester.tap(find.byTooltip('Note options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Revision history'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Markdown revision 2'));
         await tester.pumpAndSettle();
@@ -419,7 +424,9 @@ void main() {
         const ValueKey<String>('note-markdown-content-field'),
       );
       await tester.enterText(bodyFinder, 'alpha beta alpha');
-      await tester.tap(find.byTooltip('Find and replace'));
+      await tester.tap(find.byTooltip('Note options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Find and replace'));
       await tester.pumpAndSettle();
 
       final findField = find.byWidgetPredicate(
@@ -454,39 +461,72 @@ void main() {
       );
       await tester.tap(find.byTooltip('Bold'));
       await tester.pump();
-      expect(controller.text, '**selected**');
+      final updatedController = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+      ).controller!;
+      expect(updatedController.text, '**selected**');
     });
 
-    testWidgets('preview is derived from the same Markdown buffer', (
+    testWidgets(
+      'renders inactive Markdown blocks while keeping the caret block editable',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-live-preview-page',
+          categoryId: category.id,
+          title: 'Live preview',
+          contentMd: '# Preview heading\n\n**Bold text**',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+
+        await openEditor(tester, page: page);
+
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        expect(fieldFinder, findsOneWidget);
+        expect(
+          tester.widget<TextField>(fieldFinder).controller!.text,
+          '**Bold text**',
+        );
+        expect(find.text('Preview heading'), findsOneWidget);
+        expect(find.byTooltip('Preview'), findsNothing);
+        expect(find.byKey(const ValueKey<String>('note-markdown-preview')), findsNothing);
+
+        await tester.tap(find.text('Preview heading'));
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(fieldFinder).controller!.text,
+          '# Preview heading',
+        );
+        expect(find.text('Bold text'), findsOneWidget);
+      },
+    );
+
+    testWidgets('keeps the note editor free of summary and save-status rows', (
       tester,
     ) async {
       await openEditor(tester);
-      const markdown = '# Preview heading\n\n**Bold text**';
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('note-markdown-content-field')),
-        markdown,
-      );
-      await tester.tap(find.byTooltip('Preview'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
 
       expect(
-        find.byKey(const ValueKey<String>('note-markdown-preview')),
+        find.byKey(const ValueKey<String>('note-markdown-title-field')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        find.byKey(const ValueKey<String>('note-markdown-summary-field')),
         findsNothing,
       );
-      expect(find.text('Preview heading'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Edit'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      final field = tester.widget<TextField>(
-        find.byKey(const ValueKey<String>('note-markdown-content-field')),
-      );
-      expect(field.controller!.text, markdown);
+      expect(find.text('Summary (optional)'), findsNothing);
+      expect(find.text('Saved'), findsNothing);
+      expect(find.text('Write Markdown…'), findsNothing);
+      expect(find.byTooltip('Preview'), findsNothing);
+      expect(find.byTooltip('Find and replace'), findsNothing);
+      expect(find.byTooltip('Revision history'), findsNothing);
+      expect(find.byTooltip('Exit'), findsOneWidget);
+      expect(find.byTooltip('Note options'), findsOneWidget);
     });
 
     testWidgets('legacy editor route name delegates to Markdown editor', (

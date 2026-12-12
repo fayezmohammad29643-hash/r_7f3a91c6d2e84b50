@@ -10,7 +10,6 @@ import '../data/note_file_store.dart';
 import '../data/notes_repository.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
-import '../models/note_template.dart';
 import '../utils/note_page_date_formatter.dart';
 
 import 'package:observant/features/schedule/widgets/swipe_action_card.dart';
@@ -152,117 +151,6 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
   List<NotePage> _filteredPages() => _filterPageList(_pages);
 
   List<NotePage> _filteredArchivedPages() => _filterPageList(_archivedPages);
-
-  Future<void> _createFromTemplate({required bool isArabic}) async {
-    try {
-      final templates = await _repository.getTemplates();
-      if (!mounted) return;
-      final selected = await showModalBottomSheet<String>(
-        context: context,
-        isScrollControlled: true,
-        builder: (sheetContext) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(sheetContext).size.height * .72,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 12),
-                  child: Text(
-                    _t('اختر قالبًا', 'Choose a template', isArabic),
-                    style: Theme.of(sheetContext).textTheme.titleLarge,
-                  ),
-                ),
-                if (templates.isEmpty)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(
-                      20,
-                      4,
-                      20,
-                      12,
-                    ),
-                    child: Text(
-                      _t(
-                        'لا توجد قوالب محفوظة بعد. يمكنك البدء بأحد القوالب الجاهزة.',
-                        'No saved templates yet. Start with one of the built-in templates.',
-                        isArabic,
-                      ),
-                    ),
-                  ),
-                for (final template in templates)
-                  ListTile(
-                    leading: const Icon(Icons.bookmark_outline_rounded),
-                    title: Text(template.name),
-                    subtitle: Text(
-                      (template.description ?? template.title).trim(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () =>
-                        Navigator.pop(sheetContext, 'saved:${template.id}'),
-                  ),
-                const Divider(),
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 4),
-                  child: Text(
-                    _t('قوالب جاهزة', 'Built-in templates', isArabic),
-                    style: Theme.of(sheetContext).textTheme.titleSmall,
-                  ),
-                ),
-                for (final preset in NoteTemplatePreset.all)
-                  ListTile(
-                    leading: const Icon(Icons.auto_awesome_outlined),
-                    title: Text(preset.name(isArabic)),
-                    subtitle: Text(
-                      preset.summary(isArabic) ?? preset.title(isArabic),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () =>
-                        Navigator.pop(sheetContext, 'preset:${preset.id}'),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-      if (selected == null || !mounted) return;
-
-      late final NotePage page;
-      if (selected.startsWith('saved:')) {
-        page = await _repository.createPageFromTemplate(
-          categoryId: widget.category.id,
-          templateId: selected.substring('saved:'.length),
-        );
-      } else if (selected.startsWith('preset:')) {
-        final id = selected.substring('preset:'.length);
-        final preset = NoteTemplatePreset.all.firstWhere(
-          (item) => item.id == id,
-        );
-        page = await _repository.createPage(
-          categoryId: widget.category.id,
-          title: preset.title(isArabic),
-          summary: preset.summary(isArabic),
-          contentMd: preset.buildMarkdown(isArabic),
-        );
-      } else {
-        return;
-      }
-      if (!mounted) return;
-      await _openEditor(page: page);
-      if (mounted) await _loadPages(showLoading: false);
-    } catch (error, stackTrace) {
-      NoteLogService.instance.recordCaught(
-        scope: 'notes.screens.note_category_screen.templates',
-        event: 'create_page_from_template_failed',
-        level: 'warning',
-        message: 'A note could not be created from the selected template.',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      _showMessage(error.toString());
-    }
-  }
 
   Future<void> _openEditor({NotePage? page}) async {
     if (page != null) {
@@ -694,30 +582,15 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
                 color: foreground,
               ),
             ),
-            PopupMenuButton<String>(
+            IconButton(
               tooltip: _t(
                 _isJournal ? 'مدخلة جديدة' : 'صفحة جديدة',
                 _isJournal ? 'New entry' : 'New page',
                 isArabic,
               ),
-              enabled: !_isLoading && !widget.category.isArchived,
-              onSelected: (value) {
-                if (value == 'blank') {
-                  _openEditor();
-                } else if (value == 'template') {
-                  _createFromTemplate(isArabic: isArabic);
-                }
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'blank',
-                  child: Text(_t('صفحة فارغة', 'Blank page', isArabic)),
-                ),
-                PopupMenuItem(
-                  value: 'template',
-                  child: Text(_t('من قالب', 'From template', isArabic)),
-                ),
-              ],
+              onPressed: !_isLoading && !widget.category.isArchived
+                  ? () => _openEditor()
+                  : null,
               icon: Icon(Icons.add_rounded, color: foreground, size: 25),
             ),
             const SizedBox(width: 4),
