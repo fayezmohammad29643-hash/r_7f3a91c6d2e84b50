@@ -1,0 +1,31 @@
+name: Temporary Phase 1 formatter output
+
+on:
+  push:
+    branches:
+      - work/phase-1-markdown-editor-foundation-20261212
+    paths:
+      - '.github/workflows/phase1-format-output-temp.yml'
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - name: Format Phase 1 parser file
+        run: dart format --output=write lib/features/notes/markdown/note_markdown_engine.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase1-formatted-engine
+          path: lib/features/notes/markdown/note_markdown_engine.dart
+          if-no-files-found: error
+          retention-days: 1
