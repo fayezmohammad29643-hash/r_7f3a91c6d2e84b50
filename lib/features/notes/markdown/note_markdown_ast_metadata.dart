@@ -149,10 +149,15 @@ class NoteMarkdownAstMetadata {
         addDelimitedRuns({42, 95}, markerCount: 1);
         break;
       case NoteMarkdownNodeType.strikethrough:
-        addDelimitedRuns({126});
+        addDelimitedRuns({126}, markerCount: 2);
         break;
       case NoteMarkdownNodeType.subscript:
-        if (range.length > 0 &&
+        if (node.rawSource.startsWith('~') &&
+            node.rawSource.endsWith('~') &&
+            node.rawSource.length >= 2) {
+          add(range.start, range.start + 1);
+          add(range.end - 1, range.end);
+        } else if (range.length > 0 &&
             range.start > parentRange.start &&
             range.end < parentRange.end &&
             source.codeUnitAt(range.start - 1) == 126 &&
@@ -160,8 +165,22 @@ class NoteMarkdownAstMetadata {
             !_isEscaped(source, range.start - 1)) {
           add(range.start - 1, range.start);
           add(range.end, range.end + 1);
+        } else {
+          _addHtmlInlineSyntax(source, range, parentRange, 'sub', add);
         }
         break;
+      case NoteMarkdownNodeType.superscript:
+        if (node.rawSource.startsWith('^') &&
+            node.rawSource.endsWith('^') &&
+            node.rawSource.length >= 2) {
+          add(range.start, range.start + 1);
+          add(range.end - 1, range.end);
+        } else {
+          _addHtmlInlineSyntax(source, range, parentRange, 'sup', add);
+        }
+        break;
+      case NoteMarkdownNodeType.underline:
+        _addHtmlInlineSyntax(source, range, parentRange, 'u', add);
       case NoteMarkdownNodeType.inlineCode:
         _addBacktickDelimiters(source, range, parentRange, add);
         break;
@@ -195,9 +214,17 @@ class NoteMarkdownAstMetadata {
         break;
       case NoteMarkdownNodeType.table:
         _addTableSyntax(source, range, add);
+        _addHtmlTableTags(source, range, add);
         break;
       case NoteMarkdownNodeType.tableRow:
-        _addPipes(source, range, add);
+        if (node.rawSource.trimLeft().toLowerCase().startsWith('<tr')) {
+          _addHtmlTableTags(source, range, add);
+        } else {
+          _addPipes(source, range, add);
+        }
+        break;
+      case NoteMarkdownNodeType.tableCell:
+        _addHtmlTableTags(source, range, add);
         break;
       case NoteMarkdownNodeType.highlight:
         if (range.length >= 4 &&
@@ -237,6 +264,9 @@ class NoteMarkdownAstMetadata {
         break;
       case NoteMarkdownNodeType.toggle:
         _addHtmlTagSyntax(source, range, add);
+        break;
+      case NoteMarkdownNodeType.footnoteDefinition:
+        _addFootnoteDefinitionSyntax(source, range, add);
         break;
       default:
         break;
@@ -438,19 +468,24 @@ class NoteMarkdownAstMetadata {
     }
 
     final imagePrefix = node.type == NoteMarkdownNodeType.image;
-    final openLength = imagePrefix ? 2 : 1;
-    final openStart = range.start - openLength;
-    if (openStart >= parentRange.start &&
-        (imagePrefix
-            ? source.startsWith('![', openStart)
-            : source.startsWith('[', openStart))) {
-      add(openStart, range.start);
+    var openBracket = range.start - 1;
+    while (openBracket >= parentRange.start &&
+        _isInlineDelimiter(source.codeUnitAt(openBracket))) {
+      openBracket--;
+    }
+    if (openBracket >= parentRange.start &&
+        source.codeUnitAt(openBracket) == 91) {
+      final openStart = imagePrefix && openBracket > parentRange.start &&
+              source.codeUnitAt(openBracket - 1) == 33
+          ? openBracket - 1
+          : openBracket;
+      add(openStart, openBracket + 1);
     }
 
-    final closeStart = source.indexOf('](', range.end);
-    if (closeStart < 0 ||
-        closeStart + 2 > destinationStart ||
-        closeStart < parentRange.start) {
+    final closeStart = destinationStart - 2;
+    if (closeStart < parentRange.start ||
+        closeStart < range.end ||
+        !source.startsWith('](', closeStart)) {
       return;
     }
     final closeParen =
@@ -458,7 +493,7 @@ class NoteMarkdownAstMetadata {
             source.codeUnitAt(destinationEnd) == 41
         ? destinationEnd + 1
         : destinationEnd;
-    if (closeParen > closeStart) add(range.end, closeParen);
+    if (closeParen > closeStart) add(closeStart, closeParen);
   }
 
   static void _addHeadingSyntax(
@@ -560,8 +595,19 @@ class NoteMarkdownAstMetadata {
     NoteMarkdownSourceRange range,
     void Function(int start, int end) add,
   ) {
+    final lineStart = source.lastIndexOf('\\n', range.start - 1) + 1;
     for (var index = range.start; index < range.end; index++) {
-      if (source.codeUnitAt(index) == 124) add(index, index + 1);
+      if (source.codeUnitAt(index) != 124 || _isEscaped(source, index)) {
+        continue;
+      }
+      var backtickRun = 0;
+      for (var cursor = lineStart; cursor < index; cursor++) {
+        if (source.codeUnitAt(cursor) == 96 && !_isEscaped(source, cursor)) {
+          backtickRun++;
+        }
+      }
+      if (backtickRun.isOdd) continue;
+      add(index, index + 1);
     }
   }
 
@@ -637,6 +683,37 @@ class NoteMarkdownAstMetadata {
       offset = newline + 1;
     }
     return offset;
+  }
+
+  static bool _isInlineDelimiter(int codeUnit) =>
+      const {42, 95, 126, 96, 61, 94}.contains(codeUnit);
+
+  static void _addFootnoteDefinitionSyntax(
+    String source,
+    NoteMarkdownSourceRange range,
+    void Function(int start, int end) add,
+  ) {
+    final raw = source.substring(range.start, range.end);
+    final prefix = RegExp(r'^[ \\t]*\\[\\^[^\\]]+\\]:[ \\t]*')
+        .firstMatch(raw);
+    if (prefix != null) {
+      add(range.start + prefix.start, range.start + prefix.end);
+    }
+  }
+
+  static void _addHtmlTableTags(
+    String source,
+    NoteMarkdownSourceRange range,
+    void Function(int start, int end) add,
+  ) {
+    final raw = source.substring(range.start, range.end);
+    final expression = RegExp(
+      r'</?\\s*(?:table|thead|tbody|tr|th|td)\\b[^>]*>',
+      caseSensitive: false,
+    );
+    for (final match in expression.allMatches(raw)) {
+      add(range.start + match.start, range.start + match.end);
+    }
   }
 
   static bool _isEscaped(String source, int offset) {
