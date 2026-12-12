@@ -7,7 +7,7 @@ import '../note_markdown_engine.dart';
 import 'note_markdown_decorations.dart';
 import 'note_markdown_position_map.dart';
 
-enum NoteMarkdownParseStatus { current }
+enum NoteMarkdownParseStatus { current, currentWithDiagnostics }
 
 enum NoteEditOrigin {
   typing,
@@ -30,6 +30,7 @@ class NoteEditTransaction {
     this.composingRangeAfter = TextRange.empty,
     this.origin = NoteEditOrigin.programmatic,
     this.expectedRevision,
+    this.invalidatedRanges = const [],
     this.addToHistory = true,
     this.label = '',
   }) : assert(from >= 0),
@@ -44,6 +45,9 @@ class NoteEditTransaction {
   final TextSelection? selectionAfter;
   final TextRange composingRangeAfter;
   final NoteEditOrigin origin;
+  /// Explicit post-edit source ranges requiring analysis and rendering.
+  /// Empty means the controller invalidates the full document in Phase 1.
+  final List<NoteMarkdownSourceRange> invalidatedRanges;
   final int? expectedRevision;
   final bool addToHistory;
   final String label;
@@ -86,6 +90,7 @@ class NoteMarkdownDocumentState {
 
   bool get canUndo => undoDepth > 0;
   bool get canRedo => redoDepth > 0;
+  bool get isParseValid => !document.hasErrors;
   String get source => document.source;
 
   NoteMarkdownDocumentState copyWith({
@@ -355,18 +360,22 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     final selection =
         transaction.selectionAfter ??
         TextSelection.collapsed(offset: fallbackCursor);
-    final nextInvalidated = _contextRange(
-      nextSource,
-      replaced.start,
-      fallbackCursor,
-    );
+    final nextInvalidated = transaction.invalidatedRanges.isEmpty
+        ? [
+            if (nextSource.isNotEmpty)
+              NoteMarkdownSourceRange(0, nextSource.length),
+          ]
+        : _normalizeInvalidatedRanges(
+            transaction.invalidatedRanges,
+            nextSource.length,
+          );
 
     _state = _buildState(
       source: nextSource,
       revision: before.revision + 1,
       selection: selection,
       composingRange: transaction.composingRangeAfter,
-      invalidatedRanges: [nextInvalidated],
+      invalidatedRanges: nextInvalidated,
       isDirty: nextSource != _savedSource,
       undoDepth: _undoStack.length,
       redoDepth: _redoStack.length,
@@ -432,12 +441,49 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       decorations: decorations,
       positionMap: positionMap,
       invalidatedRanges: invalidatedRanges,
-      parseStatus: NoteMarkdownParseStatus.current,
+      parseStatus: document.hasErrors
+          ? NoteMarkdownParseStatus.currentWithDiagnostics
+          : NoteMarkdownParseStatus.current,
       isDirty: isDirty,
       undoDepth: undoDepth ?? _undoStack.length,
       redoDepth: redoDepth ?? _redoStack.length,
       lastTransaction: lastTransaction,
     );
+  }
+
+
+  static List<NoteMarkdownSourceRange> _normalizeInvalidatedRanges(
+    List<NoteMarkdownSourceRange> ranges,
+    int sourceLength,
+  ) {
+    final normalized = ranges
+        .map((range) {
+          final start = range.start.clamp(0, sourceLength).toInt();
+          final end = range.end.clamp(start, sourceLength).toInt();
+          return NoteMarkdownSourceRange(start, end);
+        })
+        .where((range) => range.length > 0)
+        .toList()
+      ..sort((a, b) {
+        final byStart = a.start.compareTo(b.start);
+        return byStart != 0 ? byStart : a.end.compareTo(b.end);
+      });
+
+    final merged = <NoteMarkdownSourceRange>[];
+    for (final range in normalized) {
+      if (merged.isEmpty || range.start > merged.last.end) {
+        merged.add(range);
+      } else {
+        final previous = merged.removeLast();
+        merged.add(
+          NoteMarkdownSourceRange(
+            previous.start,
+            range.end > previous.end ? range.end : previous.end,
+          ),
+        );
+      }
+    }
+    return List<NoteMarkdownSourceRange>.unmodifiable(merged);
   }
 
   static TextSelection _normalizeSelection(
