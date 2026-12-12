@@ -388,6 +388,107 @@ void main() {
       );
     });
 
+    test('assigns nested emphasis and strong delimiters to their own nodes', () {
+      void expectMarker(
+        String source,
+        NoteMarkdownNodeType type,
+        List<String> expected,
+      ) {
+        final document = engine.parse(source);
+        final node = _findNode(document.blocks, type);
+        expect(node, isNotNull, reason: source + ' should parse ' + type.name);
+        final markers = node!.syntaxRanges
+            .map((range) => source.substring(range.start, range.end))
+            .toList(growable: false);
+        expect(markers, containsAll(expected), reason: source + ' ' + type.name);
+      }
+
+      // The outer delimiter belongs to the parent node; the nested delimiter
+      // belongs to the child even when both nodes share the same text range.
+      expectMarker('**_nested_**', NoteMarkdownNodeType.strong, ['**', '**']);
+      expectMarker('**_nested_**', NoteMarkdownNodeType.emphasis, ['_', '_']);
+      expectMarker('*__nested__*', NoteMarkdownNodeType.emphasis, ['*', '*']);
+      expectMarker('*__nested__*', NoteMarkdownNodeType.strong, ['__', '__']);
+
+      const triple = '***nested***';
+      final tripleDocument = engine.parse(triple);
+      final strong = _findNode(tripleDocument.blocks, NoteMarkdownNodeType.strong);
+      final emphasis = _findNode(
+        tripleDocument.blocks,
+        NoteMarkdownNodeType.emphasis,
+      );
+      expect(strong, isNotNull);
+      expect(emphasis, isNotNull);
+      final allocated = [
+        ...strong!.syntaxRanges,
+        ...emphasis!.syntaxRanges,
+      ];
+      final allocatedText = allocated
+          .map((range) => triple.substring(range.start, range.end))
+          .toList();
+      expect(allocatedText.where((marker) => marker == '**').length, 2);
+      expect(allocatedText.where((marker) => marker == '*').length, 2);
+    });
+
+    test('maps syntax around formatted Markdown link labels independently', () {
+      const source = '[**bold link**](https://example.com)';
+      final document = engine.parse(source);
+      final link = _findNode(document.blocks, NoteMarkdownNodeType.link);
+      final strong = _findNode(document.blocks, NoteMarkdownNodeType.strong);
+
+      expect(link, isNotNull);
+      expect(strong, isNotNull);
+      final linkMarkers = link!.syntaxRanges
+          .map((range) => source.substring(range.start, range.end))
+          .toList();
+      final strongMarkers = strong!.syntaxRanges
+          .map((range) => source.substring(range.start, range.end))
+          .toList();
+
+      expect(linkMarkers, contains('['));
+      expect(linkMarkers, contains('](https://example.com)'));
+      expect(strongMarkers, contains('**'));
+    });
+
+    test('records syntax for custom superscript, underline and footnote definitions', () {
+      const source = '^2^ and <u>underlined</u>.\n\n[^note]: Footnote body.';
+      final document = engine.parse(source);
+      final superscript = _findNode(
+        document.blocks,
+        NoteMarkdownNodeType.superscript,
+      );
+      final underline = _findNode(
+        document.blocks,
+        NoteMarkdownNodeType.underline,
+      );
+      final footnote = _findNode(
+        document.blocks,
+        NoteMarkdownNodeType.footnoteDefinition,
+      );
+
+      expect(superscript, isNotNull);
+      expect(underline, isNotNull);
+      expect(footnote, isNotNull);
+      expect(
+        superscript!.syntaxRanges.map(
+          (range) => source.substring(range.start, range.end),
+        ),
+        containsAll(['^', '^']),
+      );
+      expect(
+        underline!.syntaxRanges.map(
+          (range) => source.substring(range.start, range.end),
+        ),
+        containsAll(['<u>', '</u>']),
+      );
+      expect(
+        footnote!.syntaxRanges.map(
+          (range) => source.substring(range.start, range.end),
+        ).join(),
+        contains('^note]:'),
+      );
+    });
+
     test('stable IDs survive insertion of unrelated preceding content', () {
       const original = 'First paragraph.\n\n# Stable heading\n\nBody.';
       const changed =
