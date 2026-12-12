@@ -15,7 +15,8 @@ class NotesSearchIndex {
   // virtual table. Permit one source-based rebuild at a time; note_pages is
   // never dropped or rewritten by this recovery path.
   static bool _ftsRecoveryInProgress = false;
-  static bool _ftsRecoveryAttempted = false;
+  static final Expando<bool> _ftsRecoveryAttempted =
+      Expando<bool>('notes-search-index-recovery-attempted');
   static bool _ftsRebuildFailureLogged = false;
   static bool _ftsRecoveryFailureLogged = false;
 
@@ -205,8 +206,10 @@ class NotesSearchIndex {
       // transaction: attempting DROP/CREATE from a nested recovery transaction
       // can fail while SQLite is unwinding the transaction that hit the FTS
       // error. Page rows are then rebuilt in independent transactions.
-      if (!_ftsRecoveryAttempted && !_ftsRecoveryInProgress) {
-        _ftsRecoveryAttempted = true;
+      if (db is Database &&
+          _ftsRecoveryAttempted[db] != true &&
+          !_ftsRecoveryInProgress) {
+        _ftsRecoveryAttempted[db] = true;
         _ftsRecoveryInProgress = true;
         var recovered = false;
         try {
@@ -227,6 +230,9 @@ class NotesSearchIndex {
           _ftsRecoveryInProgress = false;
         }
         if (recovered) {
+          // A successful repair restores normal retry behavior should a
+          // separate projection corruption occur later in this DB lifetime.
+          _ftsRecoveryAttempted[db] = false;
           NoteLogService.instance.log(
             level: 'warning',
             scope: 'notes.database.notes_search_index',
