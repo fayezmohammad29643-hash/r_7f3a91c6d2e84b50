@@ -200,7 +200,10 @@ void main() {
       final references = engine
           .parse(markdown)
           .references
-          .where((reference) => reference.type == NoteMarkdownReferenceType.attachment)
+          .where(
+            (reference) =>
+                reference.type == NoteMarkdownReferenceType.attachment,
+          )
           .toList();
 
       expect(references, hasLength(1));
