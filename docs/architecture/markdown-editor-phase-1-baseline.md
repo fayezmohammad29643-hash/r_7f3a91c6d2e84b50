@@ -20,9 +20,11 @@ This document records the repository inspection and the source-of-truth decision
 - Rebuilds the full AST and derived state synchronously after each source edit in Phase 1. Incremental parsing remains Phase 2 work.
 
 `NoteMarkdownEngine`
-- Uses `package:markdown` with the GitHub Flavored Markdown extension set.
-- Prepares supported Observant syntax, parses the full document, maps parser nodes back to source, normalizes extension nodes, attaches anchors, validates footnotes/Mermaid, and extracts references.
-- The current package AST does not provide original-source token spans. The engine's semantic node mapper therefore remains a best-effort text-to-source mapper and can fall back to a parent/line range. Do not interpret every semantic `node.range` as a parser-authored exact span.
+- Keeps `package:markdown` with the GitHub Flavored Markdown extension set as the semantic parser, preserving the existing Observant normalization and rendering behavior.
+- Uses `package:dart_markdown` as a source-location parser. Its AST exposes source-span start/end offsets for block and inline nodes.
+- `_SourceMapper` aligns semantic nodes to source-location nodes by node kind and text content inside the already-matched parent range. Returned offsets come from the source parser's spans and are translated through `_PreparedMarkdown.offsetMap` back to the original Markdown string.
+- The mapper does not search for a first token or expand a guessed line range. If a semantic node cannot be aligned, it retains the enclosing range and emits a `markdown-source-range-unmapped` diagnostic so the mismatch is visible and testable.
+- Custom Observant syntax still uses its dedicated source scanners and verified literal delimiters. Both parsers consume the same prepared source, and the canonical Markdown source is never rewritten.
 
 `NoteMarkdownAstMetadata`
 - Adds deterministic, transient node identities.
@@ -55,7 +57,7 @@ This document records the repository inspection and the source-of-truth decision
 
 1. One source-centric document state for body, selection, composing range, revision, AST, decorations, position map, invalidation, dirty state, and history.
 2. One transaction path for source edits, with stale-revision protection and bounded undo/redo.
-3. Stable AST identity and exact literal syntax-token spans when source markers can be validated; ambiguous markers stay visible. Semantic node ranges remain separately identified as best-effort until a future source-aware parser replaces the mapper.
+3. Stable AST identity and parser-derived source ranges. Semantic nodes are aligned to source-span AST nodes within their parent range; unmatched nodes are reported instead of assigned an estimated token or line range. Literal syntax-token spans remain fail-closed when the exact delimiter cannot be verified.
 4. Source/display mapping uses Flutter-compatible UTF-16 offsets and explicit boundary bias, with extended-grapheme snapping for caret, selection, composition, and edits.
 5. Regression coverage for Arabic and mixed RTL/LTR content, emoji/ZWJ, combining marks, escaped markup, inline code, nested markup, history, and full-source editor callbacks.
 6. Preserve the canonical `note_pages.content_md` persistence boundary and all existing save/concurrency invariants.
