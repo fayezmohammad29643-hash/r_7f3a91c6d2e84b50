@@ -351,7 +351,7 @@ void main() {
       );
     });
 
-    test('markSaved updates only the transient dirty baseline', {
+    test('markSaved updates only the transient dirty baseline', () {
       final controller = NoteMarkdownDocumentController(source: 'saved');
       addTearDown(controller.dispose);
 
@@ -580,7 +580,7 @@ void main() {
       }
     });
 
-    test('stable IDs survive insertion of unrelated preceding content', {
+    test('stable IDs survive insertion of unrelated preceding content', () {
       const original = 'First paragraph.\n\n# Stable heading\n\nBody.';
       const changed =
           'A new paragraph was inserted.\n\nFirst paragraph.\n\n# Stable heading\n\nBody.';
