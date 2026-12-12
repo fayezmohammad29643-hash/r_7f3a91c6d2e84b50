@@ -1,7 +1,7 @@
 import 'package:characters/characters.dart';
 import 'package:flutter/services.dart';
 
-import 'note_markdown_ast.dart';
+import '../note_markdown_ast.dart';
 import 'note_markdown_decorations.dart';
 
 enum NoteMarkdownPositionBias { backward, forward }
