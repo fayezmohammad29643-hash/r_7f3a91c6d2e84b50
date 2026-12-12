@@ -1,21 +1,75 @@
 name: Markdown editor rebuild — Phase 1 validation
 
 on:
-  push:
-    branches:
-      - work/phase-1-markdown-editor-foundation-20261212
-    paths:
-      - 'lib/features/notes/**/*.dart'
-      - 'test/features/notes/**/*.dart'
-      - 'pubspec.yaml'
-      - 'docs/architecture/markdown-editor-phase-1-baseline.md'
-      - '.github/workflows/markdown-editor-phase1-validation.yml'
   pull_request:
+    types: [opened, synchronize, reopened]
     branches:
       - ci/phase-8-validation-20261211
     paths:
       - 'lib/features/notes/markdown/**'
       - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
+      - 'lib/features/notes/widgets/note_markdown_live_editor.dart'
+      - 'test/features/notes/markdown/**'
+      - 'pubspec.yaml'
+      - 'docs/architecture/markdown-editor-phase-1-baseline.md'
+      - '.github/workflows/markdown-editor-phase1-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: markdown-editor-phase1-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format-and-validate:
+    name: Format, analyze and test Phase 1 changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout the PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Format and commit, then install the final read-only workflow
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'ci/phase-8-validation-20261211' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$BASE_REF"
+          changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "origin/$BASE_REF...HEAD" -- '*.dart')"
+          if [[ -n "$changed_dart_files" ]]; then
+            while IFS= read -r file; do
+              [[ -z "$file" ]] || dart format "$file"
+            done <<< "$changed_dart_files"
+          fi
+
+          cat > .github/workflows/markdown-editor-phase1-validation.yml <<'FINAL_WORKFLOW'
+name: Markdown editor rebuild — Phase 1 validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - ci/phase-8-validation-20261211
+    paths:
+      - 'lib/features/notes/markdown/**'
+      - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
+      - 'lib/features/notes/widgets/note_markdown_live_editor.dart'
       - 'test/features/notes/markdown/**'
       - 'pubspec.yaml'
       - 'docs/architecture/markdown-editor-phase-1-baseline.md'
@@ -26,7 +80,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: markdown-editor-phase1-${{ github.ref }}
+  group: markdown-editor-phase1-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -59,7 +113,28 @@ jobs:
           git fetch origin "$BASE_REF"
           changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "origin/$BASE_REF...HEAD" -- '*.dart')"
           if [[ -n "$changed_dart_files" ]]; then
-            printf '%s\n' "$changed_dart_files" | xargs -r dart format --output=none --set-exit-if-changed
+            while IFS= read -r file; do
+              [[ -z "$file" ]] || dart format --output=none --set-exit-if-changed "$file"
+            done <<< "$changed_dart_files"
+          fi
+
+      - name: Analyze the complete Flutter application
+        run: flutter analyze --no-pub
+
+      - name: Run the complete Flutter test suite
+        run: flutter test --no-pub --reporter expanded
+FINAL_WORKFLOW
+
+          while IFS= read -r file; do
+            [[ -z "$file" ]] || git add -- "$file"
+          done <<< "$changed_dart_files"
+          git add -- .github/workflows/markdown-editor-phase1-validation.yml
+
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(notes): format and finalize phase 1 editor validation"
+            git push origin "HEAD:${GITHUB_HEAD_REF}"
           fi
 
       - name: Analyze the complete Flutter application

@@ -1,62 +1,71 @@
 # Markdown editor rebuild — Phase 1 baseline and architecture map
 
-This document records the repository inspection required by Phase 1. It is a map of the existing implementation, not a replacement design specification. The five-phase implementation plan remains authoritative.
+This document records the repository inspection and the source-of-truth decisions for Phase 1. It separates parser-provided semantic ranges from syntax-token ranges that can be verified directly against the original Markdown source.
 
 ## Current data flow
 
 `NoteMarkdownEditorScreen`
-- Owns the editing TextEditingController, metadata controllers, FocusNode, undo/redo snapshots, attachment staging, save lifecycle, and autosave coordinator.
-- Uses `NoteMarkdownLiveEditor` as the current editing surface.
-- Sends Markdown source to `NotesRepository.saveMarkdownContent`.
+- Owns one `NoteMarkdownDocumentController` for the canonical in-memory body state, along with metadata controllers, focus, attachment staging, save lifecycle, and autosave.
+- Reads the body only from `_document.state.source`; formatting actions, imports, history restores, typing, and undo/redo all update this state.
+- Sends the saved Markdown string to `NotesRepository.saveMarkdownContent`.
 
 `NoteMarkdownLiveEditor`
-- Parses the source with `NoteMarkdownEngine`.
-- Renders non-active blocks through `NoteMarkdownView`.
-- Opens a block's source in a block-local TextEditingController when it becomes active.
-- Converts local selection/composing offsets to global source offsets and reports a full source value to the screen.
+- Parses source with `NoteMarkdownEngine`, renders inactive blocks through `NoteMarkdownView`, and opens only the active block's original source in a temporary local `TextEditingController`.
+- That local controller is an input adapter, not a second document model. It converts local selection and IME composition offsets to full-document UTF-16 offsets and emits the complete source value to `NoteMarkdownDocumentController`.
+- Keyboard undo/redo shortcuts call the document controller's history callbacks; the body does not use an independent TextField undo stack.
+
+`NoteMarkdownDocumentController`
+- Is the only in-memory owner of editable body source, source-space selection, composing range, revision, AST, decorations, position map, invalidated ranges, dirty state, and bounded undo/redo history.
+- Applies text edits through `NoteEditTransaction`. Flutter editing values are reduced to one grapheme-safe source edit before the same transaction path is used.
+- Rebuilds the full AST and derived state synchronously after each source edit in Phase 1. Incremental parsing remains Phase 2 work.
 
 `NoteMarkdownEngine`
 - Uses `package:markdown` with the GitHub Flavored Markdown extension set.
-- Prepares supported Observant syntax, parses the full document, maps parser nodes to the source, normalizes extension nodes, attaches explicit anchors, validates footnotes/Mermaid, and extracts references.
-- Its current `_SourceMapper` locates inline text in the source and can fall back to a line or parent range. These ranges are sufficient for the current renderer/reference workflow but are not yet a complete source/display mapping contract.
+- Prepares supported Observant syntax, parses the full document, maps parser nodes back to source, normalizes extension nodes, attaches anchors, validates footnotes/Mermaid, and extracts references.
+- The current package AST does not provide original-source token spans. The engine's semantic node mapper therefore remains a best-effort text-to-source mapper and can fall back to a parent/line range. Do not interpret every semantic `node.range` as a parser-authored exact span.
+
+`NoteMarkdownAstMetadata`
+- Adds deterministic, transient node identities.
+- Records syntax spans only where a literal source marker can be positively matched and bounded in the original source. Nested delimiters are assigned without claiming already-allocated parent markers.
+- Uses a fail-closed rule: when a delimiter pair or source position is ambiguous, it leaves that syntax visible instead of hiding an estimated range. Syntax metadata is not a source rewrite and is not persisted.
 
 `NoteMarkdownRenderer`
-- Is a read-only Flutter renderer over the ephemeral AST.
-- Resolves neither local files nor remote resources directly; those concerns are delegated through injected callbacks.
-- Contains the existing Toggle, Callout, table, code, math, Mermaid, and inline rendering behavior.
+- Remains a read-only Flutter renderer over the AST.
+- Continues to provide the existing Toggle, Callout, table, code, math, Mermaid, and inline rendering behavior.
+- Does not resolve local files or remote resources directly; those concerns remain delegated through injected callbacks.
 
 ## Persistence boundary
 
-- Canonical current body: `note_pages.content_md`.
+- Canonical durable body: `note_pages.content_md`.
 - Canonical body model: `NotePage.contentMd`.
 - Save boundary: `NotesRepository.saveMarkdownContent`.
-- Saves are transactional, use `contentVersion` optimistic concurrency, capture Markdown revisions, and validate page-owned managed attachments.
-- The FTS5 index is disposable and rebuilt from canonical page content. It is not a body store.
-- Phase 1 introduces no schema change, no parallel durable body, and no serialized AST.
+- Saves remain transactional, use `contentVersion` optimistic concurrency, capture Markdown revisions, and validate page-owned managed attachments.
+- FTS5 is a disposable search index rebuilt from canonical page content; it is not a second body store.
+- Phase 1 adds no schema migration, no parallel durable body, and no serialized AST, decorations, position map, or editor history.
 
-## Existing behavior to preserve
+## Existing behavior preserved
 
-- Markdown/GFM parsing and current Observant extensions.
-- Existing Renderer behavior, including Toggle expansion.
-- Attachment resolution, page ownership, cleanup, import/export, revision history, and autosave retry/flush lifecycle.
+- Markdown/GFM parsing and the current Observant extensions.
+- Existing renderer behavior, including Toggle expansion.
+- Attachment resolution, ownership, cleanup, import/export, revision history, and autosave retry/flush lifecycle.
 - Search/reference indexing and optimistic content-version conflict detection.
-- The current block editor remains available as the fallback while later phases build and validate the unified surface.
+- The existing block-oriented editor remains in place as the editing surface while the document-state foundation is validated. This phase does not claim that the final Live Preview UX has shipped.
 
-## Phase 1 boundary
+## Phase 1 implementation contract
 
-Phase 1 establishes a source-centric editing model below the UI. It does not replace the renderer or ship the finished Live Preview interaction. It must provide:
-1. A single document state containing source, selection, composing range, revision, AST, decorations, position map, and invalidated ranges.
-2. One transaction entry point for source edits, with selection/composition updates and bounded undo/redo.
-3. AST metadata for stable node identity and exact source syntax ranges.
-4. Source/display mapping that is explicit about hidden syntax and UTF-16 offsets, and that can snap to grapheme boundaries.
-5. Regression tests for Unicode, nested markup, edits, history, and exact source preservation.
+1. One source-centric document state for body, selection, composing range, revision, AST, decorations, position map, invalidation, dirty state, and history.
+2. One transaction path for source edits, with stale-revision protection and bounded undo/redo.
+3. Stable AST identity and exact literal syntax-token spans when source markers can be validated; ambiguous markers stay visible. Semantic node ranges remain separately identified as best-effort until a future source-aware parser replaces the mapper.
+4. Source/display mapping uses Flutter-compatible UTF-16 offsets and explicit boundary bias, with extended-grapheme snapping for caret, selection, composition, and edits.
+5. Regression coverage for Arabic and mixed RTL/LTR content, emoji/ZWJ, combining marks, escaped markup, inline code, nested markup, history, and full-source editor callbacks.
+6. Preserve the canonical `note_pages.content_md` persistence boundary and all existing save/concurrency invariants.
 
 ## Decisions
 
 - Use UTF-16 code-unit offsets at the Flutter adapter boundary because Flutter selections use them.
-- Add grapheme-boundary snapping as a separate operation; never treat a UTF-16 code unit as a user-perceived character.
-- Parse synchronously and fully after Phase 1 transactions. Incremental parsing is Phase 2 and must be proven against the full parser.
-- Keep document editing models independent of Widgets where practical; keep Flutter selection adapters at the editor boundary.
-- Treat Decorations and position maps as derived immutable values for a document revision.
-- Preserve original Markdown bytes/code units; AST enrichment must not normalize or rewrite source.
-- Do not remove the legacy editing surface in Phase 1.
+- Apply grapheme-boundary snapping as a separate operation; never treat one UTF-16 code unit as a user-perceived character.
+- Parse synchronously and fully after Phase 1 transactions. Incremental parsing is Phase 2 and must be proven equivalent to full parsing.
+- Keep document state independent of Widgets where practical; isolate Flutter selection adapters in the editor layer.
+- Treat decorations and position maps as immutable derived values for a parsed document revision.
+- Preserve the original Markdown string code-unit-for-code-unit; AST enrichment never normalizes or rewrites it.
+- Keep the existing renderer and block-oriented editing surface; Phase 1 establishes the editing-state contract rather than replacing the full UX.

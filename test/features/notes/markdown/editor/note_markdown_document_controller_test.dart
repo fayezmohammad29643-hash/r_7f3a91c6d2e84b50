@@ -317,7 +317,41 @@ void main() {
       expect(controller.state.revision, 0);
     });
 
-    test('markSaved updates only the transient dirty baseline', () {
+    test('preserves mixed RTL/LTR selection and grapheme-safe composition', () {
+      const source = 'مرحبا | README.md | 👩🏽‍💻 e\u0301';
+      final latinStart = source.indexOf('README.md');
+      final emojiStart = source.indexOf('👩🏽‍💻');
+      final controller = NoteMarkdownDocumentController(source: source);
+      addTearDown(controller.dispose);
+
+      controller.updateSelection(
+        TextSelection(
+          baseOffset: latinStart + 'README.md'.length,
+          extentOffset: latinStart,
+          affinity: TextAffinity.upstream,
+          isDirectional: true,
+        ),
+        composingRange: TextRange(
+          start: emojiStart,
+          end: emojiStart + '👩🏽‍💻'.length,
+        ),
+      );
+
+      expect(controller.state.source, source);
+      expect(controller.state.selection.isDirectional, isTrue);
+      expect(
+        controller.state.selection.baseOffset,
+        latinStart + 'README.md'.length,
+      );
+      expect(controller.state.selection.extentOffset, latinStart);
+      expect(controller.state.selection.affinity, TextAffinity.upstream);
+      expect(
+        controller.state.composingRange,
+        TextRange(start: emojiStart, end: emojiStart + '👩🏽‍💻'.length),
+      );
+    });
+
+    test('markSaved updates only the transient dirty baseline', {
       final controller = NoteMarkdownDocumentController(source: 'saved');
       addTearDown(controller.dispose);
 
@@ -514,7 +548,39 @@ void main() {
       );
     });
 
-    test('stable IDs survive insertion of unrelated preceding content', () {
+    test('keeps escaped delimiters and inline code content visible', () {
+      const source = r'Escape \*literal\* and `**code**` and **bold**.';
+      final document = engine.parse(source);
+      final inlineCode = _findNode(
+        document.blocks,
+        NoteMarkdownNodeType.inlineCode,
+      );
+      final strong = _findNode(document.blocks, NoteMarkdownNodeType.strong);
+      final decorations = NoteMarkdownDecorations.fromDocument(document);
+      final map = NoteMarkdownPositionMap.fromDocument(document, decorations);
+
+      expect(inlineCode, isNotNull);
+      expect(strong, isNotNull);
+      expect(
+        inlineCode!.syntaxRanges.map(
+          (range) => source.substring(range.start, range.end),
+        ),
+        containsAll(['`', '`']),
+      );
+      expect(
+        strong!.syntaxRanges.map(
+          (range) => source.substring(range.start, range.end),
+        ),
+        contains('**'),
+      );
+      expect(map.displayText, r'Escape \*literal\* and **code** and bold.');
+      for (final range in map.hiddenRanges) {
+        expect(range.start, greaterThanOrEqualTo(0));
+        expect(range.end, lessThanOrEqualTo(source.length));
+      }
+    });
+
+    test('stable IDs survive insertion of unrelated preceding content', {
       const original = 'First paragraph.\n\n# Stable heading\n\nBody.';
       const changed =
           'A new paragraph was inserted.\n\nFirst paragraph.\n\n# Stable heading\n\nBody.';

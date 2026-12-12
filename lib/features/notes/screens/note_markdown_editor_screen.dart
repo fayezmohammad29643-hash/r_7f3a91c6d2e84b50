@@ -107,7 +107,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   late final NoteMarkdownDocumentController _document;
   late final TextEditingController _title;
   late final TextEditingController _summary;
-  final _bodyUndo = UndoHistoryController();
   final _titleUndo = UndoHistoryController();
   final _bodyFocus = FocusNode();
   final Map<String, NoteAttachment> _pendingAttachments = {};
@@ -410,7 +409,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _summary
       ..removeListener(_metadataChanged)
       ..dispose();
-    _bodyUndo.dispose();
     _titleUndo.dispose();
     _bodyFocus.dispose();
     super.dispose();
@@ -999,7 +997,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       source: _document.state.source,
       selection: _document.state.selection,
       focusNode: _bodyFocus,
-      undoController: _bodyUndo,
+      onUndo: _undoMarkdown,
+      onRedo: _redoMarkdown,
       inputFormatters: const [MarkdownAutoIndentFormatter()],
       onChanged: (value) =>
           _applyBodyValue(value, origin: NoteEditOrigin.typing),
