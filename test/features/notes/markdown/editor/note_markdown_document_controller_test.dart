@@ -212,6 +212,31 @@ void main() {
       },
     );
 
+    test('merges explicit post-edit invalidation ranges', () {
+      final controller = NoteMarkdownDocumentController(source: 'abcdef');
+      addTearDown(controller.dispose);
+
+      controller.apply(
+        const NoteEditTransaction(
+          from: 1,
+          to: 1,
+          insert: 'X',
+          invalidatedRanges: [
+            NoteMarkdownSourceRange(1, 3),
+            NoteMarkdownSourceRange(3, 6),
+          ],
+        ),
+      );
+
+      expect(controller.state.source, 'aXbcdef');
+      expect(
+        controller.state.invalidatedRanges,
+        [const NoteMarkdownSourceRange(1, 6)],
+      );
+      expect(controller.state.parseStatus, NoteMarkdownParseStatus.current);
+      expect(controller.state.isParseValid, isTrue);
+    });
+
     test('rejects stale transactions instead of overwriting newer edits', () {
       final controller = NoteMarkdownDocumentController(source: 'original');
       addTearDown(controller.dispose);
