@@ -189,6 +189,32 @@ void main() {
     },
   );
 
+  test(
+    'does not extract attachment destinations from inline or fenced code',
+    () {
+      const markdown =
+          '![Image](observant-attachment://code-sample-asset)\\n\\n'
+          '```text\\nobservant-attachment://code-sample-asset\\n```\\n\\n'
+          '`observant-attachment://code-sample-asset`';
+
+      final references = engine
+          .parse(markdown)
+          .references
+          .where((reference) => reference.type == NoteMarkdownReferenceType.attachment)
+          .toList();
+
+      expect(references, hasLength(1));
+      expect(references.single.targetId, 'code-sample-asset');
+      expect(
+        markdown.substring(
+          references.single.range.start,
+          references.single.range.end,
+        ),
+        'observant-attachment://code-sample-asset',
+      );
+    },
+  );
+
   group('Diagnostics and source recovery', () {
     test('reports missing and duplicate footnote definitions', () {
       const source =
