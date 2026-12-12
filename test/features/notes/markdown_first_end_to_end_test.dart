@@ -750,7 +750,13 @@ Future<void> _waitForEditorSavedState(
       );
       return rows.isNotEmpty && rows.single['content_md'] == expectedMarkdown;
     });
-    if (persisted) return;
+    if (persisted &&
+        find
+            .byKey(const ValueKey<String>('note-markdown-autosave-idle'))
+            .evaluate()
+            .isNotEmpty) {
+      return;
+    }
   }
 
   final latest = await _runOutsideFakeAsync(tester, () async {

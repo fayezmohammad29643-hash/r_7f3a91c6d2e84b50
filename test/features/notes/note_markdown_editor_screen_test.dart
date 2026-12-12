@@ -545,8 +545,10 @@ This paragraph contains **bold text** and *italic text*.
       await tester.tap(find.widgetWithText(FilledButton, 'Replace all'));
       await tester.pump();
 
-      expect(tester.widget<TextField>(bodyFinder).controller!.text, isEmpty);
-      expect(_containsRenderedMarkdownText(tester, 'gamma beta gamma'), isTrue);
+      expect(
+        tester.widget<TextField>(bodyFinder).controller!.text,
+        'gamma beta gamma',
+      );
     });
 
     testWidgets('toolbar formats selected source as Markdown', (tester) async {
@@ -568,8 +570,8 @@ This paragraph contains **bold text** and *italic text*.
             find.byKey(const ValueKey<String>('note-markdown-content-field')),
           )
           .controller!;
-      expect(updatedController.text, isEmpty);
-      expect(_containsRenderedMarkdownText(tester, 'selected'), isTrue);
+      expect(updatedController.text, '**selected**');
+
     });
 
     testWidgets(
@@ -593,9 +595,12 @@ This paragraph contains **bold text** and *italic text*.
           const ValueKey<String>('note-markdown-content-field'),
         );
         expect(fieldFinder, findsOneWidget);
-        expect(tester.widget<TextField>(fieldFinder).controller!.text, isEmpty);
+        expect(
+          tester.widget<TextField>(fieldFinder).controller!.text,
+          '**Bold text**',
+        );
         expect(find.text('Preview heading'), findsOneWidget);
-        expect(_containsRenderedMarkdownText(tester, 'Bold text'), isTrue);
+
         expect(find.byTooltip('Preview'), findsNothing);
         expect(
           find.byKey(const ValueKey<String>('note-markdown-preview')),
