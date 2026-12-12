@@ -35,7 +35,7 @@ jobs:
 
       - name: Format changed files
         run: |
-          dart format -w \
+          dart format \
             lib/core/database/notes_search_index.dart \
             lib/features/notes/screens/note_markdown_editor_screen.dart \
             test/features/notes/note_markdown_editor_screen_test.dart
