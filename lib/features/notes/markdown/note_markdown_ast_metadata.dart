@@ -430,6 +430,17 @@ class NoteMarkdownAstMetadata {
       r'</\s*' + RegExp.escape(tag) + r'\s*>',
       caseSensitive: false,
     );
+    final raw = source.substring(range.start, range.end);
+    final fullOpening = openingPattern.matchAsPrefix(raw);
+    if (fullOpening != null) {
+      final fullClosing = closingPattern.matchAsPrefix(raw, fullOpening.end);
+      if (fullClosing != null && raw.substring(fullClosing.end).trim().isEmpty) {
+        add(range.start, range.start + fullOpening.end);
+        add(range.start + fullClosing.start, range.end);
+        return;
+      }
+    }
+
     final before = source.substring(parentRange.start, range.start);
     final after = source.substring(range.end, parentRange.end);
     final openingMatches = openingPattern.allMatches(before).toList();
@@ -574,19 +585,17 @@ class NoteMarkdownAstMetadata {
     if (lines.length < 2) return;
     for (var index = 0; index < lines.length; index++) {
       final line = lines[index];
+      final lineOffset = _lineStartOffset(raw, index);
       if (index == 1 || RegExp(r'^[ \t|:-]+$').hasMatch(line)) {
-        final offset = _lineStartOffset(raw, index);
-        add(range.start + offset, range.start + offset + line.length);
+        add(range.start + lineOffset, range.start + lineOffset + line.length);
       } else {
-        final offset = _lineStartOffset(raw, index);
-        for (var column = 0; column < line.length; column++) {
-          if (line.codeUnitAt(column) == 124) {
-            add(
-              range.start + offset + column,
-              range.start + offset + column + 1,
-            );
-          }
-        }
+        _addTablePipeSeparators(
+          source,
+          range.start + lineOffset,
+          range.start + lineOffset + line.length,
+          add,
+          lineStart: range.start + lineOffset,
+        );
       }
     }
   }
@@ -596,20 +605,50 @@ class NoteMarkdownAstMetadata {
     NoteMarkdownSourceRange range,
     void Function(int start, int end) add,
   ) {
-    final lineStart = source.lastIndexOf('\n', range.start - 1) + 1;
-    for (var index = range.start; index < range.end; index++) {
-      if (source.codeUnitAt(index) != 124 || _isEscaped(source, index)) {
+    _addTablePipeSeparators(source, range.start, range.end, add);
+  }
+
+  static void _addTablePipeSeparators(
+    String source,
+    int start,
+    int end,
+    void Function(int start, int end) add, {
+    int? lineStart,
+  }) {
+    final scanStart =
+        lineStart ?? (source.lastIndexOf('\n', start - 1) + 1);
+    for (var index = start; index < end; index++) {
+      if (source.codeUnitAt(index) != 124 ||
+          _isEscaped(source, index) ||
+          _isInsideInlineCode(source, scanStart, index)) {
         continue;
       }
-      var backtickRun = 0;
-      for (var cursor = lineStart; cursor < index; cursor++) {
-        if (source.codeUnitAt(cursor) == 96 && !_isEscaped(source, cursor)) {
-          backtickRun++;
-        }
-      }
-      if (backtickRun.isOdd) continue;
       add(index, index + 1);
     }
+  }
+
+  static bool _isInsideInlineCode(String source, int start, int end) {
+    var delimiterLength = 0;
+    var index = start;
+    while (index < end) {
+      if (source.codeUnitAt(index) != 96 || _isEscaped(source, index)) {
+        index++;
+        continue;
+      }
+
+      var runEnd = index + 1;
+      while (runEnd < end && source.codeUnitAt(runEnd) == 96) {
+        runEnd++;
+      }
+      final runLength = runEnd - index;
+      if (delimiterLength == 0) {
+        delimiterLength = runLength;
+      } else if (runLength >= delimiterLength) {
+        delimiterLength = 0;
+      }
+      index = runEnd;
+    }
+    return delimiterLength > 0;
   }
 
   static void _addWikiLinkSyntax(
