@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 import 'note_markdown_ast.dart';
 
 /// Adds source-derived metadata to the parser AST without changing Markdown.
@@ -478,11 +482,6 @@ class NoteMarkdownAstMetadata {
     return slashes.isOdd;
   }
 
-  static String _fingerprint(String value) {
-    var hash = 0x811c9dc5;
-    for (final unit in value.codeUnits) {
-      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
-    }
-    return hash.toRadixString(16).padLeft(8, '0');
-  }
+  static String _fingerprint(String value) =>
+      sha256.convert(utf8.encode(value)).toString();
 }
