@@ -40,7 +40,7 @@ jobs:
 
       - name: Format changed Dart files
         run: |
-          dart format -w \
+          dart format \
             lib/core/database/notes_search_index.dart \
             lib/features/notes/markdown/note_markdown_renderer.dart \
             lib/features/notes/screens/note_markdown_editor_screen.dart \
