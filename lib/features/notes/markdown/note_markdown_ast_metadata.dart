@@ -616,7 +616,8 @@ class NoteMarkdownAstMetadata {
     void Function(int start, int end) add, {
     int? lineStart,
   }) {
-    final scanStart = lineStart ?? (source.lastIndexOf('\n', start - 1) + 1);
+    final scanStart =
+        lineStart ?? (start == 0 ? 0 : source.lastIndexOf('\n', start - 1) + 1);
     for (var index = start; index < end; index++) {
       if (source.codeUnitAt(index) != 124 ||
           _isEscaped(source, index) ||

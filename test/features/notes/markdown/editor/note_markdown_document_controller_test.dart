@@ -520,7 +520,10 @@ void main() {
     });
 
     test('records syntax for custom superscript, underline and footnote definitions', () {
-      const source = '^2^ and <u>underlined</u>.\n\n[^note]: Footnote body.';
+      const source =
+          '^2^ and <u>underlined</u>.\n\n'
+          'Claim [^note] with inline ^[extra detail].\n\n'
+          '[^note]: Footnote body.';
       final document = engine.parse(source);
       final superscript = _findNode(
         document.blocks,
@@ -588,6 +591,25 @@ void main() {
         expect(range.start, greaterThanOrEqualTo(0));
         expect(range.end, lessThanOrEqualTo(source.length));
       }
+    });
+
+    test('maps GFM table syntax when the table begins at source offset zero', () {
+      const source = '| Name | Value |\n| --- | ---: |\n| A | 1 |';
+      final document = engine.parse(source);
+      final table = _findNode(document.blocks, NoteMarkdownNodeType.table);
+
+      expect(table, isNotNull);
+      final hidden = NoteMarkdownDecorations.fromDocument(
+        document,
+      ).hiddenSyntaxRanges;
+      expect(
+        hidden.any((range) => source.substring(range.start, range.end) == '|'),
+        isTrue,
+      );
+      expect(
+        hidden.every((range) => range.start >= 0 && range.end <= source.length),
+        isTrue,
+      );
     });
 
     test('stable IDs survive insertion of unrelated preceding content', () {
