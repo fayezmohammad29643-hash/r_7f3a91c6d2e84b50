@@ -57,7 +57,7 @@ jobs:
           for unused_import in unused_imports:
               if unused_import not in source:
                   raise SystemExit(f"Expected unused test import was not found: {unused_import}")
-              source = source.replace(unused_import + "\\n", "", 1)
+              source = source.replace(unused_import + chr(10), "", 1)
 
           if "_findNode(List<NoteMarkdownNode>" not in source:
               source += """
