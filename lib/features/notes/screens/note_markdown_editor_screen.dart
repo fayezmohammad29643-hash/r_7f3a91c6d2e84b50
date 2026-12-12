@@ -345,6 +345,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         _didSave = true;
       }
+      if (_document.state.source == _savedBody) {
+        _document.markSaved();
+      }
     } catch (error) {
       if (mounted) setState(() => _saveError = error.toString());
       rethrow;
