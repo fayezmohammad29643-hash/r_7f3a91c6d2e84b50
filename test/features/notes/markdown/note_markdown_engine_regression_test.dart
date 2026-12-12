@@ -209,6 +209,10 @@ void main() {
       expect(references, hasLength(1));
       expect(references.single.targetId, 'code-sample-asset');
       expect(
+        references.single.range.start,
+        markdown.indexOf('observant-attachment://code-sample-asset'),
+      );
+      expect(
         markdown.substring(
           references.single.range.start,
           references.single.range.end,
