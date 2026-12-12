@@ -114,12 +114,32 @@ class NoteMarkdownPositionMap {
 
   TextSelection sourceSelectionToDisplay(
     TextSelection selection, {
-    NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
+    NoteMarkdownPositionBias? baseBias,
+    NoteMarkdownPositionBias? extentBias,
   }) {
     if (!selection.isValid) return selection;
+    final isForward = selection.baseOffset <= selection.extentOffset;
+    final resolvedBaseBias = baseBias ??
+        (selection.isCollapsed
+            ? NoteMarkdownPositionBias.forward
+            : isForward
+                ? NoteMarkdownPositionBias.forward
+                : NoteMarkdownPositionBias.backward);
+    final resolvedExtentBias = extentBias ??
+        (selection.isCollapsed
+            ? NoteMarkdownPositionBias.forward
+            : isForward
+                ? NoteMarkdownPositionBias.backward
+                : NoteMarkdownPositionBias.forward);
     return TextSelection(
-      baseOffset: sourceToDisplay(selection.baseOffset, bias: bias),
-      extentOffset: sourceToDisplay(selection.extentOffset, bias: bias),
+      baseOffset: sourceToDisplay(
+        selection.baseOffset,
+        bias: resolvedBaseBias,
+      ),
+      extentOffset: sourceToDisplay(
+        selection.extentOffset,
+        bias: resolvedExtentBias,
+      ),
       affinity: selection.affinity,
       isDirectional: selection.isDirectional,
     );
@@ -127,12 +147,32 @@ class NoteMarkdownPositionMap {
 
   TextSelection displaySelectionToSource(
     TextSelection selection, {
-    NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
+    NoteMarkdownPositionBias? baseBias,
+    NoteMarkdownPositionBias? extentBias,
   }) {
     if (!selection.isValid) return selection;
+    final isForward = selection.baseOffset <= selection.extentOffset;
+    final resolvedBaseBias = baseBias ??
+        (selection.isCollapsed
+            ? NoteMarkdownPositionBias.forward
+            : isForward
+                ? NoteMarkdownPositionBias.forward
+                : NoteMarkdownPositionBias.backward);
+    final resolvedExtentBias = extentBias ??
+        (selection.isCollapsed
+            ? NoteMarkdownPositionBias.forward
+            : isForward
+                ? NoteMarkdownPositionBias.backward
+                : NoteMarkdownPositionBias.forward);
     return TextSelection(
-      baseOffset: displayToSource(selection.baseOffset, bias: bias),
-      extentOffset: displayToSource(selection.extentOffset, bias: bias),
+      baseOffset: displayToSource(
+        selection.baseOffset,
+        bias: resolvedBaseBias,
+      ),
+      extentOffset: displayToSource(
+        selection.extentOffset,
+        bias: resolvedExtentBias,
+      ),
       affinity: selection.affinity,
       isDirectional: selection.isDirectional,
     );
