@@ -93,10 +93,12 @@ void main() {
       final field = tester.widget<TextField>(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
       );
-      expect(
-        field.controller!.selection.baseOffset,
-        'First paragraph.\n\nSecond paragraph.\n^target-section'.length,
-      );
+      // The explicit anchor is a source-only marker and stays hidden in
+      // reading view. Its original global caret location is represented by an
+      // empty editable line after the last rendered block.
+      expect(field.controller!.text, isEmpty);
+      expect(field.controller!.selection.baseOffset, 0);
+      expect(find.text('Second paragraph.'), findsOneWidget);
       expect(repository.savedBodies, isEmpty);
     });
 

@@ -121,10 +121,28 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     }
 
     if (selected == null && blocks.isNotEmpty) {
-      selected = blocks.firstWhere(
+      final nextBlockIndex = blocks.indexWhere(
         (block) => block.range.start > offset,
-        orElse: () => blocks.last,
       );
+      if (nextBlockIndex >= 0) {
+        selected = blocks[nextBlockIndex];
+      } else if (offset > blocks.last.range.end) {
+        // Source-only markers such as explicit block anchors are deliberately
+        // omitted from the reading AST. Keep their global cursor position by
+        // opening an empty editor after the final rendered block rather than
+        // jumping backwards into that block.
+        _activateRange(
+          offset,
+          offset,
+          offset,
+          requestFocus: requestFocus,
+          notifyParent: notifyParent,
+          rebuild: rebuild,
+        );
+        return;
+      } else {
+        selected = blocks.last;
+      }
     }
 
     if (selected == null) {
