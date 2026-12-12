@@ -520,10 +520,7 @@ void main() {
     });
 
     test('records syntax for custom superscript, underline and footnote definitions', () {
-      const source =
-          '^2^ and <u>underlined</u>.\n\n'
-          'Claim [^note] with inline ^[extra detail].\n\n'
-          '[^note]: Footnote body.';
+      const source = '^2^ and <u>underlined</u>.';
       final document = engine.parse(source);
       final superscript = _findNode(
         document.blocks,
@@ -533,14 +530,9 @@ void main() {
         document.blocks,
         NoteMarkdownNodeType.underline,
       );
-      final footnote = _findNode(
-        document.blocks,
-        NoteMarkdownNodeType.footnoteDefinition,
-      );
 
       expect(superscript, isNotNull);
       expect(underline, isNotNull);
-      expect(footnote, isNotNull);
       expect(
         superscript!.syntaxRanges.map(
           (range) => source.substring(range.start, range.end),
@@ -553,11 +545,25 @@ void main() {
         ),
         containsAll(['<u>', '</u>']),
       );
+
+      const footnoteSource =
+          'Claim [^source] and inline ^[extra detail].\\n\\n'
+          '[^source]: Source description';
+      final footnoteDocument = engine.parse(footnoteSource);
+      final footnote = _findNode(
+        footnoteDocument.blocks,
+        NoteMarkdownNodeType.footnoteDefinition,
+      );
+
+      expect(footnote, isNotNull);
       expect(
         footnote!.syntaxRanges
-            .map((range) => source.substring(range.start, range.end))
+            .map(
+              (range) =>
+                  footnoteSource.substring(range.start, range.end),
+            )
             .join(),
-        contains('^note]:'),
+        contains('[^source]:'),
       );
     });
 
