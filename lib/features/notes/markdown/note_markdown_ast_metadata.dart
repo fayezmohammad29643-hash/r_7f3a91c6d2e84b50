@@ -458,22 +458,15 @@ class NoteMarkdownAstMetadata {
     }
 
     final safeParent = _clampRange(parentRange, source.length);
-    if (safeParent.start <= range.start &&
-        safeParent.end >= range.end) {
+    if (safeParent.start <= range.start && safeParent.end >= range.end) {
       final before = source.substring(safeParent.start, range.start);
       final after = source.substring(range.end, safeParent.end);
       final openingMatches = openingPattern.allMatches(before).toList();
       final closingMatch = closingPattern.firstMatch(after);
       if (openingMatches.isNotEmpty && closingMatch != null) {
         final opening = openingMatches.last;
-        add(
-          safeParent.start + opening.start,
-          safeParent.start + opening.end,
-        );
-        add(
-          range.end + closingMatch.start,
-          range.end + closingMatch.end,
-        );
+        add(safeParent.start + opening.start, safeParent.start + opening.end);
+        add(range.end + closingMatch.start, range.end + closingMatch.end);
         return;
       }
     }
