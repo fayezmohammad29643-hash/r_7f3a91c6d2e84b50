@@ -67,8 +67,9 @@ class NoteMarkdownDocumentState {
     required this.undoDepth,
     required this.redoDepth,
     this.lastTransaction,
-  }) : invalidatedRanges =
-           List<NoteMarkdownSourceRange>.unmodifiable(invalidatedRanges);
+  }) : invalidatedRanges = List<NoteMarkdownSourceRange>.unmodifiable(
+         invalidatedRanges,
+       );
 
   final NoteMarkdownDocument document;
   final int revision;
@@ -235,10 +236,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     TextRange composingRange = TextRange.empty,
   }) {
     final normalizedSelection = _normalizeSelection(_state.source, selection);
-    final normalizedComposing = _normalizeRange(
-      _state.source,
-      composingRange,
-    );
+    final normalizedComposing = _normalizeRange(_state.source, composingRange);
     if (normalizedSelection == _state.selection &&
         normalizedComposing == _state.composingRange) {
       return;
@@ -352,7 +350,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     if (clearRedo) _redoStack.clear();
 
     final fallbackCursor = replaced.start + transaction.insert.length;
-    final selection = transaction.selectionAfter ??
+    final selection =
+        transaction.selectionAfter ??
         TextSelection.collapsed(offset: fallbackCursor);
     final nextInvalidated = _contextRange(
       nextSource,
@@ -455,7 +454,10 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
         selection.extentOffset,
         bias: bias,
       );
-      return TextSelection.collapsed(offset: offset, affinity: selection.affinity);
+      return TextSelection.collapsed(
+        offset: offset,
+        affinity: selection.affinity,
+      );
     }
     final forward = selection.baseOffset <= selection.extentOffset;
     final base = NoteMarkdownPositionMap.snapToGraphemeBoundary(

@@ -38,11 +38,9 @@ class NoteMarkdownDecoration {
 
 class NoteMarkdownDecorations {
   NoteMarkdownDecorations._(List<NoteMarkdownDecoration> values)
-      : values = List<NoteMarkdownDecoration>.unmodifiable(values);
+    : values = List<NoteMarkdownDecoration>.unmodifiable(values);
 
-  factory NoteMarkdownDecorations.fromDocument(
-    NoteMarkdownDocument document,
-  ) {
+  factory NoteMarkdownDecorations.fromDocument(NoteMarkdownDocument document) {
     final values = <NoteMarkdownDecoration>[];
 
     void visit(NoteMarkdownNode node) {
@@ -88,9 +86,9 @@ class NoteMarkdownDecorations {
   final List<NoteMarkdownDecoration> values;
 
   List<NoteMarkdownSourceRange> get hiddenSyntaxRanges => [
-        for (final decoration in values)
-          if (decoration.isSyntax) decoration.range,
-      ];
+    for (final decoration in values)
+      if (decoration.isSyntax) decoration.range,
+  ];
 
   List<NoteMarkdownDecoration> intersecting(
     NoteMarkdownSourceRange range, {
@@ -105,12 +103,12 @@ class NoteMarkdownDecorations {
   }
 
   List<NoteMarkdownDecoration> activeAt(int sourceOffset) => [
-        for (final decoration in values)
-          if (!decoration.isSyntax &&
-              decoration.range.start <= sourceOffset &&
-              sourceOffset <= decoration.range.end)
-            decoration,
-      ];
+    for (final decoration in values)
+      if (!decoration.isSyntax &&
+          decoration.range.start <= sourceOffset &&
+          sourceOffset <= decoration.range.end)
+        decoration,
+  ];
 
   static NoteMarkdownDecorationKind? _kindFor(NoteMarkdownNodeType type) {
     return switch (type) {

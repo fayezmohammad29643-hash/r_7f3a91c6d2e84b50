@@ -23,121 +23,118 @@ void main() {
 
       expect(map.source, source);
       expect(map.displayText, 'A bold and italic.');
-      expect(
-        map.hiddenRanges,
-        [
-          const NoteMarkdownSourceRange(2, 5),
-          const NoteMarkdownSourceRange(8, 10),
-          const NoteMarkdownSourceRange(15, 16),
-          const NoteMarkdownSourceRange(22, 23),
-        ],
-      );
+      expect(map.hiddenRanges, [
+        const NoteMarkdownSourceRange(2, 5),
+        const NoteMarkdownSourceRange(8, 10),
+        const NoteMarkdownSourceRange(15, 16),
+        const NoteMarkdownSourceRange(22, 23),
+      ]);
     });
 
-    test('round-trips every visible UTF-16 offset with explicit boundary bias', () {
-      const source = 'x **Bold** y';
-      final map = NoteMarkdownPositionMap(
-        source: source,
-        hiddenRanges: const [
-          NoteMarkdownSourceRange(2, 4),
-          NoteMarkdownSourceRange(8, 10),
-        ],
-      );
+    test(
+      'round-trips every visible UTF-16 offset with explicit boundary bias',
+      () {
+        const source = 'x **Bold** y';
+        final map = NoteMarkdownPositionMap(
+          source: source,
+          hiddenRanges: const [
+            NoteMarkdownSourceRange(2, 4),
+            NoteMarkdownSourceRange(8, 10),
+          ],
+        );
 
-      expect(map.displayText, 'x Bold y');
-      for (var offset = 0; offset <= map.displayText.length; offset++) {
-        final sourceOffset = map.displayToSource(
-          offset,
-          bias: NoteMarkdownPositionBias.forward,
+        expect(map.displayText, 'x Bold y');
+        for (var offset = 0; offset <= map.displayText.length; offset++) {
+          final sourceOffset = map.displayToSource(
+            offset,
+            bias: NoteMarkdownPositionBias.forward,
+          );
+          expect(
+            map.sourceToDisplay(
+              sourceOffset,
+              bias: NoteMarkdownPositionBias.forward,
+            ),
+            offset,
+            reason: 'visible offset ' + offset.toString(),
+          );
+        }
+
+        expect(
+          map.displayToSource(2, bias: NoteMarkdownPositionBias.backward),
+          2,
         );
         expect(
-          map.sourceToDisplay(
-            sourceOffset,
+          map.displayToSource(2, bias: NoteMarkdownPositionBias.forward),
+          4,
+        );
+      },
+    );
+
+    test(
+      'snaps emoji, skin-tone, ZWJ and combining sequences as graphemes',
+      () {
+        const emoji = '👩🏽‍💻';
+        const combining = 'e\u0301';
+        const arabic = 'ب\u064e';
+        const source = 'A' + emoji + combining + arabic + 'Z';
+
+        final emojiStart = source.indexOf(emoji);
+        final emojiInside = emojiStart + 1;
+        final emojiEnd = emojiStart + emoji.length;
+        expect(
+          NoteMarkdownPositionMap.snapToGraphemeBoundary(
+            source,
+            emojiInside,
+            bias: NoteMarkdownPositionBias.backward,
+          ),
+          emojiStart,
+        );
+        expect(
+          NoteMarkdownPositionMap.snapToGraphemeBoundary(
+            source,
+            emojiInside,
             bias: NoteMarkdownPositionBias.forward,
           ),
-          offset,
-          reason: 'visible offset ' + offset.toString(),
+          emojiEnd,
         );
-      }
 
-      expect(
-        map.displayToSource(
-          2,
-          bias: NoteMarkdownPositionBias.backward,
-        ),
-        2,
-      );
-      expect(
-        map.displayToSource(
-          2,
-          bias: NoteMarkdownPositionBias.forward,
-        ),
-        4,
-      );
-    });
+        final combiningStart = source.indexOf(combining);
+        expect(
+          NoteMarkdownPositionMap.snapToGraphemeBoundary(
+            source,
+            combiningStart + 1,
+            bias: NoteMarkdownPositionBias.backward,
+          ),
+          combiningStart,
+        );
+        expect(
+          NoteMarkdownPositionMap.snapToGraphemeBoundary(
+            source,
+            combiningStart + 1,
+            bias: NoteMarkdownPositionBias.forward,
+          ),
+          combiningStart + combining.length,
+        );
 
-    test('snaps emoji, skin-tone, ZWJ and combining sequences as graphemes', () {
-      const emoji = '👩🏽‍💻';
-      const combining = 'e\u0301';
-      const arabic = 'ب\u064e';
-      const source = 'A' + emoji + combining + arabic + 'Z';
-
-      final emojiStart = source.indexOf(emoji);
-      final emojiInside = emojiStart + 1;
-      final emojiEnd = emojiStart + emoji.length;
-      expect(
-        NoteMarkdownPositionMap.snapToGraphemeBoundary(
-          source,
-          emojiInside,
-          bias: NoteMarkdownPositionBias.backward,
-        ),
-        emojiStart,
-      );
-      expect(
-        NoteMarkdownPositionMap.snapToGraphemeBoundary(
-          source,
-          emojiInside,
-          bias: NoteMarkdownPositionBias.forward,
-        ),
-        emojiEnd,
-      );
-
-      final combiningStart = source.indexOf(combining);
-      expect(
-        NoteMarkdownPositionMap.snapToGraphemeBoundary(
-          source,
-          combiningStart + 1,
-          bias: NoteMarkdownPositionBias.backward,
-        ),
-        combiningStart,
-      );
-      expect(
-        NoteMarkdownPositionMap.snapToGraphemeBoundary(
-          source,
-          combiningStart + 1,
-          bias: NoteMarkdownPositionBias.forward,
-        ),
-        combiningStart + combining.length,
-      );
-
-      final arabicStart = source.indexOf(arabic);
-      expect(
-        NoteMarkdownPositionMap.snapToGraphemeBoundary(
-          source,
-          arabicStart + 1,
-          bias: NoteMarkdownPositionBias.backward,
-        ),
-        arabicStart,
-      );
-      expect(
-        NoteMarkdownPositionMap.snapToGraphemeBoundary(
-          source,
-          arabicStart + 1,
-          bias: NoteMarkdownPositionBias.forward,
-        ),
-        arabicStart + arabic.length,
-      );
-    });
+        final arabicStart = source.indexOf(arabic);
+        expect(
+          NoteMarkdownPositionMap.snapToGraphemeBoundary(
+            source,
+            arabicStart + 1,
+            bias: NoteMarkdownPositionBias.backward,
+          ),
+          arabicStart,
+        );
+        expect(
+          NoteMarkdownPositionMap.snapToGraphemeBoundary(
+            source,
+            arabicStart + 1,
+            bias: NoteMarkdownPositionBias.forward,
+          ),
+          arabicStart + arabic.length,
+        );
+      },
+    );
 
     test('maps selections while preserving direction and affinity', () {
       const source = 'A **bold** مرحبا';
@@ -167,44 +164,53 @@ void main() {
   });
 
   group('NoteMarkdownDocumentController', () {
-    test('applies one source transaction and restores it through undo/redo', () {
-      final controller = NoteMarkdownDocumentController(
-        source: 'First paragraph.\n\nSecond paragraph.',
-      );
-      addTearDown(controller.dispose);
-      final revision = controller.state.revision;
+    test(
+      'applies one source transaction and restores it through undo/redo',
+      () {
+        final controller = NoteMarkdownDocumentController(
+          source: 'First paragraph.\n\nSecond paragraph.',
+        );
+        addTearDown(controller.dispose);
+        final revision = controller.state.revision;
 
-      controller.apply(
-        NoteEditTransaction(
-          from: 0,
-          to: 'First'.length,
-          insert: 'Updated',
-          selectionAfter: const TextSelection.collapsed(offset: 7),
-          origin: NoteEditOrigin.formatting,
-          expectedRevision: revision,
-          label: 'replace leading word',
-        ),
-      );
+        controller.apply(
+          NoteEditTransaction(
+            from: 0,
+            to: 'First'.length,
+            insert: 'Updated',
+            selectionAfter: const TextSelection.collapsed(offset: 7),
+            origin: NoteEditOrigin.formatting,
+            expectedRevision: revision,
+            label: 'replace leading word',
+          ),
+        );
 
-      expect(
-        controller.state.source,
-        'Updated paragraph.\n\nSecond paragraph.',
-      );
-      expect(controller.state.revision, revision + 1);
-      expect(controller.state.lastTransaction?.origin, NoteEditOrigin.formatting);
-      expect(controller.state.invalidatedRanges, isNotEmpty);
-      expect(controller.state.isDirty, isTrue);
+        expect(
+          controller.state.source,
+          'Updated paragraph.\n\nSecond paragraph.',
+        );
+        expect(controller.state.revision, revision + 1);
+        expect(
+          controller.state.lastTransaction?.origin,
+          NoteEditOrigin.formatting,
+        );
+        expect(controller.state.invalidatedRanges, isNotEmpty);
+        expect(controller.state.isDirty, isTrue);
 
-      expect(controller.undo(), isTrue);
-      expect(controller.state.source, 'First paragraph.\n\nSecond paragraph.');
-      expect(controller.canRedo, isTrue);
+        expect(controller.undo(), isTrue);
+        expect(
+          controller.state.source,
+          'First paragraph.\n\nSecond paragraph.',
+        );
+        expect(controller.canRedo, isTrue);
 
-      expect(controller.redo(), isTrue);
-      expect(
-        controller.state.source,
-        'Updated paragraph.\n\nSecond paragraph.',
-      );
-    });
+        expect(controller.redo(), isTrue);
+        expect(
+          controller.state.source,
+          'Updated paragraph.\n\nSecond paragraph.',
+        );
+      },
+    );
 
     test('rejects stale transactions instead of overwriting newer edits', () {
       final controller = NoteMarkdownDocumentController(source: 'original');
@@ -235,38 +241,37 @@ void main() {
     });
 
     test('expands edits that would split a combining grapheme', () {
-      final controller = NoteMarkdownDocumentController(
-        source: 'e\u0301x',
-      );
+      final controller = NoteMarkdownDocumentController(source: 'e\u0301x');
       addTearDown(controller.dispose);
 
-      controller.apply(
-        const NoteEditTransaction(from: 1, to: 1, insert: 'Q'),
-      );
+      controller.apply(const NoteEditTransaction(from: 1, to: 1, insert: 'Q'));
 
       expect(controller.state.source, 'Qx');
       expect(controller.undo(), isTrue);
       expect(controller.state.source, 'e\u0301x');
     });
 
-    test('converts complete TextEditingValues to minimal grapheme-safe edits', () {
-      const original = 'ملاحظة 👩🏽‍💻 e\u0301';
-      const edited = 'ملاحظة 👩🏽‍💻 e\u0301!';
-      final controller = NoteMarkdownDocumentController(source: original);
-      addTearDown(controller.dispose);
+    test(
+      'converts complete TextEditingValues to minimal grapheme-safe edits',
+      () {
+        const original = 'ملاحظة 👩🏽‍💻 e\u0301';
+        const edited = 'ملاحظة 👩🏽‍💻 e\u0301!';
+        final controller = NoteMarkdownDocumentController(source: original);
+        addTearDown(controller.dispose);
 
-      controller.applyTextEditingValue(
-        const TextEditingValue(
-          text: edited,
-          selection: TextSelection.collapsed(offset: edited.length),
-        ),
-      );
+        controller.applyTextEditingValue(
+          const TextEditingValue(
+            text: edited,
+            selection: TextSelection.collapsed(offset: edited.length),
+          ),
+        );
 
-      expect(controller.state.source, edited);
-      expect(controller.state.selection.extentOffset, edited.length);
-      expect(controller.undo(), isTrue);
-      expect(controller.state.source, original);
-    });
+        expect(controller.state.source, edited);
+        expect(controller.state.selection.extentOffset, edited.length);
+        expect(controller.undo(), isTrue);
+        expect(controller.state.source, original);
+      },
+    );
 
     test('keeps selection and IME composing state in source coordinates', () {
       final controller = NoteMarkdownDocumentController(source: 'A👋');
@@ -280,7 +285,10 @@ void main() {
       expect(controller.state.source, 'A👋');
       expect(controller.state.selection.isCollapsed, isTrue);
       expect(controller.state.selection.extentOffset, 3);
-      expect(controller.state.composingRange, const TextRange(start: 1, end: 3));
+      expect(
+        controller.state.composingRange,
+        const TextRange(start: 1, end: 3),
+      );
       expect(controller.state.revision, 0);
     });
 
@@ -300,31 +308,34 @@ void main() {
       expect(controller.state.source, 'saved draft');
     });
 
-    test('bounds history and resets it when a different document is loaded', () {
-      final controller = NoteMarkdownDocumentController(
-        source: '',
-        historyLimit: 2,
-      );
-      addTearDown(controller.dispose);
-
-      for (var index = 0; index < 4; index++) {
-        final current = controller.state.source;
-        controller.apply(
-          NoteEditTransaction(
-            from: current.length,
-            to: current.length,
-            insert: index.toString(),
-          ),
+    test(
+      'bounds history and resets it when a different document is loaded',
+      () {
+        final controller = NoteMarkdownDocumentController(
+          source: '',
+          historyLimit: 2,
         );
-      }
-      expect(controller.undoDepth, 2);
+        addTearDown(controller.dispose);
 
-      controller.reset('reloaded');
-      expect(controller.state.source, 'reloaded');
-      expect(controller.canUndo, isFalse);
-      expect(controller.canRedo, isFalse);
-      expect(controller.state.isDirty, isFalse);
-    });
+        for (var index = 0; index < 4; index++) {
+          final current = controller.state.source;
+          controller.apply(
+            NoteEditTransaction(
+              from: current.length,
+              to: current.length,
+              insert: index.toString(),
+            ),
+          );
+        }
+        expect(controller.undoDepth, 2);
+
+        controller.reset('reloaded');
+        expect(controller.state.source, 'reloaded');
+        expect(controller.canUndo, isFalse);
+        expect(controller.canRedo, isFalse);
+        expect(controller.state.isDirty, isFalse);
+      },
+    );
   });
 
   group('Markdown AST metadata', () {
@@ -336,7 +347,10 @@ void main() {
       final document = engine.parse(source);
       final heading = _findNode(document.blocks, NoteMarkdownNodeType.heading);
       final strong = _findNode(document.blocks, NoteMarkdownNodeType.strong);
-      final emphasis = _findNode(document.blocks, NoteMarkdownNodeType.emphasis);
+      final emphasis = _findNode(
+        document.blocks,
+        NoteMarkdownNodeType.emphasis,
+      );
       final link = _findNode(document.blocks, NoteMarkdownNodeType.link);
 
       expect(document.source, source);
@@ -394,29 +408,30 @@ void main() {
       expect(afterHeading!.stableId, beforeHeading!.stableId);
     });
 
-    test('decorations and position map are derived without rewriting source', () {
-      const source = 'A **bold** word.';
-      final document = engine.parse(source);
-      final decorations = NoteMarkdownDecorations.fromDocument(document);
-      final map = NoteMarkdownPositionMap.fromDocument(
-        document,
-        decorations,
-      );
+    test(
+      'decorations and position map are derived without rewriting source',
+      () {
+        const source = 'A **bold** word.';
+        final document = engine.parse(source);
+        final decorations = NoteMarkdownDecorations.fromDocument(document);
+        final map = NoteMarkdownPositionMap.fromDocument(document, decorations);
 
-      expect(document.source, source);
-      expect(
-        decorations.values.any(
-          (decoration) => decoration.isSyntax &&
-              source.substring(
-                decoration.range.start,
-                decoration.range.end,
-              ) ==
-              '**',
-        ),
-        isTrue,
-      );
-      expect(map.displayText, 'A bold word.');
-    });
+        expect(document.source, source);
+        expect(
+          decorations.values.any(
+            (decoration) =>
+                decoration.isSyntax &&
+                source.substring(
+                      decoration.range.start,
+                      decoration.range.end,
+                    ) ==
+                    '**',
+          ),
+          isTrue,
+        );
+        expect(map.displayText, 'A bold word.');
+      },
+    );
   });
 }
 

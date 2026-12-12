@@ -56,7 +56,8 @@ class NoteMarkdownAstMetadata {
       (value) => value + 1,
       ifAbsent: () => 0,
     );
-    final stableId = 'md-' +
+    final stableId =
+        'md-' +
         _fingerprint(
           parentStableId + '|' + signature + '|' + occurrence.toString(),
         );
@@ -171,12 +172,7 @@ class NoteMarkdownAstMetadata {
         break;
       case NoteMarkdownNodeType.blockquote:
       case NoteMarkdownNodeType.callout:
-        _addLinePrefixSyntax(
-          source,
-          range,
-          RegExp(r'^[ \t]{0,3}>[ \t]?'),
-          add,
-        );
+        _addLinePrefixSyntax(source, range, RegExp(r'^[ \t]{0,3}>[ \t]?'), add);
         break;
       case NoteMarkdownNodeType.listItem:
         _addLinePrefixSyntax(
@@ -254,10 +250,12 @@ class NoteMarkdownAstMetadata {
     NoteMarkdownSourceRange parentRange,
     void Function(int start, int end) add,
   ) {
-    final destinationStart =
-        int.tryParse(node.attributes['referenceRangeStart'] ?? '');
-    final destinationEnd =
-        int.tryParse(node.attributes['referenceRangeEnd'] ?? '');
+    final destinationStart = int.tryParse(
+      node.attributes['referenceRangeStart'] ?? '',
+    );
+    final destinationEnd = int.tryParse(
+      node.attributes['referenceRangeEnd'] ?? '',
+    );
     if (destinationStart == null ||
         destinationEnd == null ||
         destinationStart < 0 ||
@@ -282,7 +280,8 @@ class NoteMarkdownAstMetadata {
         closeStart < parentRange.start) {
       return;
     }
-    final closeParen = destinationEnd < source.length &&
+    final closeParen =
+        destinationEnd < source.length &&
             source.codeUnitAt(destinationEnd) == 41
         ? destinationEnd + 1
         : destinationEnd;
@@ -341,8 +340,11 @@ class NoteMarkdownAstMetadata {
     final fence = opening.group(1)!;
     if (lines.length < 2) return;
     final closingPattern = RegExp(
-      r'^[ \t]{0,3}' + RegExp.escape(fence[0]) +
-          '{' + fence.length.toString() + r',}[ \t]*$',
+      r'^[ \t]{0,3}' +
+          RegExp.escape(fence[0]) +
+          '{' +
+          fence.length.toString() +
+          r',}[ \t]*$',
     );
     for (var index = lines.length - 1; index > 0; index--) {
       if (closingPattern.hasMatch(lines[index])) {
@@ -466,9 +468,11 @@ class NoteMarkdownAstMetadata {
 
   static bool _isEscaped(String source, int offset) {
     var slashes = 0;
-    for (var index = offset - 1;
-        index >= 0 && source.codeUnitAt(index) == 92;
-        index--) {
+    for (
+      var index = offset - 1;
+      index >= 0 && source.codeUnitAt(index) == 92;
+      index--
+    ) {
       slashes++;
     }
     return slashes.isOdd;

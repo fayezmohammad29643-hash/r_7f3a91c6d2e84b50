@@ -23,11 +23,7 @@ class NoteMarkdownPositionMap {
     );
   }
 
-  NoteMarkdownPositionMap._(
-    this.source,
-    this.hiddenRanges,
-    this.displayText,
-  );
+  NoteMarkdownPositionMap._(this.source, this.hiddenRanges, this.displayText);
 
   factory NoteMarkdownPositionMap.fromDocument(
     NoteMarkdownDocument document,
@@ -47,11 +43,7 @@ class NoteMarkdownPositionMap {
     int sourceOffset, {
     NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
   }) {
-    final safeOffset = snapToGraphemeBoundary(
-      source,
-      sourceOffset,
-      bias: bias,
-    );
+    final safeOffset = snapToGraphemeBoundary(source, sourceOffset, bias: bias);
     var removed = 0;
     for (final range in hiddenRanges) {
       if (safeOffset < range.start) break;
@@ -119,23 +111,22 @@ class NoteMarkdownPositionMap {
   }) {
     if (!selection.isValid) return selection;
     final isForward = selection.baseOffset <= selection.extentOffset;
-    final resolvedBaseBias = baseBias ??
+    final resolvedBaseBias =
+        baseBias ??
         (selection.isCollapsed
             ? NoteMarkdownPositionBias.forward
             : isForward
-                ? NoteMarkdownPositionBias.forward
-                : NoteMarkdownPositionBias.backward);
-    final resolvedExtentBias = extentBias ??
+            ? NoteMarkdownPositionBias.forward
+            : NoteMarkdownPositionBias.backward);
+    final resolvedExtentBias =
+        extentBias ??
         (selection.isCollapsed
             ? NoteMarkdownPositionBias.forward
             : isForward
-                ? NoteMarkdownPositionBias.backward
-                : NoteMarkdownPositionBias.forward);
+            ? NoteMarkdownPositionBias.backward
+            : NoteMarkdownPositionBias.forward);
     return TextSelection(
-      baseOffset: sourceToDisplay(
-        selection.baseOffset,
-        bias: resolvedBaseBias,
-      ),
+      baseOffset: sourceToDisplay(selection.baseOffset, bias: resolvedBaseBias),
       extentOffset: sourceToDisplay(
         selection.extentOffset,
         bias: resolvedExtentBias,
@@ -152,23 +143,22 @@ class NoteMarkdownPositionMap {
   }) {
     if (!selection.isValid) return selection;
     final isForward = selection.baseOffset <= selection.extentOffset;
-    final resolvedBaseBias = baseBias ??
+    final resolvedBaseBias =
+        baseBias ??
         (selection.isCollapsed
             ? NoteMarkdownPositionBias.forward
             : isForward
-                ? NoteMarkdownPositionBias.forward
-                : NoteMarkdownPositionBias.backward);
-    final resolvedExtentBias = extentBias ??
+            ? NoteMarkdownPositionBias.forward
+            : NoteMarkdownPositionBias.backward);
+    final resolvedExtentBias =
+        extentBias ??
         (selection.isCollapsed
             ? NoteMarkdownPositionBias.forward
             : isForward
-                ? NoteMarkdownPositionBias.backward
-                : NoteMarkdownPositionBias.forward);
+            ? NoteMarkdownPositionBias.backward
+            : NoteMarkdownPositionBias.forward);
     return TextSelection(
-      baseOffset: displayToSource(
-        selection.baseOffset,
-        bias: resolvedBaseBias,
-      ),
+      baseOffset: displayToSource(selection.baseOffset, bias: resolvedBaseBias),
       extentOffset: displayToSource(
         selection.extentOffset,
         bias: resolvedExtentBias,
@@ -243,18 +233,19 @@ class NoteMarkdownPositionMap {
     Iterable<NoteMarkdownSourceRange> ranges,
     int sourceLength,
   ) {
-    final sorted = ranges
-        .map((range) {
-          final start = range.start.clamp(0, sourceLength).toInt();
-          final end = range.end.clamp(start, sourceLength).toInt();
-          return NoteMarkdownSourceRange(start, end);
-        })
-        .where((range) => range.length > 0)
-        .toList()
-      ..sort((a, b) {
-        final byStart = a.start.compareTo(b.start);
-        return byStart != 0 ? byStart : a.end.compareTo(b.end);
-      });
+    final sorted =
+        ranges
+            .map((range) {
+              final start = range.start.clamp(0, sourceLength).toInt();
+              final end = range.end.clamp(start, sourceLength).toInt();
+              return NoteMarkdownSourceRange(start, end);
+            })
+            .where((range) => range.length > 0)
+            .toList()
+          ..sort((a, b) {
+            final byStart = a.start.compareTo(b.start);
+            return byStart != 0 ? byStart : a.end.compareTo(b.end);
+          });
 
     final merged = <NoteMarkdownSourceRange>[];
     for (final range in sorted) {

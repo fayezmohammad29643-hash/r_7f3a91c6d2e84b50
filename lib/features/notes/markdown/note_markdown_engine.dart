@@ -23,10 +23,7 @@ class NoteMarkdownEngine {
       depth: 0,
     );
     final anchoredBlocks = _attachAnchors(nodes, diagnostics, contentMd);
-    final blocks = NoteMarkdownAstMetadata.annotate(
-      contentMd,
-      anchoredBlocks,
-    );
+    final blocks = NoteMarkdownAstMetadata.annotate(contentMd, anchoredBlocks);
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
     final references = _extractReferences(blocks);
