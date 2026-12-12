@@ -61,7 +61,7 @@ class NoteMarkdownDocumentState {
     required this.composingRange,
     required this.decorations,
     required this.positionMap,
-    required this.invalidatedRanges,
+    required List<NoteMarkdownSourceRange> invalidatedRanges,
     required this.parseStatus,
     required this.isDirty,
     required this.undoDepth,
