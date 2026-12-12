@@ -168,14 +168,12 @@ void main() {
       await tester.tap(find.byTooltip('Undo'));
       await tester.pump();
       final field = tester.widget<TextField>(fieldFinder);
-      expect(field.controller!.text, isEmpty);
-      expect(_containsRenderedMarkdownText(tester, 'First'), isTrue);
+      expect(field.controller!.text, 'First');
 
       await tester.tap(find.byTooltip('Redo'));
       await tester.pump();
       final redoneField = tester.widget<TextField>(fieldFinder);
-      expect(redoneField.controller!.text, isEmpty);
-      expect(_containsRenderedMarkdownText(tester, 'Second'), isTrue);
+      expect(redoneField.controller!.text, 'Second');
     });
 
     testWidgets(
@@ -381,11 +379,7 @@ This paragraph contains **bold text** and *italic text*.
         final field = tester.widget<TextField>(
           find.byKey(const ValueKey<String>('note-markdown-content-field')),
         );
-        expect(field.controller!.text, isEmpty);
-        expect(
-          _containsRenderedMarkdownText(tester, '# Restored Markdown source'),
-          isTrue,
-        );
+        expect(field.controller!.text, '# Restored Markdown source');
         expect(repository.page!.contentMd, '# Restored Markdown source');
         expect(repository.page!.contentVersion, 5);
         expect(repository.page!.title, 'Revision metadata');
@@ -434,6 +428,8 @@ This paragraph contains **bold text** and *italic text*.
                 );
               },
         );
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
 
         await tester.tap(find.byTooltip('Insert image'));
         await tester.pump();
@@ -499,6 +495,8 @@ This paragraph contains **bold text** and *italic text*.
               );
             },
       );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
 
       await tester.tap(find.byTooltip('Attach file'));
       await tester.pump();

@@ -136,7 +136,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     // the user can continue typing in the paragraph that follows it.
     if (blocks.isNotEmpty &&
         offset == sourceLength &&
-        offset >= blocks.last.range.end) {
+        offset > blocks.last.range.end) {
       _activateRange(
         sourceLength,
         sourceLength,
