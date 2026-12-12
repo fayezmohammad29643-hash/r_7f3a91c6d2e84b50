@@ -15,8 +15,9 @@ class NotesSearchIndex {
   // virtual table. Permit one source-based rebuild at a time; note_pages is
   // never dropped or rewritten by this recovery path.
   static bool _ftsRecoveryInProgress = false;
-  static final Expando<bool> _ftsRecoveryAttempted =
-      Expando<bool>('notes-search-index-recovery-attempted');
+  static final Expando<bool> _ftsRecoveryAttempted = Expando<bool>(
+    'notes-search-index-recovery-attempted',
+  );
   static bool _ftsRebuildFailureLogged = false;
   static bool _ftsRecoveryFailureLogged = false;
 
