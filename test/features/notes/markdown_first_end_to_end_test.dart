@@ -239,12 +239,7 @@ void main() {
       );
 
       debugPrint('PHASE10 E2E: metadata update returned');
-      await _waitForEditorSavedState(
-        tester,
-        database,
-        source.id,
-        markdown,
-      );
+      await _waitForEditorSavedState(tester, database, source.id, markdown);
       var saved = (await _runOutsideFakeAsync(
         tester,
         () => repository.getPageById(source.id),
@@ -339,12 +334,7 @@ void main() {
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
         markdown,
       );
-      await _waitForEditorSavedState(
-        tester,
-        database,
-        source.id,
-        markdown,
-      );
+      await _waitForEditorSavedState(tester, database, source.id, markdown);
       saved = (await _runOutsideFakeAsync(
         tester,
         () => repository.getPageById(source.id),
