@@ -448,11 +448,14 @@ class NoteMarkdownAstMetadata {
     final raw = source.substring(range.start, range.end);
     final fullOpening = openingPattern.matchAsPrefix(raw);
     if (fullOpening != null) {
-      final fullClosing = closingPattern.matchAsPrefix(raw, fullOpening.end);
+      final fullClosing = closingPattern.firstMatch(raw, fullOpening.end);
       if (fullClosing != null &&
           raw.substring(fullClosing.end).trim().isEmpty) {
         add(range.start, range.start + fullOpening.end);
-        add(range.start + fullClosing.start, range.end);
+        add(
+          range.start + fullClosing.start,
+          range.start + fullClosing.end,
+        );
         return;
       }
     }
