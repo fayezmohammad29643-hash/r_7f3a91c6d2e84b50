@@ -14,7 +14,7 @@ void main() {
         source: source,
         hiddenRanges: [
           const NoteMarkdownSourceRange(2, 4),
-          const NoteMarkdownSourceRange(3, 5),
+          const NoteMarkdownSourceRange(2, 3),
           const NoteMarkdownSourceRange(8, 10),
           const NoteMarkdownSourceRange(15, 16),
           const NoteMarkdownSourceRange(22, 23),
