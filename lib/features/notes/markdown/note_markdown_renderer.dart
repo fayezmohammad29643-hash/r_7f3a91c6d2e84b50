@@ -452,12 +452,13 @@ class NoteMarkdownView extends StatelessWidget {
     // let the outer scroll view handle tables wider than the viewport.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final viewportWidth = constraints.maxWidth.isFinite &&
-                constraints.maxWidth > 0
+        final viewportWidth =
+            constraints.maxWidth.isFinite && constraints.maxWidth > 0
             ? constraints.maxWidth
             : 320.0;
-        final columnWidth =
-            (viewportWidth / columnCount).clamp(120.0, 280.0).toDouble();
+        final columnWidth = (viewportWidth / columnCount)
+            .clamp(120.0, 280.0)
+            .toDouble();
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Table(

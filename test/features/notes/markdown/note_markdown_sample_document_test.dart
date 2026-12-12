@@ -5,8 +5,10 @@ import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 void main() {
   const engine = NoteMarkdownEngine();
 
-  test('canonical sample covers the Markdown forms used by the notes editor', () {
-    const source = r'''# Markdown preview test
+  test(
+    'canonical sample covers the Markdown forms used by the notes editor',
+    () {
+      const source = r'''# Markdown preview test
 
 **Bold**, *italic*, ***bold italic***, ~~strikethrough~~ and ==highlight==.
 
@@ -49,37 +51,40 @@ pie showData
 - [x] Complete task
 ''';
 
-    final document = engine.parse(source);
-    final allNodes = <NoteMarkdownNode>[];
+      final document = engine.parse(source);
+      final allNodes = <NoteMarkdownNode>[];
 
-    void collect(NoteMarkdownNode node) {
-      allNodes.add(node);
-      for (final child in node.children) {
-        collect(child);
+      void collect(NoteMarkdownNode node) {
+        allNodes.add(node);
+        for (final child in node.children) {
+          collect(child);
+        }
       }
-    }
 
-    for (final block in document.blocks) {
-      collect(block);
-    }
+      for (final block in document.blocks) {
+        collect(block);
+      }
 
-    bool has(NoteMarkdownNodeType type) =>
-        allNodes.any((node) => node.type == type);
+      bool has(NoteMarkdownNodeType type) =>
+          allNodes.any((node) => node.type == type);
 
-    expect(document.source, source);
-    expect(has(NoteMarkdownNodeType.heading), isTrue);
-    expect(has(NoteMarkdownNodeType.strong), isTrue);
-    expect(has(NoteMarkdownNodeType.emphasis), isTrue);
-    expect(has(NoteMarkdownNodeType.strikethrough), isTrue);
-    expect(has(NoteMarkdownNodeType.highlight), isTrue);
-    expect(has(NoteMarkdownNodeType.table), isTrue);
-    expect(has(NoteMarkdownNodeType.callout), isTrue);
-    expect(has(NoteMarkdownNodeType.toggle), isTrue);
-    expect(has(NoteMarkdownNodeType.mathBlock), isTrue);
-    expect(
-      allNodes.where((node) => node.type == NoteMarkdownNodeType.mermaidBlock),
-      hasLength(2),
-    );
-    expect(has(NoteMarkdownNodeType.listItem), isTrue);
-  });
+      expect(document.source, source);
+      expect(has(NoteMarkdownNodeType.heading), isTrue);
+      expect(has(NoteMarkdownNodeType.strong), isTrue);
+      expect(has(NoteMarkdownNodeType.emphasis), isTrue);
+      expect(has(NoteMarkdownNodeType.strikethrough), isTrue);
+      expect(has(NoteMarkdownNodeType.highlight), isTrue);
+      expect(has(NoteMarkdownNodeType.table), isTrue);
+      expect(has(NoteMarkdownNodeType.callout), isTrue);
+      expect(has(NoteMarkdownNodeType.toggle), isTrue);
+      expect(has(NoteMarkdownNodeType.mathBlock), isTrue);
+      expect(
+        allNodes.where(
+          (node) => node.type == NoteMarkdownNodeType.mermaidBlock,
+        ),
+        hasLength(2),
+      );
+      expect(has(NoteMarkdownNodeType.listItem), isTrue);
+    },
+  );
 }

@@ -188,8 +188,7 @@ class NotesSearchIndex {
         scope: 'notes.database.notes_search_index',
         event: 'search_index_rebuild_failed',
         level: 'error',
-        message:
-            'Markdown search indexing failed; attempting to recreate the disposable projection.',
+        message: 'Markdown search indexing failed; attempting to recreate the disposable projection.',
         error: error,
         stackTrace: stackTrace,
       );
@@ -217,8 +216,7 @@ class NotesSearchIndex {
             level: 'warning',
             scope: 'notes.database.notes_search_index',
             event: 'search_index_recovered',
-            message:
-                'The disposable search index was recreated from canonical note data.',
+            message: 'The disposable search index was recreated from canonical note data.',
           );
           return true;
         }
@@ -290,9 +288,7 @@ class NotesSearchIndex {
 
   /// Recreates the disposable FTS5 table and rebuilds every row from
   /// note_pages. This is intentionally independent of note content writes.
-  static Future<bool> _recreateAndRebuildFromSource(
-    DatabaseExecutor db,
-  ) async {
+  static Future<bool> _recreateAndRebuildFromSource(DatabaseExecutor db) async {
     Future<bool> rebuild(DatabaseExecutor executor) async {
       await executor.execute('DROP TABLE IF EXISTS note_pages_fts');
       await executor.execute('''

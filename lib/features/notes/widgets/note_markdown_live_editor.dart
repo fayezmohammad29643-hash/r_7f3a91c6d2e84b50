@@ -320,9 +320,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
         rebuild: true,
       ),
       child: Padding(
-        key: ValueKey<Object>(
-          (block.range.start, block.range.end, block.type),
-        ),
+        key: ValueKey<Object>((block.range.start, block.range.end, block.type)),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
         child: NoteMarkdownView(
           document: blockDocument,

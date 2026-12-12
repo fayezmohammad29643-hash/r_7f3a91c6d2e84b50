@@ -461,9 +461,11 @@ void main() {
       );
       await tester.tap(find.byTooltip('Bold'));
       await tester.pump();
-      final updatedController = tester.widget<TextField>(
-        find.byKey(const ValueKey<String>('note-markdown-content-field')),
-      ).controller!;
+      final updatedController = tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          )
+          .controller!;
       expect(updatedController.text, '**selected**');
     });
 
@@ -494,7 +496,10 @@ void main() {
         );
         expect(find.text('Preview heading'), findsOneWidget);
         expect(find.byTooltip('Preview'), findsNothing);
-        expect(find.byKey(const ValueKey<String>('note-markdown-preview')), findsNothing);
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-preview')),
+          findsNothing,
+        );
 
         await tester.tap(find.text('Preview heading'));
         await tester.pump();

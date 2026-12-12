@@ -127,43 +127,42 @@ void main() {
         if (await directory.exists()) await directory.delete(recursive: true);
       }
     },
-  );  test(
-    'recreates the disposable FTS table from canonical pages after a corrupt projection',
-    () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'observant-search-recovery-',
-      );
-      final db = await databaseFactoryFfi.openDatabase(
-        directory.path + '/notes.db',
-      );
-      try {
-        await db.execute('PRAGMA foreign_keys = ON');
-        await NotesSchema.create(db);
-        expect(await NotesSearchIndex.ensure(db), isTrue);
+  );
+  test('recreates the disposable FTS table from canonical pages after a corrupt projection', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'observant-search-recovery-',
+    );
+    final db = await databaseFactoryFfi.openDatabase(
+      directory.path + '/notes.db',
+    );
+    try {
+      await db.execute('PRAGMA foreign_keys = ON');
+      await NotesSchema.create(db);
+      expect(await NotesSearchIndex.ensure(db), isTrue);
 
-        const categoryId = 'category-search-recovery';
-        const pageId = 'page-search-recovery';
-        const now = '2026-12-12T10:00:00.000Z';
-        await db.insert('note_categories', {
-          'id': categoryId,
-          'name': 'Recovery',
-          'created_at': now,
-          'updated_at': now,
-        });
-        await db.insert('note_pages', {
-          'id': pageId,
-          'category_id': categoryId,
-          'title': 'Recovery source',
-          'content_md': 'searchrecoverycanonicaltoken',
-          'created_at': now,
-          'updated_at': now,
-        });
+      const categoryId = 'category-search-recovery';
+      const pageId = 'page-search-recovery';
+      const now = '2026-12-12T10:00:00.000Z';
+      await db.insert('note_categories', {
+        'id': categoryId,
+        'name': 'Recovery',
+        'created_at': now,
+        'updated_at': now,
+      });
+      await db.insert('note_pages', {
+        'id': pageId,
+        'category_id': categoryId,
+        'title': 'Recovery source',
+        'content_md': 'searchrecoverycanonicaltoken',
+        'created_at': now,
+        'updated_at': now,
+      });
 
-        // Simulate a damaged/incompatible disposable projection. The current
-        // incremental rebuild reaches the insert path but cannot write into
-        // this table. Recovery must recreate FTS5 and rebuild from note_pages.
-        await db.execute('DROP TABLE note_pages_fts');
-        await db.execute('''
+      // Simulate a damaged/incompatible disposable projection. The current
+      // incremental rebuild reaches the insert path but cannot write into
+      // this table. Recovery must recreate FTS5 and rebuild from note_pages.
+      await db.execute('DROP TABLE note_pages_fts');
+      await db.execute('''
           CREATE TABLE note_pages_fts (
             rowid INTEGER PRIMARY KEY,
             page_id TEXT NOT NULL,
@@ -173,22 +172,24 @@ void main() {
           )
         ''');
 
-        expect(await NotesSearchIndex.rebuildPage(db, pageId), isTrue);
-        final matches = await db.rawQuery(
-          'SELECT page_id FROM note_pages_fts WHERE note_pages_fts MATCH ?',
-          ['searchrecoverycanonicaltoken'],
-        );
-        expect(matches.map((row) => row['page_id']), contains(pageId));
-        expect(await NotesSearchIndex.isFullyCurrent(db), isTrue);
+      expect(await NotesSearchIndex.rebuildPage(db, pageId), isTrue);
+      final matches = await db.rawQuery(
+        'SELECT page_id FROM note_pages_fts WHERE note_pages_fts MATCH ?',
+        ['searchrecoverycanonicaltoken'],
+      );
+      expect(matches.map((row) => row['page_id']), contains(pageId));
+      expect(await NotesSearchIndex.isFullyCurrent(db), isTrue);
 
-        final schema = await db.rawQuery(
-          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'note_pages_fts'",
-        );
-        expect(schema.single['sql'].toString().toLowerCase(), contains('using fts5'));
-      } finally {
-        await db.close();
-        if (await directory.exists()) await directory.delete(recursive: true);
-      }
-    },
-  );
+      final schema = await db.rawQuery(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'note_pages_fts'",
+      );
+      expect(
+        schema.single['sql'].toString().toLowerCase(),
+        contains('using fts5'),
+      );
+    } finally {
+      await db.close();
+      if (await directory.exists()) await directory.delete(recursive: true);
+    }
+  });
 }

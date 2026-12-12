@@ -1047,12 +1047,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               padding: const EdgeInsets.symmetric(vertical: 12),
               children: [
                 Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    20,
-                    8,
-                    20,
-                    12,
-                  ),
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 12),
                   child: Text(
                     _rtl ? 'إنشاء ملاحظة من قالب' : 'New note from template',
                     style: Theme.of(sheetContext).textTheme.titleLarge,
@@ -1086,12 +1081,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                   ),
                 const Divider(),
                 Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    20,
-                    8,
-                    20,
-                    4,
-                  ),
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 4),
                   child: Text(
                     _rtl ? 'قوالب جاهزة' : 'Built-in templates',
                     style: Theme.of(sheetContext).textTheme.titleSmall,
@@ -1598,9 +1588,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               _title.text,
               fallback: Directionality.maybeOf(context) ?? TextDirection.ltr,
             ),
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
             decoration: InputDecoration(
               hintText: _rtl ? 'عنوان الملاحظة' : 'Note title',
               border: InputBorder.none,
@@ -1688,9 +1677,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                   ),
                 ),
               )
-            : Column(
-                children: [Expanded(child: _bodyView())],
-              ),
+            : Column(children: [Expanded(child: _bodyView())]),
         bottomNavigationBar: !_loading && _loadError == null
             ? SafeArea(
                 top: false,
