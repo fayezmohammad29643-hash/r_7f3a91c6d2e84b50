@@ -637,6 +637,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _pageId = page.id;
     _contentVersion = page.contentVersion;
     _savedBody = page.contentMd;
+    if (_document.state.source == page.contentMd) {
+      _document.markSaved();
+    }
     _savedTitle = page.title;
     _savedSummary = page.summary ?? '';
     _didSave = true;
