@@ -70,6 +70,60 @@ void main() {
     );
   });
 
+  group('Parser-authored AST source spans', () {
+    test(
+      'maps nested formatting and repeated paragraphs to their exact source',
+      () {
+        const source =
+            '🧭 مرحباً **نص *مائل* داخل عريض**.\\n\\n'
+            'تكرار مطابق.\\n\\n'
+            'تكرار مطابق.';
+        final document = engine.parse(source);
+
+        final strong = _findNode(
+          document.blocks,
+          NoteMarkdownNodeType.strong,
+        );
+        final emphasis = _findNode(
+          document.blocks,
+          NoteMarkdownNodeType.emphasis,
+        );
+        expect(strong, isNotNull);
+        expect(emphasis, isNotNull);
+        expect(
+          source.substring(strong!.range.start, strong.range.end),
+          'نص *مائل* داخل عريض',
+        );
+        expect(
+          source.substring(emphasis!.range.start, emphasis.range.end),
+          'مائل',
+        );
+        expect(
+          strong.syntaxRanges
+              .map((range) => source.substring(range.start, range.end))
+              .toList(),
+          ['**', '**'],
+        );
+
+        final repeatedParagraphs = document.blocks
+            .where((node) => node.type == NoteMarkdownNodeType.paragraph)
+            .where((node) => node.rawSource == 'تكرار مطابق.')
+            .toList();
+        expect(repeatedParagraphs, hasLength(2));
+        expect(
+          repeatedParagraphs.map(
+            (node) => source.substring(node.range.start, node.range.end),
+          ),
+          ['تكرار مطابق.', 'تكرار مطابق.'],
+        );
+        expect(
+          repeatedParagraphs.map((node) => node.range.start).toSet(),
+          hasLength(2),
+        );
+      },
+    );
+  });
+
   group('Diagnostics and source recovery', () {
     test('reports missing and duplicate footnote definitions', () {
       const source =
