@@ -245,6 +245,177 @@ class NoteMarkdownAstMetadata {
     return result;
   }
 
+
+  static List<int> _availableDelimiterPositions(
+    String source, {
+    required int cursor,
+    required int boundary,
+    required int step,
+    required Set<int> allowedCodeUnits,
+    required List<NoteMarkdownSourceRange> occupiedSyntaxRanges,
+  }) {
+    final positions = <int>[];
+    for (
+      var offset = cursor;
+      step < 0 ? offset >= boundary : offset < boundary;
+      offset += step
+    ) {
+      final occupied = occupiedSyntaxRanges.any(
+        (range) => range.contains(offset),
+      );
+      if (occupied) continue;
+
+      final codeUnit = source.codeUnitAt(offset);
+      if (!allowedCodeUnits.contains(codeUnit) ||
+          _isEscaped(source, offset)) {
+        break;
+      }
+      positions.add(offset);
+    }
+    return positions;
+  }
+
+  static void _addNestedDelimitedRuns(
+    String source,
+    NoteMarkdownSourceRange range,
+    NoteMarkdownSourceRange parentRange,
+    Set<int> allowedCodeUnits,
+    int markerCount,
+    List<NoteMarkdownSourceRange> occupiedSyntaxRanges,
+    void Function(int start, int end) add,
+  ) {
+    if (range.start <= parentRange.start || range.end >= parentRange.end) {
+      return;
+    }
+
+    final opening = _availableDelimiterPositions(
+      source,
+      cursor: range.start - 1,
+      boundary: parentRange.start,
+      step: -1,
+      allowedCodeUnits: allowedCodeUnits,
+      occupiedSyntaxRanges: occupiedSyntaxRanges,
+    );
+    final closing = _availableDelimiterPositions(
+      source,
+      cursor: range.end,
+      boundary: parentRange.end,
+      step: 1,
+      allowedCodeUnits: allowedCodeUnits,
+      occupiedSyntaxRanges: occupiedSyntaxRanges,
+    );
+    if (opening.isEmpty || closing.isEmpty) return;
+
+    final candidates = allowedCodeUnits.where((codeUnit) {
+      final openingCount = opening
+          .where((offset) => source.codeUnitAt(offset) == codeUnit)
+          .length;
+      final closingCount = closing
+          .where((offset) => source.codeUnitAt(offset) == codeUnit)
+          .length;
+      return openingCount >= markerCount && closingCount >= markerCount;
+    }).toList(growable: false);
+    if (candidates.isEmpty) return;
+
+    int farthestPairDistance(int codeUnit, List<int> offsets) {
+      final matches = offsets
+          .where((offset) => source.codeUnitAt(offset) == codeUnit)
+          .toList(growable: false);
+      final selected = matches.skip(matches.length - markerCount);
+      return selected.fold<int>(
+        0,
+        (distance, offset) => distance + (offset - range.start).abs(),
+      );
+    }
+
+    var selectedCodeUnit = candidates.first;
+    var bestDistance = -1;
+    for (final candidate in candidates) {
+      final distance = farthestPairDistance(candidate, opening) +
+          farthestPairDistance(candidate, closing);
+      if (distance > bestDistance) {
+        selectedCodeUnit = candidate;
+        bestDistance = distance;
+      }
+    }
+
+    final openMatches = opening
+        .where((offset) => source.codeUnitAt(offset) == selectedCodeUnit)
+        .toList(growable: false);
+    final closeMatches = closing
+        .where((offset) => source.codeUnitAt(offset) == selectedCodeUnit)
+        .toList(growable: false);
+    if (openMatches.length < markerCount || closeMatches.length < markerCount) {
+      return;
+    }
+
+    // The scans are nearest-to-farthest. A parent claims the outermost
+    // delimiters; descendants receive the unclaimed delimiters closer to
+    // their content through occupiedSyntaxRanges.
+    final selectedOpen = openMatches.skip(openMatches.length - markerCount);
+    final selectedClose = closeMatches.skip(closeMatches.length - markerCount);
+    final openOffsets = selectedOpen.toList(growable: false);
+    final closeOffsets = selectedClose.toList(growable: false);
+    final openStart = openOffsets.reduce((a, b) => a < b ? a : b);
+    final openEnd = openOffsets.reduce((a, b) => a > b ? a : b) + 1;
+    final closeStart = closeOffsets.reduce((a, b) => a < b ? a : b);
+    final closeEnd = closeOffsets.reduce((a, b) => a > b ? a : b) + 1;
+
+    // A marker pair must be contiguous. If another delimiter separates the
+    // selected code units, the node is not assigned an approximate span.
+    if (openEnd - openStart != markerCount ||
+        closeEnd - closeStart != markerCount) {
+      return;
+    }
+    add(openStart, openEnd);
+    add(closeStart, closeEnd);
+  }
+
+  static NoteMarkdownSourceRange _expandRange(
+    NoteMarkdownSourceRange range,
+    List<NoteMarkdownSourceRange> syntaxRanges,
+  ) {
+    var start = range.start;
+    var end = range.end;
+    for (final syntax in syntaxRanges) {
+      if (syntax.start < start) start = syntax.start;
+      if (syntax.end > end) end = syntax.end;
+    }
+    return NoteMarkdownSourceRange(start, end);
+  }
+
+  static void _addHtmlInlineSyntax(
+    String source,
+    NoteMarkdownSourceRange range,
+    NoteMarkdownSourceRange parentRange,
+    String tag,
+    void Function(int start, int end) add,
+  ) {
+    final openingPattern = RegExp(
+      r'<\s*' + RegExp.escape(tag) + r'(?:\s[^<>]*?)?\s*>',
+      caseSensitive: false,
+    );
+    final closingPattern = RegExp(
+      r'</\s*' + RegExp.escape(tag) + r'\s*>',
+      caseSensitive: false,
+    );
+    final before = source.substring(parentRange.start, range.start);
+    final after = source.substring(range.end, parentRange.end);
+    final openingMatches = openingPattern.allMatches(before).toList();
+    final closingMatch = closingPattern.firstMatch(after);
+    if (openingMatches.isEmpty || closingMatch == null) return;
+
+    final opening = openingMatches.last;
+    add(
+      parentRange.start + opening.start,
+      parentRange.start + opening.end,
+    );
+    add(
+      range.end + closingMatch.start,
+      range.end + closingMatch.end,
+    );
+  }
+
   static void _addLinkSyntax(
     String source,
     NoteMarkdownNode node,
