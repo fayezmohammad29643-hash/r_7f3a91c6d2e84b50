@@ -132,9 +132,12 @@ class NoteMarkdownNode {
     this.isCollapsible = false,
     this.initiallyExpanded = false,
     this.alignment = 'default',
+    this.stableId = '',
+    List<NoteMarkdownSourceRange> syntaxRanges = const [],
     Map<String, String> attributes = const {},
     List<NoteMarkdownNode> children = const [],
   }) : anchorRange = anchorRange,
+       syntaxRanges = List<NoteMarkdownSourceRange>.unmodifiable(syntaxRanges),
        attributes = Map<String, String>.unmodifiable(attributes),
        children = List<NoteMarkdownNode>.unmodifiable(children);
 
@@ -160,6 +163,10 @@ class NoteMarkdownNode {
   final bool isCollapsible;
   final bool initiallyExpanded;
   final String alignment;
+  /// Ephemeral identity retained while this unchanged node is reused.
+  final String stableId;
+  /// Source ranges occupied by Markdown syntax rather than visible content.
+  final List<NoteMarkdownSourceRange> syntaxRanges;
   final Map<String, String> attributes;
   final List<NoteMarkdownNode> children;
 
@@ -183,6 +190,8 @@ class NoteMarkdownNode {
     bool? isCollapsible,
     bool? initiallyExpanded,
     String? alignment,
+    String? stableId,
+    List<NoteMarkdownSourceRange>? syntaxRanges,
     Map<String, String>? attributes,
     List<NoteMarkdownNode>? children,
   }) {
@@ -206,6 +215,8 @@ class NoteMarkdownNode {
       isCollapsible: isCollapsible ?? this.isCollapsible,
       initiallyExpanded: initiallyExpanded ?? this.initiallyExpanded,
       alignment: alignment ?? this.alignment,
+      stableId: stableId ?? this.stableId,
+      syntaxRanges: syntaxRanges ?? this.syntaxRanges,
       attributes: attributes ?? this.attributes,
       children: children ?? this.children,
     );

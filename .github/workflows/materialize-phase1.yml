@@ -1,0 +1,73 @@
+name: Phase 1 Markdown document engine validation
+
+on:
+  push:
+    branches:
+      - feature/markdown-editor-phase-1-20261212
+    paths:
+      - '.phase1-upload/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: markdown-phase-1-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  phase-1:
+    name: Extract Phase 1, format, analyze and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Phase 1 staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/markdown-editor-phase-1-20261212
+          persist-credentials: true
+
+      - name: Rebuild and extract Phase 1 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat .phase1-upload/part-* > "$RUNNER_TEMP/phase1-source.tar.xz.b64"
+          base64 --decode "$RUNNER_TEMP/phase1-source.tar.xz.b64" > "$RUNNER_TEMP/phase1-source.tar.xz"
+          mkdir -p "$RUNNER_TEMP/phase1-source"
+          tar -xJf "$RUNNER_TEMP/phase1-source.tar.xz" -C "$RUNNER_TEMP/phase1-source"
+          cp -a "$RUNNER_TEMP/phase1-source/." .
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Format Phase 1 Dart sources
+        run: |
+          dart format \
+            lib/features/notes/markdown/editor \
+            test/features/notes/markdown/note_document_engine_test.dart \
+            test/performance/note_markdown_engine_benchmark_test.dart
+
+      - name: Analyze the complete Flutter application
+        run: flutter analyze --no-pub
+
+      - name: Run the complete Flutter test suite
+        run: flutter test --no-pub --reporter expanded
+
+      - name: Commit validated Phase 1 implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .phase1-upload
+          rm .github/workflows/materialize-phase1.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --check
+          git commit -m "feat(notes): build phase 1 Markdown document engine"
+          git push origin HEAD:feature/markdown-editor-phase-1-20261212
