@@ -264,10 +264,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     TextRange composingRange = TextRange.empty,
     bool markAsSaved = true,
   }) {
-    _undoStack.clear();
-    _redoStack.clear();
-    if (markAsSaved) _savedSource = source;
-    _state = _buildState(
+    final nextSavedSource = markAsSaved ? source : _savedSource;
+    final nextState = _buildState(
       source: source,
       revision: _state.revision + 1,
       selection: selection ?? TextSelection.collapsed(offset: source.length),
@@ -275,8 +273,14 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       invalidatedRanges: [
         if (source.isNotEmpty) NoteMarkdownSourceRange(0, source.length),
       ],
-      isDirty: source != _savedSource,
+      isDirty: source != nextSavedSource,
+      undoDepth: 0,
+      redoDepth: 0,
     );
+    _undoStack.clear();
+    _redoStack.clear();
+    _savedSource = nextSavedSource;
+    _state = nextState;
     notifyListeners();
   }
 
@@ -294,8 +298,14 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     final previous = _undoStack.removeLast();
     _redoStack.add(_snapshot());
     _trim(_redoStack);
-    _restore(previous, NoteEditOrigin.history, 'undo');
-    return true;
+    try {
+      _restore(previous, NoteEditOrigin.history, 'undo');
+      return true;
+    } catch (_) {
+      _redoStack.removeLast();
+      _undoStack.add(previous);
+      rethrow;
+    }
   }
 
   bool redo() {
@@ -303,8 +313,14 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     final next = _redoStack.removeLast();
     _undoStack.add(_snapshot());
     _trim(_undoStack);
-    _restore(next, NoteEditOrigin.history, 'redo');
-    return true;
+    try {
+      _restore(next, NoteEditOrigin.history, 'redo');
+      return true;
+    } catch (_) {
+      _undoStack.removeLast();
+      _redoStack.add(next);
+      rethrow;
+    }
   }
 
   void clearHistory() {
@@ -350,11 +366,12 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       transaction.insert,
     );
 
-    if (recordHistory) {
-      _undoStack.add(_snapshot());
-      _trim(_undoStack);
-    }
-    if (clearRedo) _redoStack.clear();
+    final nextUndoDepth = recordHistory
+        ? (_undoStack.length < historyLimit
+            ? _undoStack.length + 1
+            : historyLimit)
+        : _undoStack.length;
+    final nextRedoDepth = clearRedo ? 0 : _redoStack.length;
 
     final fallbackCursor = replaced.start + transaction.insert.length;
     final selection =
@@ -370,17 +387,24 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
             nextSource.length,
           );
 
-    _state = _buildState(
+    final nextState = _buildState(
       source: nextSource,
       revision: before.revision + 1,
       selection: selection,
       composingRange: transaction.composingRangeAfter,
       invalidatedRanges: nextInvalidated,
       isDirty: nextSource != _savedSource,
-      undoDepth: _undoStack.length,
-      redoDepth: _redoStack.length,
+      undoDepth: nextUndoDepth,
+      redoDepth: nextRedoDepth,
       lastTransaction: transaction,
     );
+
+    if (recordHistory) {
+      _undoStack.add(_snapshot());
+      _trim(_undoStack);
+    }
+    if (clearRedo) _redoStack.clear();
+    _state = nextState;
     notifyListeners();
     return _state;
   }
