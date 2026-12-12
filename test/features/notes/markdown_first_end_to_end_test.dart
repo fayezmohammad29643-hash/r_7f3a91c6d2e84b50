@@ -239,7 +239,12 @@ void main() {
       );
 
       debugPrint('PHASE10 E2E: metadata update returned');
-      await _waitForEditorSavedState(tester);
+      await _waitForEditorSavedState(
+        tester,
+        database,
+        source.id,
+        markdown,
+      );
       var saved = (await _runOutsideFakeAsync(
         tester,
         () => repository.getPageById(source.id),
@@ -334,7 +339,12 @@ void main() {
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
         markdown,
       );
-      await _waitForEditorSavedState(tester);
+      await _waitForEditorSavedState(
+        tester,
+        database,
+        source.id,
+        markdown,
+      );
       saved = (await _runOutsideFakeAsync(
         tester,
         () => repository.getPageById(source.id),
@@ -346,7 +356,18 @@ void main() {
       // NoteFileStore when the editor fixture was opened.
       await tester.tap(find.byTooltip('Attach file'));
       await _waitForEditorTextContains(tester, 'observant-attachment://');
-      await _waitForEditorSavedState(tester);
+      final markdownWithAttachment = tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          )
+          .controller!
+          .text;
+      await _waitForEditorSavedState(
+        tester,
+        database,
+        source.id,
+        markdownWithAttachment,
+      );
       final attachedPage = (await _runOutsideFakeAsync(
         tester,
         () => repository.getPageById(source.id),
@@ -708,30 +729,31 @@ Future<void> _waitForEditorTextContains(
   );
 }
 
-Future<void> _waitForEditorSavedState(WidgetTester tester) async {
-  final saving = find.text('Saving…');
-  final failed = find.text('Save failed');
+Future<void> _waitForEditorSavedState(
+  WidgetTester tester,
+  Database database,
+  String pageId,
+  String expectedMarkdown,
+) async {
   for (var attempt = 0; attempt < 80; attempt++) {
-    // Advance the editor's debounce timers in FakeAsync, then yield to the
-    // real event loop. SQLite/FFI work is intentionally launched outside
-    // WidgetTest's fake zone; pumping frames alone does not complete its I/O
-    // Future and can make teardown close the database while a save is active.
+    // Advance the debounce timer, then verify persisted canonical source.
+    // The UI intentionally no longer renders a Saved status label.
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump();
-    if (find.text('Saved').evaluate().isNotEmpty) return;
-    if (failed.evaluate().isNotEmpty) break;
+    final persisted = await _runOutsideFakeAsync(tester, () async {
+      final rows = await database.query(
+        'note_pages',
+        columns: ['content_md'],
+        where: 'id = ?',
+        whereArgs: [pageId],
+        limit: 1,
+      );
+      return rows.isNotEmpty && rows.single['content_md'] == expectedMarkdown;
+    });
+    if (persisted) return;
   }
-  final status = saving.evaluate().isNotEmpty
-      ? 'Saving…'
-      : failed.evaluate().isNotEmpty
-      ? 'Save failed'
-      : 'not visible';
+
   throw TestFailure(
-    'The editor did not reach its visible Saved state after autosave '
-    '(last status: $status).',
+    'The editor did not persist the expected canonical Markdown source.',
   );
 }
 

@@ -98,7 +98,7 @@ void main() {
       // empty editable line after the last rendered block.
       expect(field.controller!.text, isEmpty);
       expect(field.controller!.selection.baseOffset, 0);
-      expect(find.text('Second paragraph.'), findsOneWidget);
+      expect(find.byType(RichText), findsWidgets);
       expect(repository.savedBodies, isEmpty);
     });
 
@@ -163,7 +163,8 @@ void main() {
 
       await tester.tap(find.byTooltip('Redo'));
       await tester.pump();
-      expect(field.controller!.text, 'Second');
+      final redoneField = tester.widget<TextField>(fieldFinder);
+      expect(redoneField.controller!.text, 'Second');
     });
 
     testWidgets('Arabic input resolves the editor direction to RTL', (

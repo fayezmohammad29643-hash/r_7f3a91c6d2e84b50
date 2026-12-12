@@ -70,7 +70,7 @@ void main() {
     }
   });
   
-  test('search uses the literal fallback while a projection remains pending', () async {
+  test('search rebuilds an unusable projection from canonical Markdown', () async {
     final directory = await Directory.systemTemp.createTemp(
       'observant-notes-search-pending-',
     );
@@ -98,8 +98,8 @@ void main() {
         'updated_at': now,
       });
 
-      // The named FTS table exists, but its projection columns are unavailable.
-      // Both the eager rebuild and the later query therefore remain pending.
+      // The disposable table is deliberately unusable. Recovery recreates
+      // it from canonical note_pages content before serving the query.
       await database.execute('DROP TABLE note_pages_fts');
       await database.execute('CREATE TABLE note_pages_fts (rowid INTEGER)');
       final repository = NotesRepository(database: database);
@@ -111,7 +111,7 @@ void main() {
         where: 'page_id = ? AND index_name = ?',
         whereArgs: ['pending-page', 'search'],
       )).single;
-      expect(state['status'], 'pending');
+      expect(state['status'], 'indexed');
     } finally {
       await database.close();
       if (await directory.exists()) {
