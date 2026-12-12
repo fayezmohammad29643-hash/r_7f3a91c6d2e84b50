@@ -755,14 +755,15 @@ class NoteMarkdownEngine {
           final htmlRange = _expandHtmlElementRange(source, range, tag);
           return _rawHtmlNode(htmlRange, _slice(source, htmlRange));
         }
+        final htmlRange = _expandHtmlElementRange(source, range, tag);
         return NoteMarkdownNode(
           type: tag == 'u'
               ? NoteMarkdownNodeType.underline
               : tag == 'sup'
               ? NoteMarkdownNodeType.superscript
               : NoteMarkdownNodeType.subscript,
-          range: range,
-          rawSource: raw,
+          range: htmlRange,
+          rawSource: _slice(source, htmlRange),
           children: children,
         );
       case 'br':
@@ -1036,14 +1037,15 @@ class NoteMarkdownEngine {
           final htmlRange = _expandHtmlElementRange(source, range, tag);
           return _rawHtmlNode(htmlRange, _slice(source, htmlRange));
         }
+        final htmlRange = _expandHtmlElementRange(source, range, tag);
         return NoteMarkdownNode(
           type: tag == 'u'
               ? NoteMarkdownNodeType.underline
               : tag == 'sup'
               ? NoteMarkdownNodeType.superscript
               : NoteMarkdownNodeType.subscript,
-          range: range,
-          rawSource: raw,
+          range: htmlRange,
+          rawSource: _slice(source, htmlRange),
           children: children,
         );
       case 'br':
