@@ -104,7 +104,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   late final NoteAttachmentResolver _attachmentResolver;
   final Map<String, Future<NoteAttachmentResolution>>
   _attachmentResolutionFutures = {};
-  late final TextEditingController _body;
   late final NoteMarkdownDocumentController _document;
   late final TextEditingController _title;
   late final TextEditingController _summary;
@@ -114,7 +113,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   final Map<String, NoteAttachment> _pendingAttachments = {};
   late final NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>
   _autosave;
-  bool _suppressEditorChanges = false;
   String? _pageId;
   int _contentVersion = 1;
   String _savedBody = '';
@@ -128,6 +126,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   bool _didSave = false;
   String? _loadError;
   String? _saveError;
+
+  TextEditingValue get _bodyValue {
+    final state = _document.state;
+    return TextEditingValue(
+      text: state.source,
+      selection: state.selection,
+      composing: state.composingRange,
+    );
+  }
 
   bool get _dirty =>
       _document.state.source != _savedBody ||
@@ -148,7 +155,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       repository: _repository,
       fileStore: _fileStore,
     );
-    _body = TextEditingController();
     _document = NoteMarkdownDocumentController(source: '');
     _title = TextEditingController();
     _summary = TextEditingController();
@@ -160,7 +166,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         if (mounted) setState(() => _saveError = error.toString());
       },
     );
-    _body.addListener(_bodyChanged);
     _title.addListener(_metadataChanged);
     _summary.addListener(_metadataChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -188,10 +193,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         selection: initialSelection,
         markAsSaved: true,
       );
-      _body.value = TextEditingValue(
-        text: _savedBody,
-        selection: initialSelection,
-      );
       final requestedAnchor = widget.initialAnchorId?.trim() ?? '';
       if (requestedAnchor.isNotEmpty) {
         final parsed = _engine.parse(_savedBody);
@@ -202,8 +203,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             final offset = reference.range.end
                 .clamp(0, _savedBody.length)
                 .toInt();
-            _body.value = _body.value.copyWith(
-              selection: TextSelection.collapsed(offset: offset),
+            _document.updateSelection(
+              TextSelection.collapsed(offset: offset),
             );
             break;
           }
@@ -240,21 +241,25 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         ),
       );
 
-  void _bodyChanged() {
-    if (!_suppressEditorChanges) {
-      _document.applyTextEditingValue(
-        _body.value,
-        origin: NoteEditOrigin.typing,
-      );
-    }
+  void _applyBodyValue(
+    TextEditingValue value, {
+    NoteEditOrigin origin = NoteEditOrigin.programmatic,
+  }) {
+    final previous = _document.state;
+    final next = _document.applyTextEditingValue(value, origin: origin);
+    if (!_ready || !mounted) return;
 
-    if (!_ready || !mounted || _suppressEditorChanges) return;
-    setState(() => _saveError = null);
-    _scheduleSave();
+    if (previous.source != next.source) {
+      setState(() => _saveError = null);
+      _scheduleSave();
+    } else if (previous.selection != next.selection ||
+        previous.composingRange != next.composingRange) {
+      setState(() {});
+    }
   }
 
   void _metadataChanged() {
-    if (!_ready || !mounted || _suppressEditorChanges) return;
+    if (!_ready || !mounted) return;
     setState(() => _saveError = null);
     _scheduleSave();
   }
@@ -314,7 +319,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       // Clean only orphan candidates captured by this save generation.
       // Also inspect the live controller: a newer edit may have reinserted the
       // attachment while this older snapshot was being persisted.
-      final liveBody = _body.text;
+      final liveBody = _document.state.source;
       for (final item in snapshot.attachments) {
         final marker = 'observant-attachment://' + item.id;
         if (!body.contains(marker) &&
@@ -400,9 +405,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autosave.dispose();
-    _body
-      ..removeListener(_bodyChanged)
-      ..dispose();
     _document.dispose();
     _title
       ..removeListener(_metadataChanged)
@@ -427,14 +429,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _syncBodyFromDocument() {
-    final current = _document.state;
-    _suppressEditorChanges = true;
-    _body.value = TextEditingValue(
-      text: current.source,
-      selection: current.selection,
-      composing: current.composingRange,
-    );
-    _suppressEditorChanges = false;
     if (mounted) {
       setState(() => _saveError = null);
       _scheduleSave();
@@ -442,7 +436,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _wrapSelection(String prefix, String suffix, {String placeholder = ''}) {
-    final value = _body.value;
+    final value = _bodyValue;
     final text = value.text;
     final selection = value.selection.isValid
         ? value.selection
@@ -453,50 +447,59 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final inner = selected.isEmpty ? placeholder : selected;
     final insertion = prefix + inner + suffix;
     final next = text.replaceRange(start, end, insertion);
-    _body.value = TextEditingValue(
-      text: next,
-      selection: selected.isEmpty
-          ? TextSelection(
-              baseOffset: start + prefix.length,
-              extentOffset: start + prefix.length + placeholder.length,
-            )
-          : TextSelection.collapsed(offset: start + insertion.length),
+    _applyBodyValue(
+      TextEditingValue(
+        text: next,
+        selection: selected.isEmpty
+            ? TextSelection(
+                baseOffset: start + prefix.length,
+                extentOffset: start + prefix.length + placeholder.length,
+              )
+            : TextSelection.collapsed(offset: start + insertion.length),
+      ),
+      origin: NoteEditOrigin.formatting,
     );
     _bodyFocus.requestFocus();
   }
 
   void _prefixLine(String prefix) {
-    final text = _body.text;
-    final selection = _body.selection.isValid
-        ? _body.selection
+    final text = _document.state.source;
+    final selection = _document.state.selection.isValid
+        ? _document.state.selection
         : TextSelection.collapsed(offset: text.length);
     final cursor = selection.extentOffset.clamp(0, text.length).toInt();
     final lineStart = cursor == 0 ? 0 : text.lastIndexOf('\n', cursor - 1) + 1;
-    _body.value = TextEditingValue(
-      text: text.replaceRange(lineStart, lineStart, prefix),
-      selection: TextSelection.collapsed(offset: cursor + prefix.length),
+    _applyBodyValue(
+      TextEditingValue(
+        text: text.replaceRange(lineStart, lineStart, prefix),
+        selection: TextSelection.collapsed(offset: cursor + prefix.length),
+      ),
+      origin: NoteEditOrigin.formatting,
     );
     _bodyFocus.requestFocus();
   }
 
   void _insertAtCursor(String value) {
-    final text = _body.text;
-    final selection = _body.selection.isValid
-        ? _body.selection
+    final text = _document.state.source;
+    final selection = _document.state.selection.isValid
+        ? _document.state.selection
         : TextSelection.collapsed(offset: text.length);
     final start = selection.start.clamp(0, text.length).toInt();
     final end = selection.end.clamp(start, text.length).toInt();
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, value),
-      selection: TextSelection.collapsed(offset: start + value.length),
+    _applyBodyValue(
+      TextEditingValue(
+        text: text.replaceRange(start, end, value),
+        selection: TextSelection.collapsed(offset: start + value.length),
+      ),
+      origin: NoteEditOrigin.interactive,
     );
     _bodyFocus.requestFocus();
   }
 
   void _insertLink() {
-    final text = _body.text;
-    final selection = _body.selection.isValid
-        ? _body.selection
+    final text = _document.state.source;
+    final selection = _document.state.selection.isValid
+        ? _document.state.selection
         : TextSelection.collapsed(offset: text.length);
     final start = selection.start.clamp(0, text.length).toInt();
     final end = selection.end.clamp(start, text.length).toInt();
@@ -506,20 +509,23 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     const destination = 'https://example.com';
     final prefix = '[' + label + '](';
     final whole = prefix + destination + ')';
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, whole),
-      selection: TextSelection(
-        baseOffset: start + prefix.length,
-        extentOffset: start + prefix.length + destination.length,
+    _applyBodyValue(
+      TextEditingValue(
+        text: text.replaceRange(start, end, whole),
+        selection: TextSelection(
+          baseOffset: start + prefix.length,
+          extentOffset: start + prefix.length + destination.length,
+        ),
       ),
+      origin: NoteEditOrigin.formatting,
     );
     _bodyFocus.requestFocus();
   }
 
   void _insertBlock(String markdown) {
-    final text = _body.text;
-    final offset = _body.selection.isValid
-        ? _body.selection.start.clamp(0, text.length).toInt()
+    final text = _document.state.source;
+    final offset = _document.state.selection.isValid
+        ? _document.state.selection.start.clamp(0, text.length).toInt()
         : text.length;
     final spacing = offset > 0 && text[offset - 1] != '\n' ? '\n\n' : '';
     _insertAtCursor(spacing + markdown + '\n\n');
@@ -532,10 +538,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
     if (result == null || result.find.isEmpty) return;
 
-    final updated = _body.text.replaceAll(result.find, result.replace);
-    _body.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: updated.length),
+    final updated = _document.state.source.replaceAll(result.find, result.replace);
+    _applyBodyValue(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: updated.length),
+      ),
+      origin: NoteEditOrigin.interactive,
     );
   }
 
@@ -622,7 +631,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       categoryId: widget.category.id,
       title: _title.text.trim(),
       summary: summaryText.isEmpty ? null : summaryText,
-      contentMd: _body.text,
+      contentMd: _document.state.source,
     );
     _pageId = page.id;
     _contentVersion = page.contentVersion;
@@ -988,7 +997,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       focusNode: _bodyFocus,
       undoController: _bodyUndo,
       inputFormatters: const [MarkdownAutoIndentFormatter()],
-      onChanged: (value) => _body.value = value,
+      onChanged: (value) => _applyBodyValue(
+        value,
+        origin: NoteEditOrigin.typing,
+      ),
       attachmentBuilder: _attachmentPlaceholder,
     );
   }
@@ -1201,7 +1213,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         name: name,
         title: _title.text.trim(),
         summary: _summary.text.trim().isEmpty ? null : _summary.text.trim(),
-        contentMd: _body.text,
+        contentMd: _document.state.source,
       );
       if (mounted) {
         _message(_rtl ? 'تم حفظ القالب.' : 'Template saved.');
@@ -1358,15 +1370,17 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _removeAttachmentReference(NoteMarkdownReference reference) {
-    final start = reference.range.start.clamp(0, _body.text.length).toInt();
-    final end = reference.range.end.clamp(start, _body.text.length).toInt();
+    final start = reference.range.start.clamp(0, _document.state.source.length).toInt();
+    final end = reference.range.end.clamp(start, _document.state.source.length).toInt();
     if (end <= start) return;
-    final updated = _body.text.replaceRange(start, end, '');
-    _body.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: start),
+    final updated = _document.state.source.replaceRange(start, end, '');
+    _applyBodyValue(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: start),
+      ),
+      origin: NoteEditOrigin.interactive,
     );
-    _scheduleSave();
     _message(
       _rtl ? 'أزيل مرجع المرفق؛ ستحتفظ به المراجعات التي ما زالت تستخدمه.' : 'Attachment reference removed; retained revisions keep their files.',
     );
@@ -1527,7 +1541,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       );
       final restored = await _repository.getPageById(pageId);
       if (!mounted || restored == null) return;
-      _suppressEditorChanges = true;
       _contentVersion = restored.contentVersion;
       _savedBody = restored.contentMd;
       final restoredSelection = TextSelection.collapsed(
@@ -1538,18 +1551,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         selection: restoredSelection,
         markAsSaved: true,
       );
-      _body.value = TextEditingValue(
-        text: restored.contentMd,
-        selection: restoredSelection,
-      );
-      _suppressEditorChanges = false;
       setState(() {
         _didSave = true;
         _saveError = null;
       });
       _message(_rtl ? 'تمت استعادة المراجعة.' : 'Revision restored.');
     } catch (error) {
-      _suppressEditorChanges = false;
       if (mounted) _message(error.toString());
     }
   }
