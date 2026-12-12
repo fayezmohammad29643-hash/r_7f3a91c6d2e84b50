@@ -429,15 +429,31 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     if (!selection.isValid) {
       return TextSelection.collapsed(offset: source.length);
     }
+    if (selection.isCollapsed) {
+      final bias = selection.affinity == TextAffinity.upstream
+          ? NoteMarkdownPositionBias.backward
+          : NoteMarkdownPositionBias.forward;
+      final offset = NoteMarkdownPositionMap.snapToGraphemeBoundary(
+        source,
+        selection.extentOffset,
+        bias: bias,
+      );
+      return TextSelection.collapsed(offset: offset, affinity: selection.affinity);
+    }
+    final forward = selection.baseOffset <= selection.extentOffset;
     final base = NoteMarkdownPositionMap.snapToGraphemeBoundary(
       source,
       selection.baseOffset,
-      bias: NoteMarkdownPositionBias.backward,
+      bias: forward
+          ? NoteMarkdownPositionBias.backward
+          : NoteMarkdownPositionBias.forward,
     );
     final extent = NoteMarkdownPositionMap.snapToGraphemeBoundary(
       source,
       selection.extentOffset,
-      bias: NoteMarkdownPositionBias.forward,
+      bias: forward
+          ? NoteMarkdownPositionBias.forward
+          : NoteMarkdownPositionBias.backward,
     );
     return TextSelection(
       baseOffset: base,
@@ -449,12 +465,11 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
 
   static TextRange _normalizeRange(String source, TextRange range) {
     if (!range.isValid) return TextRange.empty;
+    final start = range.start.clamp(0, source.length).toInt();
+    final end = range.end.clamp(start, source.length).toInt();
     final safe = NoteMarkdownPositionMap.snapRangeToGraphemes(
       source,
-      NoteMarkdownSourceRange(
-        range.start.clamp(0, source.length).toInt(),
-        range.end.clamp(0, source.length).toInt(),
-      ),
+      NoteMarkdownSourceRange(start, end),
     );
     return TextRange(start: safe.start, end: safe.end);
   }
