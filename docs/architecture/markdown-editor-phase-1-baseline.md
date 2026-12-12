@@ -69,3 +69,7 @@ This document records the repository inspection and the source-of-truth decision
 - Treat decorations and position maps as immutable derived values for a parsed document revision.
 - Preserve the original Markdown string code-unit-for-code-unit; AST enrichment never normalizes or rewrites it.
 - Keep the existing renderer and block-oriented editing surface; Phase 1 establishes the editing-state contract rather than replacing the full UX.
+
+## Delivery boundary
+
+This document describes Phase 1 only. The shared draft pull request remains open while the subsequent planned phases are implemented; Phase 1 does not imply that the five-phase editor rebuild is complete.
