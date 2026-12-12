@@ -82,16 +82,12 @@ void main() {
 
         expect(
           document.diagnostics.where(
-            (diagnostic) =>
-                diagnostic.code == 'markdown-source-range-unmapped',
+            (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
           ),
           isEmpty,
         );
 
-        final strong = _findNode(
-          document.blocks,
-          NoteMarkdownNodeType.strong,
-        );
+        final strong = _findNode(document.blocks, NoteMarkdownNodeType.strong);
         final emphasis = _findNode(
           document.blocks,
           NoteMarkdownNodeType.emphasis,
@@ -151,8 +147,7 @@ void main() {
       final document = engine.parse(source);
       expect(
         document.diagnostics.where(
-          (diagnostic) =>
-              diagnostic.code == 'markdown-source-range-unmapped',
+          (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
         ),
         isEmpty,
       );
@@ -170,7 +165,9 @@ void main() {
         );
       }
       expect(
-        document.blocks.any((node) => node.type == NoteMarkdownNodeType.heading),
+        document.blocks.any(
+          (node) => node.type == NoteMarkdownNodeType.heading,
+        ),
         isTrue,
       );
       expect(
