@@ -457,15 +457,50 @@ class NoteMarkdownAstMetadata {
       }
     }
 
-    final before = source.substring(parentRange.start, range.start);
-    final after = source.substring(range.end, parentRange.end);
-    final openingMatches = openingPattern.allMatches(before).toList();
-    final closingMatch = closingPattern.firstMatch(after);
-    if (openingMatches.isEmpty || closingMatch == null) return;
+    final safeParent = _clampRange(parentRange, source.length);
+    if (safeParent.start <= range.start &&
+        safeParent.end >= range.end) {
+      final before = source.substring(safeParent.start, range.start);
+      final after = source.substring(range.end, safeParent.end);
+      final openingMatches = openingPattern.allMatches(before).toList();
+      final closingMatch = closingPattern.firstMatch(after);
+      if (openingMatches.isNotEmpty && closingMatch != null) {
+        final opening = openingMatches.last;
+        add(
+          safeParent.start + opening.start,
+          safeParent.start + opening.end,
+        );
+        add(
+          range.end + closingMatch.start,
+          range.end + closingMatch.end,
+        );
+        return;
+      }
+    }
 
-    final opening = openingMatches.last;
-    add(parentRange.start + opening.start, parentRange.start + opening.end);
-    add(range.end + closingMatch.start, range.end + closingMatch.end);
+    // Some Markdown parser nodes expose only the text content range, while
+    // their parent mapper range may also omit inline HTML tokens. In that
+    // case, accept only a directly adjacent opening/closing pair on the same
+    // source line. This is deliberately exact: uncertain markers stay visible.
+    final lineStart = range.start == 0
+        ? 0
+        : source.lastIndexOf('\\n', range.start - 1) + 1;
+    final newline = source.indexOf('\\n', range.end);
+    final lineEnd = newline < 0 ? source.length : newline;
+    if (lineStart > range.start || lineEnd < range.end) return;
+
+    final before = source.substring(lineStart, range.start);
+    final after = source.substring(range.end, lineEnd);
+    final adjacentOpenings = openingPattern
+        .allMatches(before)
+        .where((match) => match.end == before.length)
+        .toList(growable: false);
+    final adjacentClosing = closingPattern.matchAsPrefix(after);
+    if (adjacentOpenings.length != 1 || adjacentClosing == null) return;
+
+    final opening = adjacentOpenings.single;
+    add(lineStart + opening.start, lineStart + opening.end);
+    add(range.end, range.end + adjacentClosing.end);
   }
 
   static void _addLinkSyntax(
