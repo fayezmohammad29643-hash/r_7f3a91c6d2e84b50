@@ -549,28 +549,6 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     return offset;
   }
 
-  static NoteMarkdownSourceRange _contextRange(
-    String source,
-    int start,
-    int end,
-  ) {
-    var contextStart = start.clamp(0, source.length).toInt();
-    while (contextStart > 0) {
-      final previousBreak = source.lastIndexOf('\n\n', contextStart - 1);
-      if (previousBreak < 0) {
-        contextStart = 0;
-        break;
-      }
-      contextStart = previousBreak + 2;
-      break;
-    }
-
-    var contextEnd = end.clamp(contextStart, source.length).toInt();
-    final nextBreak = source.indexOf('\n\n', contextEnd);
-    contextEnd = nextBreak < 0 ? source.length : nextBreak + 2;
-    return NoteMarkdownSourceRange(contextStart, contextEnd);
-  }
-
   void _trim(List<_DocumentHistoryEntry> stack) {
     if (stack.length > historyLimit) {
       stack.removeRange(0, stack.length - historyLimit);
