@@ -77,6 +77,23 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       return;
     }
 
+    // Pasting a complete Markdown document replaces the current source
+    // window with many top-level blocks. Without re-segmenting here, that
+    // entire document remains trapped in one TextField and none of its
+    // headings, tables, callouts or diagrams can render. Activate only the
+    // block at the caret after IME composition has finished.
+    if (widget.focusNode.hasFocus &&
+        !_activeController.value.composing.isValid &&
+        _activeRangeSpansMultipleBlocks()) {
+      _activateForOffset(
+        widget.selection.extentOffset,
+        requestFocus: false,
+        notifyParent: false,
+        rebuild: false,
+      );
+      return;
+    }
+
     // A caret moved beyond the active source range by keyboard navigation or
     // a toolbar operation. Switch the editable source window to that block.
     if (widget.selection != oldWidget.selection &&
@@ -113,8 +130,26 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     final blocks = _engine.parse(_workingSource).blocks;
     NoteMarkdownNode? selected;
 
+    // A caret exactly at the end of a note belongs to the editable empty
+    // paragraph after the last block. This is important for block insertion:
+    // a toolbar-created table/callout/diagram should render immediately while
+    // the user can continue typing in the paragraph that follows it.
+    if (blocks.isNotEmpty &&
+        offset == sourceLength &&
+        offset >= blocks.last.range.end) {
+      _activateRange(
+        sourceLength,
+        sourceLength,
+        sourceLength,
+        requestFocus: requestFocus,
+        notifyParent: notifyParent,
+        rebuild: rebuild,
+      );
+      return;
+    }
+
     for (final block in blocks) {
-      if (block.range.contains(offset) || offset == block.range.end) {
+      if (block.range.contains(offset)) {
         selected = block;
         break;
       }
@@ -200,6 +235,18 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
         if (mounted) widget.focusNode.requestFocus();
       });
     }
+  }
+
+  bool _activeRangeSpansMultipleBlocks() {
+    final document = _engine.parse(_workingSource);
+    var overlappingBlocks = 0;
+    for (final block in document.blocks) {
+      final overlaps = _activeStart == _activeEnd
+          ? block.range.contains(_activeStart)
+          : block.range.start < _activeEnd && _activeStart < block.range.end;
+      if (overlaps && ++overlappingBlocks > 1) return true;
+    }
+    return false;
   }
 
   bool _selectionWithinActiveRange(TextSelection selection) {

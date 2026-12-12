@@ -148,6 +148,8 @@ void main() {
     );
     testWidgets('Undo and Redo restore source text edits', (tester) async {
       await openEditor(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
       final fieldFinder = find.byKey(
         const ValueKey<String>('note-markdown-content-field'),
       );
@@ -166,6 +168,83 @@ void main() {
       final redoneField = tester.widget<TextField>(fieldFinder);
       expect(redoneField.controller!.text, 'Second');
     });
+
+    testWidgets(
+      'pasting a complete Markdown note renders its blocks outside the caret',
+      (tester) async {
+        await openEditor(tester);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+
+        const markdown = '''
+# Live preview test
+
+This paragraph contains **bold text** and *italic text*.
+
+| Component | Value |
+| --- | ---: |
+| Solar | 120 |
+| Wind | 80 |
+
+> [!NOTE] Important
+> This callout must render as a card.
+''';
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        await tester.enterText(fieldFinder, markdown);
+        await tester.pump();
+        await tester.pump();
+
+        // Pasting must not leave the entire document trapped in the one
+        // TextField that happened to receive the paste.
+        final activeField = tester.widget<TextField>(fieldFinder);
+        expect(activeField.controller!.text, isEmpty);
+        expect(find.text('Live preview test'), findsOneWidget);
+        expect(find.byType(Table), findsOneWidget);
+        expect(find.text('Important'), findsOneWidget);
+        expect(find.text('This callout must render as a card.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'table toolbar insertion immediately renders the table and leaves an editable paragraph',
+      (tester) async {
+        await openEditor(tester);
+        expect(find.byTooltip('Table'), findsNothing);
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+        final tableTool = find.byTooltip('Table');
+        expect(tableTool, findsOneWidget);
+        await tester.ensureVisible(tableTool);
+        await tester.tap(tableTool);
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.byType(Table), findsOneWidget);
+        final activeField = tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        );
+        expect(activeField.controller!.text, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'formatting toolbar is absent without the keyboard and visible with it',
+      (tester) async {
+        await openEditor(tester);
+        expect(find.byTooltip('Table'), findsNothing);
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+        expect(find.byTooltip('Table'), findsOneWidget);
+
+        tester.view.resetViewInsets();
+        await tester.pump();
+        expect(find.byTooltip('Table'), findsNothing);
+      },
+    );
 
     testWidgets('Arabic input resolves the editor direction to RTL', (
       tester,
@@ -454,6 +533,8 @@ void main() {
 
     testWidgets('toolbar formats selected source as Markdown', (tester) async {
       await openEditor(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
       final field = tester.widget<TextField>(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
       );
