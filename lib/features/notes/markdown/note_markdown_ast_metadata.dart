@@ -21,6 +21,7 @@ class NoteMarkdownAstMetadata {
       nodes,
       parentStableId: '',
       parentRange: NoteMarkdownSourceRange(0, source.length),
+      occupiedSyntaxRanges: const [],
     );
   }
 
@@ -29,6 +30,7 @@ class NoteMarkdownAstMetadata {
     List<NoteMarkdownNode> nodes, {
     required String parentStableId,
     required NoteMarkdownSourceRange parentRange,
+    required List<NoteMarkdownSourceRange> occupiedSyntaxRanges,
   }) {
     final occurrences = <String, int>{};
     return [
@@ -38,6 +40,7 @@ class NoteMarkdownAstMetadata {
           node,
           parentStableId: parentStableId,
           parentRange: parentRange,
+          occupiedSyntaxRanges: occupiedSyntaxRanges,
           occurrences: occurrences,
         ),
     ];
@@ -48,6 +51,7 @@ class NoteMarkdownAstMetadata {
     NoteMarkdownNode node, {
     required String parentStableId,
     required NoteMarkdownSourceRange parentRange,
+    required List<NoteMarkdownSourceRange> occupiedSyntaxRanges,
     required Map<String, int> occurrences,
   }) {
     final range = _clampRange(node.range, source.length);
@@ -66,12 +70,6 @@ class NoteMarkdownAstMetadata {
           parentStableId + '|' + signature + '|' + occurrence.toString(),
         );
 
-    final children = _annotateSiblings(
-      source,
-      node.children,
-      parentStableId: stableId,
-      parentRange: range,
-    );
     final syntaxRanges = <NoteMarkdownSourceRange>[
       ...node.syntaxRanges,
       ..._syntaxRangesFor(
@@ -79,6 +77,7 @@ class NoteMarkdownAstMetadata {
         node,
         range: range,
         parentRange: _clampRange(parentRange, source.length),
+        occupiedSyntaxRanges: occupiedSyntaxRanges,
       ),
       if (node.anchorRange != null)
         _clampRange(node.anchorRange!, source.length),
@@ -96,6 +95,15 @@ class NoteMarkdownAstMetadata {
       }
     }
 
+    final childParentRange = _expandRange(range, uniqueRanges);
+    final children = _annotateSiblings(
+      source,
+      node.children,
+      parentStableId: stableId,
+      parentRange: childParentRange,
+      occupiedSyntaxRanges: [...occupiedSyntaxRanges, ...uniqueRanges],
+    );
+
     return node.copyWith(
       stableId: stableId,
       parentStableId: parentStableId,
@@ -109,6 +117,7 @@ class NoteMarkdownAstMetadata {
     NoteMarkdownNode node, {
     required NoteMarkdownSourceRange range,
     required NoteMarkdownSourceRange parentRange,
+    required List<NoteMarkdownSourceRange> occupiedSyntaxRanges,
   }) {
     final result = <NoteMarkdownSourceRange>[];
 
@@ -120,35 +129,24 @@ class NoteMarkdownAstMetadata {
       }
     }
 
-    void addDelimitedRuns(Set<int> allowedCodeUnits) {
-      if (range.start <= parentRange.start || range.end >= parentRange.end) {
-        return;
-      }
-      final first = source.codeUnitAt(range.start - 1);
-      final last = source.codeUnitAt(range.end);
-      if (first != last || !allowedCodeUnits.contains(first)) return;
-      if (_isEscaped(source, range.start - 1) ||
-          _isEscaped(source, range.end)) {
-        return;
-      }
-      var openStart = range.start;
-      while (openStart > parentRange.start &&
-          source.codeUnitAt(openStart - 1) == first) {
-        openStart--;
-      }
-      var closeEnd = range.end;
-      while (closeEnd < parentRange.end &&
-          source.codeUnitAt(closeEnd) == last) {
-        closeEnd++;
-      }
-      add(openStart, range.start);
-      add(range.end, closeEnd);
+    void addDelimitedRuns(Set<int> allowedCodeUnits, {required int markerCount}) {
+      _addNestedDelimitedRuns(
+        source,
+        range,
+        parentRange,
+        allowedCodeUnits,
+        markerCount,
+        occupiedSyntaxRanges,
+        add,
+      );
     }
 
     switch (node.type) {
       case NoteMarkdownNodeType.strong:
+        addDelimitedRuns({42, 95}, markerCount: 2);
+        break;
       case NoteMarkdownNodeType.emphasis:
-        addDelimitedRuns({42, 95}); // Asterisk and underscore delimiters.
+        addDelimitedRuns({42, 95}, markerCount: 1);
         break;
       case NoteMarkdownNodeType.strikethrough:
         addDelimitedRuns({126});
