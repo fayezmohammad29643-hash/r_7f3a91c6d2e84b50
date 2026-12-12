@@ -297,9 +297,7 @@ void main() {
       // Move the caret into the trailing editor region. The previous block
       // is rendered in place while the editor remains open.
       await tester.tap(
-        find.byKey(
-          const ValueKey<String>('note-markdown-live-editor-end'),
-        ),
+        find.byKey(const ValueKey<String>('note-markdown-live-editor-end')),
       );
       await tester.pump();
       final trailingEditor = tester.widget<TextField>(
@@ -307,7 +305,9 @@ void main() {
       );
       expect(trailingEditor.controller!.text, isEmpty);
       expect(find.byType(Table), findsOneWidget);
-      debugPrint('PHASE10 E2E: live preview rendered while editor remains open');
+      debugPrint(
+        'PHASE10 E2E: live preview rendered while editor remains open',
+      );
 
       // Dispose the editor before restoring the historical source, then
       // reopen it from the repository's current row.
