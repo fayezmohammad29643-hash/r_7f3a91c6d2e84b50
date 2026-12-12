@@ -2806,9 +2806,7 @@ class _SourceMapper {
           node: node,
           range: range,
           contentRange: contentRange,
-          type: node is source_md.Element
-              ? node.type.toLowerCase()
-              : 'text',
+          type: node is source_md.Element ? node.type.toLowerCase() : 'text',
         ),
       );
       for (final child in children) {
@@ -2882,8 +2880,7 @@ class _SourceMapper {
   bool _within(
     NoteMarkdownSourceRange candidate,
     NoteMarkdownSourceRange parent,
-  ) =>
-      candidate.start >= parent.start && candidate.end <= parent.end;
+  ) => candidate.start >= parent.start && candidate.end <= parent.end;
 
   _SourceNodeLocation? _findLocation(
     md.Node node,
