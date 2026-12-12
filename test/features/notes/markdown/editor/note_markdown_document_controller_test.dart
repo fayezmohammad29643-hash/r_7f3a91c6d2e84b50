@@ -229,10 +229,9 @@ void main() {
       );
 
       expect(controller.state.source, 'aXbcdef');
-      expect(
-        controller.state.invalidatedRanges,
-        [const NoteMarkdownSourceRange(1, 6)],
-      );
+      expect(controller.state.invalidatedRanges, [
+        const NoteMarkdownSourceRange(1, 6),
+      ]);
       expect(controller.state.parseStatus, NoteMarkdownParseStatus.current);
       expect(controller.state.isParseValid, isTrue);
     });
@@ -447,47 +446,58 @@ void main() {
       );
     });
 
-    test('assigns nested emphasis and strong delimiters to their own nodes', () {
-      void expectMarker(
-        String source,
-        NoteMarkdownNodeType type,
-        List<String> expected,
-      ) {
-        final document = engine.parse(source);
-        final node = _findNode(document.blocks, type);
-        expect(node, isNotNull, reason: source + ' should parse ' + type.name);
-        final markers = node!.syntaxRanges
-            .map((range) => source.substring(range.start, range.end))
-            .toList(growable: false);
-        expect(markers, containsAll(expected), reason: source + ' ' + type.name);
-      }
+    test(
+      'assigns nested emphasis and strong delimiters to their own nodes',
+      () {
+        void expectMarker(
+          String source,
+          NoteMarkdownNodeType type,
+          List<String> expected,
+        ) {
+          final document = engine.parse(source);
+          final node = _findNode(document.blocks, type);
+          expect(
+            node,
+            isNotNull,
+            reason: source + ' should parse ' + type.name,
+          );
+          final markers = node!.syntaxRanges
+              .map((range) => source.substring(range.start, range.end))
+              .toList(growable: false);
+          expect(
+            markers,
+            containsAll(expected),
+            reason: source + ' ' + type.name,
+          );
+        }
 
-      // The outer delimiter belongs to the parent node; the nested delimiter
-      // belongs to the child even when both nodes share the same text range.
-      expectMarker('**_nested_**', NoteMarkdownNodeType.strong, ['**', '**']);
-      expectMarker('**_nested_**', NoteMarkdownNodeType.emphasis, ['_', '_']);
-      expectMarker('*__nested__*', NoteMarkdownNodeType.emphasis, ['*', '*']);
-      expectMarker('*__nested__*', NoteMarkdownNodeType.strong, ['__', '__']);
+        // The outer delimiter belongs to the parent node; the nested delimiter
+        // belongs to the child even when both nodes share the same text range.
+        expectMarker('**_nested_**', NoteMarkdownNodeType.strong, ['**', '**']);
+        expectMarker('**_nested_**', NoteMarkdownNodeType.emphasis, ['_', '_']);
+        expectMarker('*__nested__*', NoteMarkdownNodeType.emphasis, ['*', '*']);
+        expectMarker('*__nested__*', NoteMarkdownNodeType.strong, ['__', '__']);
 
-      const triple = '***nested***';
-      final tripleDocument = engine.parse(triple);
-      final strong = _findNode(tripleDocument.blocks, NoteMarkdownNodeType.strong);
-      final emphasis = _findNode(
-        tripleDocument.blocks,
-        NoteMarkdownNodeType.emphasis,
-      );
-      expect(strong, isNotNull);
-      expect(emphasis, isNotNull);
-      final allocated = [
-        ...strong!.syntaxRanges,
-        ...emphasis!.syntaxRanges,
-      ];
-      final allocatedText = allocated
-          .map((range) => triple.substring(range.start, range.end))
-          .toList();
-      expect(allocatedText.where((marker) => marker == '**').length, 2);
-      expect(allocatedText.where((marker) => marker == '*').length, 2);
-    });
+        const triple = '***nested***';
+        final tripleDocument = engine.parse(triple);
+        final strong = _findNode(
+          tripleDocument.blocks,
+          NoteMarkdownNodeType.strong,
+        );
+        final emphasis = _findNode(
+          tripleDocument.blocks,
+          NoteMarkdownNodeType.emphasis,
+        );
+        expect(strong, isNotNull);
+        expect(emphasis, isNotNull);
+        final allocated = [...strong!.syntaxRanges, ...emphasis!.syntaxRanges];
+        final allocatedText = allocated
+            .map((range) => triple.substring(range.start, range.end))
+            .toList();
+        expect(allocatedText.where((marker) => marker == '**').length, 2);
+        expect(allocatedText.where((marker) => marker == '*').length, 2);
+      },
+    );
 
     test('maps syntax around formatted Markdown link labels independently', () {
       const source = '[**bold link**](https://example.com)';
@@ -541,9 +551,9 @@ void main() {
         containsAll(['<u>', '</u>']),
       );
       expect(
-        footnote!.syntaxRanges.map(
-          (range) => source.substring(range.start, range.end),
-        ).join(),
+        footnote!.syntaxRanges
+            .map((range) => source.substring(range.start, range.end))
+            .join(),
         contains('^note]:'),
       );
     });

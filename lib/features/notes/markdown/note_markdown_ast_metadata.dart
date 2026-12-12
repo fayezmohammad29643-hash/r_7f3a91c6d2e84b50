@@ -129,7 +129,10 @@ class NoteMarkdownAstMetadata {
       }
     }
 
-    void addDelimitedRuns(Set<int> allowedCodeUnits, {required int markerCount}) {
+    void addDelimitedRuns(
+      Set<int> allowedCodeUnits, {
+      required int markerCount,
+    }) {
       _addNestedDelimitedRuns(
         source,
         range,
@@ -276,7 +279,6 @@ class NoteMarkdownAstMetadata {
     return result;
   }
 
-
   static List<int> _availableDelimiterPositions(
     String source, {
     required int cursor,
@@ -297,8 +299,7 @@ class NoteMarkdownAstMetadata {
       if (occupied) continue;
 
       final codeUnit = source.codeUnitAt(offset);
-      if (!allowedCodeUnits.contains(codeUnit) ||
-          _isEscaped(source, offset)) {
+      if (!allowedCodeUnits.contains(codeUnit) || _isEscaped(source, offset)) {
         break;
       }
       positions.add(offset);
@@ -337,15 +338,17 @@ class NoteMarkdownAstMetadata {
     );
     if (opening.isEmpty || closing.isEmpty) return;
 
-    final candidates = allowedCodeUnits.where((codeUnit) {
-      final openingCount = opening
-          .where((offset) => source.codeUnitAt(offset) == codeUnit)
-          .length;
-      final closingCount = closing
-          .where((offset) => source.codeUnitAt(offset) == codeUnit)
-          .length;
-      return openingCount >= markerCount && closingCount >= markerCount;
-    }).toList(growable: false);
+    final candidates = allowedCodeUnits
+        .where((codeUnit) {
+          final openingCount = opening
+              .where((offset) => source.codeUnitAt(offset) == codeUnit)
+              .length;
+          final closingCount = closing
+              .where((offset) => source.codeUnitAt(offset) == codeUnit)
+              .length;
+          return openingCount >= markerCount && closingCount >= markerCount;
+        })
+        .toList(growable: false);
     if (candidates.isEmpty) return;
 
     int farthestPairDistance(int codeUnit, List<int> offsets) {
@@ -362,7 +365,8 @@ class NoteMarkdownAstMetadata {
     var selectedCodeUnit = candidates.first;
     var bestDistance = -1;
     for (final candidate in candidates) {
-      final distance = farthestPairDistance(candidate, opening) +
+      final distance =
+          farthestPairDistance(candidate, opening) +
           farthestPairDistance(candidate, closing);
       if (distance > bestDistance) {
         selectedCodeUnit = candidate;
@@ -434,7 +438,8 @@ class NoteMarkdownAstMetadata {
     final fullOpening = openingPattern.matchAsPrefix(raw);
     if (fullOpening != null) {
       final fullClosing = closingPattern.matchAsPrefix(raw, fullOpening.end);
-      if (fullClosing != null && raw.substring(fullClosing.end).trim().isEmpty) {
+      if (fullClosing != null &&
+          raw.substring(fullClosing.end).trim().isEmpty) {
         add(range.start, range.start + fullOpening.end);
         add(range.start + fullClosing.start, range.end);
         return;
@@ -448,14 +453,8 @@ class NoteMarkdownAstMetadata {
     if (openingMatches.isEmpty || closingMatch == null) return;
 
     final opening = openingMatches.last;
-    add(
-      parentRange.start + opening.start,
-      parentRange.start + opening.end,
-    );
-    add(
-      range.end + closingMatch.start,
-      range.end + closingMatch.end,
-    );
+    add(parentRange.start + opening.start, parentRange.start + opening.end);
+    add(range.end + closingMatch.start, range.end + closingMatch.end);
   }
 
   static void _addLinkSyntax(
@@ -487,7 +486,9 @@ class NoteMarkdownAstMetadata {
     }
     if (openBracket >= parentRange.start &&
         source.codeUnitAt(openBracket) == 91) {
-      final openStart = imagePrefix && openBracket > parentRange.start &&
+      final openStart =
+          imagePrefix &&
+              openBracket > parentRange.start &&
               source.codeUnitAt(openBracket - 1) == 33
           ? openBracket - 1
           : openBracket;
@@ -615,8 +616,7 @@ class NoteMarkdownAstMetadata {
     void Function(int start, int end) add, {
     int? lineStart,
   }) {
-    final scanStart =
-        lineStart ?? (source.lastIndexOf('\n', start - 1) + 1);
+    final scanStart = lineStart ?? (source.lastIndexOf('\n', start - 1) + 1);
     for (var index = start; index < end; index++) {
       if (source.codeUnitAt(index) != 124 ||
           _isEscaped(source, index) ||
@@ -734,8 +734,7 @@ class NoteMarkdownAstMetadata {
     void Function(int start, int end) add,
   ) {
     final raw = source.substring(range.start, range.end);
-    final prefix = RegExp(r'^[ \t]*\[\^[^\]]+\]:[ \t]*')
-        .firstMatch(raw);
+    final prefix = RegExp(r'^[ \t]*\[\^[^\]]+\]:[ \t]*').firstMatch(raw);
     if (prefix != null) {
       add(range.start + prefix.start, range.start + prefix.end);
     }

@@ -504,7 +504,6 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   }
 }
 
-
 class _UndoMarkdownIntent extends Intent {
   const _UndoMarkdownIntent();
 }

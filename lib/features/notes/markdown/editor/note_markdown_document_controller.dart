@@ -45,6 +45,7 @@ class NoteEditTransaction {
   final TextSelection? selectionAfter;
   final TextRange composingRangeAfter;
   final NoteEditOrigin origin;
+
   /// Explicit post-edit source ranges requiring analysis and rendering.
   /// Empty means the controller invalidates the full document in Phase 1.
   final List<NoteMarkdownSourceRange> invalidatedRanges;
@@ -368,8 +369,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
 
     final nextUndoDepth = recordHistory
         ? (_undoStack.length < historyLimit
-            ? _undoStack.length + 1
-            : historyLimit)
+              ? _undoStack.length + 1
+              : historyLimit)
         : _undoStack.length;
     final nextRedoDepth = clearRedo ? 0 : _redoStack.length;
 
@@ -475,23 +476,23 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     );
   }
 
-
   static List<NoteMarkdownSourceRange> _normalizeInvalidatedRanges(
     List<NoteMarkdownSourceRange> ranges,
     int sourceLength,
   ) {
-    final normalized = ranges
-        .map((range) {
-          final start = range.start.clamp(0, sourceLength).toInt();
-          final end = range.end.clamp(start, sourceLength).toInt();
-          return NoteMarkdownSourceRange(start, end);
-        })
-        .where((range) => range.length > 0)
-        .toList()
-      ..sort((a, b) {
-        final byStart = a.start.compareTo(b.start);
-        return byStart != 0 ? byStart : a.end.compareTo(b.end);
-      });
+    final normalized =
+        ranges
+            .map((range) {
+              final start = range.start.clamp(0, sourceLength).toInt();
+              final end = range.end.clamp(start, sourceLength).toInt();
+              return NoteMarkdownSourceRange(start, end);
+            })
+            .where((range) => range.length > 0)
+            .toList()
+          ..sort((a, b) {
+            final byStart = a.start.compareTo(b.start);
+            return byStart != 0 ? byStart : a.end.compareTo(b.end);
+          });
 
     final merged = <NoteMarkdownSourceRange>[];
     for (final range in normalized) {
