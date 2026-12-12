@@ -437,48 +437,85 @@ class NoteMarkdownView extends StatelessWidget {
     collect(node);
     if (rows.isEmpty) return const SizedBox.shrink();
     final colors = Theme.of(context).colorScheme;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Table(
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        border: TableBorder.all(color: colors.outlineVariant, width: .7),
-        children: [
-          for (final row in rows)
-            TableRow(
-              decoration:
-                  row.children.any(
-                    (cell) => cell.attributes['header'] == 'true',
-                  )
-                  ? BoxDecoration(
-                      color: colors.surfaceContainerHighest.withValues(
-                        alpha: .4,
-                      ),
-                    )
-                  : null,
-              children: [
-                for (final cell in row.children)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Align(
-                      alignment: _tableAlignment(cell.alignment),
-                      child: Directionality(
-                        textDirection: _directionFor(_plain(cell)),
-                        child: Text.rich(
-                          TextSpan(
-                            children: _inlineSpans(
-                              context,
-                              cell.children,
-                              stack,
+    var columnCount = 0;
+    for (final row in rows) {
+      if (row.children.length > columnCount) {
+        columnCount = row.children.length;
+      }
+    }
+    if (columnCount == 0) return const SizedBox.shrink();
+
+    // A horizontally scrolling child receives unbounded width. Flutter's
+    // default FlexColumnWidth therefore has no useful width to distribute and
+    // can collapse cells to the width of a single glyph (the vertical-letter
+    // table reported on phones). Give every column a real minimum width and
+    // let the outer scroll view handle tables wider than the viewport.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportWidth =
+            constraints.maxWidth.isFinite && constraints.maxWidth > 0
+            ? constraints.maxWidth
+            : 320.0;
+        final columnWidth = (viewportWidth / columnCount)
+            .clamp(120.0, 280.0)
+            .toDouble();
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Table(
+            defaultColumnWidth: FixedColumnWidth(columnWidth),
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            border: TableBorder.all(color: colors.outlineVariant, width: .7),
+            children: [
+              for (final row in rows)
+                TableRow(
+                  decoration:
+                      row.children.any(
+                        (cell) => cell.attributes['header'] == 'true',
+                      )
+                      ? BoxDecoration(
+                          color: colors.surfaceContainerHighest.withValues(
+                            alpha: .4,
+                          ),
+                        )
+                      : null,
+                  // Normalize malformed/uneven rows for layout only. The
+                  // canonical Markdown source is untouched and remains
+                  // available in the editor.
+                  children: List<Widget>.generate(columnCount, (index) {
+                    if (index >= row.children.length) {
+                      return const SizedBox.shrink();
+                    }
+                    final cell = row.children[index];
+                    return Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Align(
+                        alignment: _tableAlignment(cell.alignment),
+                        child: Directionality(
+                          textDirection: _directionFor(_plain(cell)),
+                          child: Text.rich(
+                            TextSpan(
+                              children: _inlineSpans(
+                                context,
+                                cell.children,
+                                stack,
+                              ),
                             ),
+                            softWrap: true,
+                            textAlign: switch (cell.alignment) {
+                              'center' => TextAlign.center,
+                              'right' => TextAlign.end,
+                              _ => TextAlign.start,
+                            },
                           ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
+                    );
+                  }),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 

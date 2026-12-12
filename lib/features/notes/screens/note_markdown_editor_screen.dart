@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -21,6 +22,9 @@ import '../models/note_attachment.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
 import '../models/note_revision.dart';
+import '../models/note_template.dart';
+import '../services/note_log_service.dart';
+import '../widgets/note_markdown_live_editor.dart';
 import '../utils/note_text_direction.dart';
 
 typedef NoteMarkdownImagePicker = Future<XFile?> Function();
@@ -67,7 +71,6 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
     this.storeImage,
     this.storePlatformFile,
     this.initialHeading,
-    this.initialBlockId,
     this.initialAnchorId,
   });
 
@@ -80,10 +83,9 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
   final NoteMarkdownImageStore? storeImage;
   final NoteMarkdownPlatformFileStore? storePlatformFile;
 
-  // Legacy navigation hints remain accepted during the staged migration.
-  // They are not translated into persistent Block IDs.
+  // Optional source-navigation hints. Anchors are explicit Markdown syntax;
+  // the editor never creates paragraph or block identities.
   final String? initialHeading;
-  final String? initialBlockId;
   final String? initialAnchorId;
 
   @override
@@ -107,7 +109,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   final _bodyUndo = UndoHistoryController();
   final _titleUndo = UndoHistoryController();
   final _bodyFocus = FocusNode();
-  final _bodyScroll = ScrollController();
   final Map<String, NoteAttachment> _pendingAttachments = {};
   late final NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>
   _autosave;
@@ -126,7 +127,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   String _savedSummary = '';
   bool _ready = false;
   bool _loading = true;
-  bool _preview = false;
   bool _saving = false;
   bool _picking = false;
   bool _closing = false;
@@ -411,7 +411,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _bodyUndo.dispose();
     _titleUndo.dispose();
     _bodyFocus.dispose();
-    _bodyScroll.dispose();
     super.dispose();
   }
 
@@ -612,7 +611,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Widget _tool(IconData icon, String name, VoidCallback action) => IconButton(
     visualDensity: VisualDensity.compact,
     tooltip: name,
-    onPressed: _preview || _saving || _picking ? null : action,
+    onPressed: _saving || _picking ? null : action,
     icon: Icon(icon, size: 20),
   );
 
@@ -643,7 +642,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _pickImage() async {
-    if (_picking || _preview || _saving) return;
+    if (_picking || _saving) return;
     setState(() => _picking = true);
     String? storedPath;
     try {
@@ -707,7 +706,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _pickFile() async {
-    if (_picking || _preview || _saving) return;
+    if (_picking || _saving) return;
     setState(() => _picking = true);
     String? storedPath;
     try {
@@ -990,47 +989,35 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Widget _bodyView() {
-    if (_preview) {
-      final document = _engine.parse(_body.text);
-      return SingleChildScrollView(
-        key: const ValueKey<String>('note-markdown-preview'),
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-        child: NoteMarkdownView(
-          document: document,
-          attachmentBuilder: _attachmentPlaceholder,
-        ),
-      );
-    }
-
-    return TextField(
-      key: const ValueKey<String>('note-markdown-content-field'),
-      controller: _body,
+    return NoteMarkdownLiveEditor(
+      source: _body.text,
+      selection: _body.selection,
       focusNode: _bodyFocus,
       undoController: _bodyUndo,
-      keyboardType: TextInputType.multiline,
-      textInputAction: TextInputAction.newline,
-      textCapitalization: TextCapitalization.sentences,
       inputFormatters: const [MarkdownAutoIndentFormatter()],
-      textDirection: resolveNoteTextDirection(
-        _body.text,
-        fallback: Directionality.maybeOf(context) ?? TextDirection.ltr,
-      ),
-      textAlign: TextAlign.start,
-      maxLines: null,
-      expands: true,
-      scrollController: _bodyScroll,
-      scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
-      style: const TextStyle(fontSize: 16, height: 1.65),
-      decoration: const InputDecoration(
-        hintText: 'Write Markdown…',
-        border: InputBorder.none,
-        contentPadding: EdgeInsets.fromLTRB(18, 14, 18, 28),
-      ),
+      onChanged: (value) => _body.value = value,
+      attachmentBuilder: _attachmentPlaceholder,
     );
   }
 
   NoteTransferService get _transferService =>
       NoteTransferService(repository: _repository, fileStore: _fileStore);
+
+  Future<void> _handleEditorMenuAction(String action) async {
+    switch (action) {
+      case 'find':
+        await _findReplace();
+        return;
+      case 'history':
+        await _showRevisions();
+        return;
+      case 'new-from-template':
+        await _createFromTemplate();
+        return;
+      default:
+        await _handleTransferAction(action);
+    }
+  }
 
   Future<void> _handleTransferAction(String action) async {
     if (action == 'save-template') {
@@ -1041,6 +1028,127 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       await _exportCurrentNote(bundle: action == 'export-bundle');
     } else {
       await _importNote(bundle: action == 'import-bundle');
+    }
+  }
+
+  Future<void> _createFromTemplate() async {
+    if (!await _flush() || !mounted) return;
+
+    try {
+      final templates = await _repository.getTemplates();
+      if (!mounted) return;
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .72,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 12),
+                  child: Text(
+                    _rtl ? 'إنشاء ملاحظة من قالب' : 'New note from template',
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                ),
+                if (templates.isEmpty)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      20,
+                      4,
+                      20,
+                      12,
+                    ),
+                    child: Text(
+                      _rtl
+                          ? 'لا توجد قوالب محفوظة بعد. يمكنك اختيار قالب جاهز.'
+                          : 'No saved templates yet. Choose a built-in template.',
+                    ),
+                  ),
+                for (final template in templates)
+                  ListTile(
+                    leading: const Icon(Icons.bookmark_outline_rounded),
+                    title: Text(template.name),
+                    subtitle: Text(
+                      (template.description ?? template.title).trim(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, 'saved:${template.id}'),
+                  ),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 4),
+                  child: Text(
+                    _rtl ? 'قوالب جاهزة' : 'Built-in templates',
+                    style: Theme.of(sheetContext).textTheme.titleSmall,
+                  ),
+                ),
+                for (final preset in NoteTemplatePreset.all)
+                  ListTile(
+                    leading: const Icon(Icons.auto_awesome_outlined),
+                    title: Text(preset.name(_rtl)),
+                    subtitle: Text(
+                      preset.summary(_rtl) ?? preset.title(_rtl),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, 'preset:${preset.id}'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (selected == null || !mounted) return;
+
+      late final NotePage page;
+      if (selected.startsWith('saved:')) {
+        page = await _repository.createPageFromTemplate(
+          categoryId: widget.category.id,
+          templateId: selected.substring('saved:'.length),
+        );
+      } else if (selected.startsWith('preset:')) {
+        final id = selected.substring('preset:'.length);
+        final preset = NoteTemplatePreset.all.firstWhere(
+          (item) => item.id == id,
+        );
+        page = await _repository.createPage(
+          categoryId: widget.category.id,
+          title: preset.title(_rtl),
+          summary: preset.summary(_rtl),
+          contentMd: preset.buildMarkdown(_rtl),
+        );
+      } else {
+        return;
+      }
+
+      if (!mounted) return;
+      await Navigator.of(context).pushReplacement<bool, bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => NoteMarkdownEditorScreen(
+            category: widget.category,
+            page: page,
+            repository: _repository,
+            fileStore: _fileStore,
+          ),
+        ),
+        result: true,
+      );
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.templates',
+        event: 'create_page_from_template_failed',
+        level: 'warning',
+        message: 'A new note could not be created from a template.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) _message(error.toString());
     }
   }
 
@@ -1445,14 +1553,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-  String get _status {
-    if (_saveError != null) return _rtl ? 'فشل الحفظ' : 'Save failed';
-    if (_saving) return _rtl ? 'جارٍ الحفظ…' : 'Saving…';
-    if (_dirty) return _rtl ? 'تعديلات غير محفوظة' : 'Unsaved changes';
-    if (_didSave || _pageId != null) return _rtl ? 'تم الحفظ' : 'Saved';
-    return _rtl ? 'ملاحظة جديدة' : 'New note';
-  }
-
   void _message(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -1462,6 +1562,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   @override
   Widget build(BuildContext context) {
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return PopScope<bool>(
       canPop: !_dirty && !_saving && _saveError == null,
       onPopInvokedWithResult: (didPop, result) {
@@ -1469,35 +1570,59 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       },
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: false,
+          centerTitle: false,
+          leadingWidth: 48,
           leading: IconButton(
-            tooltip: 'Back',
+            tooltip: _rtl ? 'خروج' : 'Exit',
             onPressed: _close,
-            icon: const Icon(Icons.arrow_back_rounded),
+            icon: const Icon(Symbols.sensor_door),
           ),
-          title: Text(
-            _pageId == null
-                ? (_rtl ? 'ملاحظة جديدة' : 'New note')
-                : (_rtl ? 'تحرير الملاحظة' : 'Edit note'),
+          title: TextField(
+            key: const ValueKey<String>('note-markdown-title-field'),
+            controller: _title,
+            undoController: _titleUndo,
+            textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.sentences,
+            maxLines: 1,
+            textDirection: resolveNoteTextDirection(
+              _title.text,
+              fallback: Directionality.maybeOf(context) ?? TextDirection.ltr,
+            ),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
+            decoration: InputDecoration(
+              hintText: _rtl ? 'عنوان الملاحظة' : 'Note title',
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
           ),
           actions: [
-            if (!_loading && _loadError == null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
-                child: Center(
+            PopupMenuButton<String>(
+              tooltip: _rtl ? 'خيارات الملاحظة' : 'Note options',
+              onSelected: _handleEditorMenuAction,
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'new-from-template',
                   child: Text(
-                    _status,
-                    style: Theme.of(context).textTheme.labelSmall,
+                    _rtl ? 'ملاحظة جديدة من قالب' : 'New note from template',
                   ),
                 ),
-              ),
-            PopupMenuButton<String>(
-              tooltip: _rtl ? 'استيراد وتصدير' : 'Import and export',
-              onSelected: _handleTransferAction,
-              itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'save-template',
                   child: Text(_rtl ? 'حفظ كقالب' : 'Save as template'),
                 ),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: 'find',
+                  child: Text(_rtl ? 'بحث واستبدال' : 'Find and replace'),
+                ),
+                if (_pageId != null)
+                  PopupMenuItem(
+                    value: 'history',
+                    child: Text(_rtl ? 'سجل المراجعات' : 'Revision history'),
+                  ),
                 const PopupMenuDivider(),
                 PopupMenuItem(
                   value: 'export-md',
@@ -1521,36 +1646,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                   ),
                 ),
               ],
+              icon: const Icon(Symbols.side_navigation),
             ),
-            if (_pageId != null)
-              IconButton(
-                tooltip: _rtl ? 'سجل المراجعات' : 'Revision history',
-                onPressed: _loading || _loadError != null || _saving
-                    ? null
-                    : _showRevisions,
-                icon: const Icon(Icons.history_rounded),
-              ),
-            IconButton(
-              tooltip: 'Find and replace',
-              onPressed: _loading || _loadError != null ? null : _findReplace,
-              icon: const Icon(Icons.search_rounded),
-            ),
-            IconButton(
-              tooltip: _preview ? 'Edit' : 'Preview',
-              onPressed: _loading || _loadError != null
-                  ? null
-                  : () {
-                      setState(() => _preview = !_preview);
-                      if (!_preview) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _bodyFocus.requestFocus();
-                        });
-                      }
-                    },
-              icon: Icon(
-                _preview ? Icons.edit_outlined : Icons.visibility_outlined,
-              ),
-            ),
+            const SizedBox(width: 4),
           ],
         ),
         body: _loading
@@ -1582,63 +1680,28 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               )
             : Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-                    child: TextField(
-                      key: const ValueKey<String>('note-markdown-title-field'),
-                      controller: _title,
-                      undoController: _titleUndo,
-                      textInputAction: TextInputAction.next,
-                      maxLines: 1,
-                      textDirection: resolveNoteTextDirection(
-                        _title.text,
-                        fallback:
-                            Directionality.maybeOf(context) ??
-                            TextDirection.ltr,
-                      ),
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                      decoration: InputDecoration(
-                        hintText: _rtl ? 'عنوان الملاحظة' : 'Note title',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: TextField(
-                      key: const ValueKey<String>(
-                        'note-markdown-summary-field',
-                      ),
-                      controller: _summary,
-                      textDirection: resolveNoteTextDirection(
-                        _summary.text,
-                        fallback:
-                            Directionality.maybeOf(context) ??
-                            TextDirection.ltr,
-                      ),
-                      minLines: 1,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        hintText: _rtl
-                            ? 'ملخص (اختياري)'
-                            : 'Summary (optional)',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  if (!_preview)
-                    SizedBox(
-                      height: 48,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(children: _toolbar()),
-                      ),
-                    ),
-                  const Divider(height: 1),
                   Expanded(child: _bodyView()),
+                  if (!_saving && !_dirty && _saveError == null)
+                    const SizedBox.shrink(
+                      key: ValueKey<String>('note-markdown-autosave-idle'),
+                    ),
                 ],
               ),
+        // Formatting controls are an input accessory, not a permanent
+        // footer. Scaffold moves this bar above the IME while it is visible;
+        // when the keyboard closes the toolbar disappears completely.
+        bottomNavigationBar: keyboardVisible && !_loading && _loadError == null
+            ? SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: 48,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: _toolbar()),
+                  ),
+                ),
+              )
+            : null,
       ),
     );
   }

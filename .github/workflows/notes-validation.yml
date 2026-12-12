@@ -11,6 +11,9 @@ on:
       - 'test/features/notes/**'
       - 'docs/notes-*.md'
       - 'docs/phase-7-qa-matrix.md'
+      - 'docs/phase-10-final-validation.md'
+      - 'docs/architecture/**'
+      - 'tool/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/notes-validation.yml'
@@ -30,6 +33,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -41,14 +46,38 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Verify changed Phase 8 formatting
+      - name: Audit Markdown migration references
+        run: bash tool/audit_markdown_legacy_references.sh
+
+      - name: Verify the resolved dependency graph excludes Quill
         run: |
-          dart format --output=none --set-exit-if-changed \
-            lib/features/notes/data/note_transfer_service.dart \
-            lib/features/notes/data/notes_repository.dart \
-            lib/features/notes/screens/note_category_screen.dart \
-            lib/features/notes/screens/note_markdown_editor_screen.dart \
-            test/features/notes/note_transfer_service_test.dart
+          flutter pub deps --json > "$RUNNER_TEMP/observant-pub-deps.json"
+          if grep -Eq '"name"[[:space:]]*:[[:space:]]*"(flutter_quill|dart_quill_delta)"' "$RUNNER_TEMP/observant-pub-deps.json"; then
+            echo "Legacy Quill package found in the resolved dependency graph."
+            exit 1
+          fi
+          if git ls-files --error-unmatch pubspec.lock >/dev/null 2>&1; then
+            if grep -Eq '^[[:space:]]+(flutter_quill|dart_quill_delta):' pubspec.lock; then
+              echo "Legacy Quill package found in tracked pubspec.lock."
+              exit 1
+            fi
+            echo "Tracked pubspec.lock contains no Quill packages."
+          else
+            echo "pubspec.lock is not tracked; the resolved dependency graph was checked instead."
+          fi
+
+      - name: Verify changed Dart formatting
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "$BASE_SHA...HEAD" -- '*.dart')"
+          else
+            changed_dart_files="$(git diff --name-only --diff-filter=ACMRT HEAD^ HEAD -- '*.dart')"
+          fi
+          if [ -n "$changed_dart_files" ]; then
+            printf '%s\n' "$changed_dart_files" | xargs -r dart format --output=none --set-exit-if-changed
+          fi
 
       - name: Analyze the complete Flutter application
         run: flutter analyze --no-pub

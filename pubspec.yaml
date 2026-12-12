@@ -64,10 +64,6 @@ dependencies:
   cupertino_icons: ^1.0.8
   material_symbols_icons: ^4.2960.0
 
-  # محرك تحرير الملاحظات الموحد (Delta-based)
-  flutter_quill: ^11.6.0
-  dart_quill_delta: ^10.0.0
-
   # Rich document rendering: TeX mathematics and native Mermaid diagrams/charts.
   flutter_math_fork: ^0.7.4
   mermaid_flutter: ^0.5.0

@@ -11,6 +11,16 @@ import '../../features/notes/services/note_log_service.dart';
 class NotesSearchIndex {
   NotesSearchIndex._();
 
+  // A failed incremental FTS mutation may indicate a damaged disposable
+  // virtual table. Permit one source-based rebuild at a time; note_pages is
+  // never dropped or rewritten by this recovery path.
+  static bool _ftsRecoveryInProgress = false;
+  static final Expando<bool> _ftsRecoveryAttempted = Expando<bool>(
+    'notes-search-index-recovery-attempted',
+  );
+  static bool _ftsRebuildFailureLogged = false;
+  static bool _ftsRecoveryFailureLogged = false;
+
   static const _directTriggerNames = <String>[
     'trg_note_pages_fts_insert',
     'trg_note_pages_fts_update',
@@ -178,16 +188,62 @@ class NotesSearchIndex {
       }
       return await _rebuildPageInTransaction(db, pageId);
     } catch (error, stackTrace) {
-      // Do not leak note text, SQL parameters or stable page IDs into diagnostics.
-      NoteLogService.instance.recordCaught(
-        scope: 'notes.database.notes_search_index',
-        event: 'search_index_rebuild_failed',
-        level: 'error',
-        message:
-            'Markdown search indexing failed; the projection remains pending.',
-        error: error,
-        stackTrace: stackTrace,
-      );
+      // A failed projection is disposable; canonical Markdown remains intact.
+      // Record the first failure only so an unusable FTS table cannot flood
+      // diagnostics once for every note during repository initialization.
+      if (!_ftsRebuildFailureLogged) {
+        _ftsRebuildFailureLogged = true;
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.database.notes_search_index',
+          event: 'search_index_rebuild_failed',
+          level: 'error',
+          message: 'Markdown search indexing failed; the disposable projection is pending.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+
+      // Recreate FTS only once per process. DDL must execute outside a
+      // transaction: attempting DROP/CREATE from a nested recovery transaction
+      // can fail while SQLite is unwinding the transaction that hit the FTS
+      // error. Page rows are then rebuilt in independent transactions.
+      if (db is Database &&
+          _ftsRecoveryAttempted[db] != true &&
+          !_ftsRecoveryInProgress) {
+        _ftsRecoveryAttempted[db] = true;
+        _ftsRecoveryInProgress = true;
+        var recovered = false;
+        try {
+          recovered = await _recreateAndRebuildFromSource(db);
+        } catch (recoveryError, recoveryStackTrace) {
+          if (!_ftsRecoveryFailureLogged) {
+            _ftsRecoveryFailureLogged = true;
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.database.notes_search_index',
+              event: 'search_index_recovery_failed',
+              level: 'error',
+              message: 'The one-time disposable Markdown search index recovery failed.',
+              error: recoveryError,
+              stackTrace: recoveryStackTrace,
+            );
+          }
+        } finally {
+          _ftsRecoveryInProgress = false;
+        }
+        if (recovered) {
+          // A successful repair restores normal retry behavior should a
+          // separate projection corruption occur later in this DB lifetime.
+          _ftsRecoveryAttempted[db] = false;
+          NoteLogService.instance.log(
+            level: 'warning',
+            scope: 'notes.database.notes_search_index',
+            event: 'search_index_recovered',
+            message: 'The disposable search index was recreated from canonical note data.',
+          );
+          return true;
+        }
+      }
+
       try {
         await _markPending(db, pageId, errorCode: error.runtimeType.toString());
       } catch (_) {
@@ -250,6 +306,54 @@ class NotesSearchIndex {
       'updated_at': now,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     return true;
+  }
+
+  /// Recreates the disposable FTS5 table and rebuilds every row from
+  /// note_pages. This is intentionally independent of note content writes.
+  static Future<bool> _recreateAndRebuildFromSource(DatabaseExecutor db) async {
+    // DROP/CREATE is intentionally run directly on the database, outside a
+    // transaction. A transaction that just failed while mutating FTS5 may
+    // still be unwinding and can reject nested DDL.
+    if (db is! Database) return false;
+
+    await db.execute('DROP TABLE IF EXISTS note_pages_fts');
+    await db.execute('''
+      CREATE VIRTUAL TABLE note_pages_fts USING fts5(
+        page_id UNINDEXED,
+        title,
+        summary,
+        body,
+        tokenize = 'unicode61 remove_diacritics 2'
+      )
+    ''');
+    await _ensureSearchStateRows(db);
+    await db.update(
+      'note_index_state',
+      {
+        'status': 'pending',
+        'indexed_at': null,
+        'last_error': 'fts_recreated',
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'index_name = ?',
+      whereArgs: ['search'],
+    );
+
+    final pages = await db.query(
+      'note_pages',
+      columns: ['id'],
+      orderBy: 'id ASC',
+    );
+    var allIndexed = true;
+    for (final row in pages) {
+      final id = row['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final indexed = await db.transaction(
+        (transaction) => _rebuildPageInTransaction(transaction, id),
+      );
+      if (!indexed) allIndexed = false;
+    }
+    return allIndexed;
   }
 
   static Future<bool> rebuildAllPages(DatabaseExecutor db) async {

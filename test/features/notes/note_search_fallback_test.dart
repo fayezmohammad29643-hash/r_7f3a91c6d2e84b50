@@ -38,7 +38,10 @@ void main() {
         'created_at': now,
         'updated_at': now,
       });
-      expect(await NotesSearchIndex.rebuildPage(database, 'fallback-page'), isTrue);
+      expect(
+        await NotesSearchIndex.rebuildPage(database, 'fallback-page'),
+        isTrue,
+      );
       expect(await NotesSearchIndex.isFullyCurrent(database), isTrue);
 
       // Keep the table name/state but replace FTS5 with an ordinary SQLite
@@ -69,54 +72,57 @@ void main() {
       }
     }
   });
-  
-  test('search uses the literal fallback while a projection remains pending', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'observant-notes-search-pending-',
-    );
-    final database = await databaseFactoryFfi.openDatabase(
-      '${directory.path}/notes.db',
-    );
-    try {
-      await database.execute('PRAGMA foreign_keys = ON');
-      await NotesSchema.create(database);
-      expect(await NotesSearchIndex.ensure(database), isTrue);
-      const now = '2026-12-11T08:00:00.000Z';
-      await database.insert('note_categories', {
-        'id': 'pending-category',
-        'name': 'Pending',
-        'created_at': now,
-        'updated_at': now,
-      });
-      await database.insert('note_pages', {
-        'id': 'pending-page',
-        'category_id': 'pending-category',
-        'title': 'Pending fixture',
-        'content_md': 'Projection recovery phrase stays searchable.',
-        'content_version': 4,
-        'created_at': now,
-        'updated_at': now,
-      });
 
-      // The named FTS table exists, but its projection columns are unavailable.
-      // Both the eager rebuild and the later query therefore remain pending.
-      await database.execute('DROP TABLE note_pages_fts');
-      await database.execute('CREATE TABLE note_pages_fts (rowid INTEGER)');
-      final repository = NotesRepository(database: database);
-      final results = await repository.searchPageEntries('recovery phrase');
+  test(
+    'search rebuilds an unusable projection from canonical Markdown',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'observant-notes-search-pending-',
+      );
+      final database = await databaseFactoryFfi.openDatabase(
+        '${directory.path}/notes.db',
+      );
+      try {
+        await database.execute('PRAGMA foreign_keys = ON');
+        await NotesSchema.create(database);
+        expect(await NotesSearchIndex.ensure(database), isTrue);
+        const now = '2026-12-11T08:00:00.000Z';
+        await database.insert('note_categories', {
+          'id': 'pending-category',
+          'name': 'Pending',
+          'created_at': now,
+          'updated_at': now,
+        });
+        await database.insert('note_pages', {
+          'id': 'pending-page',
+          'category_id': 'pending-category',
+          'title': 'Pending fixture',
+          'content_md': 'Projection recovery phrase stays searchable.',
+          'content_version': 4,
+          'created_at': now,
+          'updated_at': now,
+        });
 
-      expect(results.map((entry) => entry.page.id), ['pending-page']);
-      final state = (await database.query(
-        'note_index_state',
-        where: 'page_id = ? AND index_name = ?',
-        whereArgs: ['pending-page', 'search'],
-      )).single;
-      expect(state['status'], 'pending');
-    } finally {
-      await database.close();
-      if (await directory.exists()) {
-        await directory.delete(recursive: true);
+        // The disposable table is deliberately unusable. Recovery recreates
+        // it from canonical note_pages content before serving the query.
+        await database.execute('DROP TABLE note_pages_fts');
+        await database.execute('CREATE TABLE note_pages_fts (rowid INTEGER)');
+        final repository = NotesRepository(database: database);
+        final results = await repository.searchPageEntries('recovery phrase');
+
+        expect(results.map((entry) => entry.page.id), ['pending-page']);
+        final state = (await database.query(
+          'note_index_state',
+          where: 'page_id = ? AND index_name = ?',
+          whereArgs: ['pending-page', 'search'],
+        )).single;
+        expect(state['status'], 'indexed');
+      } finally {
+        await database.close();
+        if (await directory.exists()) {
+          await directory.delete(recursive: true);
+        }
       }
-    }
-  });
+    },
+  );
 }

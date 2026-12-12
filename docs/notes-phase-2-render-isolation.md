@@ -1,5 +1,8 @@
 # Notes editor rendering — Phase 2
 
+> **Historical phase record — superseded where it describes the retired Quill/NoteBlock implementation.** This document is retained for audit context, not as the current architecture or an active implementation requirement. The current contract is [Observant Markdown Specification](notes-markdown-specification.md); see [the Markdown-first architecture](architecture/observant-notes-markdown-first.md) for the final system.
+
+
 ## Objective
 
 Introduce block-scoped render identity and selective paint isolation before attempting any change to the editor's document or scrolling model. The editor remains one Flutter Quill document backed by the existing NoteBlock codec.

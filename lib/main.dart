@@ -7,7 +7,6 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -34,7 +33,9 @@ class AppRouteObserver extends NavigatorObserver {
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPush(route, previousRoute);
     NoteLogService.instance.setActiveRoute(
-      route.settings.name ?? previousRoute?.settings.name ?? route.runtimeType.toString(),
+      route.settings.name ??
+          previousRoute?.settings.name ??
+          route.runtimeType.toString(),
     );
     _syncRoute(route);
   }
@@ -44,7 +45,9 @@ class AppRouteObserver extends NavigatorObserver {
     super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
     if (newRoute != null) {
       NoteLogService.instance.setActiveRoute(
-        newRoute.settings.name ?? oldRoute?.settings.name ?? newRoute.runtimeType.toString(),
+        newRoute.settings.name ??
+            oldRoute?.settings.name ??
+            newRoute.runtimeType.toString(),
       );
       _syncRoute(newRoute);
     }
@@ -54,7 +57,9 @@ class AppRouteObserver extends NavigatorObserver {
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPop(route, previousRoute);
     if (previousRoute != null) {
-      NoteLogService.instance.setActiveRoute(previousRoute.settings.name ?? previousRoute.runtimeType.toString());
+      NoteLogService.instance.setActiveRoute(
+        previousRoute.settings.name ?? previousRoute.runtimeType.toString(),
+      );
       _syncRoute(previousRoute);
     } else {
       NoteLogService.instance.setActiveRoute(null);
@@ -92,10 +97,10 @@ void main() async {
     message: 'The local notes diagnostics service is ready.',
     metadata: {
       'platform': Platform.operatingSystem,
-      'detailed_tracing_enabled': NoteLogService.instance.detailedTracingEnabled,
+      'detailed_tracing_enabled':
+          NoteLogService.instance.detailedTracingEnabled,
     },
   );
-
 
   // 1. قفل اتجاه الشاشة على الوضع العمودي
   await SystemChrome.setPreferredOrientations([
@@ -120,14 +125,10 @@ class ObservantApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         // 1. مزود الإعدادات العامة والسمات والألوان
-        ChangeNotifierProvider(
-          create: (_) => SettingsProvider(),
-        ),
+        ChangeNotifierProvider(create: (_) => SettingsProvider()),
 
         // 2. مزود الحساب والملف المحلي (مزامنة الملف الشخصي اختيارية)
-        ChangeNotifierProvider(
-          create: (_) => AccountProvider(),
-        ),
+        ChangeNotifierProvider(create: (_) => AccountProvider()),
 
         // 3. مزود مواقيت الصلاة مع ربطه المباشر بمزود الإعدادات
         ChangeNotifierProxyProvider<SettingsProvider, PrayerProvider>(
@@ -163,9 +164,7 @@ class ObservantApp extends StatelessWidget {
             debugShowCheckedModeBanner: false,
 
             // راصد الملاحة التلقائي لحفظ آخر شاشة نشطة فوراً
-            navigatorObservers: [
-              AppRouteObserver(),
-            ],
+            navigatorObservers: [AppRouteObserver()],
 
             // توليد وفتح المسارات المسماة بسلاسة
             onGenerateRoute: (routeSettings) {
@@ -202,33 +201,32 @@ class ObservantApp extends StatelessWidget {
 
             // ضبط اللغة وتوافق اتجاه RTL
             locale: Locale(settings.languageCode),
-            supportedLocales: const [
-              Locale('ar'),
-              Locale('en'),
-            ],
+            supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: const [
               GlobalMaterialLocalizations.delegate,
               GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
-              FlutterQuillLocalizations.delegate,
             ],
 
             // الثيم العام المستند إلى الباليت النشط
             theme: ThemeData(
               useMaterial3: true,
               scaffoldBackgroundColor: Colors.transparent,
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: palette.primary,
-                brightness: settings.isAppBackgroundDark ? Brightness.dark : Brightness.light,
-                surface: background,
-              ).copyWith(
-                primary: palette.primary,
-                secondary: palette.secondary,
-                surface: background,
-                onSurface: onBackground,
-                primaryContainer: palette.lightContainer,
-                onPrimaryContainer: palette.dark,
-              ),
+              colorScheme:
+                  ColorScheme.fromSeed(
+                    seedColor: palette.primary,
+                    brightness: settings.isAppBackgroundDark
+                        ? Brightness.dark
+                        : Brightness.light,
+                    surface: background,
+                  ).copyWith(
+                    primary: palette.primary,
+                    secondary: palette.secondary,
+                    surface: background,
+                    onSurface: onBackground,
+                    primaryContainer: palette.lightContainer,
+                    onPrimaryContainer: palette.dark,
+                  ),
               fontFamily: 'PlaypenSansArabic',
               appBarTheme: AppBarTheme(
                 backgroundColor: Colors.transparent,

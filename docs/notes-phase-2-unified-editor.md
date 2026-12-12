@@ -1,5 +1,8 @@
 # Notes editor phase 2: unified editor surface
 
+> **Historical phase record — superseded where it describes the retired Quill/NoteBlock implementation.** This document is retained for audit context, not as the current architecture or an active implementation requirement. The current contract is [Observant Markdown Specification](notes-markdown-specification.md); see [the Markdown-first architecture](architecture/observant-notes-markdown-first.md) for the final system.
+
+
 ## Architectural invariant
 
 The editable note is one Quill document with one `QuillController`. `NoteBlock` remains the canonical persistence model; custom embeds remain the storage representation for structured blocks. Markdown source is a temporary projection in the existing Quill document, never a second document or a nested editor.

@@ -6,6 +6,8 @@
 **Audited HEAD before Phase 2:** 9c42cdc0340b15aa73cbca93bd875121db91273d  
 **Purpose:** Record the pre-migration implementation verified in source before changing the local notes schema.
 
+> **Reading guide:** Sections 1–12 are a historical baseline audit of the implementation as it existed on 2026-12-10, before the Markdown-first migration. Descriptions such as “current implementation” in those sections refer to that audited baseline, not to the present branch. The active design is documented in [Observant Notes — Markdown-first Architecture](observant-notes-markdown-first.md); Phase 9 completion is recorded in §14.
+
 ## 1. Executive finding
 
 The audited implementation is still block/Quill based. Markdown exists as a projection/export and preview format, but it is not the durable current note body. The database is at schema version 14.
@@ -195,3 +197,52 @@ The remaining `NoteBlock` call sites found in the repository are not unassigned 
 - End-to-end and platform validation: Phase 10.
 
 Therefore, the old Repository/Revision/Template/Attachment model references must remain tracked as staged work; they must not be mistaken for a defect in the Phase 2 SQLite migration or “fixed” by reintroducing compatibility columns into the new schema.
+
+
+## 14. Phase 9 execution record — removal of legacy content architecture
+
+**Execution branch:** `ci/phase-8-validation-20261211`  
+**Scope:** Phase 9 only. Phase 10 performance, platform-build and final end-to-end work remain outside this change.
+
+### 14.1 Active Markdown path retained
+
+- `NoteMarkdownEditorScreen` edits a single `TextEditingController` string.
+- `NoteMarkdownAutosaveCoordinator` coordinates transient debounce/flush/retry; it does not write a second durable draft or journal.
+- `NotesRepository.saveMarkdownContent` persists the exact string to `note_pages.content_md` with optimistic `content_version` checking and atomic SQLite writes.
+- `NoteMarkdownEngine` parses source to an ephemeral AST; `NoteMarkdownView` renders that AST without changing or serializing the source.
+- `NotesSearchIndex` and `NoteReferenceIndex` build rebuildable projections from Markdown and Metadata.
+- `NoteAttachmentResolver`, `NoteFileStore` and `NoteAttachmentCleanupService` manage page-owned files independently of paragraph identity. `NoteTransferService` imports/exports Markdown and bundles.
+- Revisions and templates store `content_md`; Metadata remains independent.
+
+### 14.2 Removed legacy runtime and test artifacts
+
+The Phase 9 cleanup removes the old `NoteBlock` and `NoteDocument` models; Quill and Delta codecs; the block-based unified editor and reading view; Quill embed builders; the old block autosave journal/coordinator; the old block media resolver; block-based attachment reconciliation; and the clipboard importer that produced NoteBlock collections. Tests whose subject was those retired implementations are removed. Markdown engine/editor, repository, autosave, GFM table parsing/rendering, attachment, revision, transfer and derived-index tests remain the acceptance coverage for their Markdown-first replacements. The obsolete `NoteTableModel` helper and its `data_json`-shaped unit/stress tests are removed; tables are edited as ordinary Markdown source and remain parsed/rendered by the Markdown engine.
+
+The old revision compatibility getters that synthesized title/Blocks/attachment snapshots are also removed. The public editor route now accepts an explicit Markdown anchor ID rather than a legacy block ID.
+
+### 14.3 Residual legacy identifiers — intentional classifications
+
+| Identifier family | Remaining use | Classification |
+|---|---|---|
+| `note_blocks`, `block_id`, old FTS trigger/index names | `NotesSchema.upgradeToMarkdownV1` checks old development schemas and drops legacy tables, foreign-key columns, triggers and indexes. | Migration cleanup only. These names are not created by the current schema and are not used by active reads/writes. |
+| `blocks_json` | The schema migration checks for and removes old revision/template body columns; tests assert those columns are absent. | Migration cleanup and negative architecture assertions only. |
+| `NoteBlock`, Quill and old document codec names | Preserved only in dated phase records/audit history that now carry a superseded/historical notice. | Historical documentation only; no current runtime model, converter, package or test dependency. |
+| Supabase `20261108162000_notes_cloud_sync.sql` and `20261127142000_remove_notes_cloud_sync.sql` | Historical create-then-remove cloud-sync migration pair. Both are retained unchanged to preserve migration history; the later migration drops the old remote notes tables and functions. | Historical Supabase migration records only; cloud notes sync remains disabled. |
+| Markdown block syntax terminology | Markdown headings, lists, quotes, tables and AST nodes remain ordinary Markdown concepts. | Not a persistent Block model or parallel content representation. |
+
+The one-time development migration deliberately retains its legacy DROP/check statements. Removing those statements would prevent an existing development database from being safely cleaned when it is upgraded. Historical migrations are not rewritten.
+
+### 14.4 Scope boundaries
+
+- No Supabase migration or live cloud data was changed; note content remains device-local.
+- No replacement block model, compatibility adapter, dual-write path or durable Markdown draft journal was introduced.
+- The existing Markdown specification remains the normative content contract.
+- Phase 10 is not claimed complete by this cleanup. Android/platform builds, performance measurements and the final end-to-end QA report remain the next phase.
+
+### 14.5 Remaining Phase 9 cleanup
+
+- Removed the no-op `removeIncomingReferencesForDeletedBlock` compatibility method. Current page deletion invalidates Markdown-derived references by page identity; there is no block-ID repository API.
+- Removed the obsolete `NoteTableModel` JSON helper and its unit/stress tests. GFM tables remain supported by the Markdown parser and renderer, and a widget test now verifies that a table is edited and autosaved as the exact Markdown source string.
+- The Phase 9 CI audit now searches tracked repository files for the legacy model, schema, repository API, Quill, and table-JSON identifiers. Each match is printed with its path and line and classified as migration cleanup, migration-test evidence, historical phase documentation, or current specification/audit documentation. Any unclassified runtime/source match fails CI.
+- `pubspec.yaml` has no direct Quill dependencies.
+- The final repository-wide inventory classifies retained hits in the local SQLite upgrade/reset code, the historical Supabase create/remove pair, migration fixtures/negative assertions, superseded phase records, the current architecture/specification documents, and the CI guard itself. Any hit outside those explicitly named paths fails the workflow. This branch does not track `pubspec.lock`; CI additionally inspects the resolved Flutter dependency graph after `flutter pub get` to ensure neither `flutter_quill` nor `dart_quill_delta` is brought in transitively.

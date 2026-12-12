@@ -1,5 +1,8 @@
 # Notes editor diagnostics — Phase 0
 
+> **Historical phase record — superseded where it describes the retired Quill/NoteBlock implementation.** This document is retained for audit context, not as the current architecture or an active implementation requirement. The current contract is [Observant Markdown Specification](notes-markdown-specification.md); see [the Markdown-first architecture](architecture/observant-notes-markdown-first.md) for the final system.
+
+
 ## Purpose
 
 This phase establishes an observable baseline before changing the editor's rendering or block-editing architecture. It records how an editing session starts, how the existing note and recovery journal are loaded, what logical editor operations occur, and how the session exits.

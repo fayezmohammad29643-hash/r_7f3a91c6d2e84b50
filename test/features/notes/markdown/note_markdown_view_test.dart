@@ -196,4 +196,45 @@ void main() {
     expect(find.text('resolved:asset_image'), findsOneWidget);
     expect(find.text('resolved:asset_pdf'), findsOneWidget);
   });
+  testWidgets('keeps table columns readable in narrow LTR and RTL layouts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const source =
+        '| Column 1 | Column 2 | Column 3 | Column 4 |\n'
+        '| --- | --- | --- | --- |\n'
+        '| Value one | Value two | Value three | Value four |';
+    final document = engine.parse(source);
+
+    for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: direction,
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: NoteMarkdownView(document: document),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tableFinder = find.byType(Table);
+      expect(tableFinder, findsOneWidget);
+      final table = tester.widget<Table>(tableFinder);
+      expect(table.defaultColumnWidth, isA<FixedColumnWidth>());
+      expect(
+        (table.defaultColumnWidth as FixedColumnWidth).value,
+        greaterThanOrEqualTo(120),
+      );
+      expect(tester.getSize(tableFinder).width, greaterThan(360));
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

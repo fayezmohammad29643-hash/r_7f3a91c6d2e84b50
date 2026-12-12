@@ -1,17 +1,20 @@
 /// Small, loss-conscious helpers for Obsidian-flavoured Markdown features that
-/// are shared by Markdown projection, import, and Reading View.
+/// are shared by Markdown projection and reference extraction.
 class NoteMarkdownExtensions {
   NoteMarkdownExtensions._();
 
-  static final RegExp _blockIdLine = RegExp(r'^\^([A-Za-z][A-Za-z0-9-]{0,63})\s*$');
-  static final RegExp _footnoteDefinition =
-      RegExp(r'^\[\^([^\]\r\n]+)\]:[ \t]*(.*)$');
+  static final RegExp _anchorLine = RegExp(
+    r'^\^([A-Za-z][A-Za-z0-9-]{0,63})\s*$',
+  );
+  static final RegExp _footnoteDefinition = RegExp(
+    r'^\[\^([^\]\r\n]+)\]:[ \t]*(.*)$',
+  );
   static final RegExp _inlineFootnote = RegExp(r'\^\[([^\]\r\n]*)\]');
   static final RegExp _footnoteReference = RegExp(r'\[\^([^\]\r\n]+)\]');
 
-  /// Removes an Obsidian block ID from the last non-empty line, if present.
-  /// Fenced code is opaque: a `^id` line inside an open fence is not a block ID.
-  static NoteBlockIdSuffix? parseBlockIdSuffix(String markdown) {
+  /// Removes an explicit anchor from the last non-empty line, if present.
+  /// Fenced code is opaque: a `^id` line inside an open fence is not an anchor.
+  static NoteAnchorSuffix? parseAnchorSuffix(String markdown) {
     final normalized = markdown.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final lines = normalized.split('\n');
     var candidate = lines.length - 1;
@@ -19,8 +22,10 @@ class NoteMarkdownExtensions {
       candidate--;
     }
     if (candidate < 0) return null;
-    final match = _blockIdLine.firstMatch(lines[candidate].trim());
-    final lineOffset = lines.take(candidate).fold<int>(0, (total, line) => total + line.length + 1);
+    final match = _anchorLine.firstMatch(lines[candidate].trim());
+    final lineOffset = lines
+        .take(candidate)
+        .fold<int>(0, (total, line) => total + line.length + 1);
     if (match == null ||
         _isInsideFence(lines, candidate) ||
         isInsideCommentAt(normalized, lineOffset)) {
@@ -32,16 +37,19 @@ class NoteMarkdownExtensions {
     while (kept.isNotEmpty && kept.last.trim().isEmpty) {
       kept.removeLast();
     }
-    return NoteBlockIdSuffix(id: id, content: kept.join('\n'));
+    return NoteAnchorSuffix(id: id, content: kept.join('\n'));
   }
 
-  static bool isValidBlockId(String value) =>
+  static bool isValidAnchorId(String value) =>
       RegExp(r'^[A-Za-z][A-Za-z0-9-]{0,63}$').hasMatch(value.trim());
 
   /// Parses one standard footnote definition, including indented continuation
   /// lines. This convenience entry point is retained for callers with a string.
   static NoteFootnoteDefinition? parseFootnoteDefinition(String markdown) {
-    final lines = markdown.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+    final lines = markdown
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n');
     return parseFootnoteDefinitionAt(lines, 0);
   }
 
@@ -87,7 +95,7 @@ class NoteMarkdownExtensions {
 
   /// Returns a display-safe copy with `%%...%%` comments replaced by zero-width
   /// placeholders. Replacing characters rather than deleting them preserves UTF-16 offsets,
-  /// so Quill marks, inline embeds, and footnote positions remain aligned.
+  /// so source selections and footnote positions remain aligned.
   /// Newlines are retained. An unclosed comment hides the remainder and is
   /// reported to the caller for a visible diagnostic.
   /// Returns comment ranges including their opening and closing `%%` markers.
@@ -96,8 +104,10 @@ class NoteMarkdownExtensions {
   static List<(int, int)> commentRanges(String source) =>
       _scanComments(source).ranges;
 
-  static bool isInsideCommentAt(String source, int offset) =>
-      _containsOffset(commentRanges(source), offset.clamp(0, source.length).toInt());
+  static bool isInsideCommentAt(String source, int offset) => _containsOffset(
+    commentRanges(source),
+    offset.clamp(0, source.length).toInt(),
+  );
 
   static NoteCommentStripResult stripComments(String source) {
     final scan = _scanComments(source);
@@ -109,15 +119,18 @@ class NoteMarkdownExtensions {
     var rangeIndex = 0;
     var index = 0;
     while (index < source.length) {
-      while (rangeIndex < scan.ranges.length && index >= scan.ranges[rangeIndex].$2) {
+      while (rangeIndex < scan.ranges.length &&
+          index >= scan.ranges[rangeIndex].$2) {
         rangeIndex++;
       }
-      final inComment = rangeIndex < scan.ranges.length &&
-          index >= scan.ranges[rangeIndex].$1 && index < scan.ranges[rangeIndex].$2;
+      final inComment =
+          rangeIndex < scan.ranges.length &&
+          index >= scan.ranges[rangeIndex].$1 &&
+          index < scan.ranges[rangeIndex].$2;
       final unit = source.codeUnitAt(index);
       if (inComment && unit != 0x0A && unit != 0x0D) {
         // Zero-width placeholders keep UTF-16 offsets stable for stored
-        // Quill marks/embeds without leaving visible comment-sized gaps.
+        // text offsets without leaving visible comment-sized gaps.
         output.write('\u200B');
       } else if (inComment) {
         output.writeCharCode(unit);
@@ -161,7 +174,7 @@ class NoteMarkdownExtensions {
           final trimmed = source.substring(index, end).trimLeft();
           if (commentFenceMarker != null) {
             final close = RegExp(
-              '^${RegExp.escape(commentFenceMarker)}{$commentFenceLength,}\\s*\$'
+              '^${RegExp.escape(commentFenceMarker)}{$commentFenceLength,}\\s*\$',
             ).hasMatch(trimmed.trim());
             index = lineEnd < 0 ? source.length : lineEnd + 1;
             if (close) {
@@ -178,7 +191,12 @@ class NoteMarkdownExtensions {
           // it as an open fence would swallow the actual %% comment closer.
           if (opening != null &&
               marker != null &&
-              _hasMatchingFenceLine(source, nextLine, marker[0], marker.length)) {
+              _hasMatchingFenceLine(
+                source,
+                nextLine,
+                marker[0],
+                marker.length,
+              )) {
             commentFenceMarker = marker[0];
             commentFenceLength = marker.length;
             index = nextLine;
@@ -210,8 +228,9 @@ class NoteMarkdownExtensions {
         final end = lineEnd < 0 ? source.length : lineEnd;
         final trimmed = source.substring(index, end).trimLeft();
         if (fenceMarker != null) {
-          final close = RegExp('^${RegExp.escape(fenceMarker)}{$fenceLength,}\\s*\$')
-              .hasMatch(trimmed.trim());
+          final close = RegExp(
+            '^${RegExp.escape(fenceMarker)}{$fenceLength,}\\s*\$',
+          ).hasMatch(trimmed.trim());
           index = lineEnd < 0 ? source.length : lineEnd + 1;
           if (close) {
             fenceMarker = null;
@@ -277,22 +296,30 @@ class NoteMarkdownExtensions {
     final ranges = codeRanges(source);
     final tokens = <NoteInlineFootnoteToken>[];
     for (final match in _inlineFootnote.allMatches(visibleSource)) {
-      if (_containsOffset(ranges, match.start) || _isEscapedAt(visibleSource, match.start)) continue;
-      tokens.add(NoteInlineFootnoteToken(
-        start: match.start,
-        end: match.end,
-        content: match.group(1) ?? '',
-        isInline: true,
-      ));
+      if (_containsOffset(ranges, match.start) ||
+          _isEscapedAt(visibleSource, match.start))
+        continue;
+      tokens.add(
+        NoteInlineFootnoteToken(
+          start: match.start,
+          end: match.end,
+          content: match.group(1) ?? '',
+          isInline: true,
+        ),
+      );
     }
     for (final match in _footnoteReference.allMatches(visibleSource)) {
-      if (_containsOffset(ranges, match.start) || _isEscapedAt(visibleSource, match.start)) continue;
-      tokens.add(NoteInlineFootnoteToken(
-        start: match.start,
-        end: match.end,
-        content: match.group(1) ?? '',
-        isInline: false,
-      ));
+      if (_containsOffset(ranges, match.start) ||
+          _isEscapedAt(visibleSource, match.start))
+        continue;
+      tokens.add(
+        NoteInlineFootnoteToken(
+          start: match.start,
+          end: match.end,
+          content: match.group(1) ?? '',
+          isInline: false,
+        ),
+      );
     }
     tokens.sort((left, right) => left.start.compareTo(right.start));
     return List.unmodifiable(tokens);
@@ -306,7 +333,7 @@ class NoteMarkdownExtensions {
   ) {
     var lineStart = start;
     final closingPattern = RegExp(
-      '^${RegExp.escape(marker)}{$minimumLength,}\\s*\$'
+      '^${RegExp.escape(marker)}{$minimumLength,}\\s*\$',
     );
     while (lineStart < source.length) {
       final lineEnd = source.indexOf('\n', lineStart);
@@ -338,8 +365,9 @@ class NoteMarkdownExtensions {
           fenceLength = open.group(1)!.length;
         }
       } else {
-        final close = RegExp('^${RegExp.escape(fenceMarker)}{$fenceLength,}\\s*\$')
-            .firstMatch(line.trim());
+        final close = RegExp(
+          '^${RegExp.escape(fenceMarker)}{$fenceLength,}\\s*\$',
+        ).firstMatch(line.trim());
         if (close != null) {
           fenceMarker = null;
           fenceLength = 0;
@@ -362,7 +390,8 @@ class NoteMarkdownExtensions {
     var start = 0;
     for (var index = 0; index < lines.length; index++) {
       final line = lines[index];
-      final lineWithEndingLength = line.length + (index < lines.length - 1 ? 1 : 0);
+      final lineWithEndingLength =
+          line.length + (index < lines.length - 1 ? 1 : 0);
       final trimmed = line.trimLeft();
       // A fence-looking line inside an Obsidian comment is comment content,
       // not a Markdown code fence.
@@ -378,7 +407,8 @@ class NoteMarkdownExtensions {
           start = offset;
         }
       } else {
-        final close = RegExp('^${RegExp.escape(marker)}{$markerLength,}\\s*\$').firstMatch(trimmed.trim());
+        final close = RegExp('^${RegExp.escape(marker)}{$markerLength,}\\s*\$')
+            .firstMatch(trimmed.trim());
         if (close != null) {
           ranges.add((start, offset + lineWithEndingLength));
           marker = null;
@@ -451,7 +481,11 @@ class NoteMarkdownExtensions {
     ]);
   }
 
-  static bool _hasMatchingInlineCodeRun(String source, int start, int runLength) {
+  static bool _hasMatchingInlineCodeRun(
+    String source,
+    int start,
+    int runLength,
+  ) {
     var index = start;
     while (index < source.length) {
       final atLineStart = index == 0 || source.codeUnitAt(index - 1) == 0x0A;
@@ -491,9 +525,11 @@ class NoteMarkdownExtensions {
 
   static bool _isEscapedAt(String text, int index) {
     var slashes = 0;
-    for (var cursor = index - 1;
-        cursor >= 0 && text.codeUnitAt(cursor) == 0x5C;
-        cursor--) {
+    for (
+      var cursor = index - 1;
+      cursor >= 0 && text.codeUnitAt(cursor) == 0x5C;
+      cursor--
+    ) {
       slashes++;
     }
     return slashes.isOdd;
@@ -506,8 +542,8 @@ class _CommentScanResult {
   final bool hasUnclosedComment;
 }
 
-class NoteBlockIdSuffix {
-  const NoteBlockIdSuffix({required this.id, required this.content});
+class NoteAnchorSuffix {
+  const NoteAnchorSuffix({required this.id, required this.content});
   final String id;
   final String content;
 }
