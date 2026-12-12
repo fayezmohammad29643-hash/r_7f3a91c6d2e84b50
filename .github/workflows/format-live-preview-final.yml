@@ -31,7 +31,7 @@ jobs:
           cache: true
       - name: Format changed Dart files
         run: |
-          dart format -w \
+          dart format \
             lib/features/notes/widgets/note_markdown_live_editor.dart \
             test/features/notes/note_markdown_editor_screen_test.dart \
             test/features/notes/markdown_first_end_to_end_test.dart
