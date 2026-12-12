@@ -571,7 +571,6 @@ This paragraph contains **bold text** and *italic text*.
           )
           .controller!;
       expect(updatedController.text, '**selected**');
-
     });
 
     testWidgets(

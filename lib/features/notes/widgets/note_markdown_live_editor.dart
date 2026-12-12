@@ -134,7 +134,8 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     // paragraph after the last block. This is important for block insertion:
     // a toolbar-created table/callout/diagram should render immediately while
     // the user can continue typing in the paragraph that follows it.
-    final lastBlockNeedsRenderedBoundary = blocks.isNotEmpty &&
+    final lastBlockNeedsRenderedBoundary =
+        blocks.isNotEmpty &&
         switch (blocks.last.type) {
           NoteMarkdownNodeType.callout ||
           NoteMarkdownNodeType.toggle ||
