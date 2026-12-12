@@ -595,10 +595,7 @@ This paragraph contains **bold text** and *italic text*.
           const ValueKey<String>('note-markdown-content-field'),
         );
         expect(fieldFinder, findsOneWidget);
-        expect(
-          tester.widget<TextField>(fieldFinder).controller!.text,
-          isEmpty,
-        );
+        expect(tester.widget<TextField>(fieldFinder).controller!.text, isEmpty);
         expect(find.text('Preview heading'), findsOneWidget);
         expect(_containsRenderedMarkdownText(tester, 'Bold text'), isTrue);
         expect(find.byTooltip('Preview'), findsNothing);

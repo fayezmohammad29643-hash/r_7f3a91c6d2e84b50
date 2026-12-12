@@ -761,7 +761,9 @@ Future<void> _waitForEditorSavedState(
       whereArgs: [pageId],
       limit: 1,
     );
-    return rows.isEmpty ? '<missing page>' : rows.single['content_md'].toString();
+    return rows.isEmpty
+        ? '<missing page>'
+        : rows.single['content_md'].toString();
   });
   throw TestFailure(
     'The editor did not persist the expected canonical Markdown source. '
