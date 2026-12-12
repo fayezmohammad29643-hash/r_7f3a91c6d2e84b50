@@ -2780,7 +2780,7 @@ class _SourceNodeLocation {
     required this.type,
   });
 
-  final source_md.Node node;
+  final source_md.Node? node;
   final NoteMarkdownSourceRange range;
   final NoteMarkdownSourceRange contentRange;
   final String type;
@@ -2918,6 +2918,40 @@ class _SourceMapper {
         }
         _siblingCursors[key] = candidate.range.end;
         return candidate;
+      }
+
+      // Some semantic extensions (for example a single-tilde subscript)
+      // are intentionally not enabled in the source-span parser. In that
+      // case, map only an exact literal content occurrence inside the
+      // already-matched parent. Never widen it to a line or parent range.
+      var searchFrom = _siblingCursors[key] ?? parent.start;
+      while (searchFrom <= parent.end - text.length) {
+        final found = source.indexOf(text, searchFrom);
+        if (found < parent.start || found + text.length > parent.end) break;
+        final candidateRange = NoteMarkdownSourceRange(
+          found,
+          found + text.length,
+        );
+        final overlapsOpaqueSyntax = _locations.any(
+          (location) =>
+              const {
+                'codespan',
+                'rawhtml',
+                'fencedcodeblock',
+                'indentedcodeblock',
+              }.contains(location.type) &&
+              location.range.overlaps(candidateRange),
+        );
+        if (!overlapsOpaqueSyntax) {
+          _siblingCursors[key] = candidateRange.end;
+          return _SourceNodeLocation(
+            node: null,
+            range: candidateRange,
+            contentRange: candidateRange,
+            type: 'text',
+          );
+        }
+        searchFrom = found + text.length;
       }
     }
 
