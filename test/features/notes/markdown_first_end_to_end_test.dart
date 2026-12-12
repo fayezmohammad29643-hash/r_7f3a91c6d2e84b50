@@ -28,6 +28,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
 
     debugPrint('PHASE10 E2E: before temp directory');
     final temporaryDirectory = await _runOutsideFakeAsync(
@@ -222,6 +223,14 @@ void main() {
           ),
         );
         await _waitForEditor(tester);
+        if (attachFile) {
+          // The attachment toolbar is intentionally visible only while the
+          // on-screen keyboard is open. Model that real device state instead
+          // of tapping a control that should be hidden in this test state.
+          tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+          await tester.pump();
+          expect(find.byTooltip('Attach file'), findsOneWidget);
+        }
       }
 
       debugPrint('PHASE10 E2E: before opening editor');
