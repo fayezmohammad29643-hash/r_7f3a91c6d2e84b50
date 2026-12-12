@@ -790,7 +790,6 @@ Future<void> _waitForEditorAttachmentSavedState(
         .evaluate()
         .isNotEmpty;
     if (persisted && idle) return;
-
   }
 
   throw TestFailure(
