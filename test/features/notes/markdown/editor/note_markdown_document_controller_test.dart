@@ -558,10 +558,7 @@ void main() {
       expect(footnote, isNotNull);
       expect(
         footnote!.syntaxRanges
-            .map(
-              (range) =>
-                  footnoteSource.substring(range.start, range.end),
-            )
+            .map((range) => footnoteSource.substring(range.start, range.end))
             .join(),
         contains('[^source]:'),
       );
