@@ -203,9 +203,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             final offset = reference.range.end
                 .clamp(0, _savedBody.length)
                 .toInt();
-            _document.updateSelection(
-              TextSelection.collapsed(offset: offset),
-            );
+            _document.updateSelection(TextSelection.collapsed(offset: offset));
             break;
           }
         }
@@ -538,7 +536,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
     if (result == null || result.find.isEmpty) return;
 
-    final updated = _document.state.source.replaceAll(result.find, result.replace);
+    final updated = _document.state.source.replaceAll(
+      result.find,
+      result.replace,
+    );
     _applyBodyValue(
       TextEditingValue(
         text: updated,
@@ -997,10 +998,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       focusNode: _bodyFocus,
       undoController: _bodyUndo,
       inputFormatters: const [MarkdownAutoIndentFormatter()],
-      onChanged: (value) => _applyBodyValue(
-        value,
-        origin: NoteEditOrigin.typing,
-      ),
+      onChanged: (value) =>
+          _applyBodyValue(value, origin: NoteEditOrigin.typing),
       attachmentBuilder: _attachmentPlaceholder,
     );
   }
@@ -1370,8 +1369,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _removeAttachmentReference(NoteMarkdownReference reference) {
-    final start = reference.range.start.clamp(0, _document.state.source.length).toInt();
-    final end = reference.range.end.clamp(start, _document.state.source.length).toInt();
+    final start = reference.range.start
+        .clamp(0, _document.state.source.length)
+        .toInt();
+    final end = reference.range.end
+        .clamp(start, _document.state.source.length)
+        .toInt();
     if (end <= start) return;
     final updated = _document.state.source.replaceRange(start, end, '');
     _applyBodyValue(
