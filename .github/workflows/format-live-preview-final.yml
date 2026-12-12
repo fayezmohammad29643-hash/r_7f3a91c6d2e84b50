@@ -31,7 +31,7 @@ jobs:
           cache: true
       - name: Format changed Dart files
         run: |
-          dart format \
+          dart format --output=write \
             lib/features/notes/widgets/note_markdown_live_editor.dart \
             test/features/notes/note_markdown_editor_screen_test.dart \
             test/features/notes/markdown_first_end_to_end_test.dart
@@ -41,10 +41,11 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add \
+              .github/workflows/format-live-preview-final.yml \
               lib/features/notes/widgets/note_markdown_live_editor.dart \
               test/features/notes/note_markdown_editor_screen_test.dart \
               test/features/notes/markdown_first_end_to_end_test.dart
-            git commit -m "style(notes): format final live preview changes"
+            git commit -m "style(notes): format editor changes and remove temporary formatter"
             git push origin HEAD:ci/phase-8-validation-20261211
           else
             echo "Live preview changes are already formatted."
