@@ -64,6 +64,8 @@ class NoteMarkdownDocumentState {
     required this.invalidatedRanges,
     required this.parseStatus,
     required this.isDirty,
+    required this.undoDepth,
+    required this.redoDepth,
     this.lastTransaction,
   }) : invalidatedRanges =
            List<NoteMarkdownSourceRange>.unmodifiable(invalidatedRanges);
@@ -77,8 +79,12 @@ class NoteMarkdownDocumentState {
   final List<NoteMarkdownSourceRange> invalidatedRanges;
   final NoteMarkdownParseStatus parseStatus;
   final bool isDirty;
+  final int undoDepth;
+  final int redoDepth;
   final NoteEditTransaction? lastTransaction;
 
+  bool get canUndo => undoDepth > 0;
+  bool get canRedo => redoDepth > 0;
   String get source => document.source;
 
   NoteMarkdownDocumentState copyWith({
@@ -86,6 +92,8 @@ class NoteMarkdownDocumentState {
     TextRange? composingRange,
     List<NoteMarkdownSourceRange>? invalidatedRanges,
     bool? isDirty,
+    int? undoDepth,
+    int? redoDepth,
     NoteEditTransaction? lastTransaction,
     bool clearLastTransaction = false,
   }) {
@@ -99,6 +107,8 @@ class NoteMarkdownDocumentState {
       invalidatedRanges: invalidatedRanges ?? this.invalidatedRanges,
       parseStatus: parseStatus,
       isDirty: isDirty ?? this.isDirty,
+      undoDepth: undoDepth ?? this.undoDepth,
+      redoDepth: redoDepth ?? this.redoDepth,
       lastTransaction: clearLastTransaction
           ? null
           : (lastTransaction ?? this.lastTransaction),
@@ -153,10 +163,10 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
   String _savedSource;
 
   NoteMarkdownDocumentState get state => _state;
-  bool get canUndo => _undoStack.isNotEmpty;
-  bool get canRedo => _redoStack.isNotEmpty;
-  int get undoDepth => _undoStack.length;
-  int get redoDepth => _redoStack.length;
+  bool get canUndo => _state.canUndo;
+  bool get canRedo => _state.canRedo;
+  int get undoDepth => _state.undoDepth;
+  int get redoDepth => _state.redoDepth;
 
   /// Applies a source edit and rebuilds all derived Phase 1 state atomically.
   NoteMarkdownDocumentState apply(NoteEditTransaction transaction) {
@@ -297,6 +307,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
   void clearHistory() {
     _undoStack.clear();
     _redoStack.clear();
+    _state = _state.copyWith(undoDepth: 0, redoDepth: 0);
     notifyListeners();
   }
 
@@ -356,6 +367,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       composingRange: transaction.composingRangeAfter,
       invalidatedRanges: [nextInvalidated],
       isDirty: nextSource != _savedSource,
+      undoDepth: _undoStack.length,
+      redoDepth: _redoStack.length,
       lastTransaction: transaction,
     );
     notifyListeners();
@@ -400,6 +413,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     required TextRange composingRange,
     required List<NoteMarkdownSourceRange> invalidatedRanges,
     required bool isDirty,
+    int? undoDepth,
+    int? redoDepth,
     NoteEditTransaction? lastTransaction,
   }) {
     final document = _engine.parse(source);
@@ -418,6 +433,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       invalidatedRanges: invalidatedRanges,
       parseStatus: NoteMarkdownParseStatus.current,
       isDirty: isDirty,
+      undoDepth: undoDepth ?? _undoStack.length,
+      redoDepth: redoDepth ?? _redoStack.length,
       lastTransaction: lastTransaction,
     );
   }
