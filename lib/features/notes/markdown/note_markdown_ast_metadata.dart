@@ -452,10 +452,7 @@ class NoteMarkdownAstMetadata {
       if (fullClosing != null &&
           raw.substring(fullClosing.end).trim().isEmpty) {
         add(range.start, range.start + fullOpening.end);
-        add(
-          range.start + fullClosing.start,
-          range.start + fullClosing.end,
-        );
+        add(range.start + fullClosing.start, range.start + fullClosing.end);
         return;
       }
     }
