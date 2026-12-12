@@ -1,3 +1,4 @@
+import 'package:dart_markdown/dart_markdown.dart' as source_md;
 import 'package:markdown/markdown.dart' as md;
 
 import '../services/note_link_reference_codec.dart';
@@ -61,12 +62,23 @@ class NoteMarkdownEngine {
     }
 
     List<md.Node> parsed;
+    List<source_md.Node> sourceParsed;
     try {
       final document = md.Document(
         extensionSet: md.ExtensionSet.gitHubFlavored,
         encodeHtml: false,
       );
       parsed = document.parse(prepared.text);
+      final sourceDocument = source_md.Markdown(
+        enableFencedBlockquote: false,
+        enableEmoji: false,
+        enableSubscript: false,
+        enableSuperscript: false,
+        enableHighlight: false,
+        enableFootnote: false,
+        enableTaskList: true,
+      );
+      sourceParsed = sourceDocument.parse(prepared.text);
     } catch (_) {
       diagnostics.add(
         NoteMarkdownDiagnostic(
@@ -86,7 +98,7 @@ class NoteMarkdownEngine {
       ];
     }
 
-    final mapper = _SourceMapper(prepared, rootSource);
+    final mapper = _SourceMapper(prepared, rootSource, sourceParsed);
     final blocks = <NoteMarkdownNode>[];
     for (final node in parsed) {
       final markerText = node.textContent.trim();
@@ -166,6 +178,16 @@ class NoteMarkdownEngine {
         diagnostics,
       );
       if (converted != null) blocks.add(converted);
+    }
+    for (final range in mapper.unmappedRanges) {
+      diagnostics.add(
+        NoteMarkdownDiagnostic(
+          code: 'markdown-source-range-unmapped',
+          message: 'A semantic Markdown node could not be matched to an exact parser source span; its enclosing source range was retained.',
+          range: range,
+          isError: true,
+        ),
+      );
     }
     return blocks;
   }
@@ -844,10 +866,10 @@ class NoteMarkdownEngine {
     final result = <NoteMarkdownNode>[];
     for (final node in nodes) {
       if (node is md.Text) {
-        final range = mapper.inlineRange(node.text, parentRange);
+        final range = mapper.inlineRange(node, parentRange);
         result.addAll(_parseInlineText(node.text, range, source, diagnostics));
       } else if (node is md.Element && _isBlockTag(node.tag)) {
-        final range = mapper.inlineRange(node.textContent, parentRange);
+        final range = mapper.blockRange(node, parentRange);
         final converted = _convertBlock(
           node,
           range,
@@ -857,7 +879,7 @@ class NoteMarkdownEngine {
         );
         if (converted != null) result.add(converted);
       } else {
-        final range = mapper.inlineRange(node.textContent, parentRange);
+        final range = mapper.inlineRange(node, parentRange);
         result.add(
           _convertInlineElement(
             node,
@@ -2750,70 +2772,192 @@ class _PreparedMarkdown {
   }
 }
 
+class _SourceNodeLocation {
+  const _SourceNodeLocation({
+    required this.node,
+    required this.range,
+    required this.contentRange,
+    required this.type,
+  });
+
+  final source_md.Node node;
+  final NoteMarkdownSourceRange range;
+  final NoteMarkdownSourceRange contentRange;
+  final String type;
+
+  String get textContent => node.textContent;
+}
+
 class _SourceMapper {
-  _SourceMapper(this.prepared, this.source);
+  _SourceMapper(this.prepared, this.source, List<source_md.Node> nodes) {
+    void indexNode(source_md.Node node) {
+      final range = prepared.range(node.start.offset, node.end.offset);
+      final children = node is source_md.Element
+          ? node.children
+          : const <source_md.Node>[];
+      final contentRange = children.isEmpty
+          ? range
+          : prepared.range(
+              children.first.start.offset,
+              children.last.end.offset,
+            );
+      _locations.add(
+        _SourceNodeLocation(
+          node: node,
+          range: range,
+          contentRange: contentRange,
+          type: node is source_md.Element
+              ? node.type.toLowerCase()
+              : 'text',
+        ),
+      );
+      for (final child in children) {
+        indexNode(child);
+      }
+    }
+
+    for (final node in nodes) {
+      indexNode(node);
+    }
+  }
 
   final _PreparedMarkdown prepared;
   final String source;
-  int _cursor = 0;
-  int _inlineCursor = 0;
+  final List<_SourceNodeLocation> _locations = [];
+  final Map<String, int> _siblingCursors = {};
   final Map<String, int> _destinationCursors = {};
+  final List<NoteMarkdownSourceRange> unmappedRanges = [];
 
-  NoteMarkdownSourceRange blockRange(md.Node node) {
-    final content = node.textContent.trim();
-    final special = prepared.specialBlocks[content];
-    if (special != null) return special.range;
-    final needle = _firstToken(content);
-    if (needle.isEmpty) {
-      final start = _cursor.clamp(0, prepared.text.length);
-      return prepared.range(start, _lineEnd(prepared.text, start));
-    }
-    var found = prepared.text.indexOf(needle, _cursor);
-    if (found < 0) found = prepared.text.indexOf(needle);
-    if (found < 0) {
-      return prepared.range(0, prepared.text.length);
+  List<String> _expectedTypes(md.Node node) {
+    if (node is md.Text) return const ['text'];
+    if (node is! md.Element) return const [];
+
+    final tag = node.tag.toLowerCase();
+    if (tag.length == 2 &&
+        tag.startsWith('h') &&
+        int.tryParse(tag.substring(1)) != null) {
+      return const ['atxheading', 'setextheading'];
     }
 
-    var start = found == 0 ? 0 : prepared.text.lastIndexOf('\n', found - 1) + 1;
-    var end = _lineEnd(prepared.text, found + needle.length);
-    final tag = node is md.Element ? node.tag.toLowerCase() : '';
-    if (const {
-      'p',
-      'blockquote',
-      'ul',
-      'ol',
-      'table',
-      'details',
-    }.contains(tag)) {
-      var cursor = end;
-      while (cursor < prepared.text.length) {
-        final nextStart = cursor + 1;
-        if (nextStart >= prepared.text.length) break;
-        final nextEnd = _lineEnd(prepared.text, nextStart);
-        if (prepared.text.substring(nextStart, nextEnd).trim().isEmpty) break;
-        cursor = nextEnd;
+    return switch (tag) {
+      'p' => const ['paragraph'],
+      'blockquote' => const ['blockquote'],
+      'ul' => const ['bulletlist'],
+      'ol' => const ['orderedlist'],
+      'li' => const ['listitem'],
+      'pre' => const ['fencedcodeblock', 'indentedcodeblock'],
+      'hr' => const ['thematicbreak'],
+      'table' => const ['table'],
+      'thead' => const ['tablehead'],
+      'tbody' => const ['tablebody'],
+      'tr' => const ['tablerow'],
+      'th' => const ['tableheadcell'],
+      'td' => const ['tablebodycell'],
+      'strong' => const ['strongemphasis'],
+      'em' => const ['emphasis'],
+      'del' => const ['strikethrough'],
+      'code' => const ['codespan'],
+      'a' => const ['link'],
+      'img' => const ['image'],
+      'br' => const ['hardlinebreak', 'rawhtml'],
+      'details' => const ['htmlblock', 'rawhtml'],
+      'input' => const [],
+      _ => const [],
+    };
+  }
+
+  String _cursorKey(
+    NoteMarkdownSourceRange parent,
+    List<String> expectedTypes,
+    String text,
+  ) =>
+      parent.start.toString() +
+      ':' +
+      parent.end.toString() +
+      ':' +
+      expectedTypes.join(',') +
+      ':' +
+      text;
+
+  bool _within(
+    NoteMarkdownSourceRange candidate,
+    NoteMarkdownSourceRange parent,
+  ) =>
+      candidate.start >= parent.start && candidate.end <= parent.end;
+
+  _SourceNodeLocation? _findLocation(
+    md.Node node,
+    NoteMarkdownSourceRange parent, {
+    required bool allowTextContentFallback,
+  }) {
+    final expectedTypes = _expectedTypes(node);
+    final text = node.textContent;
+    if (expectedTypes.isEmpty && node is md.Element && node.tag == 'input') {
+      return null;
+    }
+
+    final key = _cursorKey(parent, expectedTypes, text);
+    final cursor = _siblingCursors[key] ?? parent.start;
+
+    for (final candidate in _locations) {
+      if (candidate.range.start < cursor ||
+          !_within(candidate.range, parent) ||
+          !expectedTypes.contains(candidate.type)) {
+        continue;
       }
-      end = cursor;
+      if (candidate.textContent == text) {
+        _siblingCursors[key] = candidate.range.end;
+        return candidate;
+      }
     }
-    if (tag == 'pre') {
-      final ticks = String.fromCharCode(96) * 3;
-      final backtick = prepared.text.lastIndexOf(ticks, found);
-      final tilde = prepared.text.lastIndexOf('~~~', found);
-      final open = backtick > tilde ? backtick : tilde;
-      if (open >= 0) start = prepared.text.lastIndexOf('\n', open) + 1;
-      final closeBacktick = prepared.text.indexOf(ticks, found + needle.length);
-      final closeTilde = prepared.text.indexOf('~~~', found + needle.length);
-      final close = closeBacktick < 0
-          ? closeTilde
-          : closeTilde < 0
-          ? closeBacktick
-          : closeBacktick < closeTilde
-          ? closeBacktick
-          : closeTilde;
-      if (close >= 0) end = _lineEnd(prepared.text, close + 3);
+
+    if (allowTextContentFallback && text.isNotEmpty) {
+      for (final candidate in _locations) {
+        if (candidate.range.start < parent.start ||
+            !_within(candidate.range, parent) ||
+            candidate.type == 'rawhtml' ||
+            candidate.textContent != text) {
+          continue;
+        }
+        _siblingCursors[key] = candidate.range.end;
+        return candidate;
+      }
     }
-    _cursor = end;
-    return prepared.range(start, end);
+
+    return null;
+  }
+
+  void _recordUnmapped(NoteMarkdownSourceRange parent) {
+    if (!unmappedRanges.contains(parent)) unmappedRanges.add(parent);
+  }
+
+  NoteMarkdownSourceRange blockRange(
+    md.Node node, [
+    NoteMarkdownSourceRange? parent,
+  ]) {
+    final boundary = parent ?? NoteMarkdownSourceRange(0, source.length);
+    final location = _findLocation(
+      node,
+      boundary,
+      allowTextContentFallback: node is md.Element,
+    );
+    if (location != null) return location.range;
+    _recordUnmapped(boundary);
+    return boundary;
+  }
+
+  NoteMarkdownSourceRange inlineRange(
+    md.Node node,
+    NoteMarkdownSourceRange parent,
+  ) {
+    final location = _findLocation(
+      node,
+      parent,
+      allowTextContentFallback: node is md.Element,
+    );
+    if (location != null) return location.contentRange;
+    _recordUnmapped(parent);
+    return parent;
   }
 
   NoteMarkdownSourceRange destinationRange(
@@ -2847,57 +2991,7 @@ class _SourceMapper {
       return NoteMarkdownSourceRange(found, found + candidate.length);
     }
 
-    // Parser-normalized destinations (for example, encoded URI fragments)
-    // may not appear verbatim in the original source. Retain the individual
-    // link node range instead of collapsing multiple references to the parent
-    // paragraph range, which would make distinct references conflict in the
-    // disposable reference index.
     return hint;
-  }
-
-  NoteMarkdownSourceRange inlineRange(
-    String value,
-    NoteMarkdownSourceRange parent,
-  ) {
-    if (value.isEmpty) return parent;
-    final searchFrom = _inlineCursor < parent.start
-        ? parent.start
-        : _inlineCursor;
-    var exact = source.indexOf(value, searchFrom);
-    if (exact < parent.start || exact + value.length > parent.end) {
-      exact = source.indexOf(value, parent.start);
-    }
-    if (exact >= parent.start && exact + value.length <= parent.end) {
-      _inlineCursor = exact + value.length;
-      return NoteMarkdownSourceRange(exact, exact + value.length);
-    }
-    final needle = _firstToken(value);
-    if (needle.isEmpty) return parent;
-    var start = source.indexOf(needle, searchFrom);
-    if (start < parent.start || start >= parent.end) {
-      start = source.indexOf(needle, parent.start);
-    }
-    if (start < parent.start || start >= parent.end) return parent;
-    _inlineCursor = start + needle.length;
-    final lineStart = start == 0 ? 0 : source.lastIndexOf('\n', start - 1) + 1;
-    final lineEnd = source.indexOf('\n', start + needle.length);
-    final end = lineEnd < 0 ? source.length : lineEnd;
-    return NoteMarkdownSourceRange(
-      lineStart < parent.start ? parent.start : lineStart,
-      end > parent.end ? parent.end : end,
-    );
-  }
-
-  String _firstToken(String value) {
-    for (final item in value.split(RegExp(r'\s+'))) {
-      if (item.length >= 2 && item != 'true' && item != 'false') return item;
-    }
-    return value;
-  }
-
-  int _lineEnd(String value, int start) {
-    final newline = value.indexOf('\n', start);
-    return newline < 0 ? value.length : newline;
   }
 }
 
