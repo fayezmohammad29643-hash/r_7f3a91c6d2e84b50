@@ -750,11 +750,17 @@ Future<void> _waitForEditorSavedState(
       );
       return rows.isNotEmpty && rows.single['content_md'] == expectedMarkdown;
     });
-    if (persisted) return;
+    if (persisted &&
+        find
+            .byKey(const ValueKey<String>('note-markdown-autosave-idle'))
+            .evaluate()
+            .isNotEmpty) {
+      return;
+    }
   }
 
   throw TestFailure(
-    'The editor did not persist the expected canonical Markdown source.',
+    'The editor did not complete autosave for the expected Markdown source.',
   );
 }
 
@@ -779,11 +785,16 @@ Future<void> _waitForEditorAttachmentSavedState(
       return markdown.startsWith(sourcePrefix) &&
           markdown.contains('observant-attachment://');
     });
-    if (persisted) return;
+    final idle = find
+        .byKey(const ValueKey<String>('note-markdown-autosave-idle'))
+        .evaluate()
+        .isNotEmpty;
+    if (persisted && idle) return;
+
   }
 
   throw TestFailure(
-    'The inserted attachment URI was not persisted with the Markdown source.',
+    'The inserted attachment URI was not fully autosaved with the Markdown source.',
   );
 }
 

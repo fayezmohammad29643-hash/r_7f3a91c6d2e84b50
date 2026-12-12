@@ -1,0 +1,53 @@
+name: Temporary autosave test formatter
+
+on:
+  push:
+    branches:
+      - ci/phase-8-validation-20261211
+    paths:
+      - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
+      - 'test/features/notes/markdown_first_end_to_end_test.dart'
+      - '.github/workflows/format-autosave-tests.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: temporary-autosave-test-formatter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+
+      - name: Format changed files
+        run: |
+          dart format \
+            lib/features/notes/screens/note_markdown_editor_screen.dart \
+            test/features/notes/markdown_first_end_to_end_test.dart
+
+      - name: Commit formatter changes
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add \
+              lib/features/notes/screens/note_markdown_editor_screen.dart \
+              test/features/notes/markdown_first_end_to_end_test.dart
+            git commit -m "style(notes): format autosave wait regression"
+            git push origin HEAD:ci/phase-8-validation-20261211
+          else
+            echo "The autosave wait changes are already formatted."
+          fi

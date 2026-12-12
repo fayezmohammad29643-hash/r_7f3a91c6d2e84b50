@@ -1677,7 +1677,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                   ),
                 ),
               )
-            : Column(children: [Expanded(child: _bodyView())]),
+            : Column(
+                children: [
+                  Expanded(child: _bodyView()),
+                  if (!_saving && !_dirty && _saveError == null)
+                    const SizedBox.shrink(
+                      key: ValueKey<String>('note-markdown-autosave-idle'),
+                    ),
+                ],
+              ),
         bottomNavigationBar: !_loading && _loadError == null
             ? SafeArea(
                 top: false,
