@@ -36,6 +36,38 @@ jobs:
           tar -xJf "$RUNNER_TEMP/phase1-source.tar.xz" -C "$RUNNER_TEMP/phase1-source"
           cp -a "$RUNNER_TEMP/phase1-source/." .
 
+      - name: Apply test source fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("test/features/notes/markdown/note_document_engine_test.dart")
+          source = path.read_text(encoding="utf-8")
+          unused_fixture = "      const source = 'abcdefgh';"
+          if unused_fixture not in source:
+              raise SystemExit("Expected unused test fixture was not found.")
+          source = source.replace(unused_fixture, "", 1)
+
+          if "_findNode(List<NoteMarkdownNode>" not in source:
+              source += """
+
+          NoteMarkdownNode? _findNode(
+            List<NoteMarkdownNode> nodes,
+            NoteMarkdownNodeType type,
+          ) {
+            for (final node in nodes) {
+              if (node.type == type) return node;
+              final nested = _findNode(node.children, type);
+              if (nested != null) return nested;
+            }
+            return null;
+          }
+          """
+          path.write_text(source, encoding="utf-8")
+          PY
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
