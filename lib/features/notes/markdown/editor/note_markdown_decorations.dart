@@ -1,4 +1,4 @@
-import 'note_markdown_ast.dart';
+import '../note_markdown_ast.dart';
 
 enum NoteMarkdownDecorationKind {
   heading,
