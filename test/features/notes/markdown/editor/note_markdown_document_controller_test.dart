@@ -593,24 +593,30 @@ void main() {
       }
     });
 
-    test('maps GFM table syntax when the table begins at source offset zero', () {
-      const source = '| Name | Value |\n| --- | ---: |\n| A | 1 |';
-      final document = engine.parse(source);
-      final table = _findNode(document.blocks, NoteMarkdownNodeType.table);
+    test(
+      'maps GFM table syntax when the table begins at source offset zero',
+      () {
+        const source = '| Name | Value |\n| --- | ---: |\n| A | 1 |';
+        final document = engine.parse(source);
+        final table = _findNode(document.blocks, NoteMarkdownNodeType.table);
 
-      expect(table, isNotNull);
-      final hidden = NoteMarkdownDecorations.fromDocument(
-        document,
-      ).hiddenSyntaxRanges;
-      expect(
-        hidden.any((range) => source.substring(range.start, range.end) == '|'),
-        isTrue,
-      );
-      expect(
-        hidden.every((range) => range.start >= 0 && range.end <= source.length),
-        isTrue,
-      );
-    });
+        expect(table, isNotNull);
+        final hidden = NoteMarkdownDecorations.fromDocument(document)
+            .hiddenSyntaxRanges;
+        expect(
+          hidden.any(
+            (range) => source.substring(range.start, range.end) == '|',
+          ),
+          isTrue,
+        );
+        expect(
+          hidden.every(
+            (range) => range.start >= 0 && range.end <= source.length,
+          ),
+          isTrue,
+        );
+      },
+    );
 
     test('stable IDs survive insertion of unrelated preceding content', () {
       const original = 'First paragraph.\n\n# Stable heading\n\nBody.';
