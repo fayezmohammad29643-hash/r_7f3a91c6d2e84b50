@@ -24,7 +24,7 @@ void main() {
       expect(map.source, source);
       expect(map.displayText, 'A bold and italic.');
       expect(map.hiddenRanges, [
-        const NoteMarkdownSourceRange(2, 5),
+        const NoteMarkdownSourceRange(2, 4),
         const NoteMarkdownSourceRange(8, 10),
         const NoteMarkdownSourceRange(15, 16),
         const NoteMarkdownSourceRange(22, 23),
