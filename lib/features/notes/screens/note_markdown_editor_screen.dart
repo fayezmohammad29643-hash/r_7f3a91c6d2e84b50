@@ -1690,8 +1690,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         // Formatting controls are an input accessory, not a permanent
         // footer. Scaffold moves this bar above the IME while it is visible;
         // when the keyboard closes the toolbar disappears completely.
-        bottomNavigationBar:
-            keyboardVisible && !_loading && _loadError == null
+        bottomNavigationBar: keyboardVisible && !_loading && _loadError == null
             ? SafeArea(
                 top: false,
                 child: SizedBox(

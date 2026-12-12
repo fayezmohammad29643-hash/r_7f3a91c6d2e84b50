@@ -203,7 +203,10 @@ This paragraph contains **bold text** and *italic text*.
         expect(find.text('Live preview test'), findsOneWidget);
         expect(find.byType(Table), findsOneWidget);
         expect(find.text('Important'), findsOneWidget);
-        expect(find.text('This callout must render as a card.'), findsOneWidget);
+        expect(
+          find.text('This callout must render as a card.'),
+          findsOneWidget,
+        );
       },
     );
 

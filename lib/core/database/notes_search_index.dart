@@ -195,8 +195,7 @@ class NotesSearchIndex {
           scope: 'notes.database.notes_search_index',
           event: 'search_index_rebuild_failed',
           level: 'error',
-          message:
-              'Markdown search indexing failed; the disposable projection is pending.',
+          message: 'Markdown search indexing failed; the disposable projection is pending.',
           error: error,
           stackTrace: stackTrace,
         );
@@ -219,8 +218,7 @@ class NotesSearchIndex {
               scope: 'notes.database.notes_search_index',
               event: 'search_index_recovery_failed',
               level: 'error',
-              message:
-                  'The one-time disposable Markdown search index recovery failed.',
+              message: 'The one-time disposable Markdown search index recovery failed.',
               error: recoveryError,
               stackTrace: recoveryStackTrace,
             );
@@ -233,8 +231,7 @@ class NotesSearchIndex {
             level: 'warning',
             scope: 'notes.database.notes_search_index',
             event: 'search_index_recovered',
-            message:
-                'The disposable search index was recreated from canonical note data.',
+            message: 'The disposable search index was recreated from canonical note data.',
           );
           return true;
         }
