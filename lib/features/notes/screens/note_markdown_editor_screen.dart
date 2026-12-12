@@ -18,6 +18,7 @@ import '../data/notes_repository.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../markdown/note_markdown_engine.dart';
 import '../markdown/note_markdown_renderer.dart';
+import '../markdown/editor/note_markdown_document_controller.dart';
 import '../models/note_attachment.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
@@ -104,6 +105,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   final Map<String, Future<NoteAttachmentResolution>>
   _attachmentResolutionFutures = {};
   late final TextEditingController _body;
+  late final NoteMarkdownDocumentController _document;
   late final TextEditingController _title;
   late final TextEditingController _summary;
   final _bodyUndo = UndoHistoryController();
@@ -113,13 +115,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   late final NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>
   _autosave;
   bool _suppressEditorChanges = false;
-  bool _applyingMarkdownHistory = false;
-  TextEditingValue _lastBodyValue = TextEditingValue.empty;
-  // Bounded, transient editing history supports Undo/Redo without persisting
-  // a second current-body representation alongside note_pages.content_md.
-  final List<TextEditingValue> _markdownUndoStack = <TextEditingValue>[];
-  final List<TextEditingValue> _markdownRedoStack = <TextEditingValue>[];
-  static const int _maximumMarkdownHistory = 100;
   String? _pageId;
   int _contentVersion = 1;
   String _savedBody = '';
@@ -135,7 +130,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   String? _saveError;
 
   bool get _dirty =>
-      _body.text != _savedBody ||
+      _document.state.source != _savedBody ||
       _title.text.trim() != _savedTitle ||
       _summary.text.trim() != _savedSummary ||
       _pendingAttachments.isNotEmpty;
@@ -154,6 +149,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       fileStore: _fileStore,
     );
     _body = TextEditingController();
+    _document = NoteMarkdownDocumentController(source: '');
     _title = TextEditingController();
     _summary = TextEditingController();
     _autosave = NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>(
@@ -184,9 +180,17 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _savedBody = page?.contentMd ?? '';
       _savedTitle = page?.title ?? '';
       _savedSummary = page?.summary ?? '';
+      final initialSelection = TextSelection.collapsed(
+        offset: _savedBody.length,
+      );
+      _document.reset(
+        _savedBody,
+        selection: initialSelection,
+        markAsSaved: true,
+      );
       _body.value = TextEditingValue(
         text: _savedBody,
-        selection: TextSelection.collapsed(offset: _savedBody.length),
+        selection: initialSelection,
       );
       final requestedAnchor = widget.initialAnchorId?.trim() ?? '';
       if (requestedAnchor.isNotEmpty) {
@@ -205,9 +209,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           }
         }
       }
-      _lastBodyValue = _body.value;
-      _markdownUndoStack.clear();
-      _markdownRedoStack.clear();
       _title.text = _savedTitle;
       _summary.text = _savedSummary;
       if (!mounted) return;
@@ -231,7 +232,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   _MarkdownEditorSaveSnapshot _captureSaveSnapshot() =>
       _MarkdownEditorSaveSnapshot(
-        contentMd: _body.text,
+        contentMd: _document.state.source,
         title: _title.text.trim(),
         summary: _summary.text.trim(),
         attachments: List<NoteAttachment>.unmodifiable(
@@ -240,15 +241,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       );
 
   void _bodyChanged() {
-    final currentValue = _body.value;
-    if (!_applyingMarkdownHistory && currentValue.text != _lastBodyValue.text) {
-      _markdownUndoStack.add(_lastBodyValue);
-      if (_markdownUndoStack.length > _maximumMarkdownHistory) {
-        _markdownUndoStack.removeAt(0);
-      }
-      _markdownRedoStack.clear();
+    if (!_suppressEditorChanges) {
+      _document.applyTextEditingValue(
+        _body.value,
+        origin: NoteEditOrigin.typing,
+      );
     }
-    _lastBodyValue = currentValue;
 
     if (!_ready || !mounted || _suppressEditorChanges) return;
     setState(() => _saveError = null);
@@ -402,6 +400,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _body
       ..removeListener(_bodyChanged)
       ..dispose();
+    _document.dispose();
     _title
       ..removeListener(_metadataChanged)
       ..dispose();
@@ -415,37 +414,28 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _undoMarkdown() {
-    if (_markdownUndoStack.isEmpty) return;
-    _markdownRedoStack.add(_body.value);
-    final previous = _markdownUndoStack.removeLast();
-    _applyMarkdownHistory(previous);
+    if (!_document.undo()) return;
+    _syncBodyFromDocument();
   }
 
   void _redoMarkdown() {
-    if (_markdownRedoStack.isEmpty) return;
-    _markdownUndoStack.add(_body.value);
-    final next = _markdownRedoStack.removeLast();
-    _applyMarkdownHistory(next);
+    if (!_document.redo()) return;
+    _syncBodyFromDocument();
   }
 
-  void _applyMarkdownHistory(TextEditingValue value) {
-    final textLength = value.text.length;
-    final selection = value.selection.isValid
-        ? TextSelection(
-            baseOffset: value.selection.baseOffset.clamp(0, textLength).toInt(),
-            extentOffset: value.selection.extentOffset
-                .clamp(0, textLength)
-                .toInt(),
-          )
-        : TextSelection.collapsed(offset: textLength);
-
-    _applyingMarkdownHistory = true;
-    _body.value = value.copyWith(
-      selection: selection,
-      composing: TextRange.empty,
+  void _syncBodyFromDocument() {
+    final current = _document.state;
+    _suppressEditorChanges = true;
+    _body.value = TextEditingValue(
+      text: current.source,
+      selection: current.selection,
+      composing: current.composingRange,
     );
-    _applyingMarkdownHistory = false;
-    _lastBodyValue = _body.value;
+    _suppressEditorChanges = false;
+    if (mounted) {
+      setState(() => _saveError = null);
+      _scheduleSave();
+    }
   }
 
   void _wrapSelection(String prefix, String suffix, {String placeholder = ''}) {
@@ -990,8 +980,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   Widget _bodyView() {
     return NoteMarkdownLiveEditor(
-      source: _body.text,
-      selection: _body.selection,
+      source: _document.state.source,
+      selection: _document.state.selection,
       focusNode: _bodyFocus,
       undoController: _bodyUndo,
       inputFormatters: const [MarkdownAutoIndentFormatter()],
@@ -1537,9 +1527,17 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _suppressEditorChanges = true;
       _contentVersion = restored.contentVersion;
       _savedBody = restored.contentMd;
+      final restoredSelection = TextSelection.collapsed(
+        offset: restored.contentMd.length,
+      );
+      _document.reset(
+        restored.contentMd,
+        selection: restoredSelection,
+        markAsSaved: true,
+      );
       _body.value = TextEditingValue(
         text: restored.contentMd,
-        selection: TextSelection.collapsed(offset: restored.contentMd.length),
+        selection: restoredSelection,
       );
       _suppressEditorChanges = false;
       setState(() {
