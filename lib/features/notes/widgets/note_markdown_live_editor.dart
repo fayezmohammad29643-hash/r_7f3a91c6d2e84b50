@@ -300,7 +300,10 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
 
   bool _overlapsActiveRange(NoteMarkdownNode node) {
     if (_activeStart == _activeEnd) {
-      return node.range.contains(_activeStart) ||
+      // SourceRange.contains is inclusive at its end. An empty editor placed
+      // immediately after a block must not hide that preceding block.
+      return (node.range.start <= _activeStart &&
+              _activeStart < node.range.end) ||
           node.range.start == _activeStart;
     }
     return node.range.start < _activeEnd && _activeStart < node.range.end;

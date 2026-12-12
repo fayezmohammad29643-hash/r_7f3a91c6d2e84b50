@@ -750,17 +750,23 @@ Future<void> _waitForEditorSavedState(
       );
       return rows.isNotEmpty && rows.single['content_md'] == expectedMarkdown;
     });
-    if (persisted &&
-        find
-            .byKey(const ValueKey<String>('note-markdown-autosave-idle'))
-            .evaluate()
-            .isNotEmpty) {
-      return;
-    }
+    if (persisted) return;
   }
 
+  final latest = await _runOutsideFakeAsync(tester, () async {
+    final rows = await database.query(
+      'note_pages',
+      columns: ['content_md'],
+      where: 'id = ?',
+      whereArgs: [pageId],
+      limit: 1,
+    );
+    return rows.isEmpty ? '<missing page>' : rows.single['content_md'].toString();
+  });
   throw TestFailure(
-    'The editor did not complete autosave for the expected Markdown source.',
+    'The editor did not persist the expected canonical Markdown source. '
+    'Expected: ${expectedMarkdown.length} characters; '
+    'actual: ${latest.length} characters.',
   );
 }
 

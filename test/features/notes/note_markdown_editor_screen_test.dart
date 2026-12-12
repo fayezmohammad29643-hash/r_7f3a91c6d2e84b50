@@ -14,6 +14,12 @@ import 'package:observant/features/notes/models/note_revision.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
 
+bool _containsRenderedMarkdownText(WidgetTester tester, String value) {
+  return tester
+      .widgetList<RichText>(find.byType(RichText))
+      .any((widget) => widget.text.toPlainText().contains(value));
+}
+
 void main() {
   group('NoteMarkdownEditorScreen', () {
     late _MemoryNotesRepository repository;
@@ -147,6 +153,7 @@ void main() {
       },
     );
     testWidgets('Undo and Redo restore source text edits', (tester) async {
+      tester.view.resetViewInsets();
       await openEditor(tester);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pump();
@@ -161,17 +168,20 @@ void main() {
       await tester.tap(find.byTooltip('Undo'));
       await tester.pump();
       final field = tester.widget<TextField>(fieldFinder);
-      expect(field.controller!.text, 'First');
+      expect(field.controller!.text, isEmpty);
+      expect(_containsRenderedMarkdownText(tester, 'First'), isTrue);
 
       await tester.tap(find.byTooltip('Redo'));
       await tester.pump();
       final redoneField = tester.widget<TextField>(fieldFinder);
-      expect(redoneField.controller!.text, 'Second');
+      expect(redoneField.controller!.text, isEmpty);
+      expect(_containsRenderedMarkdownText(tester, 'Second'), isTrue);
     });
 
     testWidgets(
       'pasting a complete Markdown note renders its blocks outside the caret',
       (tester) async {
+        tester.view.resetViewInsets();
         await openEditor(tester);
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
         await tester.pump();
@@ -204,8 +214,11 @@ This paragraph contains **bold text** and *italic text*.
         expect(find.byType(Table), findsOneWidget);
         expect(find.text('Important'), findsOneWidget);
         expect(
-          find.text('This callout must render as a card.'),
-          findsOneWidget,
+          _containsRenderedMarkdownText(
+            tester,
+            'This callout must render as a card.',
+          ),
+          isTrue,
         );
       },
     );
@@ -213,6 +226,7 @@ This paragraph contains **bold text** and *italic text*.
     testWidgets(
       'table toolbar insertion immediately renders the table and leaves an editable paragraph',
       (tester) async {
+        tester.view.resetViewInsets();
         await openEditor(tester);
         expect(find.byTooltip('Table'), findsNothing);
 
@@ -236,6 +250,7 @@ This paragraph contains **bold text** and *italic text*.
     testWidgets(
       'formatting toolbar is absent without the keyboard and visible with it',
       (tester) async {
+        tester.view.resetViewInsets();
         await openEditor(tester);
         expect(find.byTooltip('Table'), findsNothing);
 
@@ -366,7 +381,11 @@ This paragraph contains **bold text** and *italic text*.
         final field = tester.widget<TextField>(
           find.byKey(const ValueKey<String>('note-markdown-content-field')),
         );
-        expect(field.controller!.text, '# Restored Markdown source');
+        expect(field.controller!.text, isEmpty);
+        expect(
+          _containsRenderedMarkdownText(tester, '# Restored Markdown source'),
+          isTrue,
+        );
         expect(repository.page!.contentMd, '# Restored Markdown source');
         expect(repository.page!.contentVersion, 5);
         expect(repository.page!.title, 'Revision metadata');
@@ -528,10 +547,8 @@ This paragraph contains **bold text** and *italic text*.
       await tester.tap(find.widgetWithText(FilledButton, 'Replace all'));
       await tester.pump();
 
-      expect(
-        tester.widget<TextField>(bodyFinder).controller!.text,
-        'gamma beta gamma',
-      );
+      expect(tester.widget<TextField>(bodyFinder).controller!.text, isEmpty);
+      expect(_containsRenderedMarkdownText(tester, 'gamma beta gamma'), isTrue);
     });
 
     testWidgets('toolbar formats selected source as Markdown', (tester) async {
@@ -553,7 +570,8 @@ This paragraph contains **bold text** and *italic text*.
             find.byKey(const ValueKey<String>('note-markdown-content-field')),
           )
           .controller!;
-      expect(updatedController.text, '**selected**');
+      expect(updatedController.text, isEmpty);
+      expect(_containsRenderedMarkdownText(tester, 'selected'), isTrue);
     });
 
     testWidgets(
@@ -579,9 +597,10 @@ This paragraph contains **bold text** and *italic text*.
         expect(fieldFinder, findsOneWidget);
         expect(
           tester.widget<TextField>(fieldFinder).controller!.text,
-          '**Bold text**',
+          isEmpty,
         );
         expect(find.text('Preview heading'), findsOneWidget);
+        expect(_containsRenderedMarkdownText(tester, 'Bold text'), isTrue);
         expect(find.byTooltip('Preview'), findsNothing);
         expect(
           find.byKey(const ValueKey<String>('note-markdown-preview')),
