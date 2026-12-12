@@ -178,6 +178,17 @@ class NoteMarkdownAstMetadata {
             node.rawSource.length >= 2) {
           add(range.start, range.start + 1);
           add(range.end - 1, range.end);
+        } else if (range.length > 0 &&
+            range.start > parentRange.start &&
+            range.end < parentRange.end &&
+            range.start > 0 &&
+            range.end < source.length &&
+            source.codeUnitAt(range.start - 1) == 94 &&
+            source.codeUnitAt(range.end) == 94 &&
+            !_isEscaped(source, range.start - 1) &&
+            !_isEscaped(source, range.end)) {
+          add(range.start - 1, range.start);
+          add(range.end, range.end + 1);
         } else {
           _addHtmlInlineSyntax(source, range, parentRange, 'sup', add);
         }

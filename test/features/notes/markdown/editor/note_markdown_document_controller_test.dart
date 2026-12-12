@@ -520,8 +520,12 @@ void main() {
     });
 
     test('records syntax for custom superscript, underline and footnote definitions', () {
-      const source = '^2^ and <u>underlined</u>.';
+      const source = '~2~ and ^2^ and <u>underlined</u>.';
       final document = engine.parse(source);
+      final subscript = _findNode(
+        document.blocks,
+        NoteMarkdownNodeType.subscript,
+      );
       final superscript = _findNode(
         document.blocks,
         NoteMarkdownNodeType.superscript,
@@ -531,8 +535,15 @@ void main() {
         NoteMarkdownNodeType.underline,
       );
 
+      expect(subscript, isNotNull);
       expect(superscript, isNotNull);
       expect(underline, isNotNull);
+      expect(
+        subscript!.syntaxRanges.map(
+          (range) => source.substring(range.start, range.end),
+        ),
+        containsAll(['~', '~']),
+      );
       expect(
         superscript!.syntaxRanges.map(
           (range) => source.substring(range.start, range.end),
