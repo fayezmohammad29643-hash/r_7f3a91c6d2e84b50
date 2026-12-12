@@ -5,9 +5,8 @@ on:
     branches:
       - work/phase-1-markdown-editor-foundation-20261212
     paths:
-      - 'lib/features/notes/markdown/**'
-      - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
-      - 'test/features/notes/markdown/**'
+      - 'lib/features/notes/**/*.dart'
+      - 'test/features/notes/**/*.dart'
       - 'pubspec.yaml'
       - 'docs/architecture/markdown-editor-phase-1-baseline.md'
       - '.github/workflows/markdown-editor-phase1-validation.yml'
@@ -24,7 +23,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: markdown-editor-phase1-${{ github.ref }}
@@ -51,26 +50,16 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Apply canonical Dart formatting
+      - name: Verify formatting of changed Dart files
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref || 'ci/phase-8-validation-20261211' }}
-          TARGET_BRANCH: ${{ github.head_ref || 'work/phase-1-markdown-editor-foundation-20261212' }}
         shell: bash
         run: |
           set -euo pipefail
           git fetch origin "$BASE_REF"
           changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "origin/$BASE_REF...HEAD" -- '*.dart')"
-          if [[ -z "$changed_dart_files" ]]; then
-            echo "No changed Dart files require formatting."
-            exit 0
-          fi
-          printf '%s\n' "$changed_dart_files" | xargs -r dart format
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            printf '%s\n' "$changed_dart_files" | xargs -r git add --
-            git commit -m "style(notes): format Markdown document source adapter"
-            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          if [[ -n "$changed_dart_files" ]]; then
+            printf '%s\n' "$changed_dart_files" | xargs -r dart format --output=none --set-exit-if-changed
           fi
 
       - name: Analyze the complete Flutter application
