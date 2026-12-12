@@ -1,0 +1,51 @@
+name: Temporary live editor formatting
+
+on:
+  push:
+    branches:
+      - ci/phase-8-validation-20261211
+    paths:
+      - 'lib/features/notes/widgets/note_markdown_live_editor.dart'
+      - 'test/features/notes/note_markdown_editor_screen_test.dart'
+      - 'test/features/notes/markdown_first_end_to_end_test.dart'
+      - '.github/workflows/format-live-preview-final.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: temporary-live-preview-final-format-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - name: Format changed Dart files
+        run: |
+          dart format -w \
+            lib/features/notes/widgets/note_markdown_live_editor.dart \
+            test/features/notes/note_markdown_editor_screen_test.dart \
+            test/features/notes/markdown_first_end_to_end_test.dart
+      - name: Commit formatted files
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add \
+              lib/features/notes/widgets/note_markdown_live_editor.dart \
+              test/features/notes/note_markdown_editor_screen_test.dart \
+              test/features/notes/markdown_first_end_to_end_test.dart
+            git commit -m "style(notes): format final live preview changes"
+            git push origin HEAD:ci/phase-8-validation-20261211
+          else
+            echo "Live preview changes are already formatted."
+          fi
