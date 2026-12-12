@@ -26,6 +26,16 @@ This document records the repository inspection and the source-of-truth decision
 - The mapper does not search for a first token or expand a guessed line range. If a semantic node cannot be aligned, it retains the enclosing range and emits a `markdown-source-range-unmapped` diagnostic so the mismatch is visible and testable.
 - Custom Observant syntax still uses its dedicated source scanners and verified literal delimiters. Both parsers consume the same prepared source, and the canonical Markdown source is never rewritten.
 
+## Source-span parser decision
+
+The current application parser remains authoritative for semantic Markdown and all Observant-specific normalization. `package:dart_markdown` is a source-location sidecar only:
+
+- It parses the same prepared source and supplies UTF-16 source spans for syntax nodes.
+- Its nodes are not rendered, serialized, stored, or used as an alternative content model.
+- Semantic nodes are aligned by type and text content within the already-matched parent source range. Repeated text is disambiguated by a per-sibling cursor.
+- A failed alignment does not fall back to a token guess or line expansion. The enclosing range is retained and a `markdown-source-range-unmapped` error diagnostic is emitted.
+- The two-parser approach deliberately preserves existing Observant behavior at the cost of a second synchronous parse in Phase 1. This is a correctness-first adapter; future parser consolidation must keep the same source-range regression contract and must not be confused with Phase 2 incremental parsing.
+
 `NoteMarkdownAstMetadata`
 - Adds deterministic, transient node identities.
 - Records syntax spans only where a literal source marker can be positively matched and bounded in the original source. Nested delimiters are assigned without claiming already-allocated parent markers.
