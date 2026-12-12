@@ -50,6 +50,15 @@ jobs:
               raise SystemExit("Expected unused test fixture was not found.")
           source = source.replace(unused_fixture, "", 1)
 
+          unused_imports = (
+              "import 'package:observant/features/notes/markdown/editor/note_incremental_markdown_parser.dart';",
+              "import 'package:observant/features/notes/markdown/editor/note_markdown_decorations.dart';",
+          )
+          for unused_import in unused_imports:
+              if unused_import not in source:
+                  raise SystemExit(f"Expected unused test import was not found: {unused_import}")
+              source = source.replace(unused_import + "\\n", "", 1)
+
           if "_findNode(List<NoteMarkdownNode>" not in source:
               source += """
 
