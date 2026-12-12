@@ -547,7 +547,7 @@ void main() {
       );
 
       const footnoteSource =
-          'Claim [^source] and inline ^[extra detail].\\n\\n'
+          'Claim [^source] and inline ^[extra detail].\n\n'
           '[^source]: Source description';
       final footnoteDocument = engine.parse(footnoteSource);
       final footnote = _findNode(
