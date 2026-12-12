@@ -75,10 +75,18 @@ void main() {
       'maps nested formatting and repeated paragraphs to their exact source',
       () {
         const source =
-            '🧭 مرحباً **نص *مائل* داخل عريض**.\\n\\n'
-            'تكرار مطابق.\\n\\n'
+            '🧭 مرحباً **نص *مائل* داخل عريض**.\n\n'
+            'تكرار مطابق.\n\n'
             'تكرار مطابق.';
         final document = engine.parse(source);
+
+        expect(
+          document.diagnostics.where(
+            (diagnostic) =>
+                diagnostic.code == 'markdown-source-range-unmapped',
+          ),
+          isEmpty,
+        );
 
         final strong = _findNode(
           document.blocks,
@@ -123,6 +131,66 @@ void main() {
       },
     );
   });
+
+  test(
+    'maps common block and inline constructs without approximate source ranges',
+    () {
+      const source =
+          '# عنوان\n\n'
+          'فقرة **عريضة** و*مائلة* مع [رابط](https://example.com/path).\n\n'
+          '- الأول\n'
+          '- الثاني\n\n'
+          '> اقتباس مع **تنسيق**.\n\n'
+          '| أ | ب |\n'
+          '| --- | --- |\n'
+          '| ج | د |\n\n'
+          '~~~dart\n'
+          'final answer = 42;\n'
+          '~~~';
+
+      final document = engine.parse(source);
+      expect(
+        document.diagnostics.where(
+          (diagnostic) =>
+              diagnostic.code == 'markdown-source-range-unmapped',
+        ),
+        isEmpty,
+      );
+
+      for (final node in _walk(document.blocks)) {
+        if (node.rawSource.isEmpty) continue;
+        expect(
+          source.substring(node.range.start, node.range.end),
+          node.rawSource,
+          reason:
+              'Raw source must agree with ' +
+              node.type.toString() +
+              ' range ' +
+              node.range.toString(),
+        );
+      }
+      expect(
+        document.blocks.any((node) => node.type == NoteMarkdownNodeType.heading),
+        isTrue,
+      );
+      expect(
+        document.blocks.any((node) => node.type == NoteMarkdownNodeType.table),
+        isTrue,
+      );
+      expect(
+        document.blocks.any(
+          (node) => node.type == NoteMarkdownNodeType.codeBlock,
+        ),
+        isTrue,
+      );
+      expect(
+        document.blocks.any(
+          (node) => node.type == NoteMarkdownNodeType.blockquote,
+        ),
+        isTrue,
+      );
+    },
+  );
 
   group('Diagnostics and source recovery', () {
     test('reports missing and duplicate footnote definitions', () {
@@ -253,6 +321,13 @@ void main() {
       expect(tags, ['visible']);
     });
   });
+}
+
+Iterable<NoteMarkdownNode> _walk(List<NoteMarkdownNode> nodes) sync* {
+  for (final node in nodes) {
+    yield node;
+    yield* _walk(node.children);
+  }
 }
 
 NoteMarkdownNode? _findNode(
