@@ -56,7 +56,15 @@ jobs:
           changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "origin/$BASE_REF...HEAD" -- '*.dart')"
           if [[ -n "$changed_dart_files" ]]; then
             while IFS= read -r file; do
-              [[ -z "$file" ]] || dart format --output=none --set-exit-if-changed "$file"
+              [[ -z "$file" ]] && continue
+              formatted_file="$(mktemp)"
+              dart format --output=show "$file" > "$formatted_file"
+              if ! cmp -s "$file" "$formatted_file"; then
+                diff -u "$file" "$formatted_file" || true
+                rm -f "$formatted_file"
+                exit 1
+              fi
+              rm -f "$formatted_file"
             done <<< "$changed_dart_files"
           fi
 
