@@ -71,14 +71,14 @@ class NoteMarkdownAstMetadata {
     final hasValidEditRange =
         previousEditRange != null &&
         insertedLength != null &&
-        previousEditRange.end <= previousSource.length &&
-        insertedLength >= 0;
-    final oldEditStart = hasValidEditRange ? previousEditRange.start : prefix;
+        previousEditRange!.end <= previousSource.length &&
+        insertedLength! >= 0;
+    final oldEditStart = hasValidEditRange ? previousEditRange!.start : prefix;
     final oldEditEnd = hasValidEditRange
-        ? previousEditRange.end
+        ? previousEditRange!.end
         : previousSource.length - suffix;
     final delta = hasValidEditRange
-        ? insertedLength - previousEditRange.length
+        ? insertedLength! - previousEditRange!.length
         : source.length - previousSource.length;
     final matches = <String, String>{};
 
