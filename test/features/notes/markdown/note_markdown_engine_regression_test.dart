@@ -475,7 +475,9 @@ void main() {
           .where(
             (node) =>
                 node.type == NoteMarkdownNodeType.paragraph &&
-                document.source.substring(node.range.start, node.range.end).trim() ==
+                document.source
+                        .substring(node.range.start, node.range.end)
+                        .trim() ==
                     'متكرر.',
           )
           .toList();
@@ -514,12 +516,25 @@ void main() {
       prefixedDuplicates.map((node) => node.stableId),
     );
 
-    const deletedFirst = 'مقدمة جديدة.\\n\\nقبل.\\n\\nمتكرر.';
+    const deletedFirst = 'مقدمة جديدة.\n\nقبل.\n\nمتكرر.';
+    final firstDuplicateStart = prefixedSource.indexOf('متكرر.');
+    final secondDuplicateStart = prefixedSource.indexOf(
+      'متكرر.',
+      firstDuplicateStart + 1,
+    );
     final afterDeletion = engine.parse(
       deletedFirst,
-      previousDocument: withMiddleInsertion,
+      previousDocument: prefixed,
+      previousEditRange: NoteMarkdownSourceRange(
+        firstDuplicateStart,
+        secondDuplicateStart,
+      ),
+      insertedLength: 0,
     );
-    expect(repeated(afterDeletion).single.stableId, afterInsertion.first.stableId);
+    expect(
+      repeated(afterDeletion).single.stableId,
+      prefixedDuplicates.last.stableId,
+    );
   });
 
   test('does not retain an identity when its own source span is edited', () {
