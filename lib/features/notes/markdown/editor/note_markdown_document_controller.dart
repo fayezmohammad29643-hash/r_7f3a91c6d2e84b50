@@ -399,6 +399,11 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       redoDepth: nextRedoDepth,
       lastTransaction: transaction,
       previousDocument: before.document,
+      previousEditRange: NoteMarkdownSourceRange(
+        transaction.from,
+        transaction.to,
+      ),
+      insertedLength: transaction.insert.length,
     );
 
     if (recordHistory) {
@@ -453,10 +458,14 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     int? redoDepth,
     NoteEditTransaction? lastTransaction,
     NoteMarkdownDocument? previousDocument,
+    NoteMarkdownSourceRange? previousEditRange,
+    int? insertedLength,
   }) {
     final document = _engine.parse(
       source,
       previousDocument: previousDocument,
+      previousEditRange: previousEditRange,
+      insertedLength: insertedLength,
     );
     final decorations = NoteMarkdownDecorations.fromDocument(document);
     final positionMap = NoteMarkdownPositionMap.fromDocument(
