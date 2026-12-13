@@ -1,18 +1,14 @@
 # Markdown editor Phase 1 — implementation audit
 
 **Audited ref:** `work/phase-1-markdown-editor-foundation-20261212`  
-**Audited code revision:** `c2de0afd97f1b072a3abb2ca93bc55a78e823342`  
+**Audited code revision:** `3c17df405872360217d33d28aa54a3f54e257f79`  
 **Scope:** architectural verification only. This audit does not implement Phase 2 incremental parsing or the Phase 3 live-preview interaction model.
 
 ## Executive result
 
-The Phase 1 foundation is present and the main ownership boundaries are coherent. The editor does not need a rewrite. Three contract areas remain open before Phase 1 can be considered closed:
+The Phase 1 foundation is present and the main ownership boundaries are coherent. The editor does not need a rewrite. The AST unchanged-span identity contract and position-mapping boundaries are covered by regression tests. The live-editor adapter synchronization contract now has focused integration coverage for parent echoes, external source replacement, cross-block selection changes, and IME composition offsets. One contract gap remains: externally submitted edit transactions can still omit their expected revision.
 
-1. Transaction revision checks are supported but optional at the public transaction boundary.
-2. AST IDs are deterministic within one parse, but are explicitly not stable across edits to repeated, indistinguishable siblings. This is weaker than a cross-revision identity guarantee.
-3. The block editor's local editing controller is a temporary adapter, but the adapter-to-document synchronization contract needs stronger integration tests around parent echoes, external source replacement, selection changes, and IME composition.
-
-These are contract/test gaps, not evidence that the existing editor is unusable.
+This remaining gap is a transaction-safety concern, not evidence that the existing editor is unusable.
 
 ## Verified architecture
 
@@ -38,7 +34,7 @@ However, `NoteEditTransaction.expectedRevision` is nullable and `NoteMarkdownDoc
 
 ### 3. Live editor adapter and source ownership
 
-**Status: architecture is coherent; synchronization evidence needs strengthening.**
+**Status: implemented with focused adapter synchronization regression coverage.**
 
 `NoteMarkdownLiveEditor` maintains `_workingSource`, an active-range `TextEditingController`, and active source bounds. This is a local editing adapter, not the persistence model:
 
@@ -50,7 +46,14 @@ However, `NoteEditTransaction.expectedRevision` is nullable and `NoteMarkdownDoc
 
 Existing widget tests verify complete-source callbacks with global offsets and that keyboard undo/redo delegate to the document history callbacks. Screen tests cover source autosave, table editing, undo/redo, pasted multi-block content, and Arabic direction.
 
-**Remaining proof:** add focused tests for external source replacement while a block is active, selection/caret changes that cross block boundaries, composition updates through the local/global offset conversion, and the parent echo after local edits. These tests should assert that the adapter cannot overwrite a newer canonical source.
+Focused integration coverage now verifies:
+
+- a local edit is echoed by the parent without replacing the active `TextEditingController` or replaying the edit;
+- an authoritative external source replacement refreshes the active source window;
+- moving the canonical selection to another block switches the active editor range;
+- composing and selection offsets from a non-zero local block range are translated into document coordinates.
+
+Together with the existing Arabic IME test, this provides regression evidence that the adapter remains a temporary view over the canonical document source rather than a competing source of truth.
 
 ### 4. AST ranges and identity
 
@@ -83,17 +86,17 @@ The regression suite covers forward/backward boundary bias, visible-offset round
 
 | Area | Audit result | Closure evidence required |
 | --- | --- | --- |
-| Canonical document state | Implemented | Regression tests keep screen, adapter, and controller source synchronized |
+| Canonical document state | Implemented | Regression tests keep screen, adapter, and controller source synchronized, including parent echoes and external replacement |
 | Single edit path | Implemented for inspected screen flows | Audit all mutation call sites; test toolbar, paste, import, find/replace, attachments, and history |
 | Revision protection | Partial | No externally applied transaction can bypass stale-revision checking |
 | AST source ranges | Implemented foundation | Keep parser-span and fail-closed regression suite green |
 | AST identity | Edit-aware unchanged-span reconciliation implemented | Preserve transaction-range mapping and duplicate-sibling regression coverage |
 | Position mapping | Implemented foundation with boundary regression coverage | Keep reverse-selection, nested/overlap, boundary-caret, and mixed-direction tests green |
 | Persistence and autosave | Existing integration present | Keep save, conflict, retry, and dirty-state tests green |
-| CI coverage | Needs trigger correction | Changes to screen/integration/autosave tests and this audit doc must trigger Phase 1 validation |
+| CI coverage | Implemented | Screen/integration/autosave tests and this audit doc trigger Phase 1 validation |
 
 ## Validation record
 
-The pre-audit revision `c2de0afd97f1b072a3abb2ca93bc55a78e823342` had a successful Phase 1 validation run (format, analyze, and complete Flutter test suite; 331 tests passed). That run validates the pre-audit revision only. The audit commit must receive its own workflow run before its validation status is considered green.
+The earlier baseline validation record above is historical and does not validate the current head. The adapter synchronization tests were validated on commit `3c17df405872360217d33d28aa54a3f54e257f79` by GitHub Actions run `49172262780`: formatting, complete Flutter analysis, and the complete Flutter test suite all completed successfully.
 
-The follow-up identity reconciliation changes application parsing metadata only; Markdown source and persistence formats remain unchanged.
+The adapter work is test-only; Markdown source, persistence formats, and production editor behavior remain unchanged. The remaining Phase 1 closure item is mandatory stale-revision protection at the public transaction boundary.
