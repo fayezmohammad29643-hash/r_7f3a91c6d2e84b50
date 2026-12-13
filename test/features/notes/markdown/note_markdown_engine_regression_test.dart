@@ -416,7 +416,8 @@ void main() {
   });
 
   test(
-    'maps multiline blockquote paragraphs with continuation markers and nested formatting',
+    'maps multiline blockquote paragraphs with continuation markers and nested '
+    'formatting',
     () {
       const source =
           '> اقتباس مع **تنسيق**\\n'
@@ -424,12 +425,18 @@ void main() {
           '> سطر ثالث مع [رابط](https://example.com)';
 
       final document = engine.parse(source);
-      final quote = _findNode(document.blocks, NoteMarkdownNodeType.blockquote);
+      final quote = _findNode(
+        document.blocks,
+        NoteMarkdownNodeType.blockquote,
+      );
       final paragraphs = _walk(document.blocks)
           .where((node) => node.type == NoteMarkdownNodeType.paragraph)
           .toList();
       final strong = _findNode(document.blocks, NoteMarkdownNodeType.strong);
-      final emphasis = _findNode(document.blocks, NoteMarkdownNodeType.emphasis);
+      final emphasis = _findNode(
+        document.blocks,
+        NoteMarkdownNodeType.emphasis,
+      );
       final link = _findNode(document.blocks, NoteMarkdownNodeType.link);
 
       expect(quote, isNotNull);
@@ -444,7 +451,13 @@ void main() {
         isEmpty,
       );
 
-      for (final node in [quote!, paragraphs.single, strong!, emphasis!, link!]) {
+      for (final node in [
+        quote!,
+        paragraphs.single,
+        strong!,
+        emphasis!,
+        link!,
+      ]) {
         expect(node.range.start, greaterThanOrEqualTo(quote.range.start));
         expect(node.range.end, lessThanOrEqualTo(quote.range.end));
         if (node.rawSource.isNotEmpty) {
@@ -454,8 +467,14 @@ void main() {
           );
         }
       }
-      expect(source.substring(strong!.range.start, strong.range.end), 'تنسيق');
-      expect(source.substring(emphasis!.range.start, emphasis.range.end), 'مائل');
+      expect(
+        source.substring(strong!.range.start, strong.range.end),
+        'تنسيق',
+      );
+      expect(
+        source.substring(emphasis!.range.start, emphasis.range.end),
+        'مائل',
+      );
       expect(
         source.substring(link!.range.start, link.range.end),
         '[رابط](https://example.com)',

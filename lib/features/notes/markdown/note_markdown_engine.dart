@@ -2924,7 +2924,10 @@ class _SourceMapper {
               location.type == 'blockquote' && location.range == parent,
         )) {
       final structuralKey =
-          parent.start.toString() + ':' + parent.end.toString() + ':blockquote-p';
+          parent.start.toString() +
+          ':' +
+          parent.end.toString() +
+          ':blockquote-p';
       final structuralCursor =
           _blockquoteParagraphCursors[structuralKey] ?? parent.start;
       for (final candidate in _locations) {
