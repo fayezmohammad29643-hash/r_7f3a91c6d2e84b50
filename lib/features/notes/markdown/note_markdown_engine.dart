@@ -2981,10 +2981,7 @@ class _SourceMapper {
             accumulated = next;
             if (accumulated == text) {
               _siblingCursors[key] = fragmentEnd;
-              final range = NoteMarkdownSourceRange(
-                fragmentStart,
-                fragmentEnd,
-              );
+              final range = NoteMarkdownSourceRange(fragmentStart, fragmentEnd);
               return _SourceNodeLocation(
                 node: null,
                 range: range,
