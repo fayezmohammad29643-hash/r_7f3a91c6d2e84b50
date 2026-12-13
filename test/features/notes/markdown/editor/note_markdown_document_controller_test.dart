@@ -136,6 +136,132 @@ void main() {
       },
     );
 
+    test('normalizes nested, overlapping, adjacent and clipped hidden ranges', () {
+      const source = '0123456789';
+      final map = NoteMarkdownPositionMap(
+        source: source,
+        hiddenRanges: const [
+          NoteMarkdownSourceRange(3, 5),
+          NoteMarkdownSourceRange(2, 7),
+          NoteMarkdownSourceRange(6, 9),
+          NoteMarkdownSourceRange(9, 14),
+          NoteMarkdownSourceRange(-4, 1),
+        ],
+      );
+
+      expect(map.hiddenRanges, [
+        const NoteMarkdownSourceRange(0, 1),
+        const NoteMarkdownSourceRange(2, 10),
+      ]);
+      expect(map.displayText, '1');
+      expect(map.sourceToDisplay(-10), 0);
+      expect(map.sourceToDisplay(100), map.displayText.length);
+      expect(map.displayToSource(-10), 1);
+      expect(map.displayToSource(100), source.length);
+    });
+
+    test('round-trips reverse selections across hidden syntax boundaries', () {
+      const source = 'مرحبا **README.md** نهاية';
+      final opening = source.indexOf('**');
+      final closing = source.lastIndexOf('**');
+      final map = NoteMarkdownPositionMap(
+        source: source,
+        hiddenRanges: [
+          NoteMarkdownSourceRange(opening, opening + 2),
+          NoteMarkdownSourceRange(closing, closing + 2),
+        ],
+      );
+      final original = TextSelection(
+        baseOffset: closing,
+        extentOffset: opening + 2,
+        affinity: TextAffinity.upstream,
+        isDirectional: true,
+      );
+
+      final visible = map.sourceSelectionToDisplay(original);
+      expect(visible.baseOffset, greaterThan(visible.extentOffset));
+      expect(visible.isDirectional, isTrue);
+      final restored = map.displaySelectionToSource(visible);
+
+      expect(restored.baseOffset, original.baseOffset);
+      expect(restored.extentOffset, original.extentOffset);
+      expect(restored.affinity, original.affinity);
+      expect(restored.isDirectional, original.isDirectional);
+    });
+
+    test('maps mixed RTL and LTR text around hidden syntax markers', () {
+      const source = 'مرحبا **README.md** نهاية';
+      final opening = source.indexOf('**');
+      final closing = source.lastIndexOf('**');
+      final wordStart = opening + 2;
+      final wordEnd = closing;
+      final map = NoteMarkdownPositionMap(
+        source: source,
+        hiddenRanges: [
+          NoteMarkdownSourceRange(opening, wordStart),
+          NoteMarkdownSourceRange(closing, closing + 2),
+        ],
+      );
+      final displayWordStart = map.displayText.indexOf('README.md');
+      final displayWordEnd = displayWordStart + 'README.md'.length;
+
+      expect(map.displayText, 'مرحبا README.md نهاية');
+      expect(map.sourceToDisplay(wordStart), displayWordStart);
+      expect(map.sourceToDisplay(wordEnd), displayWordEnd);
+      expect(
+        map.displayToSource(
+          displayWordStart,
+          bias: NoteMarkdownPositionBias.forward,
+        ),
+        wordStart,
+      );
+      expect(
+        map.displayToSource(
+          displayWordEnd,
+          bias: NoteMarkdownPositionBias.backward,
+        ),
+        wordEnd,
+      );
+      expect(
+        map.displayToSource(
+          displayWordEnd,
+          bias: NoteMarkdownPositionBias.forward,
+        ),
+        closing + 2,
+      );
+    });
+
+    test('maps collapsed carets and composing ranges at block boundaries', () {
+      const source = '**Title**';
+      final map = NoteMarkdownPositionMap(
+        source: source,
+        hiddenRanges: const [
+          NoteMarkdownSourceRange(0, 2),
+          NoteMarkdownSourceRange(7, 9),
+        ],
+      );
+
+      final displayStart = const TextSelection.collapsed(offset: 0);
+      final displayEnd = const TextSelection.collapsed(offset: 5);
+      expect(
+        map.displaySelectionToSource(displayStart).extentOffset,
+        2,
+      );
+      expect(
+        map.displaySelectionToSource(displayEnd).extentOffset,
+        source.length,
+      );
+
+      final composing = map.displayRangeToSource(
+        const TextRange(start: 0, end: 5),
+      );
+      expect(composing, const TextRange(start: 0, end: 9));
+      expect(
+        map.sourceRangeToDisplay(composing),
+        const TextRange(start: 0, end: 5),
+      );
+    });
+
     test('maps selections while preserving direction and affinity', () {
       const source = 'A **bold** مرحبا';
       final map = NoteMarkdownPositionMap(
