@@ -29,7 +29,7 @@ class NoteEditTransaction {
     this.selectionAfter,
     this.composingRangeAfter = TextRange.empty,
     this.origin = NoteEditOrigin.programmatic,
-    this.expectedRevision,
+    required this.expectedRevision,
     this.invalidatedRanges = const [],
     this.addToHistory = true,
     this.label = '',
@@ -49,7 +49,7 @@ class NoteEditTransaction {
   /// Explicit post-edit source ranges requiring analysis and rendering.
   /// Empty means the controller invalidates the full document in Phase 1.
   final List<NoteMarkdownSourceRange> invalidatedRanges;
-  final int? expectedRevision;
+  final int expectedRevision;
   final bool addToHistory;
   final String label;
 
@@ -337,8 +337,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     required bool clearRedo,
   }) {
     final before = _state;
-    if (transaction.expectedRevision != null &&
-        transaction.expectedRevision != before.revision) {
+    if (transaction.expectedRevision != before.revision) {
       throw StateError(
         'Stale Markdown transaction: expected revision ' +
             transaction.expectedRevision.toString() +
