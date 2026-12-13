@@ -422,7 +422,10 @@ void main() {
         '> سطر ثالث مع [رابط](https://example.com)';
     final document = engine.parse(source);
     final quote = _findNode(document.blocks, NoteMarkdownNodeType.blockquote);
-    final paragraph = _findNode(document.blocks, NoteMarkdownNodeType.paragraph);
+    final paragraph = _findNode(
+      document.blocks,
+      NoteMarkdownNodeType.paragraph,
+    );
     final strong = _findNode(document.blocks, NoteMarkdownNodeType.strong);
     final emphasis = _findNode(document.blocks, NoteMarkdownNodeType.emphasis);
     final link = _findNode(document.blocks, NoteMarkdownNodeType.link);
