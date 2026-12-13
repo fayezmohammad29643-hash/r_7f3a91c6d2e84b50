@@ -200,8 +200,7 @@ class NoteMarkdownAstMetadata {
       var collision = 0;
       while (!usedStableIds.add(stableId)) {
         collision++;
-        stableId = 'md-' +
-          _fingerprint(stableId + '|' + collision.toString());
+        stableId = 'md-' + _fingerprint(stableId + '|' + collision.toString());
       }
     }
 
