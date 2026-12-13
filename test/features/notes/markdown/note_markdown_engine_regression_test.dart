@@ -442,14 +442,8 @@ void main() {
       source.substring(paragraph!.range.start, paragraph.range.end),
       paragraph.rawSource,
     );
-    expect(
-      source.substring(strong!.range.start, strong.range.end),
-      'تنسيق',
-    );
-    expect(
-      source.substring(emphasis!.range.start, emphasis.range.end),
-      'مائل',
-    );
+    expect(source.substring(strong!.range.start, strong.range.end), 'تنسيق');
+    expect(source.substring(emphasis!.range.start, emphasis.range.end), 'مائل');
     expect(
       source.substring(link!.range.start, link.range.end),
       '[رابط](https://example.com)',
