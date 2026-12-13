@@ -2917,6 +2917,15 @@ class _SourceMapper {
     // order inside the already-matched blockquote. The returned range still
     // comes exclusively from the source-span parser; no token search or
     // estimated line range is introduced.
+    if (node is md.Element &&
+        node.tag.toLowerCase() == 'p' &&
+        parent.length > 20) {
+      print(
+        'SOURCE MAP DEBUG parent=${parent.start}..${parent.end} '
+        'quotes=${_locations.where((location) => location.type == 'blockquote').map((location) => '${location.range.start}..${location.range.end}').join(',')} '
+        'paragraphs=${_locations.where((location) => location.type == 'paragraph').map((location) => '${location.range.start}..${location.range.end}').join(',')}',
+      );
+    }
     if (node is md.Element && node.tag.toLowerCase() == 'p') {
       _SourceNodeLocation? blockquote;
       for (final location in _locations) {
