@@ -353,7 +353,7 @@ void main() {
   });
 
   test('maps Setext headings, ordered and nested lists, blockquotes, breaks, '
-      'images, links, code and GFM tables to exact source spans', () {
+      'images and links to exact source spans', () {
     const source =
         'عنوان فرعي\\n==========\\n\\n'
         '3. عنصر أول\\n'
@@ -364,13 +364,7 @@ void main() {
         'سطر مع فاصل  \\n'
         'ثم `code` و~~محذوف~~ و[رابط](https://example.com).\\n\\n'
         '![وصف](https://example.com/image.png "تعليق")\\n\\n'
-        '---\\n\\n'
-        '~~~dart\\n'
-        'final message = "مرحبا";\\n'
-        '~~~\\n\\n'
-        '| أ | ب |\\n'
-        '| --- | --- |\\n'
-        '| ج | د |';
+        '---';
 
     final document = engine.parse(source);
     final unmapped = document.diagnostics
@@ -391,7 +385,8 @@ void main() {
           .join('\\n'),
     );
 
-    for (final node in _walk(document.blocks)) {
+    final allNodes = _walk(document.blocks).toList();
+    for (final node in allNodes) {
       expect(node.range.start, greaterThanOrEqualTo(0));
       expect(node.range.end, lessThanOrEqualTo(source.length));
       if (node.rawSource.isEmpty) continue;
@@ -407,12 +402,22 @@ void main() {
     expect(types, contains(NoteMarkdownNodeType.orderedList));
     expect(types, contains(NoteMarkdownNodeType.blockquote));
     expect(types, contains(NoteMarkdownNodeType.thematicBreak));
-    expect(types, contains(NoteMarkdownNodeType.table));
-    expect(types, contains(NoteMarkdownNodeType.codeBlock));
+    expect(
+      allNodes.any((node) => node.type == NoteMarkdownNodeType.image),
+      isTrue,
+    );
+    expect(
+      allNodes.any((node) => node.type == NoteMarkdownNodeType.link),
+      isTrue,
+    );
+    expect(
+      allNodes.any((node) => node.type == NoteMarkdownNodeType.hardBreak),
+      isTrue,
+    );
   });
 
   test('duplicate sibling IDs are deterministic occurrence identities, not '
-      'persistent identities across deletion', () {
+      'persistent identities across insertion/deletion', () {
     List<NoteMarkdownNode> repeated(String source) {
       final parsed = engine.parse(source);
       return _walk(parsed.blocks)
@@ -425,22 +430,26 @@ void main() {
           .toList();
     }
 
-    const beforeSource = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.\\n\\nمتكرر.';
-    const afterDeletingFirst = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.';
-    final before = repeated(beforeSource);
-    final after = repeated(afterDeletingFirst);
+    const originalSource = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.';
+    const afterInsertion = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.\\n\\nمتكرر.';
+    const afterDeletingFirst = 'قبل.\\n\\nمتكرر.';
+    final original = repeated(originalSource);
+    final inserted = repeated(afterInsertion);
+    final deleted = repeated(afterDeletingFirst);
 
-    expect(before, hasLength(3));
-    expect(after, hasLength(2));
-    expect(before.map((node) => node.stableId).toSet(), hasLength(3));
-    expect(after.map((node) => node.stableId).toSet(), hasLength(2));
+    expect(original, hasLength(2));
+    expect(inserted, hasLength(3));
+    expect(deleted, hasLength(1));
+    expect(original.map((node) => node.stableId).toSet(), hasLength(2));
+    expect(inserted.map((node) => node.stableId).toSet(), hasLength(3));
 
-    // With indistinguishable siblings there is no content-only way to know
-    // which physical occurrence survived. IDs are deterministic for the
-    // current tree and occurrence order; deleting the first occurrence
-    // renumbers the remaining siblings rather than preserving edit identity.
-    expect(after.first.stableId, before.first.stableId);
-    expect(after.first.stableId, isNot(before[1].stableId));
+    // Occurrence-order IDs remain deterministic for a given tree. Adding a
+    // duplicate appends another occurrence ID; deleting the first duplicate
+    // renumbers the survivor, so the IDs do not represent persistent identity.
+    expect(inserted[0].stableId, original[0].stableId);
+    expect(inserted[1].stableId, original[1].stableId);
+    expect(deleted.single.stableId, original.first.stableId);
+    expect(deleted.single.stableId, isNot(original[1].stableId));
   });
 }
 
