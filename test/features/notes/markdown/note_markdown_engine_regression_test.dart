@@ -351,6 +351,7 @@ void main() {
       expect(tags, ['visible']);
     });
   });
+
   test(
     'maps Setext headings, ordered and nested lists, blockquotes, breaks, '
     'images, links, code and GFM tables to exact source spans',
@@ -430,7 +431,6 @@ void main() {
       expect(after.first.stableId, isNot(before[1].stableId));
     },
   );
-
 }
 
 Iterable<NoteMarkdownNode> _walk(List<NoteMarkdownNode> nodes) sync* {
