@@ -149,7 +149,7 @@ void main() {
       expect(document.state.selection.extentOffset, secondStart + 6);
       expect(
         document.state.composingRange,
-        const TextRange(start: secondStart + 7, end: secondStart + 15),
+        TextRange(start: secondStart + 7, end: secondStart + 15),
       );
       // Parent echo must not replace the live controller or replay the edit.
       expect(
