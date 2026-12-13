@@ -339,10 +339,11 @@ void main() {
       addTearDown(controller.dispose);
 
       controller.apply(
-        const NoteEditTransaction(
+        NoteEditTransaction(
           from: 1,
           to: 1,
           insert: 'X',
+          expectedRevision: controller.state.revision,
           invalidatedRanges: [
             NoteMarkdownSourceRange(1, 3),
             NoteMarkdownSourceRange(3, 6),
@@ -384,13 +385,34 @@ void main() {
         throwsStateError,
       );
       expect(controller.state.source, 'current');
+
+      controller.reset('restored');
+      expect(
+        () => controller.apply(
+          NoteEditTransaction(
+            from: 0,
+            to: 7,
+            insert: 'stale after reset',
+            expectedRevision: staleRevision,
+          ),
+        ),
+        throwsStateError,
+      );
+      expect(controller.state.source, 'restored');
     });
 
     test('expands edits that would split a combining grapheme', () {
       final controller = NoteMarkdownDocumentController(source: 'e\u0301x');
       addTearDown(controller.dispose);
 
-      controller.apply(const NoteEditTransaction(from: 1, to: 1, insert: 'Q'));
+      controller.apply(
+        NoteEditTransaction(
+          from: 1,
+          to: 1,
+          insert: 'Q',
+          expectedRevision: controller.state.revision,
+        ),
+      );
 
       expect(controller.state.source, 'Qx');
       expect(controller.undo(), isTrue);
@@ -477,7 +499,12 @@ void main() {
       addTearDown(controller.dispose);
 
       controller.apply(
-        const NoteEditTransaction(from: 5, to: 5, insert: ' draft'),
+        NoteEditTransaction(
+          from: 5,
+          to: 5,
+          insert: ' draft',
+          expectedRevision: controller.state.revision,
+        ),
       );
       expect(controller.state.isDirty, isTrue);
       final revision = controller.state.revision;
@@ -504,6 +531,7 @@ void main() {
               from: current.length,
               to: current.length,
               insert: index.toString(),
+              expectedRevision: controller.state.revision,
             ),
           );
         }
