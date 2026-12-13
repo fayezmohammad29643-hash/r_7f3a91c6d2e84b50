@@ -2917,27 +2917,35 @@ class _SourceMapper {
     // order inside the already-matched blockquote. The returned range still
     // comes exclusively from the source-span parser; no token search or
     // estimated line range is introduced.
-    if (node is md.Element &&
-        node.tag.toLowerCase() == 'p' &&
-        _locations.any(
-          (location) =>
-              location.type == 'blockquote' && location.range == parent,
-        )) {
-      final structuralKey =
-          parent.start.toString() +
-          ':' +
-          parent.end.toString() +
-          ':blockquote-p';
-      final structuralCursor =
-          _blockquoteParagraphCursors[structuralKey] ?? parent.start;
-      for (final candidate in _locations) {
-        if (candidate.type != 'paragraph' ||
-            candidate.range.start < structuralCursor ||
-            !_within(candidate.range, parent)) {
-          continue;
+    if (node is md.Element && node.tag.toLowerCase() == 'p') {
+      _SourceNodeLocation? blockquote;
+      for (final location in _locations) {
+        if (location.type == 'blockquote' &&
+            (_within(parent, location.range) ||
+                _within(location.range, parent))) {
+          blockquote = location;
+          break;
         }
-        _blockquoteParagraphCursors[structuralKey] = candidate.range.end;
-        return candidate;
+      }
+      if (blockquote != null) {
+        final structuralParent = blockquote.range;
+        final structuralKey =
+            structuralParent.start.toString() +
+            ':' +
+            structuralParent.end.toString() +
+            ':blockquote-p';
+        final structuralCursor =
+            _blockquoteParagraphCursors[structuralKey] ??
+            structuralParent.start;
+        for (final candidate in _locations) {
+          if (candidate.type != 'paragraph' ||
+              candidate.range.start < structuralCursor ||
+              !_within(candidate.range, structuralParent)) {
+            continue;
+          }
+          _blockquoteParagraphCursors[structuralKey] = candidate.range.end;
+          return candidate;
+        }
       }
     }
 
