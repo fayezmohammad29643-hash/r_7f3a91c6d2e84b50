@@ -19,6 +19,11 @@ This document records the repository inspection and the source-of-truth decision
 - Applies text edits through `NoteEditTransaction`. Flutter editing values are reduced to one grapheme-safe source edit before the same transaction path is used.
 - Rebuilds the full AST and derived state synchronously after each source edit in Phase 1. Incremental parsing remains Phase 2 work.
 
+`In-session edit route audit`
+- Screen-level formatting, line-prefix, insertion, link, find/replace, and attachment-reference removal actions all submit a complete `TextEditingValue` through `_applyBodyValue`, which calls `NoteMarkdownDocumentController.applyTextEditingValue`.
+- The live editor's local `replaceRange` only updates its temporary active-block adapter; its listener emits the complete source value back through the same screen callback. `TextInputFormatter` results also return through that adapter callback.
+- Undo/redo restore through controller history and `NoteEditTransaction`. The two `reset` call sites are document loading and a confirmed persisted-revision restore; selection-only updates do not change source text.
+
 `NoteMarkdownEngine`
 - Keeps `package:markdown` with the GitHub Flavored Markdown extension set as the semantic parser, preserving the existing Observant normalization and rendering behavior.
 - Uses `package:dart_markdown` as a source-location parser. Its AST exposes source-span start/end offsets for block and inline nodes.
