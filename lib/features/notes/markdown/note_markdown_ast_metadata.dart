@@ -126,8 +126,13 @@ class NoteMarkdownAstMetadata {
     NoteMarkdownSourceRange range,
     String source,
   ) =>
-      type.name + '|' + range.start.toString() + '|' + range.end.toString() +
-      '|' + _fingerprint(source.substring(range.start, range.end));
+      type.name +
+      '|' +
+      range.start.toString() +
+      '|' +
+      range.end.toString() +
+      '|' +
+      _fingerprint(source.substring(range.start, range.end));
 
   static List<NoteMarkdownNode> _annotateSiblings(
     String source,
@@ -176,15 +181,21 @@ class NoteMarkdownAstMetadata {
     );
     final identityKey = _identityKey(node.type, range, source);
     final retainedId = previousStableIds[identityKey];
-    var stableId = retainedId ??
+    var stableId =
+        retainedId ??
         'md-' +
             _fingerprint(
               parentStableId + '|' + signature + '|' + occurrence.toString(),
             );
     if (retainedId == null && !usedStableIds.add(stableId)) {
-      stableId = 'md-' +
+      stableId =
+          'md-' +
           _fingerprint(
-            stableId + '|' + range.start.toString() + '|' + range.end.toString(),
+            stableId +
+                '|' +
+                range.start.toString() +
+                '|' +
+                range.end.toString(),
           );
       var collision = 0;
       while (!usedStableIds.add(stableId)) {
