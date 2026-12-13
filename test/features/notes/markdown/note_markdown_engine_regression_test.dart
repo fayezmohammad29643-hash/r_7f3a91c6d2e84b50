@@ -355,15 +355,15 @@ void main() {
   test('maps Setext headings, ordered and nested lists, blockquotes, breaks, '
       'images and links to exact source spans', () {
     const source =
-        'عنوان فرعي\\n==========\\n\\n'
-        '3. عنصر أول\\n'
-        '4. عنصر ثانٍ\\n'
-        '   - عنصر متداخل\\n\\n'
-        '> اقتباس مع **تنسيق**\\n'
-        '> سطر ثانٍ\\n\\n'
-        'سطر مع فاصل  \\n'
-        'ثم `code` و~~محذوف~~ و[رابط](https://example.com).\\n\\n'
-        '![وصف](https://example.com/image.png "تعليق")\\n\\n'
+        'عنوان فرعي\n==========\n\n'
+        '3. عنصر أول\n'
+        '4. عنصر ثانٍ\n'
+        '   - عنصر متداخل\n\n'
+        '> اقتباس مع **تنسيق**\n'
+        '> سطر ثانٍ\n\n'
+        'سطر مع فاصل  \n'
+        'ثم `code` و~~محذوف~~ و[رابط](https://example.com).\n\n'
+        '![وصف](https://example.com/image.png "تعليق")\n\n'
         '---';
 
     final document = engine.parse(source);
@@ -382,7 +382,7 @@ void main() {
                 ': ' +
                 source.substring(diagnostic.range.start, diagnostic.range.end),
           )
-          .join('\\n'),
+          .join('\n'),
     );
 
     final allNodes = _walk(document.blocks).toList();
@@ -430,9 +430,9 @@ void main() {
           .toList();
     }
 
-    const originalSource = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.';
-    const afterInsertion = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.\\n\\nمتكرر.';
-    const afterDeletingFirst = 'قبل.\\n\\nمتكرر.';
+    const originalSource = 'قبل.\n\nمتكرر.\n\nمتكرر.';
+    const afterInsertion = 'قبل.\n\nمتكرر.\n\nمتكرر.\n\nمتكرر.';
+    const afterDeletingFirst = 'قبل.\n\nمتكرر.';
     final original = repeated(originalSource);
     final inserted = repeated(afterInsertion);
     final deleted = repeated(afterDeletingFirst);
