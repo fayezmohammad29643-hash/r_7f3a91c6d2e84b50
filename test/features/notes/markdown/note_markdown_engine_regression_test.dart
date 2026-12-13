@@ -415,29 +415,53 @@ void main() {
     );
   });
 
-  test('fails closed for multiline blockquote child spans it cannot align', () {
-    const source = '> اقتباس مع **تنسيق**\n> سطر ثانٍ';
-    final document = engine.parse(source);
-    final quote = _findNode(document.blocks, NoteMarkdownNodeType.blockquote);
-    final unmapped = document.diagnostics
-        .where(
-          (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
-        )
-        .toList();
+  test(
+    'maps multiline blockquote paragraphs with continuation markers and nested formatting',
+    () {
+      const source =
+          '> اقتباس مع **تنسيق**\\n'
+          '> سطر ثانٍ مع *مائل*.\\n'
+          '> سطر ثالث مع [رابط](https://example.com)';
 
-    expect(quote, isNotNull);
-    expect(unmapped, hasLength(1));
-    expect(
-      unmapped.single.range.start,
-      greaterThanOrEqualTo(quote!.range.start),
-    );
-    expect(unmapped.single.range.end, lessThanOrEqualTo(quote.range.end));
-    expect(quote.rawSource, source);
-    expect(
-      source.substring(quote.range.start, quote.range.end),
-      quote.rawSource,
-    );
-  });
+      final document = engine.parse(source);
+      final quote = _findNode(document.blocks, NoteMarkdownNodeType.blockquote);
+      final paragraphs = _walk(document.blocks)
+          .where((node) => node.type == NoteMarkdownNodeType.paragraph)
+          .toList();
+      final strong = _findNode(document.blocks, NoteMarkdownNodeType.strong);
+      final emphasis = _findNode(document.blocks, NoteMarkdownNodeType.emphasis);
+      final link = _findNode(document.blocks, NoteMarkdownNodeType.link);
+
+      expect(quote, isNotNull);
+      expect(paragraphs, hasLength(1));
+      expect(strong, isNotNull);
+      expect(emphasis, isNotNull);
+      expect(link, isNotNull);
+      expect(
+        document.diagnostics.where(
+          (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
+        ),
+        isEmpty,
+      );
+
+      for (final node in [quote!, paragraphs.single, strong!, emphasis!, link!]) {
+        expect(node.range.start, greaterThanOrEqualTo(quote.range.start));
+        expect(node.range.end, lessThanOrEqualTo(quote.range.end));
+        if (node.rawSource.isNotEmpty) {
+          expect(
+            source.substring(node.range.start, node.range.end),
+            node.rawSource,
+          );
+        }
+      }
+      expect(source.substring(strong!.range.start, strong.range.end), 'تنسيق');
+      expect(source.substring(emphasis!.range.start, emphasis.range.end), 'مائل');
+      expect(
+        source.substring(link!.range.start, link.range.end),
+        '[رابط](https://example.com)',
+      );
+    },
+  );
 
   test('duplicate sibling IDs are deterministic occurrence identities, not '
       'persistent identities across insertion/deletion', () {

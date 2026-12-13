@@ -2823,6 +2823,7 @@ class _SourceMapper {
   final String source;
   final List<_SourceNodeLocation> _locations = [];
   final Map<String, int> _siblingCursors = {};
+  final Map<String, int> _blockquoteParagraphCursors = {};
   final Map<String, int> _destinationCursors = {};
   final List<NoteMarkdownSourceRange> unmappedRanges = [];
 
@@ -2904,6 +2905,35 @@ class _SourceMapper {
       }
       if (candidate.textContent == text) {
         _siblingCursors[key] = candidate.range.end;
+        return candidate;
+      }
+    }
+
+    // The semantic and source-span parsers can expose different inline
+    // textContent for a multi-line blockquote paragraph: one parser strips
+    // quote continuation markers and nested Markdown delimiters while the
+    // other retains them in its source-oriented node text. In that narrowly
+    // scoped case, align paragraph nodes by their parser-authored structural
+    // order inside the already-matched blockquote. The returned range still
+    // comes exclusively from the source-span parser; no token search or
+    // estimated line range is introduced.
+    if (node is md.Element &&
+        node.tag.toLowerCase() == 'p' &&
+        _locations.any(
+          (location) =>
+              location.type == 'blockquote' && location.range == parent,
+        )) {
+      final structuralKey =
+          parent.start.toString() + ':' + parent.end.toString() + ':blockquote-p';
+      final structuralCursor =
+          _blockquoteParagraphCursors[structuralKey] ?? parent.start;
+      for (final candidate in _locations) {
+        if (candidate.type != 'paragraph' ||
+            candidate.range.start < structuralCursor ||
+            !_within(candidate.range, parent)) {
+          continue;
+        }
+        _blockquoteParagraphCursors[structuralKey] = candidate.range.end;
         return candidate;
       }
     }

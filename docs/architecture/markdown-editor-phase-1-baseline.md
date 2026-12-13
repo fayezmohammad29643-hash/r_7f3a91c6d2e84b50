@@ -37,9 +37,9 @@ The current application parser remains authoritative for semantic Markdown and a
 
 - It parses the same prepared source and supplies UTF-16 source spans for syntax nodes.
 - Its nodes are not rendered, serialized, stored, or used as an alternative content model.
-- Semantic nodes are aligned by type and text content within the already-matched parent source range. Repeated text is disambiguated by a per-sibling cursor.
+- Semantic nodes are aligned by type and text content within the already-matched parent source range. Repeated text is disambiguated by a per-sibling cursor. Multi-line blockquote paragraph children have a structural-order fallback scoped to the matched blockquote parent; inline nodes remain content-verified.
 - A failed alignment does not fall back to a token guess or line expansion. The enclosing range is retained and a `markdown-source-range-unmapped` error diagnostic is emitted.
-- Known limitation: a multi-line blockquote with explicit continuation lines and nested formatting can fail child-paragraph alignment between the two parser ASTs. The mapper emits the diagnostic and retains the enclosing blockquote content range; descendant offsets in that case are not claimed to be exact.
+- Multi-line blockquotes with explicit continuation markers use a narrowly scoped structural fallback for paragraph children when parser text content differs because of quote prefixes or nested Markdown delimiters. The paragraph order is matched only inside an already-matched blockquote, and every returned range still comes from `package:dart_markdown` source spans. Inline descendants continue to require exact node/content alignment or an exact literal match; ambiguous cases remain fail-closed and emit `markdown-source-range-unmapped`.
 - The two-parser approach deliberately preserves existing Observant behavior at the cost of a second synchronous parse in Phase 1. This is a correctness-first adapter; future parser consolidation must keep the same source-range regression contract and must not be confused with Phase 2 incremental parsing.
 
 `NoteMarkdownAstMetadata`
