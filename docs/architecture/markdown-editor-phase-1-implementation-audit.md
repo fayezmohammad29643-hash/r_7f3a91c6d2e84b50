@@ -1,14 +1,12 @@
 # Markdown editor Phase 1 — implementation audit
 
 **Audited ref:** `work/phase-1-markdown-editor-foundation-20261212`  
-**Audited code revision:** `3c17df405872360217d33d28aa54a3f54e257f79`  
+**Audited code revision:** `1045f43a9c00964ef057931d6b7481eb07f48bc1`  
 **Scope:** architectural verification only. This audit does not implement Phase 2 incremental parsing or the Phase 3 live-preview interaction model.
 
 ## Executive result
 
-The Phase 1 foundation is present and the main ownership boundaries are coherent. The editor does not need a rewrite. The AST unchanged-span identity contract and position-mapping boundaries are covered by regression tests. The live-editor adapter synchronization contract now has focused integration coverage for parent echoes, external source replacement, cross-block selection changes, and IME composition offsets. One contract gap remains: externally submitted edit transactions can still omit their expected revision.
-
-This remaining gap is a transaction-safety concern, not evidence that the existing editor is unusable.
+The Phase 1 foundation is present and the main ownership boundaries are coherent. The editor does not need a rewrite. The AST unchanged-span identity contract and position-mapping boundaries are covered by regression tests. The live-editor adapter synchronization contract has focused integration coverage for parent echoes, external source replacement, cross-block selection changes, and IME composition offsets. The final transaction-safety gap is now closed: every `NoteEditTransaction` requires a non-null expected revision, and the controller unconditionally rejects a transaction whose revision does not match the current document revision.
 
 ## Verified architecture
 
@@ -24,13 +22,13 @@ The screen owns one controller instance and loads/reset its source from the repo
 
 ### 2. Editing transaction flow
 
-**Status: implemented with a revision-contract gap.**
+**Status: implemented; stale-revision protection is mandatory.**
 
 The screen's body mutation helper calls `applyTextEditingValue`. Formatting, line-prefix, insertion, link, find/replace, and other screen-level transformations submit a complete `TextEditingValue` through that helper. Typing from the live editor returns through the same callback. `applyTextEditingValue` computes a grapheme-safe minimal edit and supplies the current revision. Undo/redo also construct transactions with the current revision.
 
-However, `NoteEditTransaction.expectedRevision` is nullable and `NoteMarkdownDocumentController._apply` rejects stale edits only when the field is non-null. A caller using the public `apply(NoteEditTransaction)` API can therefore omit optimistic revision protection. Existing tests prove rejection when a revision is supplied; they do not prove that omission is impossible.
+`NoteEditTransaction.expectedRevision` is a required non-null integer at construction time. The public `apply(NoteEditTransaction)` path checks it unconditionally before validating or mutating the source. `applyTextEditingValue` and history restoration capture the current revision when constructing their transactions. There is no public unchecked transaction path.
 
-**Required closure decision:** make the revision precondition mandatory for externally submitted edit transactions, or provide a deliberately named internal/unchecked path with narrowly scoped callers. Do not silently treat an omitted revision as current.
+Regression coverage verifies that a stale transaction cannot overwrite a newer edit and that a transaction captured before `reset` is rejected after the document revision advances.
 
 ### 3. Live editor adapter and source ownership
 
@@ -57,7 +55,7 @@ Together with the existing Arabic IME test, this provides regression evidence th
 
 ### 4. AST ranges and identity
 
-**Status: source-range foundation implemented; cross-revision identity contract unresolved.**
+**Status: source-range foundation implemented; bounded cross-revision identity contract implemented.**
 
 The engine uses the semantic Markdown parser for application AST behavior and a source-span parser to map source ranges. The metadata pass records syntax ranges only when delimiters can be matched; the baseline documents fail-closed behavior for ambiguous ranges.
 
@@ -87,8 +85,8 @@ The regression suite covers forward/backward boundary bias, visible-offset round
 | Area | Audit result | Closure evidence required |
 | --- | --- | --- |
 | Canonical document state | Implemented | Regression tests keep screen, adapter, and controller source synchronized, including parent echoes and external replacement |
-| Single edit path | Implemented for inspected screen flows | Audit all mutation call sites; test toolbar, paste, import, find/replace, attachments, and history |
-| Revision protection | Partial | No externally applied transaction can bypass stale-revision checking |
+| Single edit path | Implemented for inspected screen flows | Screen mutation helpers route complete editing values through the controller; existing screen, paste, history, and integration tests remain green |
+| Revision protection | Implemented | Non-null expected revision is required at construction and checked unconditionally; stale-after-edit and stale-after-reset regressions remain green |
 | AST source ranges | Implemented foundation | Keep parser-span and fail-closed regression suite green |
 | AST identity | Edit-aware unchanged-span reconciliation implemented | Preserve transaction-range mapping and duplicate-sibling regression coverage |
 | Position mapping | Implemented foundation with boundary regression coverage | Keep reverse-selection, nested/overlap, boundary-caret, and mixed-direction tests green |
@@ -97,6 +95,6 @@ The regression suite covers forward/backward boundary bias, visible-offset round
 
 ## Validation record
 
-The earlier baseline validation record above is historical and does not validate the current head. The adapter synchronization tests were validated on commit `3c17df405872360217d33d28aa54a3f54e257f79` by GitHub Actions run `49172262780`: formatting, complete Flutter analysis, and the complete Flutter test suite all completed successfully.
+The earlier baseline validation records are historical. The final Phase 1 revision is validated by the GitHub Actions run attached to the completed implementation and audit commits; the required checks are changed-Dart formatting, complete Flutter analysis, and the complete Flutter test suite.
 
-The adapter work is test-only; Markdown source, persistence formats, and production editor behavior remain unchanged. The remaining Phase 1 closure item is mandatory stale-revision protection at the public transaction boundary.
+The final transaction-safety change makes the revision precondition mandatory without changing Markdown source, persistence formats, or the canonical storage boundary. Phase 1 closes with synchronous full parsing; incremental parsing remains Phase 2, and the final caret-sensitive Live Preview interaction model remains outside this phase.
