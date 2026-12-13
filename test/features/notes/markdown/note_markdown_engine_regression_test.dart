@@ -416,8 +416,8 @@ void main() {
   });
 
   test(
-    'maps multiline blockquote paragraphs with continuation markers and nested '
-    'formatting',
+    'maps multiline blockquote paragraphs with continuation markers and '
+    'nested formatting',
     () {
       const source =
           '> اقتباس مع **تنسيق**\\n'
