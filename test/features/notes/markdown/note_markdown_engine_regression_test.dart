@@ -494,12 +494,8 @@ void main() {
         hasLength(2),
       );
 
-      const prefixedSource =
-          'مقدمة جديدة.\n\nقبل.\n\nمتكرر.\n\nمتكرر.';
-      final prefixed = engine.parse(
-        prefixedSource,
-        previousDocument: original,
-      );
+      const prefixedSource = 'مقدمة جديدة.\n\nقبل.\n\nمتكرر.\n\nمتكرر.';
+      final prefixed = engine.parse(prefixedSource, previousDocument: original);
       final prefixedDuplicates = repeated(prefixed);
       expect(prefixedDuplicates, hasLength(2));
       expect(
@@ -546,10 +542,7 @@ void main() {
     const originalSource = 'قبل.\n\nمتكرر.';
     final original = engine.parse(originalSource);
     const changedSource = 'قبل.\n\nمختلف.';
-    final changed = engine.parse(
-      changedSource,
-      previousDocument: original,
-    );
+    final changed = engine.parse(changedSource, previousDocument: original);
 
     final before = _walk(original.blocks).singleWhere(
       (node) =>
