@@ -38,6 +38,7 @@ The current application parser remains authoritative for semantic Markdown and a
 
 `NoteMarkdownAstMetadata`
 - Adds deterministic, transient node identities.
+- Identity contract: IDs are deterministic within a parsed tree and are derived from parent identity, node type/content fingerprint, and occurrence order among equal siblings. They are not durable IDs and are not guaranteed to track a particular indistinguishable node across insertions/deletions. Inserting or deleting an identical sibling can renumber later occurrences; consumers must not persist these IDs or treat them as edit-stable identity. Cross-revision reconciliation requires an explicit old/new tree matching strategy and is outside this Phase 1 contract.
 - Records syntax spans only where a literal source marker can be positively matched and bounded in the original source. Nested delimiters are assigned without claiming already-allocated parent markers.
 - Uses a fail-closed rule: when a delimiter pair or source position is ambiguous, it leaves that syntax visible instead of hiding an estimated range. Syntax metadata is not a source rewrite and is not persisted.
 
