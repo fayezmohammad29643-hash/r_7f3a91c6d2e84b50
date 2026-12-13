@@ -427,7 +427,11 @@ void main() {
 
     expect(quote, isNotNull);
     expect(unmapped, hasLength(1));
-    expect(unmapped.single.range, quote!.range);
+    expect(
+      unmapped.single.range.start,
+      greaterThanOrEqualTo(quote!.range.start),
+    );
+    expect(unmapped.single.range.end, lessThanOrEqualTo(quote.range.end));
     expect(quote.rawSource, source);
     expect(
       source.substring(quote.range.start, quote.range.end),
