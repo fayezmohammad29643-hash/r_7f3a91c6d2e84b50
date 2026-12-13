@@ -139,27 +139,27 @@ void main() {
     test(
       'normalizes nested, overlapping, adjacent and clipped hidden ranges',
       () {
-      const source = '0123456789';
-      final map = NoteMarkdownPositionMap(
-        source: source,
-        hiddenRanges: const [
-          NoteMarkdownSourceRange(3, 5),
-          NoteMarkdownSourceRange(2, 7),
-          NoteMarkdownSourceRange(6, 9),
-          NoteMarkdownSourceRange(9, 14),
-          NoteMarkdownSourceRange(-4, 1),
-        ],
-      );
-
-      expect(map.hiddenRanges, [
-        const NoteMarkdownSourceRange(0, 1),
-        const NoteMarkdownSourceRange(2, 10),
-      ]);
-      expect(map.displayText, '1');
-      expect(map.sourceToDisplay(-10), 0);
-      expect(map.sourceToDisplay(100), map.displayText.length);
-      expect(map.displayToSource(-10), 1);
-      expect(map.displayToSource(100), source.length);
+        const source = '0123456789';
+        final map = NoteMarkdownPositionMap(
+          source: source,
+          hiddenRanges: const [
+            NoteMarkdownSourceRange(3, 5),
+            NoteMarkdownSourceRange(2, 7),
+            NoteMarkdownSourceRange(6, 9),
+            NoteMarkdownSourceRange(9, 14),
+            NoteMarkdownSourceRange(-4, 1),
+          ],
+        );
+  
+        expect(map.hiddenRanges, [
+          const NoteMarkdownSourceRange(0, 1),
+          const NoteMarkdownSourceRange(2, 10),
+        ]);
+        expect(map.displayText, '1');
+        expect(map.sourceToDisplay(-10), 0);
+        expect(map.sourceToDisplay(100), map.displayText.length);
+        expect(map.displayToSource(-10), 1);
+        expect(map.displayToSource(100), source.length);
       },
     );
 
