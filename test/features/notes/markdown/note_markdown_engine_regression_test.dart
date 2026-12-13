@@ -359,8 +359,7 @@ void main() {
         '3. عنصر أول\n'
         '4. عنصر ثانٍ\n'
         '   - عنصر متداخل\n\n'
-        '> اقتباس مع **تنسيق**\n'
-        '> سطر ثانٍ\n\n'
+        '> اقتباس مع **تنسيق**\n\n'
         'سطر مع فاصل  \n'
         'ثم `code` و~~محذوف~~ و[رابط](https://example.com).\n\n'
         '![وصف](https://example.com/image.png "تعليق")\n\n'
@@ -417,7 +416,7 @@ void main() {
   });
 
   test('fails closed for multiline blockquote child spans it cannot align', () {
-    const source = '> اقتباس مع **تنسيق**\\n> سطر ثانٍ';
+    const source = '> اقتباس مع **تنسيق**\n> سطر ثانٍ';
     final document = engine.parse(source);
     final quote = _findNode(document.blocks, NoteMarkdownNodeType.blockquote);
     final unmapped = document.diagnostics
