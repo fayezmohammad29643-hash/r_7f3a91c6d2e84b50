@@ -864,19 +864,7 @@ class NoteMarkdownEngine {
     List<NoteMarkdownDiagnostic> diagnostics,
   ) {
     final result = <NoteMarkdownNode>[];
-    final isDebugQuote =
-        parentRange.length > 50 &&
-        source.substring(parentRange.start, parentRange.end).contains('اقتباس');
-    if (isDebugQuote) {
-      print('QUOTE SOURCE NODES: ' + mapper.debugSummary(parentRange));
-    }
     for (final node in nodes) {
-      if (isDebugQuote) {
-        print(
-          'QUOTE SEMANTIC CHILD: ${node.runtimeType} '
-          '${node is md.Element ? node.tag : node.textContent}',
-        );
-      }
       if (node is md.Text) {
         final range = mapper.inlineRange(node, parentRange);
         result.addAll(_parseInlineText(node.text, range, source, diagnostics));
@@ -2962,6 +2950,52 @@ class _SourceMapper {
     }
 
     if (allowTextContentFallback && text.isNotEmpty) {
+      if (node is md.Text) {
+        _SourceNodeLocation? blockquote;
+        for (final location in _locations) {
+          if (location.type == 'blockquote' &&
+              (_within(parent, location.range) ||
+                  _within(location.range, parent))) {
+            blockquote = location;
+            break;
+          }
+        }
+        if (blockquote != null) {
+          var accumulated = '';
+          var fragmentStart = -1;
+          var fragmentEnd = -1;
+          final fragmentCursor = _siblingCursors[key] ?? parent.start;
+          for (final candidate in _locations) {
+            if (candidate.type != 'text' ||
+                candidate.range.start < fragmentCursor ||
+                !_within(candidate.range, parent)) {
+              continue;
+            }
+            final next = accumulated + candidate.textContent;
+            if (!text.startsWith(next)) {
+              if (accumulated.isNotEmpty) break;
+              continue;
+            }
+            if (fragmentStart < 0) fragmentStart = candidate.range.start;
+            fragmentEnd = candidate.range.end;
+            accumulated = next;
+            if (accumulated == text) {
+              _siblingCursors[key] = fragmentEnd;
+              final range = NoteMarkdownSourceRange(
+                fragmentStart,
+                fragmentEnd,
+              );
+              return _SourceNodeLocation(
+                node: null,
+                range: range,
+                contentRange: range,
+                type: 'text',
+              );
+            }
+          }
+        }
+      }
+
       for (final candidate in _locations) {
         if (candidate.range.start < parent.start ||
             !_within(candidate.range, parent) ||
@@ -3009,21 +3043,6 @@ class _SourceMapper {
     }
 
     return null;
-  }
-
-  String debugSummary(NoteMarkdownSourceRange range) {
-    return _locations
-        .where(
-          (location) =>
-              location.range.overlaps(range) ||
-              _within(location.range, range) ||
-              _within(range, location.range),
-        )
-        .map(
-          (location) =>
-              '${location.type}:${location.range.start}-${location.range.end}:${location.textContent}',
-        )
-        .join(' | ');
   }
 
   void _recordUnmapped(NoteMarkdownSourceRange parent) {
