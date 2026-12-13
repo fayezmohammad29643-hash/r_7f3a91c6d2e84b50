@@ -416,6 +416,26 @@ void main() {
     );
   });
 
+  test('fails closed for multiline blockquote child spans it cannot align', () {
+    const source = '> اقتباس مع **تنسيق**\\n> سطر ثانٍ';
+    final document = engine.parse(source);
+    final quote = _findNode(document.blocks, NoteMarkdownNodeType.blockquote);
+    final unmapped = document.diagnostics
+        .where(
+          (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
+        )
+        .toList();
+
+    expect(quote, isNotNull);
+    expect(unmapped, hasLength(1));
+    expect(unmapped.single.range, quote!.range);
+    expect(quote.rawSource, source);
+    expect(
+      source.substring(quote.range.start, quote.range.end),
+      quote.rawSource,
+    );
+  });
+
   test('duplicate sibling IDs are deterministic occurrence identities, not '
       'persistent identities across insertion/deletion', () {
     List<NoteMarkdownNode> repeated(String source) {
