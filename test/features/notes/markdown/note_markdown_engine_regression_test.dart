@@ -417,8 +417,8 @@ void main() {
 
   test('maps multiline blockquote paragraph ranges exactly', () {
     const source =
-        '> اقتباس مع **تنسيق**\\n'
-        '> سطر ثانٍ مع *مائل*.\\n'
+        '> اقتباس مع **تنسيق**\n'
+        '> سطر ثانٍ مع *مائل*.\n'
         '> سطر ثالث مع [رابط](https://example.com)';
     final document = engine.parse(source);
     final quote = _findNode(document.blocks, NoteMarkdownNodeType.blockquote);
