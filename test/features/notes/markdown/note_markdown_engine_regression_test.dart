@@ -540,7 +540,8 @@ void main() {
           changed.source.substring(node.range.start, node.range.end) == 'مختلف.',
     );
     expect(after.stableId, isNot(before.stableId));
-  });}
+  });
+}
 
 Iterable<NoteMarkdownNode> _walk(List<NoteMarkdownNode> nodes) sync* {
   for (final node in nodes) {
