@@ -186,5 +186,4 @@ void main() {
       expect(document.state.source, replacement);
     },
   );
-
 }
