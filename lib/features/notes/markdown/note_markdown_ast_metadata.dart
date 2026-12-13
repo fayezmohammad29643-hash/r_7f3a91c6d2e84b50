@@ -17,11 +17,15 @@ class NoteMarkdownAstMetadata {
     List<NoteMarkdownNode> nodes, {
     String? previousSource,
     List<NoteMarkdownNode> previousNodes = const [],
+    NoteMarkdownSourceRange? previousEditRange,
+    int? insertedLength,
   }) {
     final previousIds = _previousStableIds(
       source,
       previousSource,
       previousNodes,
+      previousEditRange: previousEditRange,
+      insertedLength: insertedLength,
     );
     final usedStableIds = <String>{...previousIds.values};
     return _annotateSiblings(
@@ -36,13 +40,15 @@ class NoteMarkdownAstMetadata {
   }
 
   /// Carries identities only for nodes whose complete source span is outside
-  /// the single changed interval. Mapping by the translated source range (not
-  /// occurrence order) distinguishes identical sibling nodes.
+  /// the changed interval. When the editor supplies the transaction range,
+  /// identical siblings are mapped without relying on occurrence order.
   static Map<String, String> _previousStableIds(
     String source,
     String? previousSource,
-    List<NoteMarkdownNode> previousNodes,
-  ) {
+    List<NoteMarkdownNode> previousNodes, {
+    NoteMarkdownSourceRange? previousEditRange,
+    int? insertedLength,
+  }) {
     if (previousSource == null || previousNodes.isEmpty) return const {};
 
     var prefix = 0;
@@ -62,15 +68,18 @@ class NoteMarkdownAstMetadata {
       suffix++;
     }
 
-    final oldEditEnd = previousSource.length - suffix;
-    final delta = source.length - previousSource.length;
+    final oldEditStart = previousEditRange?.start ?? prefix;
+    final oldEditEnd = previousEditRange?.end ?? previousSource.length - suffix;
+    final delta = previousEditRange == null
+        ? source.length - previousSource.length
+        : (insertedLength ?? 0) - previousEditRange.length;
     final matches = <String, String>{};
 
     void visit(List<NoteMarkdownNode> nodes) {
       for (final node in nodes) {
         final range = node.range;
         final NoteMarkdownSourceRange? mapped;
-        if (range.end <= prefix) {
+        if (range.end <= oldEditStart) {
           mapped = range;
         } else if (range.start >= oldEditEnd) {
           mapped = NoteMarkdownSourceRange(
