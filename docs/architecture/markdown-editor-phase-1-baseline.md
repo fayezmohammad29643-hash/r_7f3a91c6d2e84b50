@@ -34,6 +34,7 @@ The current application parser remains authoritative for semantic Markdown and a
 - Its nodes are not rendered, serialized, stored, or used as an alternative content model.
 - Semantic nodes are aligned by type and text content within the already-matched parent source range. Repeated text is disambiguated by a per-sibling cursor.
 - A failed alignment does not fall back to a token guess or line expansion. The enclosing range is retained and a `markdown-source-range-unmapped` error diagnostic is emitted.
+- Known limitation: a multi-line blockquote with explicit continuation lines and nested formatting can fail child-paragraph alignment between the two parser ASTs. The mapper emits the diagnostic and retains the enclosing blockquote range; descendant offsets in that case are not claimed to be exact.
 - The two-parser approach deliberately preserves existing Observant behavior at the cost of a second synchronous parse in Phase 1. This is a correctness-first adapter; future parser consolidation must keep the same source-range regression contract and must not be confused with Phase 2 incremental parsing.
 
 `NoteMarkdownAstMetadata`
