@@ -66,11 +66,11 @@ The guarantee is intentionally bounded: identity is preserved only when the comp
 
 ### 5. Selection, caret, composition, and position mapping
 
-**Status: implemented foundation; boundary coverage remains.**
+**Status: implemented foundation; targeted boundary coverage added.**
 
 Selections and composing ranges are stored in source-space UTF-16 offsets. The controller normalizes them to grapheme boundaries. The live editor translates active-range local offsets to full-source offsets. The position map provides source/display conversion with explicit boundary bias.
 
-Existing tests cover forward/backward boundary bias, visible-offset round trips, directional selections, Arabic combining marks, emoji modifiers, ZWJ sequences, and source-space composition. Additional tests should exercise reverse selections, adjacent and overlapping hidden syntax ranges, nested syntax boundaries, mixed RTL/LTR text around hidden markers, and caret transitions at block start/end boundaries.
+The regression suite covers forward/backward boundary bias, visible-offset round trips, directional and reverse selections, nested/overlapping/adjacent hidden syntax ranges, mixed RTL/LTR text around hidden markers, caret and composing-range conversion at display boundaries, Arabic combining marks, emoji modifiers, ZWJ sequences, and source-space composition. These tests validate the position-map contract; they do not claim that final caret-sensitive Live Preview UX has shipped.
 
 ## Scope boundaries
 
@@ -88,7 +88,7 @@ Existing tests cover forward/backward boundary bias, visible-offset round trips,
 | Revision protection | Partial | No externally applied transaction can bypass stale-revision checking |
 | AST source ranges | Implemented foundation | Keep parser-span and fail-closed regression suite green |
 | AST identity | Edit-aware unchanged-span reconciliation implemented | Preserve transaction-range mapping and duplicate-sibling regression coverage |
-| Position mapping | Implemented foundation | Add boundary, reverse-selection, nested/overlap, and mixed-direction tests |
+| Position mapping | Implemented foundation with boundary regression coverage | Keep reverse-selection, nested/overlap, boundary-caret, and mixed-direction tests green |
 | Persistence and autosave | Existing integration present | Keep save, conflict, retry, and dirty-state tests green |
 | CI coverage | Needs trigger correction | Changes to screen/integration/autosave tests and this audit doc must trigger Phase 1 validation |
 
