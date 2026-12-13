@@ -469,7 +469,9 @@ void main() {
     expect(linkSyntax, contains('](https://example.com)'));
   });
 
-  test('preserves duplicate sibling identity across edits before and between them', () {
+  test(
+    'preserves duplicate sibling identity across edits before and between them',
+    () {
     List<NoteMarkdownNode> repeated(NoteMarkdownDocument document) {
       return _walk(document.blocks)
           .where(
@@ -483,7 +485,7 @@ void main() {
           .toList();
     }
 
-    const originalSource = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.';
+    const originalSource = 'قبل.\n\nمتكرر.\n\nمتكرر.';
     final original = engine.parse(originalSource);
     final originalDuplicates = repeated(original);
     expect(originalDuplicates, hasLength(2));
@@ -492,7 +494,7 @@ void main() {
       hasLength(2),
     );
 
-    const prefixedSource = 'مقدمة جديدة.\\n\\nقبل.\\n\\nمتكرر.\\n\\nمتكرر.';
+    const prefixedSource = 'مقدمة جديدة.\n\nقبل.\n\nمتكرر.\n\nمتكرر.';
     final prefixed = engine.parse(
       prefixedSource,
       previousDocument: original,
@@ -504,7 +506,7 @@ void main() {
       originalDuplicates.map((node) => node.stableId),
     );
 
-    const insertedBetween = 'مقدمة جديدة.\\n\\nقبل.\\n\\nمتكرر.\\n\\nإضافة.\\n\\nمتكرر.';
+    const insertedBetween = 'مقدمة جديدة.\n\nقبل.\n\nمتكرر.\n\nإضافة.\n\nمتكرر.';
     final withMiddleInsertion = engine.parse(
       insertedBetween,
       previousDocument: prefixed,
@@ -537,10 +539,10 @@ void main() {
     );
   });
 
-  test('does not retain an identity when its own source span is edited', () {
-    const originalSource = 'قبل.\\n\\nمتكرر.';
+  test('does not retain identity when its own source span is edited', () {
+    const originalSource = 'قبل.\n\nمتكرر.';
     final original = engine.parse(originalSource);
-    const changedSource = 'قبل.\\n\\nمختلف.';
+    const changedSource = 'قبل.\n\nمختلف.';
     final changed = engine.parse(
       changedSource,
       previousDocument: original,
