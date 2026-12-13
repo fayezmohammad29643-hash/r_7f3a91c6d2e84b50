@@ -420,8 +420,8 @@ void main() {
     'nested formatting',
     () {
       const source =
-          '> اقتباس مع **تنسيق**\\n'
-          '> سطر ثانٍ مع *مائل*.\\n'
+          '> اقتباس مع **تنسيق**\n'
+          '> سطر ثانٍ مع *مائل*.\n'
           '> سطر ثالث مع [رابط](https://example.com)';
 
       final document = engine.parse(source);
