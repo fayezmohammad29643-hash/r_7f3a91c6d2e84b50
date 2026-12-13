@@ -165,8 +165,9 @@ class NoteMarkdownNode {
   final bool initiallyExpanded;
   final String alignment;
 
-  /// Stable, document-local identity derived from the node's semantic content.
-  /// It is transient and must never be persisted as note content.
+  /// Transient identity retained for source-preserving nodes across document
+  /// edits when the edit range proves that their complete source span survived.
+  /// It is document-local and must never be persisted as note content.
   final String stableId;
 
   /// Stable identity of the parent node, or an empty string for a document root.
