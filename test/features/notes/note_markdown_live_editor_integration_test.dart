@@ -128,9 +128,14 @@ void main() {
       await tester.tap(fieldFinder);
       await tester.pump();
 
-      final activeController = tester.widget<TextField>(fieldFinder).controller!;
+      final activeController = tester
+          .widget<TextField>(fieldFinder)
+          .controller!;
       expect(activeController.text, 'Second **block**.');
-      expect(activeController.selection.extentOffset, original.length - secondStart);
+      expect(
+        activeController.selection.extentOffset,
+        original.length - secondStart,
+      );
 
       // The local composing range must be translated to document coordinates.
       activeController.value = TextEditingValue(
@@ -155,18 +160,23 @@ void main() {
       expect(document.state.revision, 1);
 
       // An authoritative restore replaces the active adapter contents.
-      document.reset(replacement, selection: TextSelection.collapsed(
-        offset: replacement.length,
-      ));
+      document.reset(
+        replacement,
+        selection: TextSelection.collapsed(offset: replacement.length),
+      );
       await tester.pump();
-      final restoredController = tester.widget<TextField>(fieldFinder).controller!;
+      final restoredController = tester
+          .widget<TextField>(fieldFinder)
+          .controller!;
       expect(restoredController, isNot(same(activeController)));
       expect(restoredController.text, 'Replacement **second**.');
       expect(document.state.source, replacement);
 
       // Moving the canonical caret to another block switches the active range.
       document.updateSelection(
-        TextSelection.collapsed(offset: replacement.indexOf('Replacement first')),
+        TextSelection.collapsed(
+          offset: replacement.indexOf('Replacement first'),
+        ),
       );
       await tester.pump();
       expect(
