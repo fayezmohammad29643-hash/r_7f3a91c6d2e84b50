@@ -9,6 +9,7 @@ on:
       - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
       - 'lib/features/notes/widgets/note_markdown_live_editor.dart'
       - 'test/features/notes/markdown/**'
+      - 'test/features/notes/note_transfer_service_test.dart'
       - 'pubspec.yaml'
       - 'docs/architecture/markdown-editor-phase-1-baseline.md'
       - '.github/workflows/markdown-editor-phase1-validation.yml'
