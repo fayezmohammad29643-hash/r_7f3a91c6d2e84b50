@@ -3010,6 +3010,20 @@ class _SourceMapper {
     return boundary;
   }
 
+  bool _isBlockquoteParagraphRange(NoteMarkdownSourceRange range) {
+    final paragraph = _locations.where(
+      (location) =>
+          location.type == 'paragraph' && location.range == range,
+    );
+    return paragraph.any(
+      (candidate) => _locations.any(
+        (location) =>
+            location.type == 'blockquote' &&
+            _within(candidate.range, location.range),
+      ),
+    );
+  }
+
   NoteMarkdownSourceRange inlineRange(
     md.Node node,
     NoteMarkdownSourceRange parent,
@@ -3017,7 +3031,9 @@ class _SourceMapper {
     final location = _findLocation(
       node,
       parent,
-      allowTextContentFallback: node is md.Element,
+      allowTextContentFallback:
+          node is md.Element ||
+          (node is md.Text && _isBlockquoteParagraphRange(parent)),
     );
     if (location != null) return location.contentRange;
     _recordUnmapped(parent);
