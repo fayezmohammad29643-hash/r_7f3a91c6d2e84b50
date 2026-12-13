@@ -435,11 +435,29 @@ void main() {
     expect(strong, isNotNull);
     expect(emphasis, isNotNull);
     expect(link, isNotNull);
+    final unmapped = document.diagnostics
+        .where(
+          (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
+        )
+        .toList();
     expect(
-      document.diagnostics.where(
-        (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
-      ),
+      unmapped,
       isEmpty,
+      reason: unmapped
+          .map(
+            (diagnostic) =>
+                diagnostic.code +
+                ' ' +
+                diagnostic.range.start.toString() +
+                '..' +
+                diagnostic.range.end.toString() +
+                ': ' +
+                source.substring(
+                  diagnostic.range.start,
+                  diagnostic.range.end,
+                ),
+          )
+          .join('\\n'),
     );
     expect(
       source.substring(paragraph!.range.start, paragraph.range.end),
