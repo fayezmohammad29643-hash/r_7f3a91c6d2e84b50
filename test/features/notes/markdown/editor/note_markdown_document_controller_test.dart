@@ -150,7 +150,7 @@ void main() {
             NoteMarkdownSourceRange(-4, 1),
           ],
         );
-  
+
         expect(map.hiddenRanges, [
           const NoteMarkdownSourceRange(0, 1),
           const NoteMarkdownSourceRange(2, 10),
