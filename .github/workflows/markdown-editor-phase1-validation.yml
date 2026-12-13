@@ -58,7 +58,7 @@ jobs:
             while IFS= read -r file; do
               [[ -z "$file" ]] && continue
               formatted_file="$(mktemp)"
-              dart format --output=show "$file" > "$formatted_file"
+              dart format --output=show "$file" | sed '$d' > "$formatted_file"
               if ! cmp -s "$file" "$formatted_file"; then
                 diff -u "$file" "$formatted_file" || true
                 rm -f "$formatted_file"
