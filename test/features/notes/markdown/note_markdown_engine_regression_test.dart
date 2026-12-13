@@ -193,8 +193,8 @@ void main() {
     'does not extract attachment destinations from inline or fenced code',
     () {
       const markdown =
-          '![Image](observant-attachment://code-sample-asset)\\n\\n'
-          '```text\\nobservant-attachment://code-sample-asset\\n```\\n\\n'
+          '![Image](observant-attachment://code-sample-asset)\n\n'
+          '```text\nobservant-attachment://code-sample-asset\n```\n\n'
           '`observant-attachment://code-sample-asset`';
 
       final references = engine
