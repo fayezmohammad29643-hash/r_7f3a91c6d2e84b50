@@ -864,7 +864,22 @@ class NoteMarkdownEngine {
     List<NoteMarkdownDiagnostic> diagnostics,
   ) {
     final result = <NoteMarkdownNode>[];
+    final isDebugQuote =
+        parentRange.length > 50 &&
+        source.substring(parentRange.start, parentRange.end).contains('اقتباس');
+    if (isDebugQuote) {
+      print(
+        'QUOTE SOURCE NODES: ' +
+            mapper.debugSummary(parentRange),
+      );
+    }
     for (final node in nodes) {
+      if (isDebugQuote) {
+        print(
+          'QUOTE SEMANTIC CHILD: ${node.runtimeType} '
+          '${node is md.Element ? node.tag : node.textContent}',
+        );
+      }
       if (node is md.Text) {
         final range = mapper.inlineRange(node, parentRange);
         result.addAll(_parseInlineText(node.text, range, source, diagnostics));
@@ -2997,6 +3012,21 @@ class _SourceMapper {
     }
 
     return null;
+  }
+
+  String debugSummary(NoteMarkdownSourceRange range) {
+    return _locations
+        .where(
+          (location) =>
+              location.range.overlaps(range) ||
+              _within(location.range, range) ||
+              _within(range, location.range),
+        )
+        .map(
+          (location) =>
+              '${location.type}:${location.range.start}-${location.range.end}:${location.textContent}',
+        )
+        .join(' | ');
   }
 
   void _recordUnmapped(NoteMarkdownSourceRange parent) {
