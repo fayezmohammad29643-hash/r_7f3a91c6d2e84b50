@@ -58,9 +58,11 @@ Existing widget tests verify complete-source callbacks with global offsets and t
 
 The engine uses the semantic Markdown parser for application AST behavior and a source-span parser to map source ranges. The metadata pass records syntax ranges only when delimiters can be matched; the baseline documents fail-closed behavior for ambiguous ranges.
 
-The identity implementation fingerprints node type/content and occurrence order among equal siblings, scoped by parent identity. The baseline explicitly states that inserting or deleting an identical sibling may renumber later occurrences and that IDs are not edit-stable. This is deterministic parse-local identity, not stable identity across document revisions.
+The initial identity implementation fingerprints node type/content and occurrence order among equal siblings, scoped by parent identity. Phase 1 now adds edit-aware reconciliation: the document controller supplies the previous document and the exact transaction range; nodes wholly before the edit retain their IDs, nodes wholly after it retain their IDs with translated source offsets, and nodes overlapping the edited span receive new identities. This source-range mapping distinguishes identical siblings when the transaction identifies which occurrence was inserted or removed. A standalone parse without a previous document remains deterministic and parse-local.
 
-**Required closure decision:** decide whether Phase 1 requires IDs to survive unrelated edits and edits before repeated siblings. If yes, add old/new tree reconciliation and tests proving preservation. If not, narrow the acceptance wording from “stable AST identity” to “deterministic parse-local identity” and explicitly prohibit using these IDs as cross-revision keys. This decision must be made before Phase 2 relies on identity for incremental reconciliation.
+The guarantee is intentionally bounded: identity is preserved only when the complete node source span survives unchanged outside the transaction range. Nodes whose own source is edited are assigned a new identity. Full structural reconciliation for arbitrary multi-region transformations, imports, and whole-document replacement is not claimed; these paths safely fall back to newly generated identities.
+
+**Closure result:** unrelated edits and insertions/deletions around duplicate siblings are covered by transaction-aware reconciliation and regression tests. Phase 2 may build on this contract, but must preserve the unchanged-span guarantee and prove equivalence for any broader incremental strategy.
 
 ### 5. Selection, caret, composition, and position mapping
 
@@ -85,7 +87,7 @@ Existing tests cover forward/backward boundary bias, visible-offset round trips,
 | Single edit path | Implemented for inspected screen flows | Audit all mutation call sites; test toolbar, paste, import, find/replace, attachments, and history |
 | Revision protection | Partial | No externally applied transaction can bypass stale-revision checking |
 | AST source ranges | Implemented foundation | Keep parser-span and fail-closed regression suite green |
-| AST identity | Contract unresolved | Implement cross-revision reconciliation or formally narrow the guarantee |
+| AST identity | Edit-aware unchanged-span reconciliation implemented | Preserve transaction-range mapping and duplicate-sibling regression coverage |
 | Position mapping | Implemented foundation | Add boundary, reverse-selection, nested/overlap, and mixed-direction tests |
 | Persistence and autosave | Existing integration present | Keep save, conflict, retry, and dirty-state tests green |
 | CI coverage | Needs trigger correction | Changes to screen/integration/autosave tests and this audit doc must trigger Phase 1 validation |
@@ -94,4 +96,4 @@ Existing tests cover forward/backward boundary bias, visible-offset round trips,
 
 The pre-audit revision `c2de0afd97f1b072a3abb2ca93bc55a78e823342` had a successful Phase 1 validation run (format, analyze, and complete Flutter test suite; 331 tests passed). That run validates the pre-audit revision only. The audit commit must receive its own workflow run before its validation status is considered green.
 
-No application source behavior was changed as part of this architecture audit.
+The follow-up identity reconciliation changes application parsing metadata only; Markdown source and persistence formats remain unchanged.
