@@ -466,12 +466,10 @@ void main() {
       source.substring(link!.range.start, link.range.end),
       'رابط',
     );
-    expect(
-      link.syntaxRanges.map(
-        (range) => source.substring(range.start, range.end),
-      ),
-      contains('](https://example.com)'),
-    );
+    final linkSyntax = link!.syntaxRanges
+        .map((range) => source.substring(range.start, range.end))
+        .toList();
+    expect(linkSyntax, contains('](https://example.com)'));
   });
 
   test('duplicate sibling IDs are deterministic occurrence identities, not '
