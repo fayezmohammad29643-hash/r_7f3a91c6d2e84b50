@@ -351,6 +351,86 @@ void main() {
       expect(tags, ['visible']);
     });
   });
+  test(
+    'maps Setext headings, ordered and nested lists, blockquotes, breaks, '
+    'images, links, code and GFM tables to exact source spans',
+    () {
+      const source =
+          'عنوان فرعي\\n==========\\n\\n'
+          '3. عنصر أول\\n'
+          '4. عنصر ثانٍ\\n'
+          '   - عنصر متداخل\\n\\n'
+          '> اقتباس مع **تنسيق**\\n'
+          '> سطر ثانٍ\\n\\n'
+          'سطر مع فاصل  \\n'
+          'ثم `code` و~~محذوف~~ و[رابط](https://example.com).\\n\\n'
+          '![وصف](https://example.com/image.png "تعليق")\\n\\n'
+          '---\\n\\n'
+          '~~~dart\\n'
+          'final message = "مرحبا";\\n'
+          '~~~\\n\\n'
+          '| أ | ب |\\n'
+          '| --- | --- |\\n'
+          '| ج | د |';
+
+      final document = engine.parse(source);
+      final unmapped = document.diagnostics.where(
+        (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
+      );
+      expect(unmapped, isEmpty);
+
+      for (final node in _walk(document.blocks)) {
+        expect(node.range.start, greaterThanOrEqualTo(0));
+        expect(node.range.end, lessThanOrEqualTo(source.length));
+        if (node.rawSource.isEmpty) continue;
+        expect(
+          source.substring(node.range.start, node.range.end),
+          node.rawSource,
+          reason: node.type.toString() + ' source span',
+        );
+      }
+
+      final types = document.blocks.map((node) => node.type).toSet();
+      expect(types, contains(NoteMarkdownNodeType.heading));
+      expect(types, contains(NoteMarkdownNodeType.orderedList));
+      expect(types, contains(NoteMarkdownNodeType.blockquote));
+      expect(types, contains(NoteMarkdownNodeType.thematicBreak));
+      expect(types, contains(NoteMarkdownNodeType.table));
+      expect(types, contains(NoteMarkdownNodeType.codeBlock));
+    },
+  );
+
+  test(
+    'duplicate sibling IDs are deterministic occurrence identities, not '
+    'persistent identities across deletion',
+    () {
+      List<NoteMarkdownNode> repeated(String source) => _walk(
+        engine.parse(source).blocks,
+      ).where(
+        (node) =>
+            node.type == NoteMarkdownNodeType.paragraph &&
+            node.rawSource == 'متكرر.',
+      ).toList();
+
+      const beforeSource = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.\\n\\nمتكرر.';
+      const afterDeletingFirst = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.';
+      final before = repeated(beforeSource);
+      final after = repeated(afterDeletingFirst);
+
+      expect(before, hasLength(3));
+      expect(after, hasLength(2));
+      expect(before.map((node) => node.stableId).toSet(), hasLength(3));
+      expect(after.map((node) => node.stableId).toSet(), hasLength(2));
+
+      // With indistinguishable siblings there is no content-only way to know
+      // which physical occurrence survived. IDs are deterministic for the
+      // current tree and occurrence order; deleting the first occurrence
+      // renumbers the remaining siblings rather than preserving edit identity.
+      expect(after.first.stableId, before.first.stableId);
+      expect(after.first.stableId, isNot(before[1].stableId));
+    },
+  );
+
 }
 
 Iterable<NoteMarkdownNode> _walk(List<NoteMarkdownNode> nodes) sync* {
