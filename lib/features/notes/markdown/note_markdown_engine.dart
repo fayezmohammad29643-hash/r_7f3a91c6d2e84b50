@@ -3012,8 +3012,7 @@ class _SourceMapper {
 
   bool _isBlockquoteParagraphRange(NoteMarkdownSourceRange range) {
     final paragraph = _locations.where(
-      (location) =>
-          location.type == 'paragraph' && location.range == range,
+      (location) => location.type == 'paragraph' && location.range == range,
     );
     return paragraph.any(
       (candidate) => _locations.any(

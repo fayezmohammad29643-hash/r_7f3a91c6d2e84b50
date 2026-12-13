@@ -43,9 +43,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Print formatted engine for diagnosis
-        run: dart format --output=show lib/features/notes/markdown/note_markdown_engine.dart
-
       - name: Verify formatting of changed Dart files
         env:
           BASE_REF: ci/phase-8-validation-20261211
