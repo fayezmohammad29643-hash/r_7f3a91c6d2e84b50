@@ -263,7 +263,7 @@ void main() {
       expect(refs[2], 'code-sample-asset');
       expect(
         imported.page.contentMd,
-        contains('```text\\nobservant-attachment://code-sample-asset'),
+        contains('```text\nobservant-attachment://code-sample-asset'),
       );
       expect(
         imported.page.contentMd,
