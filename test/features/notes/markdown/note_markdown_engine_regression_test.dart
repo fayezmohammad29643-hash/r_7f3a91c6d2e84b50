@@ -472,72 +472,75 @@ void main() {
   test(
     'preserves duplicate sibling identity across edits before and between them',
     () {
-    List<NoteMarkdownNode> repeated(NoteMarkdownDocument document) {
-      return _walk(document.blocks)
-          .where(
-            (node) =>
-                node.type == NoteMarkdownNodeType.paragraph &&
-                document.source
-                        .substring(node.range.start, node.range.end)
-                        .trim() ==
-                    'متكرر.',
-          )
-          .toList();
-    }
+      List<NoteMarkdownNode> repeated(NoteMarkdownDocument document) {
+        return _walk(document.blocks)
+            .where(
+              (node) =>
+                  node.type == NoteMarkdownNodeType.paragraph &&
+                  document.source
+                          .substring(node.range.start, node.range.end)
+                          .trim() ==
+                      'متكرر.',
+            )
+            .toList();
+      }
 
-    const originalSource = 'قبل.\n\nمتكرر.\n\nمتكرر.';
-    final original = engine.parse(originalSource);
-    final originalDuplicates = repeated(original);
-    expect(originalDuplicates, hasLength(2));
-    expect(
-      originalDuplicates.map((node) => node.stableId).toSet(),
-      hasLength(2),
-    );
+      const originalSource = 'قبل.\n\nمتكرر.\n\nمتكرر.';
+      final original = engine.parse(originalSource);
+      final originalDuplicates = repeated(original);
+      expect(originalDuplicates, hasLength(2));
+      expect(
+        originalDuplicates.map((node) => node.stableId).toSet(),
+        hasLength(2),
+      );
 
-    const prefixedSource = 'مقدمة جديدة.\n\nقبل.\n\nمتكرر.\n\nمتكرر.';
-    final prefixed = engine.parse(
-      prefixedSource,
-      previousDocument: original,
-    );
-    final prefixedDuplicates = repeated(prefixed);
-    expect(prefixedDuplicates, hasLength(2));
-    expect(
-      prefixedDuplicates.map((node) => node.stableId),
-      originalDuplicates.map((node) => node.stableId),
-    );
+      const prefixedSource =
+          'مقدمة جديدة.\n\nقبل.\n\nمتكرر.\n\nمتكرر.';
+      final prefixed = engine.parse(
+        prefixedSource,
+        previousDocument: original,
+      );
+      final prefixedDuplicates = repeated(prefixed);
+      expect(prefixedDuplicates, hasLength(2));
+      expect(
+        prefixedDuplicates.map((node) => node.stableId),
+        originalDuplicates.map((node) => node.stableId),
+      );
 
-    const insertedBetween = 'مقدمة جديدة.\n\nقبل.\n\nمتكرر.\n\nإضافة.\n\nمتكرر.';
-    final withMiddleInsertion = engine.parse(
-      insertedBetween,
-      previousDocument: prefixed,
-    );
-    final afterInsertion = repeated(withMiddleInsertion);
-    expect(afterInsertion, hasLength(2));
-    expect(
-      afterInsertion.map((node) => node.stableId),
-      prefixedDuplicates.map((node) => node.stableId),
-    );
+      const insertedBetween =
+          'مقدمة جديدة.\n\nقبل.\n\nمتكرر.\n\nإضافة.\n\nمتكرر.';
+      final withMiddleInsertion = engine.parse(
+        insertedBetween,
+        previousDocument: prefixed,
+      );
+      final afterInsertion = repeated(withMiddleInsertion);
+      expect(afterInsertion, hasLength(2));
+      expect(
+        afterInsertion.map((node) => node.stableId),
+        prefixedDuplicates.map((node) => node.stableId),
+      );
 
-    const deletedFirst = 'مقدمة جديدة.\n\nقبل.\n\nمتكرر.';
-    final firstDuplicateStart = prefixedSource.indexOf('متكرر.');
-    final secondDuplicateStart = prefixedSource.indexOf(
-      'متكرر.',
-      firstDuplicateStart + 1,
-    );
-    final afterDeletion = engine.parse(
-      deletedFirst,
-      previousDocument: prefixed,
-      previousEditRange: NoteMarkdownSourceRange(
-        firstDuplicateStart,
-        secondDuplicateStart,
-      ),
-      insertedLength: 0,
-    );
-    expect(
-      repeated(afterDeletion).single.stableId,
-      prefixedDuplicates.last.stableId,
-    );
-  });
+      const deletedFirst = 'مقدمة جديدة.\n\nقبل.\n\nمتكرر.';
+      final firstDuplicateStart = prefixedSource.indexOf('متكرر.');
+      final secondDuplicateStart = prefixedSource.indexOf(
+        'متكرر.',
+        firstDuplicateStart + 1,
+      );
+      final afterDeletion = engine.parse(
+        deletedFirst,
+        previousDocument: prefixed,
+        previousEditRange: NoteMarkdownSourceRange(
+          firstDuplicateStart,
+          secondDuplicateStart,
+        ),
+        insertedLength: 0,
+      );
+      expect(
+        repeated(afterDeletion).single.stableId,
+        prefixedDuplicates.last.stableId,
+      );
+    },
+  );
 
   test('does not retain identity when its own source span is edited', () {
     const originalSource = 'قبل.\n\nمتكرر.';
@@ -549,12 +552,16 @@ void main() {
     );
 
     final before = _walk(original.blocks).singleWhere(
-      (node) => node.type == NoteMarkdownNodeType.paragraph &&
-          original.source.substring(node.range.start, node.range.end) == 'متكرر.',
+      (node) =>
+          node.type == NoteMarkdownNodeType.paragraph &&
+          original.source.substring(node.range.start, node.range.end) ==
+              'متكرر.',
     );
     final after = _walk(changed.blocks).singleWhere(
-      (node) => node.type == NoteMarkdownNodeType.paragraph &&
-          changed.source.substring(node.range.start, node.range.end) == 'مختلف.',
+      (node) =>
+          node.type == NoteMarkdownNodeType.paragraph &&
+          changed.source.substring(node.range.start, node.range.end) ==
+              'مختلف.',
     );
     expect(after.stableId, isNot(before.stableId));
   });
