@@ -14,16 +14,97 @@ class NoteMarkdownAstMetadata {
 
   static List<NoteMarkdownNode> annotate(
     String source,
-    List<NoteMarkdownNode> nodes,
-  ) {
+    List<NoteMarkdownNode> nodes, {
+    String? previousSource,
+    List<NoteMarkdownNode> previousNodes = const [],
+  }) {
+    final previousIds = _previousStableIds(
+      source,
+      previousSource,
+      previousNodes,
+    );
+    final usedStableIds = <String>{...previousIds.values};
     return _annotateSiblings(
       source,
       nodes,
       parentStableId: '',
       parentRange: NoteMarkdownSourceRange(0, source.length),
       occupiedSyntaxRanges: const [],
+      previousStableIds: previousIds,
+      usedStableIds: usedStableIds,
     );
   }
+
+  /// Carries identities only for nodes whose complete source span is outside
+  /// the single changed interval. Mapping by the translated source range (not
+  /// occurrence order) distinguishes identical sibling nodes.
+  static Map<String, String> _previousStableIds(
+    String source,
+    String? previousSource,
+    List<NoteMarkdownNode> previousNodes,
+  ) {
+    if (previousSource == null || previousNodes.isEmpty) return const {};
+
+    var prefix = 0;
+    final sharedLength = source.length < previousSource.length
+        ? source.length
+        : previousSource.length;
+    while (prefix < sharedLength &&
+        source.codeUnitAt(prefix) == previousSource.codeUnitAt(prefix)) {
+      prefix++;
+    }
+
+    var suffix = 0;
+    while (suffix < previousSource.length - prefix &&
+        suffix < source.length - prefix &&
+        previousSource.codeUnitAt(previousSource.length - suffix - 1) ==
+            source.codeUnitAt(source.length - suffix - 1)) {
+      suffix++;
+    }
+
+    final oldEditEnd = previousSource.length - suffix;
+    final delta = source.length - previousSource.length;
+    final matches = <String, String>{};
+
+    void visit(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        final range = node.range;
+        final NoteMarkdownSourceRange? mapped;
+        if (range.end <= prefix) {
+          mapped = range;
+        } else if (range.start >= oldEditEnd) {
+          mapped = NoteMarkdownSourceRange(
+            range.start + delta,
+            range.end + delta,
+          );
+        } else {
+          mapped = null;
+        }
+        if (mapped != null &&
+            mapped.start >= 0 &&
+            mapped.end <= source.length &&
+            source.substring(mapped.start, mapped.end) ==
+                (node.rawSource.isNotEmpty
+                    ? node.rawSource
+                    : previousSource.substring(range.start, range.end))) {
+          final key = _identityKey(node.type, mapped, source);
+          matches.putIfAbsent(key, () => node.stableId);
+        }
+        visit(node.children);
+      }
+    }
+
+    visit(previousNodes);
+    return matches;
+  }
+
+  static String _identityKey(
+    NoteMarkdownNodeType type,
+    NoteMarkdownSourceRange range,
+    String source,
+  ) =>
+      type.name + '|' + range.start.toString() + '|' + range.end.toString() +
+      '|' + _fingerprint(source.substring(range.start, range.end));
 
   static List<NoteMarkdownNode> _annotateSiblings(
     String source,
@@ -31,6 +112,8 @@ class NoteMarkdownAstMetadata {
     required String parentStableId,
     required NoteMarkdownSourceRange parentRange,
     required List<NoteMarkdownSourceRange> occupiedSyntaxRanges,
+    required Map<String, String> previousStableIds,
+    required Set<String> usedStableIds,
   }) {
     final occurrences = <String, int>{};
     return [
@@ -42,6 +125,8 @@ class NoteMarkdownAstMetadata {
           parentRange: parentRange,
           occupiedSyntaxRanges: occupiedSyntaxRanges,
           occurrences: occurrences,
+          previousStableIds: previousStableIds,
+          usedStableIds: usedStableIds,
         ),
     ];
   }
@@ -53,6 +138,8 @@ class NoteMarkdownAstMetadata {
     required NoteMarkdownSourceRange parentRange,
     required List<NoteMarkdownSourceRange> occupiedSyntaxRanges,
     required Map<String, int> occurrences,
+    required Map<String, String> previousStableIds,
+    required Set<String> usedStableIds,
   }) {
     final range = _clampRange(node.range, source.length);
     final raw = node.rawSource.isNotEmpty
@@ -64,11 +151,27 @@ class NoteMarkdownAstMetadata {
       (value) => value + 1,
       ifAbsent: () => 0,
     );
-    final stableId =
+    final identityKey = _identityKey(node.type, range, source);
+    final retainedId = previousStableIds[identityKey];
+    var stableId = retainedId ??
         'md-' +
-        _fingerprint(
-          parentStableId + '|' + signature + '|' + occurrence.toString(),
-        );
+            _fingerprint(
+              parentStableId + '|' + signature + '|' + occurrence.toString(),
+            );
+    if (retainedId == null && !usedStableIds.add(stableId)) {
+      stableId = 'md-' +
+          _fingerprint(
+            stableId + '|' + range.start.toString() + '|' + range.end.toString(),
+          );
+      var collision = 0;
+      while (!usedStableIds.add(stableId)) {
+        collision++;
+        stableId = 'md-' +
+            _fingerprint(
+              stableId + '|' + collision.toString(),
+            );
+      }
+    }
 
     final syntaxRanges = <NoteMarkdownSourceRange>[
       ...node.syntaxRanges,
@@ -102,6 +205,8 @@ class NoteMarkdownAstMetadata {
       parentStableId: stableId,
       parentRange: childParentRange,
       occupiedSyntaxRanges: [...occupiedSyntaxRanges, ...uniqueRanges],
+      previousStableIds: previousStableIds,
+      usedStableIds: usedStableIds,
     );
 
     return node.copyWith(
