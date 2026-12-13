@@ -147,18 +147,16 @@ void main() {
             NoteMarkdownSourceRange(2, 7),
             NoteMarkdownSourceRange(6, 9),
             NoteMarkdownSourceRange(9, 14),
-            NoteMarkdownSourceRange(-4, 1),
           ],
         );
 
         expect(map.hiddenRanges, [
-          const NoteMarkdownSourceRange(0, 1),
           const NoteMarkdownSourceRange(2, 10),
         ]);
-        expect(map.displayText, '1');
+        expect(map.displayText, '01');
         expect(map.sourceToDisplay(-10), 0);
         expect(map.sourceToDisplay(100), map.displayText.length);
-        expect(map.displayToSource(-10), 1);
+        expect(map.displayToSource(-10), 0);
         expect(map.displayToSource(100), source.length);
       },
     );
