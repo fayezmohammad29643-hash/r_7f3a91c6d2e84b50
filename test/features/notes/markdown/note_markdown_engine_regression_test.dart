@@ -373,10 +373,26 @@ void main() {
         '| ج | د |';
 
     final document = engine.parse(source);
-    final unmapped = document.diagnostics.where(
-      (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
+    final unmapped = document.diagnostics
+        .where(
+          (diagnostic) => diagnostic.code == 'markdown-source-range-unmapped',
+        )
+        .toList();
+    expect(
+      unmapped,
+      isEmpty,
+      reason: unmapped
+          .map(
+            (diagnostic) =>
+                diagnostic.range.toString() +
+                ': ' +
+                source.substring(
+                  diagnostic.range.start,
+                  diagnostic.range.end,
+                ),
+          )
+          .join('\\n'),
     );
-    expect(unmapped, isEmpty);
 
     for (final node in _walk(document.blocks)) {
       expect(node.range.start, greaterThanOrEqualTo(0));
@@ -400,14 +416,17 @@ void main() {
 
   test('duplicate sibling IDs are deterministic occurrence identities, not '
       'persistent identities across deletion', () {
-    List<NoteMarkdownNode> repeated(String source) =>
-        _walk(engine.parse(source).blocks)
-            .where(
-              (node) =>
-                  node.type == NoteMarkdownNodeType.paragraph &&
-                  node.rawSource == 'متكرر.',
-            )
-            .toList();
+    List<NoteMarkdownNode> repeated(String source) {
+      final parsed = engine.parse(source);
+      return _walk(parsed.blocks)
+          .where(
+            (node) =>
+                node.type == NoteMarkdownNodeType.paragraph &&
+                source.substring(node.range.start, node.range.end).trim() ==
+                    'متكرر.',
+          )
+          .toList();
+    }
 
     const beforeSource = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.\\n\\nمتكرر.';
     const afterDeletingFirst = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.';
