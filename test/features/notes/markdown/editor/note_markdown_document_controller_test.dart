@@ -150,9 +150,7 @@ void main() {
           ],
         );
 
-        expect(map.hiddenRanges, [
-          const NoteMarkdownSourceRange(2, 10),
-        ]);
+        expect(map.hiddenRanges, [const NoteMarkdownSourceRange(2, 10)]);
         expect(map.displayText, '01');
         expect(map.sourceToDisplay(-10), 0);
         expect(map.sourceToDisplay(100), map.displayText.length);
