@@ -356,21 +356,21 @@ void main() {
     'images, links, code and GFM tables to exact source spans',
     () {
       const source =
-          'عنوان فرعي\\n==========\\n\\n'
-          '3. عنصر أول\\n'
-          '4. عنصر ثانٍ\\n'
-          '   - عنصر متداخل\\n\\n'
-          '> اقتباس مع **تنسيق**\\n'
-          '> سطر ثانٍ\\n\\n'
-          'سطر مع فاصل  \\n'
-          'ثم `code` و~~محذوف~~ و[رابط](https://example.com).\\n\\n'
-          '![وصف](https://example.com/image.png "تعليق")\\n\\n'
-          '---\\n\\n'
-          '~~~dart\\n'
-          'final message = "مرحبا";\\n'
-          '~~~\\n\\n'
-          '| أ | ب |\\n'
-          '| --- | --- |\\n'
+          'عنوان فرعي\n==========\n\n'
+          '3. عنصر أول\n'
+          '4. عنصر ثانٍ\n'
+          '   - عنصر متداخل\n\n'
+          '> اقتباس مع **تنسيق**\n'
+          '> سطر ثانٍ\n\n'
+          'سطر مع فاصل  \n'
+          'ثم `code` و~~محذوف~~ و[رابط](https://example.com).\n\n'
+          '![وصف](https://example.com/image.png "تعليق")\n\n'
+          '---\n\n'
+          '~~~dart\n'
+          'final message = "مرحبا";\n'
+          '~~~\n\n'
+          '| أ | ب |\n'
+          '| --- | --- |\n'
           '| ج | د |';
 
       final document = engine.parse(source);
@@ -412,8 +412,8 @@ void main() {
             node.rawSource == 'متكرر.',
       ).toList();
 
-      const beforeSource = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.\\n\\nمتكرر.';
-      const afterDeletingFirst = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.';
+      const beforeSource = 'قبل.\n\nمتكرر.\n\nمتكرر.\n\nمتكرر.';
+      const afterDeletingFirst = 'قبل.\n\nمتكرر.\n\nمتكرر.';
       final before = repeated(beforeSource);
       final after = repeated(afterDeletingFirst);
 
