@@ -14,7 +14,10 @@ import 'note_markdown_safety.dart';
 class NoteMarkdownEngine {
   const NoteMarkdownEngine();
 
-  NoteMarkdownDocument parse(String contentMd) {
+  NoteMarkdownDocument parse(
+    String contentMd, {
+    NoteMarkdownDocument? previousDocument,
+  }) {
     final diagnostics = <NoteMarkdownDiagnostic>[];
     final prepared = _prepare(contentMd, diagnostics);
     final nodes = _parsePrepared(
@@ -24,7 +27,12 @@ class NoteMarkdownEngine {
       depth: 0,
     );
     final anchoredBlocks = _attachAnchors(nodes, diagnostics, contentMd);
-    final blocks = NoteMarkdownAstMetadata.annotate(contentMd, anchoredBlocks);
+    final blocks = NoteMarkdownAstMetadata.annotate(
+      contentMd,
+      anchoredBlocks,
+      previousSource: previousDocument?.source,
+      previousNodes: previousDocument?.blocks ?? const [],
+    );
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
     final references = _extractReferences(blocks);
