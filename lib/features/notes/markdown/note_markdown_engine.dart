@@ -3028,12 +3028,13 @@ class _SourceMapper {
     md.Node node,
     NoteMarkdownSourceRange parent,
   ) {
+    final allowTextContentFallback =
+        node is md.Element ||
+        (node is md.Text && _isBlockquoteParagraphRange(parent));
     final location = _findLocation(
       node,
       parent,
-      allowTextContentFallback:
-          node is md.Element ||
-          (node is md.Text && _isBlockquoteParagraphRange(parent)),
+      allowTextContentFallback: allowTextContentFallback,
     );
     if (location != null) return location.contentRange;
     _recordUnmapped(parent);
