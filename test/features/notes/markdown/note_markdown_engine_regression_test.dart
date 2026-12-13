@@ -386,10 +386,7 @@ void main() {
             (diagnostic) =>
                 diagnostic.range.toString() +
                 ': ' +
-                source.substring(
-                  diagnostic.range.start,
-                  diagnostic.range.end,
-                ),
+                source.substring(diagnostic.range.start, diagnostic.range.end),
           )
           .join('\\n'),
     );
