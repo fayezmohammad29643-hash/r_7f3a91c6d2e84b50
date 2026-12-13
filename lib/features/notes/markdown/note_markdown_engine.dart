@@ -17,6 +17,8 @@ class NoteMarkdownEngine {
   NoteMarkdownDocument parse(
     String contentMd, {
     NoteMarkdownDocument? previousDocument,
+    NoteMarkdownSourceRange? previousEditRange,
+    int? insertedLength,
   }) {
     final diagnostics = <NoteMarkdownDiagnostic>[];
     final prepared = _prepare(contentMd, diagnostics);
@@ -32,6 +34,8 @@ class NoteMarkdownEngine {
       anchoredBlocks,
       previousSource: previousDocument?.source,
       previousNodes: previousDocument?.blocks ?? const [],
+      previousEditRange: previousEditRange,
+      insertedLength: insertedLength,
     );
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
