@@ -452,10 +452,7 @@ void main() {
                 '..' +
                 diagnostic.range.end.toString() +
                 ': ' +
-                source.substring(
-                  diagnostic.range.start,
-                  diagnostic.range.end,
-                ),
+                source.substring(diagnostic.range.start, diagnostic.range.end),
           )
           .join('\\n'),
     );
