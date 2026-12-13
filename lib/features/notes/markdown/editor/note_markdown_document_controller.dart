@@ -400,8 +400,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       lastTransaction: transaction,
       previousDocument: before.document,
       previousEditRange: NoteMarkdownSourceRange(
-        transaction.from,
-        transaction.to,
+        replaced.start,
+        replaced.end,
       ),
       insertedLength: transaction.insert.length,
     );
