@@ -136,7 +136,9 @@ void main() {
       },
     );
 
-    test('normalizes nested, overlapping, adjacent and clipped hidden ranges', () {
+    test(
+      'normalizes nested, overlapping, adjacent and clipped hidden ranges',
+      () {
       const source = '0123456789';
       final map = NoteMarkdownPositionMap(
         source: source,
@@ -158,7 +160,8 @@ void main() {
       expect(map.sourceToDisplay(100), map.displayText.length);
       expect(map.displayToSource(-10), 1);
       expect(map.displayToSource(100), source.length);
-    });
+      },
+    );
 
     test('round-trips reverse selections across hidden syntax boundaries', () {
       const source = 'مرحبا **README.md** نهاية';
@@ -243,10 +246,7 @@ void main() {
 
       final displayStart = const TextSelection.collapsed(offset: 0);
       final displayEnd = const TextSelection.collapsed(offset: 5);
-      expect(
-        map.displaySelectionToSource(displayStart).extentOffset,
-        2,
-      );
+      expect(map.displaySelectionToSource(displayStart).extentOffset, 2);
       expect(
         map.displaySelectionToSource(displayEnd).extentOffset,
         source.length,
