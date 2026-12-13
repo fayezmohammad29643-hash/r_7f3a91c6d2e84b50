@@ -71,15 +71,22 @@ class NoteMarkdownAstMetadata {
     final hasValidEditRange =
         previousEditRange != null &&
         insertedLength != null &&
-        previousEditRange!.end <= previousSource.length &&
-        insertedLength! >= 0;
-    final oldEditStart = hasValidEditRange ? previousEditRange!.start : prefix;
-    final oldEditEnd = hasValidEditRange
-        ? previousEditRange!.end
-        : previousSource.length - suffix;
-    final delta = hasValidEditRange
-        ? insertedLength! - previousEditRange!.length
-        : source.length - previousSource.length;
+        previousEditRange.end <= previousSource.length &&
+        insertedLength >= 0 &&
+        previousSource.length - previousEditRange.length + insertedLength ==
+            source.length;
+    late final int oldEditStart;
+    late final int oldEditEnd;
+    late final int delta;
+    if (hasValidEditRange) {
+      oldEditStart = previousEditRange.start;
+      oldEditEnd = previousEditRange.end;
+      delta = insertedLength - previousEditRange.length;
+    } else {
+      oldEditStart = prefix;
+      oldEditEnd = previousSource.length - suffix;
+      delta = source.length - previousSource.length;
+    }
     final matches = <String, String>{};
 
     void visit(List<NoteMarkdownNode> nodes) {
