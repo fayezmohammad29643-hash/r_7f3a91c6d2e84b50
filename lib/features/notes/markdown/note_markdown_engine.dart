@@ -868,10 +868,7 @@ class NoteMarkdownEngine {
         parentRange.length > 50 &&
         source.substring(parentRange.start, parentRange.end).contains('اقتباس');
     if (isDebugQuote) {
-      print(
-        'QUOTE SOURCE NODES: ' +
-            mapper.debugSummary(parentRange),
-      );
+      print('QUOTE SOURCE NODES: ' + mapper.debugSummary(parentRange));
     }
     for (final node in nodes) {
       if (isDebugQuote) {
