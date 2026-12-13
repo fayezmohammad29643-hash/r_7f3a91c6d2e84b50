@@ -463,7 +463,7 @@ void main() {
     expect(source.substring(strong!.range.start, strong.range.end), 'تنسيق');
     expect(source.substring(emphasis!.range.start, emphasis.range.end), 'مائل');
     expect(source.substring(link!.range.start, link.range.end), 'رابط');
-    final linkSyntax = link!.syntaxRanges
+    final linkSyntax = link.syntaxRanges
         .map((range) => source.substring(range.start, range.end))
         .toList();
     expect(linkSyntax, contains('](https://example.com)'));
