@@ -469,42 +469,78 @@ void main() {
     expect(linkSyntax, contains('](https://example.com)'));
   });
 
-  test('duplicate sibling IDs are deterministic occurrence identities, not '
-      'persistent identities across insertion/deletion', () {
-    List<NoteMarkdownNode> repeated(String source) {
-      final parsed = engine.parse(source);
-      return _walk(parsed.blocks)
+  test('preserves duplicate sibling identity across edits before and between them', () {
+    List<NoteMarkdownNode> repeated(NoteMarkdownDocument document) {
+      return _walk(document.blocks)
           .where(
             (node) =>
                 node.type == NoteMarkdownNodeType.paragraph &&
-                source.substring(node.range.start, node.range.end).trim() ==
+                document.source.substring(node.range.start, node.range.end).trim() ==
                     'متكرر.',
           )
           .toList();
     }
 
-    const originalSource = 'قبل.\n\nمتكرر.\n\nمتكرر.';
-    const afterInsertion = 'قبل.\n\nمتكرر.\n\nمتكرر.\n\nمتكرر.';
-    const afterDeletingFirst = 'قبل.\n\nمتكرر.';
-    final original = repeated(originalSource);
-    final inserted = repeated(afterInsertion);
-    final deleted = repeated(afterDeletingFirst);
+    const originalSource = 'قبل.\\n\\nمتكرر.\\n\\nمتكرر.';
+    final original = engine.parse(originalSource);
+    final originalDuplicates = repeated(original);
+    expect(originalDuplicates, hasLength(2));
+    expect(
+      originalDuplicates.map((node) => node.stableId).toSet(),
+      hasLength(2),
+    );
 
-    expect(original, hasLength(2));
-    expect(inserted, hasLength(3));
-    expect(deleted, hasLength(1));
-    expect(original.map((node) => node.stableId).toSet(), hasLength(2));
-    expect(inserted.map((node) => node.stableId).toSet(), hasLength(3));
+    const prefixedSource = 'مقدمة جديدة.\\n\\nقبل.\\n\\nمتكرر.\\n\\nمتكرر.';
+    final prefixed = engine.parse(
+      prefixedSource,
+      previousDocument: original,
+    );
+    final prefixedDuplicates = repeated(prefixed);
+    expect(prefixedDuplicates, hasLength(2));
+    expect(
+      prefixedDuplicates.map((node) => node.stableId),
+      originalDuplicates.map((node) => node.stableId),
+    );
 
-    // Occurrence-order IDs remain deterministic for a given tree. Adding a
-    // duplicate appends another occurrence ID; deleting the first duplicate
-    // renumbers the survivor, so the IDs do not represent persistent identity.
-    expect(inserted[0].stableId, original[0].stableId);
-    expect(inserted[1].stableId, original[1].stableId);
-    expect(deleted.single.stableId, original.first.stableId);
-    expect(deleted.single.stableId, isNot(original[1].stableId));
+    const insertedBetween = 'مقدمة جديدة.\\n\\nقبل.\\n\\nمتكرر.\\n\\nإضافة.\\n\\nمتكرر.';
+    final withMiddleInsertion = engine.parse(
+      insertedBetween,
+      previousDocument: prefixed,
+    );
+    final afterInsertion = repeated(withMiddleInsertion);
+    expect(afterInsertion, hasLength(2));
+    expect(
+      afterInsertion.map((node) => node.stableId),
+      prefixedDuplicates.map((node) => node.stableId),
+    );
+
+    const deletedFirst = 'مقدمة جديدة.\\n\\nقبل.\\n\\nمتكرر.';
+    final afterDeletion = engine.parse(
+      deletedFirst,
+      previousDocument: withMiddleInsertion,
+    );
+    expect(repeated(afterDeletion).single.stableId, afterInsertion.first.stableId);
   });
-}
+
+  test('does not retain an identity when its own source span is edited', () {
+    const originalSource = 'قبل.\\n\\nمتكرر.';
+    final original = engine.parse(originalSource);
+    const changedSource = 'قبل.\\n\\nمختلف.';
+    final changed = engine.parse(
+      changedSource,
+      previousDocument: original,
+    );
+
+    final before = _walk(original.blocks).singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.paragraph &&
+          original.source.substring(node.range.start, node.range.end) == 'متكرر.',
+    );
+    final after = _walk(changed.blocks).singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.paragraph &&
+          changed.source.substring(node.range.start, node.range.end) == 'مختلف.',
+    );
+    expect(after.stableId, isNot(before.stableId));
+  });}
 
 Iterable<NoteMarkdownNode> _walk(List<NoteMarkdownNode> nodes) sync* {
   for (final node in nodes) {
