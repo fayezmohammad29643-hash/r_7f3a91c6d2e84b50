@@ -50,7 +50,7 @@ void main() {
         .toList(),
   ];
 
-  test('window parse matches a fresh parse and retains suffix identity', () {
+  test('window parse matches a fresh parse and retains shifted suffix identity', () {
     const source =
         'first paragraph\n\nsecond paragraph\n\n# stable heading\n\nlast block';
     const changed =
@@ -70,7 +70,8 @@ void main() {
     final full = engine.parse(changed);
 
     expect(documentFingerprint(after), documentFingerprint(full));
-    expect(identical(after.blocks.last, oldLast), isTrue);
+    expect(identical(after.blocks.last, oldLast), isFalse);
+    expect(after.blocks.last.stableId, oldLast.stableId);
   });
 
   test('falls back safely for documents with reference definitions', () {
