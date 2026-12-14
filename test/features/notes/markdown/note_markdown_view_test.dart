@@ -182,14 +182,14 @@ void main() {
     'keeps independent Toggle open and closed states across document reparses',
     (tester) async {
       const firstSource =
-          '<details>\\n<summary>First</summary>\\n\\nFirst body v1.\\n\\n</details>\\n\\n'
-          '<details>\\n<summary>Second</summary>\\n\\nSecond body v1.\\n\\n</details>';
+          '<details>\n<summary>First</summary>\n\nFirst body v1.\n\n</details>\n\n'
+          '<details>\n<summary>Second</summary>\n\nSecond body v1.\n\n</details>';
       const secondSource =
-          '<details>\\n<summary>First</summary>\\n\\nFirst body v2.\\n\\n</details>\\n\\n'
-          '<details>\\n<summary>Second</summary>\\n\\nSecond body v2.\\n\\n</details>';
+          '<details>\n<summary>First</summary>\n\nFirst body v2.\n\n</details>\n\n'
+          '<details>\n<summary>Second</summary>\n\nSecond body v2.\n\n</details>';
       const thirdSource =
-          '<details>\\n<summary>First</summary>\\n\\nFirst body v3.\\n\\n</details>\\n\\n'
-          '<details>\\n<summary>Second</summary>\\n\\nSecond body v3.\\n\\n</details>';
+          '<details>\n<summary>First</summary>\n\nFirst body v3.\n\n</details>\n\n'
+          '<details>\n<summary>Second</summary>\n\nSecond body v3.\n\n</details>';
 
       Widget buildView(String source) => MaterialApp(
         home: Scaffold(
@@ -254,8 +254,8 @@ void main() {
     tester,
   ) async {
     const source =
-        '<details open>\\n<summary>Initially open</summary>\\n\\nVisible body.\\n\\n</details>\\n\\n'
-        '<details>\\n<summary>Initially closed</summary>\\n\\nHidden body.\\n\\n</details>';
+        '<details open>\n<summary>Initially open</summary>\n\nVisible body.\n\n</details>\n\n'
+        '<details>\n<summary>Initially closed</summary>\n\nHidden body.\n\n</details>';
     final document = engine.parse(source);
 
     await tester.pumpWidget(
