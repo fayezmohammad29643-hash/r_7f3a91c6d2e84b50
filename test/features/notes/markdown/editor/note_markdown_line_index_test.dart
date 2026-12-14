@@ -103,10 +103,10 @@ void main() {
     });
 
     test('marks math and multiline HTML as stateful contexts', () {
-      const math = 'before\n\n$\nx + y\n$\n\nafter';
+      const math = 'before\n\n\u0024\u0024\nx + y\n\u0024\u0024\n\nafter';
       final mathIndex = NoteMarkdownStructuralIndex.build(math);
       expect(mathIndex.contexts[2].isContextDependent, isTrue);
-      expect(mathIndex.contexts[3].contextSignature, 'math:$');
+      expect(mathIndex.contexts[3].contextSignature, 'math:\u0024\u0024');
       expect(mathIndex.contexts[4].isContextDependent, isTrue);
       expect(mathIndex.requiresFullParse, isTrue);
 
