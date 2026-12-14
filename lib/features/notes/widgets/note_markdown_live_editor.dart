@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../markdown/note_markdown_renderer.dart';
+import '../markdown/note_markdown_ast.dart';
 import '../utils/note_text_direction.dart';
+import '../markdown/editor/note_markdown_decorations.dart';
+import '../markdown/editor/note_markdown_live_preview_projection.dart';
 
 /// One source-backed editing surface for the complete Markdown document.
 ///
-/// The TextField owns only Flutter's transient editing value. The parent
-/// document controller remains the canonical source of truth and receives
-/// every text, selection, and composing update through [onChanged]. Keeping a
-/// single controller and focus node across the whole source avoids block-local
-/// coordinate transforms and preserves native text-input/IME behavior.
+/// The TextField displays a transient Live Preview projection while all edits,
+/// selections, composing ranges, history and persistence remain source-based.
 class NoteMarkdownLiveEditor extends StatefulWidget {
   const NoteMarkdownLiveEditor({
     super.key,
@@ -22,6 +22,8 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
     required this.inputFormatters,
     required this.onChanged,
     this.composingRange = TextRange.empty,
+    this.document,
+    this.decorations,
     this.attachmentBuilder,
   });
 
@@ -33,6 +35,8 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
   final VoidCallback onRedo;
   final List<TextInputFormatter> inputFormatters;
   final ValueChanged<TextEditingValue> onChanged;
+  final NoteMarkdownDocument? document;
+  final NoteMarkdownDecorations? decorations;
   final NoteMarkdownAttachmentBuilder? attachmentBuilder;
 
   @override
@@ -40,23 +44,45 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
 }
 
 class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
-  late final TextEditingController _controller;
+  late _LivePreviewTextEditingController _controller;
+  late NoteMarkdownLivePreviewProjection? _projection;
+  late TextEditingValue _sourceValue;
   bool _synchronizing = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController.fromValue(_documentValue());
-    _controller.addListener(_editingValueChanged);
+    _sourceValue = _documentValue();
+    _projection = _buildProjection();
+    _controller = _LivePreviewTextEditingController(
+      value: _displayValue(),
+      projection: _projection,
+    )..addListener(_editingValueChanged);
   }
 
-  TextEditingValue _documentValue() {
-    return TextEditingValue(
-      text: widget.source,
-      selection: _safeSelection(widget.selection, widget.source.length),
-      composing: _safeComposing(widget.composingRange, widget.source.length),
+  TextEditingValue _documentValue() => TextEditingValue(
+    text: widget.source,
+    selection: _safeSelection(widget.selection, widget.source.length),
+    composing: _safeComposing(widget.composingRange, widget.source.length),
+  );
+
+  NoteMarkdownLivePreviewProjection? _buildProjection() {
+    final document = widget.document;
+    final decorations = widget.decorations;
+    if (document == null ||
+        decorations == null ||
+        document.source != widget.source) {
+      return null;
+    }
+    return NoteMarkdownLivePreviewProjection(
+      document: document,
+      decorations: decorations,
+      selection: widget.selection,
     );
   }
+
+  TextEditingValue _displayValue() =>
+      _projection?.toDisplayValue(_sourceValue) ?? _sourceValue;
 
   TextSelection _safeSelection(TextSelection selection, int length) {
     if (!selection.isValid) return TextSelection.collapsed(offset: length);
@@ -78,19 +104,13 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   @override
   void didUpdateWidget(covariant NoteMarkdownLiveEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final next = _documentValue();
-    final current = _controller.value;
-    if (current.text == next.text &&
-        current.selection == next.selection &&
-        current.composing == next.composing) {
-      return;
-    }
-
-    // Keep the same controller/focus client. Replacing the whole controller
-    // here would detach the platform text-input connection during typing.
+    _sourceValue = _documentValue();
+    _projection = _buildProjection();
     _synchronizing = true;
     try {
-      _controller.value = next;
+      _controller
+        ..projection = _projection
+        ..value = _displayValue();
     } finally {
       _synchronizing = false;
     }
@@ -98,7 +118,15 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
 
   void _editingValueChanged() {
     if (_synchronizing) return;
-    widget.onChanged(_controller.value);
+    final projection = _projection;
+    final nextSourceValue = projection == null
+        ? _controller.value
+        : projection.toSourceValue(
+            previousSourceValue: _sourceValue,
+            nextDisplayValue: _controller.value,
+          );
+    _sourceValue = nextSourceValue;
+    widget.onChanged(nextSourceValue);
   }
 
   Widget _editor(BuildContext context) {
@@ -163,12 +191,10 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: 10, bottom: 24),
-      child: _editor(context),
-    );
-  }
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.only(top: 10, bottom: 24),
+    child: _editor(context),
+  );
 
   @override
   void dispose() {
@@ -177,6 +203,103 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       ..dispose();
     super.dispose();
   }
+}
+
+class _LivePreviewTextEditingController extends TextEditingController {
+  _LivePreviewTextEditingController({
+    required super.value,
+    required this.projection,
+  });
+
+  NoteMarkdownLivePreviewProjection? projection;
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final current = projection;
+    if (current == null || text.isEmpty) {
+      return TextSpan(style: style, text: text);
+    }
+
+    final boundaries = <int>{0, text.length};
+    for (final decoration in current.decorations.values) {
+      if (decoration.isSyntax ||
+          !NoteMarkdownLivePreviewProjectionStyle.isInline(
+            decoration.kind,
+          )) {
+        continue;
+      }
+      final mapped = current.positionMap.sourceRangeToDisplay(
+        TextRange(start: decoration.range.start, end: decoration.range.end),
+        startBias: NoteMarkdownPositionBias.backward,
+        endBias: NoteMarkdownPositionBias.forward,
+      );
+      boundaries
+        ..add(mapped.start.clamp(0, text.length).toInt())
+        ..add(mapped.end.clamp(0, text.length).toInt());
+    }
+
+    final sorted = boundaries.toList()..sort();
+    final spans = <InlineSpan>[];
+    for (var index = 0; index < sorted.length - 1; index++) {
+      final start = sorted[index];
+      final end = sorted[index + 1];
+      if (end <= start) continue;
+      final sourceOffset = current.positionMap.displayToSource(
+        start,
+        bias: NoteMarkdownPositionBias.forward,
+      );
+      final active = current.decorations.values.where(
+        (item) =>
+            !item.isSyntax &&
+            NoteMarkdownLivePreviewProjectionStyle.isInline(item.kind) &&
+            item.range.start <= sourceOffset &&
+            sourceOffset < item.range.end,
+      );
+      var segmentStyle = style ?? const TextStyle();
+      for (final item in active) {
+        segmentStyle = segmentStyle.merge(
+          switch (item.kind) {
+            NoteMarkdownDecorationKind.strong =>
+              const TextStyle(fontWeight: FontWeight.bold),
+            NoteMarkdownDecorationKind.emphasis =>
+              const TextStyle(fontStyle: FontStyle.italic),
+            NoteMarkdownDecorationKind.strikethrough =>
+              const TextStyle(decoration: TextDecoration.lineThrough),
+            NoteMarkdownDecorationKind.inlineCode =>
+              const TextStyle(fontFamily: 'monospace'),
+            NoteMarkdownDecorationKind.link =>
+              const TextStyle(decoration: TextDecoration.underline),
+            _ => const TextStyle(),
+          },
+        );
+      }
+      if (withComposing &&
+          value.composing.isValid &&
+          value.composing.start < end &&
+          value.composing.end > start) {
+        segmentStyle = segmentStyle.merge(
+          const TextStyle(decoration: TextDecoration.underline),
+        );
+      }
+      spans.add(TextSpan(text: text.substring(start, end), style: segmentStyle));
+    }
+    return TextSpan(style: style, children: spans);
+  }
+}
+
+class NoteMarkdownLivePreviewProjectionStyle {
+  static bool isInline(NoteMarkdownDecorationKind kind) => switch (kind) {
+    NoteMarkdownDecorationKind.strong ||
+    NoteMarkdownDecorationKind.emphasis ||
+    NoteMarkdownDecorationKind.strikethrough ||
+    NoteMarkdownDecorationKind.inlineCode ||
+    NoteMarkdownDecorationKind.link => true,
+    _ => false,
+  };
 }
 
 class _UndoMarkdownIntent extends Intent {

@@ -1,0 +1,201 @@
+import 'package:flutter/services.dart';
+
+import '../note_markdown_ast.dart';
+import 'note_markdown_decorations.dart';
+import 'note_markdown_position_map.dart';
+
+/// A transient editing projection for inline Live Preview.
+///
+/// Markdown source remains canonical. Only inline syntax belonging to an
+/// inactive formatted span is omitted from the editable display string.
+/// Selection and composing ranges are translated at the TextField boundary.
+class NoteMarkdownLivePreviewProjection {
+  factory NoteMarkdownLivePreviewProjection({
+    required NoteMarkdownDocument document,
+    required NoteMarkdownDecorations decorations,
+    required TextSelection selection,
+  }) {
+    final activeNodeIds = <String>{};
+    final inline = decorations.values.where(
+      (item) => !item.isSyntax && _isInlineKind(item.kind),
+    );
+
+    for (final item in inline) {
+      final range = item.range;
+      if (selection.isCollapsed) {
+        final offset = selection.extentOffset;
+        if (range.start <= offset && offset <= range.end) {
+          activeNodeIds.add(item.nodeStableId);
+        }
+      } else if (range.overlaps(
+        NoteMarkdownSourceRange(
+          selection.start,
+          selection.end,
+        ),
+      )) {
+        activeNodeIds.add(item.nodeStableId);
+      }
+    }
+
+    final hidden = decorations.values
+        .where(
+          (item) =>
+              item.isSyntax &&
+              _isInlineKind(item.kind) &&
+              !activeNodeIds.contains(item.nodeStableId),
+        )
+        .map((item) => item.range);
+
+    return NoteMarkdownLivePreviewProjection._(
+      document,
+      decorations,
+      activeNodeIds,
+      NoteMarkdownPositionMap(
+        source: document.source,
+        hiddenRanges: hidden,
+      ),
+    );
+  }
+
+  const NoteMarkdownLivePreviewProjection._(
+    this.document,
+    this.decorations,
+    this.activeNodeIds,
+    this.positionMap,
+  );
+
+  final NoteMarkdownDocument document;
+  final NoteMarkdownDecorations decorations;
+  final Set<String> activeNodeIds;
+  final NoteMarkdownPositionMap positionMap;
+
+  String get source => document.source;
+  String get displayText => positionMap.displayText;
+
+  TextEditingValue toDisplayValue(TextEditingValue sourceValue) {
+    final safeSelection = _safeSelection(sourceValue.selection, source.length);
+    final safeComposing = _safeRange(sourceValue.composing, source.length);
+    return TextEditingValue(
+      text: displayText,
+      selection: positionMap.sourceSelectionToDisplay(safeSelection),
+      composing: positionMap.sourceRangeToDisplay(safeComposing),
+    );
+  }
+
+  /// Applies one TextField display edit to canonical Markdown source.
+  ///
+  /// The changed display interval is expanded through hidden syntax so deleting
+  /// or replacing across a formatted span cannot leave orphan delimiters.
+  TextEditingValue toSourceValue({
+    required TextEditingValue previousSourceValue,
+    required TextEditingValue nextDisplayValue,
+  }) {
+    final oldDisplay = displayText;
+    final nextDisplay = nextDisplayValue.text;
+    if (oldDisplay == nextDisplay) {
+      return TextEditingValue(
+        text: source,
+        selection: positionMap.displaySelectionToSource(
+          nextDisplayValue.selection,
+        ),
+        composing: positionMap.displayRangeToSource(
+          nextDisplayValue.composing,
+        ),
+      );
+    }
+
+    var prefix = 0;
+    final shortest = oldDisplay.length < nextDisplay.length
+        ? oldDisplay.length
+        : nextDisplay.length;
+    while (prefix < shortest &&
+        oldDisplay.codeUnitAt(prefix) == nextDisplay.codeUnitAt(prefix)) {
+      prefix++;
+    }
+
+    var oldSuffix = oldDisplay.length;
+    var newSuffix = nextDisplay.length;
+    while (oldSuffix > prefix &&
+        newSuffix > prefix &&
+        oldDisplay.codeUnitAt(oldSuffix - 1) ==
+            nextDisplay.codeUnitAt(newSuffix - 1)) {
+      oldSuffix--;
+      newSuffix--;
+    }
+
+    prefix = NoteMarkdownPositionMap.snapToGraphemeBoundary(
+      oldDisplay,
+      prefix,
+      bias: NoteMarkdownPositionBias.backward,
+    );
+    oldSuffix = NoteMarkdownPositionMap.snapToGraphemeBoundary(
+      oldDisplay,
+      oldSuffix,
+      bias: NoteMarkdownPositionBias.forward,
+    );
+    newSuffix = NoteMarkdownPositionMap.snapToGraphemeBoundary(
+      nextDisplay,
+      newSuffix,
+      bias: NoteMarkdownPositionBias.forward,
+    );
+
+    final sourceStart = positionMap.displayToSource(
+      prefix,
+      bias: NoteMarkdownPositionBias.backward,
+    );
+    final sourceEnd = positionMap.displayToSource(
+      oldSuffix,
+      bias: NoteMarkdownPositionBias.forward,
+    );
+    final inserted = nextDisplay.substring(prefix, newSuffix);
+    final nextSource = source.replaceRange(sourceStart, sourceEnd, inserted);
+    final delta = inserted.length - (sourceEnd - sourceStart);
+
+    final shiftedHidden = <NoteMarkdownSourceRange>[];
+    for (final range in positionMap.hiddenRanges) {
+      if (range.end <= sourceStart) {
+        shiftedHidden.add(range);
+      } else if (range.start >= sourceEnd) {
+        shiftedHidden.add(
+          NoteMarkdownSourceRange(range.start + delta, range.end + delta),
+        );
+      }
+    }
+    final nextMap = NoteMarkdownPositionMap(
+      source: nextSource,
+      hiddenRanges: shiftedHidden,
+    );
+
+    return TextEditingValue(
+      text: nextSource,
+      selection: nextMap.displaySelectionToSource(nextDisplayValue.selection),
+      composing: nextMap.displayRangeToSource(nextDisplayValue.composing),
+    );
+  }
+
+  static bool _isInlineKind(NoteMarkdownDecorationKind kind) => switch (kind) {
+    NoteMarkdownDecorationKind.strong ||
+    NoteMarkdownDecorationKind.emphasis ||
+    NoteMarkdownDecorationKind.strikethrough ||
+    NoteMarkdownDecorationKind.inlineCode ||
+    NoteMarkdownDecorationKind.link => true,
+    _ => false,
+  };
+
+  static TextSelection _safeSelection(TextSelection selection, int length) {
+    if (!selection.isValid) return TextSelection.collapsed(offset: length);
+    return TextSelection(
+      baseOffset: selection.baseOffset.clamp(0, length).toInt(),
+      extentOffset: selection.extentOffset.clamp(0, length).toInt(),
+      affinity: selection.affinity,
+      isDirectional: selection.isDirectional,
+    );
+  }
+
+  static TextRange _safeRange(TextRange range, int length) {
+    if (!range.isValid) return TextRange.empty;
+    final start = range.start.clamp(0, length).toInt();
+    final end = range.end.clamp(start, length).toInt();
+    return end > start ? TextRange(start: start, end: end) : TextRange.empty;
+  }
+}

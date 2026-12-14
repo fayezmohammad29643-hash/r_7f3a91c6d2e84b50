@@ -994,6 +994,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       listenable: _document,
       builder: (context, _) => NoteMarkdownLiveEditor(
         source: _document.state.source,
+        document: _document.state.document,
+        decorations: _document.state.decorations,
         selection: _document.state.selection,
         composingRange: _document.state.composingRange,
         focusNode: _bodyFocus,
