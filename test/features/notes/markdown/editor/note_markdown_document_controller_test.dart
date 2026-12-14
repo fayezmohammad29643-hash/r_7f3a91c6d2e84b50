@@ -404,7 +404,7 @@ void main() {
           NoteEditTransaction(
             from: controller.state.source.length,
             to: controller.state.source.length,
-            insert: '\\n\\nPasted',
+            insert: '\n\nPasted',
             selectionAfter: const TextSelection.collapsed(offset: 19),
             origin: NoteEditOrigin.paste,
             expectedRevision: controller.state.revision,
@@ -425,7 +425,7 @@ void main() {
         );
         final formatted = controller.state.source;
 
-        expect(formatted, 'Start **typed**\\n\\nPasted');
+        expect(formatted, 'Start **typed**\n\nPasted');
         expect(controller.undo(), isTrue);
         expect(controller.state.source, beforeFormatting);
         expect(controller.undo(), isTrue);

@@ -151,9 +151,9 @@ void main() {
     'keeps Toggle expansion while the Markdown document is reparsed',
     (tester) async {
       const firstSource =
-          '<details>\\n<summary>More</summary>\\n\\nOriginal body.\\n\\n</details>';
+          '<details>\n<summary>More</summary>\n\nOriginal body.\n\n</details>';
       const updatedSource =
-          '<details>\\n<summary>More</summary>\\n\\nUpdated body.\\n\\n</details>';
+          '<details>\n<summary>More</summary>\n\nUpdated body.\n\n</details>';
 
       Widget buildView(String source) => MaterialApp(
         home: Scaffold(
