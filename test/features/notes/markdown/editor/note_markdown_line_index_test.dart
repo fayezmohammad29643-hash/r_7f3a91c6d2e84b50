@@ -64,8 +64,8 @@ void main() {
       );
     });
     test('does not classify fence-looking lines inside an open fence', () {
-      final source = String.fromCharCodes([96, 96, 96]) +
-          '\n> [!NOTE]\n- item\n';
+      final source =
+          String.fromCharCodes([96, 96, 96]) + '\n> [!NOTE]\n- item\n';
       final index = NoteMarkdownStructuralIndex.build(source);
       expect(index.contexts[1].kind, NoteMarkdownLineKind.fencedCode);
       expect(index.contexts[2].kind, NoteMarkdownLineKind.fencedCode);
