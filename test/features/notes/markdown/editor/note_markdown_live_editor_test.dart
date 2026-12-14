@@ -208,10 +208,7 @@ void main() {
         const ValueKey<String>('note-markdown-content-field'),
       );
       final controller = tester.widget<TextField>(field).controller!;
-      expect(
-        tester.widget<TextField>(field).textDirection,
-        TextDirection.rtl,
-      );
+      expect(tester.widget<TextField>(field).textDirection, TextDirection.rtl);
       expect(tester.widget<TextField>(field).autocorrect, isTrue);
       expect(controller.text, 'مرحبا mixed English\nsecond سطر');
 
@@ -332,10 +329,7 @@ void main() {
 
       expect(tester.widget<TextField>(field).controller, same(controller));
       expect(controller.text, 'A bold word');
-      expect(
-        controller.selection.extentOffset,
-        source.indexOf('word') - 4,
-      );
+      expect(controller.selection.extentOffset, source.indexOf('word') - 4);
     },
   );
 }
