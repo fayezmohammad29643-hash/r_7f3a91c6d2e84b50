@@ -392,3 +392,13 @@ offsets recursively along with node, syntax, and anchor ranges. A focused
 incremental-parser regression test compares the shifted offsets with the
 original AST metadata and checks the full-parse differential fingerprint.
 
+
+
+## Architecture decision record
+
+- Added `docs/architecture/markdown-editor-phase-2-adr.md` to close the architecture-decision documentation gap identified in the Phase 2 review.
+- The ADR explicitly compares the three requested directions: an incremental wrapper around the current parser, an intermediate reusable representation, and a parser with native incremental support.
+- It selects the current wrapper because it preserves existing CommonMark/GFM and Observant semantics, is reversible, and retains full parse as the correctness oracle and fallback.
+- The decision records the benchmark evidence already collected, including the measured gains in the tested simple-document groups and the measured overhead in full-fallback groups. It does not generalize those runner-specific results.
+- Evidence boundary: only the selected wrapper has a repository implementation and measured benchmark prototype. The intermediate representation and native-incremental parser were assessed architecturally, not prototyped; the ADR states this explicitly rather than inventing comparative results.
+- The ADR also records operational safety rules, current pipeline limitations, and concrete triggers for reconsidering the decision.
