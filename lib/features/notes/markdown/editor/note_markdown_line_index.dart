@@ -218,7 +218,7 @@ class NoteMarkdownStructuralIndex {
       if (htmlComment || htmlTag != null) {
         final closes = htmlComment
             ? line.contains('-->')
-            : RegExp('</\s*$htmlTag\s*>', caseSensitive: false)
+            : RegExp(r'</\\s*' + htmlTag + r'\\s*>', caseSensitive: false)
                 .hasMatch(line);
         contexts.add(NoteMarkdownLineContext(
           lineNumber: i,
@@ -351,7 +351,6 @@ class NoteMarkdownStructuralIndex {
         requiresFullParse = true;
         previousWasList = true;
         previousWasQuote = false;
-        previousWasParagraph = true;
         continue;
       }
 
@@ -383,7 +382,6 @@ class NoteMarkdownStructuralIndex {
         requiresFullParse = true;
         previousWasQuote = isLazyQuoteContinuation;
         previousWasList = isIndentedContinuation || isLazyListContinuation;
-        previousWasParagraph = true;
         continue;
       }
 
@@ -407,7 +405,6 @@ class NoteMarkdownStructuralIndex {
           lineNumber: i,
           kind: NoteMarkdownLineKind.setextHeadingUnderline,
         ));
-        previousWasParagraph = false;
         continue;
       }
 
@@ -424,7 +421,6 @@ class NoteMarkdownStructuralIndex {
         listMarker = '';
         previousWasQuote = false;
         previousWasList = false;
-        previousWasParagraph = false;
         continue;
       }
 
@@ -434,7 +430,7 @@ class NoteMarkdownStructuralIndex {
         final tag = htmlOpen?.group(1)?.toLowerCase();
         if (commentOpen) htmlComment = true;
         if (tag != null &&
-            !RegExp('</\s*$tag\s*>', caseSensitive: false).hasMatch(line)) {
+            !RegExp(r'</\\s*' + tag + r'\\s*>', caseSensitive: false).hasMatch(line)) {
           htmlTag = tag;
         }
         contexts.add(NoteMarkdownLineContext(
@@ -446,7 +442,6 @@ class NoteMarkdownStructuralIndex {
         requiresFullParse = true;
         previousWasQuote = false;
         previousWasList = false;
-        previousWasParagraph = false;
         continue;
       }
 
@@ -462,7 +457,6 @@ class NoteMarkdownStructuralIndex {
           contextSignature: 'table-candidate',
         ));
         requiresFullParse = true;
-        previousWasParagraph = false;
         continue;
       }
 
@@ -477,7 +471,6 @@ class NoteMarkdownStructuralIndex {
           contextSignature: 'table-candidate',
         ));
         requiresFullParse = true;
-        previousWasParagraph = false;
         continue;
       }
 
