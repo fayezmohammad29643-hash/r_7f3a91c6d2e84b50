@@ -109,9 +109,8 @@ void main() {
       debugPrint('PHASE10 E2E: target page created');
       const originalMarkdown =
           '# Original source\n\nThis saved revision must be restorable.';
-      // Live Preview activates the block under the caret. The initial caret
-      // is at the end, so this journey replaces the final paragraph and keeps
-      // the preceding heading block intact.
+      // The unified editing surface submits the complete canonical source.
+      // Keep the existing heading and append the new journey content.
       final originalBlockBoundary = originalMarkdown.lastIndexOf('\n\n') + 2;
       final sourcePrefix = originalMarkdown.substring(0, originalBlockBoundary);
       final source = await _runOutsideFakeAsync(
@@ -239,7 +238,7 @@ void main() {
       final editor = find.byKey(
         const ValueKey<String>('note-markdown-content-field'),
       );
-      await tester.enterText(editor, markdown);
+      await tester.enterText(editor, journeyMarkdown);
       debugPrint('PHASE10 E2E: Markdown entered in editor');
 
       // Change Metadata while the source buffer is dirty. The subsequent
