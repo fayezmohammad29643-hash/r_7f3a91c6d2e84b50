@@ -351,4 +351,32 @@ final answer = 42;
       );
     },
   );
+
+  test('shifts embedded reference source offsets in reused suffix nodes', () {
+    const source =
+        '## First section\n\nFirst paragraph.\n\n'
+        '[first link](https://first.example)\n\n'
+        '## Final section\n\n[final link](https://final.example)';
+    final before = engine.parse(source);
+    final start = source.indexOf('First paragraph.');
+    final updated = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'First paragraph.'.length,
+      replacement: 'A much longer first paragraph.',
+      description: 'shift reference source offsets in the untouched suffix',
+    );
+
+    final finalLink = updated.blocks
+        .expand((block) => block.children)
+        .expand((node) => node.children)
+        .firstWhere((node) => node.destination == 'https://final.example');
+    expect(
+      int.parse(finalLink.attributes['referenceRangeStart']!),
+      source.indexOf('[final link]') +
+          'A much longer first paragraph.'.length -
+          'First paragraph.'.length,
+    );
+  });
+
 }
