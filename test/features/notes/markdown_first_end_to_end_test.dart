@@ -245,12 +245,6 @@ void main() {
       final liveEditor = tester.widget<NoteMarkdownLiveEditor>(
         find.byType(NoteMarkdownLiveEditor),
       );
-      debugPrint(
-        'PHASE10 E2E: entered controller=' +
-            enteredSource.length.toString() +
-            ', document=' +
-            liveEditor.source.length.toString(),
-      );
       expect(enteredSource, journeyMarkdown);
       expect(liveEditor.source, journeyMarkdown);
 
@@ -379,7 +373,7 @@ void main() {
       await openEditor(restored, attachFile: true);
       await tester.enterText(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
-        markdown,
+        journeyMarkdown,
       );
       await _waitForEditorSavedState(
         tester,

@@ -228,18 +228,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-  _MarkdownEditorSaveSnapshot _captureSaveSnapshot() {
-    final source = _document.state.source;
-    debugPrint('PHASE3 DEBUG capture source length=${source.length}');
-    return _MarkdownEditorSaveSnapshot(
-      contentMd: source,
-      title: _title.text.trim(),
-      summary: _summary.text.trim(),
-      attachments: List<NoteAttachment>.unmodifiable(
-        _pendingAttachments.values,
-      ),
-    );
-  }
+  _MarkdownEditorSaveSnapshot _captureSaveSnapshot() =>
+      _MarkdownEditorSaveSnapshot(
+        contentMd: _document.state.source,
+        title: _title.text.trim(),
+        summary: _summary.text.trim(),
+        attachments: List<NoteAttachment>.unmodifiable(
+          _pendingAttachments.values,
+        ),
+      );
 
   void _applyBodyValue(
     TextEditingValue value, {
@@ -247,9 +244,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }) {
     final previous = _document.state;
     final next = _document.applyTextEditingValue(value, origin: origin);
-    debugPrint(
-      'PHASE3 DEBUG apply input=${value.text.length} previous=${previous.source.length} next=${next.source.length}',
-    );
     if (!_ready || !mounted) return;
 
     if (previous.source != next.source) {
@@ -271,7 +265,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   Future<void> _persistSnapshot(_MarkdownEditorSaveSnapshot snapshot) async {
     final body = snapshot.contentMd;
-    debugPrint('PHASE3 DEBUG persist snapshot length=${body.length}');
     final title = snapshot.title;
     final summaryText = snapshot.summary;
     final summary = summaryText.isEmpty ? null : summaryText;
