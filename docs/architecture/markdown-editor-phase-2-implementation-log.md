@@ -125,3 +125,34 @@ reference/footnote dependencies.
   semantics for the current pipeline and prevent stale synchronous candidates
   from overwriting a newer state. An asynchronous scheduler will still need
   cancellation/coalescing tokens if introduced later.
+
+## Sixth increment: differential verification of incremental parsing
+
+- Expanded the incremental-parse differential suite from a small set of
+  representative examples into six explicit verification scenarios.
+- Every supported edit is applied to an existing parsed document, then the
+  incremental result is compared with a fresh full parse of the exact updated
+  source. The evolving-document scenario performs three consecutive edits,
+  using each verified incremental result as the next edit's prior document.
+- The scenarios cover length-changing edits, Markdown block transitions
+  (paragraph/heading, list/blockquote, blockquote/fenced code, and ATX/Setext
+  heading), Arabic and supplementary Unicode, rich nested Markdown nodes,
+  reference extraction, and inconsistent edit metadata fallback.
+- The differential fingerprint includes every AST node's semantic fields,
+  source range, anchor range, syntax ranges, sorted attributes, and recursive
+  children. It also compares reference type/status/URI/target/label/range/
+  anchor/embed fields and diagnostic code/message/range/severity.
+- CI on the sixth increment passed formatting verification, full Flutter
+  analysis, and the complete Flutter test suite: 362 tests passed.
+- The initial CI attempt stopped at the changed-file formatter gate; the test
+  file was formatted and pushed in a follow-up commit before the successful
+  run. No parser implementation change was needed by the differential cases.
+
+### Verification boundary
+
+The differential tests establish equivalence for the enumerated deterministic
+scenarios, not exhaustive equivalence for every possible Markdown document or
+edit sequence. Partial parsing remains eligibility-gated and retains the
+authoritative full-parse fallback for unsupported or uncertain cases. Fuzz
+coverage and repeatable performance benchmarking remain part of the seventh
+increment; no general latency or throughput improvement is claimed here.
