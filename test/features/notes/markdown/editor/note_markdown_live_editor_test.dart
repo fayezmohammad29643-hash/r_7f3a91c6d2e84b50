@@ -208,6 +208,11 @@ void main() {
         const ValueKey<String>('note-markdown-content-field'),
       );
       final controller = tester.widget<TextField>(field).controller!;
+      expect(
+        tester.widget<TextField>(field).textDirection,
+        TextDirection.rtl,
+      );
+      expect(tester.widget<TextField>(field).autocorrect, isTrue);
       expect(controller.text, 'مرحبا mixed English\nsecond سطر');
 
       final displayStart = controller.text.indexOf('mixed');
@@ -333,5 +338,4 @@ void main() {
       );
     },
   );
-
 }
