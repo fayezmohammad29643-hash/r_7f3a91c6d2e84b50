@@ -178,6 +178,110 @@ void main() {
     },
   );
 
+  testWidgets(
+    'keeps independent Toggle open and closed states across document reparses',
+    (tester) async {
+      const firstSource =
+          '<details>\\n<summary>First</summary>\\n\\nFirst body v1.\\n\\n</details>\\n\\n'
+          '<details>\\n<summary>Second</summary>\\n\\nSecond body v1.\\n\\n</details>';
+      const secondSource =
+          '<details>\\n<summary>First</summary>\\n\\nFirst body v2.\\n\\n</details>\\n\\n'
+          '<details>\\n<summary>Second</summary>\\n\\nSecond body v2.\\n\\n</details>';
+      const thirdSource =
+          '<details>\\n<summary>First</summary>\\n\\nFirst body v3.\\n\\n</details>\\n\\n'
+          '<details>\\n<summary>Second</summary>\\n\\nSecond body v3.\\n\\n</details>';
+
+      Widget buildView(String source) => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NoteMarkdownView(document: engine.parse(source)),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildView(firstSource));
+      expect(find.text('First body v1.'), findsNothing);
+      expect(find.text('Second body v1.'), findsNothing);
+
+      await tester.tap(find.text('First'));
+      await tester.pumpAndSettle();
+      expect(find.text('First body v1.'), findsOneWidget);
+      expect(find.text('Second body v1.'), findsNothing);
+
+      final updatedDocument = engine.parse(secondSource);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: NoteMarkdownView(document: updatedDocument),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(updatedDocument.source, secondSource);
+      expect(find.text('First body v2.'), findsOneWidget);
+      expect(find.text('First body v1.'), findsNothing);
+      expect(find.text('Second body v2.'), findsNothing);
+
+      await tester.tap(find.text('First'));
+      await tester.pumpAndSettle();
+      expect(find.text('First body v2.'), findsNothing);
+
+      await tester.tap(find.text('Second'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second body v2.'), findsOneWidget);
+
+      final latestDocument = engine.parse(thirdSource);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: NoteMarkdownView(document: latestDocument),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(latestDocument.source, thirdSource);
+      expect(find.text('First body v3.'), findsNothing);
+      expect(find.text('Second body v3.'), findsOneWidget);
+      expect(find.text('Second body v2.'), findsNothing);
+    },
+  );
+
+  testWidgets('honors the HTML details open attribute without changing source', (
+    tester,
+  ) async {
+    const source =
+        '<details open>\\n<summary>Initially open</summary>\\n\\nVisible body.\\n\\n</details>\\n\\n'
+        '<details>\\n<summary>Initially closed</summary>\\n\\nHidden body.\\n\\n</details>';
+    final document = engine.parse(source);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NoteMarkdownView(document: document),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Visible body.'), findsOneWidget);
+    expect(find.text('Hidden body.'), findsNothing);
+    expect(document.source, source);
+
+    await tester.tap(find.text('Initially open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Visible body.'), findsNothing);
+
+    await tester.tap(find.text('Initially closed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hidden body.'), findsOneWidget);
+    expect(document.source, source);
+  });
+
   testWidgets('does not activate reserved Project references', (tester) async {
     const source =
         '[Project](observant://project/project_1) and ![Project embed](observant://project/project_2)';
