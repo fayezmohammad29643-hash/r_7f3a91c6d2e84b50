@@ -28,10 +28,7 @@ class NoteMarkdownLivePreviewProjection {
           activeNodeIds.add(item.nodeStableId);
         }
       } else if (range.overlaps(
-        NoteMarkdownSourceRange(
-          selection.start,
-          selection.end,
-        ),
+        NoteMarkdownSourceRange(selection.start, selection.end),
       )) {
         activeNodeIds.add(item.nodeStableId);
       }
@@ -50,10 +47,7 @@ class NoteMarkdownLivePreviewProjection {
       document,
       decorations,
       activeNodeIds,
-      NoteMarkdownPositionMap(
-        source: document.source,
-        hiddenRanges: hidden,
-      ),
+      NoteMarkdownPositionMap(source: document.source, hiddenRanges: hidden),
     );
   }
 
@@ -98,9 +92,7 @@ class NoteMarkdownLivePreviewProjection {
         selection: positionMap.displaySelectionToSource(
           nextDisplayValue.selection,
         ),
-        composing: positionMap.displayRangeToSource(
-          nextDisplayValue.composing,
-        ),
+        composing: positionMap.displayRangeToSource(nextDisplayValue.composing),
       );
     }
 
@@ -141,11 +133,11 @@ class NoteMarkdownLivePreviewProjection {
 
     final sourceStart = positionMap.displayToSource(
       prefix,
-      bias: NoteMarkdownPositionBias.backward,
+      bias: NoteMarkdownPositionBias.forward,
     );
     final sourceEnd = positionMap.displayToSource(
       oldSuffix,
-      bias: NoteMarkdownPositionBias.forward,
+      bias: NoteMarkdownPositionBias.backward,
     );
     final inserted = nextDisplay.substring(prefix, newSuffix);
     final nextSource = source.replaceRange(sourceStart, sourceEnd, inserted);

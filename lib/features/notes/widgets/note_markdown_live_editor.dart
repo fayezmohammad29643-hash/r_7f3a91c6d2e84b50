@@ -207,9 +207,9 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
 
 class _LivePreviewTextEditingController extends TextEditingController {
   _LivePreviewTextEditingController({
-    required super.value,
+    required TextEditingValue value,
     required this.projection,
-  });
+  }) : super.fromValue(value);
 
   NoteMarkdownLivePreviewProjection? projection;
 
