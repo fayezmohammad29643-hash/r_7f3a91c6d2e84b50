@@ -10,20 +10,46 @@ enum NoteMarkdownPositionBias { backward, forward }
 /// display string. All offsets are UTF-16 code-unit offsets, matching Flutter's
 /// TextSelection contract. Public mapping methods additionally snap offsets
 /// to extended grapheme-cluster boundaries.
+class NoteMarkdownDisplayReplacement {
+  const NoteMarkdownDisplayReplacement({
+    required this.range,
+    required this.text,
+  }) : assert(range.length == text.length);
+
+  final NoteMarkdownSourceRange range;
+  final String text;
+}
+
 class NoteMarkdownPositionMap {
   factory NoteMarkdownPositionMap({
     required String source,
     required Iterable<NoteMarkdownSourceRange> hiddenRanges,
+    Iterable<NoteMarkdownDisplayReplacement> displayReplacements = const [],
   }) {
     final normalized = _normalizeRanges(hiddenRanges, source.length);
+    final replacements = displayReplacements
+        .where(
+          (item) =>
+              item.range.start >= 0 &&
+              item.range.end <= source.length &&
+              item.range.length == item.text.length &&
+              !normalized.any((range) => range.overlaps(item.range)),
+        )
+        .toList(growable: false);
     return NoteMarkdownPositionMap._(
       source,
       normalized,
-      _buildDisplayText(source, normalized),
+      List<NoteMarkdownDisplayReplacement>.unmodifiable(replacements),
+      _buildDisplayText(source, normalized, replacements),
     );
   }
 
-  NoteMarkdownPositionMap._(this.source, this.hiddenRanges, this.displayText);
+  NoteMarkdownPositionMap._(
+    this.source,
+    this.hiddenRanges,
+    this.displayReplacements,
+    this.displayText,
+  );
 
   factory NoteMarkdownPositionMap.fromDocument(
     NoteMarkdownDocument document,
@@ -37,6 +63,7 @@ class NoteMarkdownPositionMap {
 
   final String source;
   final List<NoteMarkdownSourceRange> hiddenRanges;
+  final List<NoteMarkdownDisplayReplacement> displayReplacements;
   final String displayText;
 
   int sourceToDisplay(
@@ -267,15 +294,28 @@ class NoteMarkdownPositionMap {
   static String _buildDisplayText(
     String source,
     List<NoteMarkdownSourceRange> ranges,
+    List<NoteMarkdownDisplayReplacement> replacements,
   ) {
-    if (ranges.isEmpty) return source;
+    var renderedSource = source;
+    if (replacements.isNotEmpty) {
+      final units = source.codeUnits.toList();
+      for (final replacement in replacements) {
+        units.replaceRange(
+          replacement.range.start,
+          replacement.range.end,
+          replacement.text.codeUnits,
+        );
+      }
+      renderedSource = String.fromCharCodes(units);
+    }
+    if (ranges.isEmpty) return renderedSource;
     final visible = StringBuffer();
     var cursor = 0;
     for (final range in ranges) {
-      visible.write(source.substring(cursor, range.start));
+      visible.write(renderedSource.substring(cursor, range.start));
       cursor = range.end;
     }
-    visible.write(source.substring(cursor));
+    visible.write(renderedSource.substring(cursor));
     return visible.toString();
   }
 }

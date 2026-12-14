@@ -90,4 +90,75 @@ void main() {
     final sourceOffset = initial.positionMap.displayToSource(displayOffset);
     expect(sourceOffset, greaterThan(source.indexOf('e\u0301')));
   });
+  test('hides heading markers and styles structural blocks outside the caret', () {
+    const source = '# Heading\n\nTail';
+    final result = project(
+      source,
+      TextSelection.collapsed(offset: source.indexOf('Tail')),
+    );
+
+    expect(result.displayText, 'Heading\n\nTail');
+    expect(result.activeNodeIds, isEmpty);
+  });
+
+  test('renders nested list markers and quote bars without changing source', () {
+    const source =
+        '# Heading\n\n- First\n  - Nested\n\n> Quoted\n> second line\n\nTail';
+    final result = project(
+      source,
+      TextSelection.collapsed(offset: source.indexOf('Tail')),
+    );
+
+    expect(
+      result.displayText,
+      'Heading\n\n• First\n  • Nested\n\n│ Quoted\n│ second line\n\nTail',
+    );
+    expect(result.source, source);
+    expect(result.positionMap.displayText.length, source.length - 2);
+  });
+
+  test('reveals only the structural syntax whose block contains the caret', () {
+    const source = '# Heading\n\n- First\n  - Nested\n\n> Quoted\n> second line';
+    final result = project(
+      source,
+      TextSelection.collapsed(offset: source.indexOf('Nested') + 2),
+    );
+
+    expect(result.displayText, '# Heading\n\n- First\n  - Nested\n\n│ Quoted\n│ second line');
+  });
+
+  test('selection crossing list items reveals their Markdown prefixes', () {
+    const source = '- First\n- Second\n\nTail';
+    final result = project(
+      source,
+      TextSelection(
+        baseOffset: source.indexOf('First'),
+        extentOffset: source.indexOf('Second') + 'Second'.length,
+      ),
+    );
+
+    expect(result.displayText, source);
+  });
+
+  test('editing projected list text preserves the original Markdown marker', () {
+    const source = '- First item\n\nTail';
+    final initial = project(
+      source,
+      TextSelection.collapsed(offset: source.indexOf('Tail')),
+    );
+    const editedDisplay = '• Updated item\n\nTail';
+    final sourceValue = initial.toSourceValue(
+      previousSourceValue: TextEditingValue(
+        text: source,
+        selection: TextSelection.collapsed(offset: source.indexOf('Tail')),
+      ),
+      nextDisplayValue: const TextEditingValue(
+        text: editedDisplay,
+        selection: TextSelection.collapsed(offset: 14),
+      ),
+    );
+
+    expect(sourceValue.text, '- Updated item\n\nTail');
+  });
+
 }

@@ -228,7 +228,9 @@ class _LivePreviewTextEditingController extends TextEditingController {
     final boundaries = <int>{0, text.length};
     for (final decoration in current.decorations.values) {
       if (decoration.isSyntax ||
-          !NoteMarkdownLivePreviewProjectionStyle.isInline(decoration.kind)) {
+          !NoteMarkdownLivePreviewProjectionStyle.isPreviewStyle(
+            decoration.kind,
+          )) {
         continue;
       }
       final mapped = current.positionMap.sourceRangeToDisplay(
@@ -254,7 +256,7 @@ class _LivePreviewTextEditingController extends TextEditingController {
       final active = current.decorations.values.where(
         (item) =>
             !item.isSyntax &&
-            NoteMarkdownLivePreviewProjectionStyle.isInline(item.kind) &&
+            NoteMarkdownLivePreviewProjectionStyle.isPreviewStyle(item.kind) &&
             item.range.start <= sourceOffset &&
             sourceOffset < item.range.end,
       );
@@ -275,6 +277,21 @@ class _LivePreviewTextEditingController extends TextEditingController {
           ),
           NoteMarkdownDecorationKind.link => const TextStyle(
             decoration: TextDecoration.underline,
+          ),
+          NoteMarkdownDecorationKind.heading => TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: switch (item.level) {
+              1 => 30,
+              2 => 26,
+              3 => 23,
+              4 => 20,
+              5 => 18,
+              _ => 16,
+            },
+          ),
+          NoteMarkdownDecorationKind.blockQuote => TextStyle(
+            fontStyle: FontStyle.italic,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           _ => const TextStyle(),
         });
@@ -304,6 +321,16 @@ class NoteMarkdownLivePreviewProjectionStyle {
     NoteMarkdownDecorationKind.link => true,
     _ => false,
   };
+
+  static bool isStructural(NoteMarkdownDecorationKind kind) => switch (kind) {
+    NoteMarkdownDecorationKind.heading ||
+    NoteMarkdownDecorationKind.listItem ||
+    NoteMarkdownDecorationKind.blockQuote => true,
+    _ => false,
+  };
+
+  static bool isPreviewStyle(NoteMarkdownDecorationKind kind) =>
+      isInline(kind) || isStructural(kind);
 }
 
 class _UndoMarkdownIntent extends Intent {

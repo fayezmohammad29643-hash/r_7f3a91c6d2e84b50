@@ -4,7 +4,7 @@ import '../note_markdown_ast.dart';
 import 'note_markdown_decorations.dart';
 import 'note_markdown_position_map.dart';
 
-/// A transient editing projection for inline Live Preview.
+/// A transient editing projection for inline and structural Live Preview.
 ///
 /// Markdown source remains canonical. Only inline syntax belonging to an
 /// inactive formatted span is omitted from the editable display string.
@@ -16,11 +16,13 @@ class NoteMarkdownLivePreviewProjection {
     required TextSelection selection,
   }) {
     final activeNodeIds = <String>{};
-    final inline = decorations.values.where(
-      (item) => !item.isSyntax && _isInlineKind(item.kind),
+    final previewNodes = decorations.values.where(
+      (item) =>
+          !item.isSyntax &&
+          (_isInlineKind(item.kind) || _isStructuralKind(item.kind)),
     );
 
-    for (final item in inline) {
+    for (final item in previewNodes) {
       var activeStart = item.range.start;
       var activeEnd = item.range.end;
       for (final syntax in decorations.values) {
@@ -44,12 +46,65 @@ class NoteMarkdownLivePreviewProjection {
       }
     }
 
+    final structuralSyntax = decorations.values.where(
+      (item) =>
+          item.isSyntax &&
+          _isStructuralKind(item.kind) &&
+          !activeNodeIds.contains(item.nodeStableId),
+    );
+    final replacements = <NoteMarkdownDisplayReplacement>[];
+    for (final item in structuralSyntax) {
+      final raw = document.source.substring(item.range.start, item.range.end);
+      String? replacement;
+      switch (item.kind) {
+        case NoteMarkdownDecorationKind.blockQuote:
+          final marker = raw.indexOf('>');
+          if (marker >= 0) {
+            replacement = raw.replaceRange(marker, marker + 1, '│');
+          }
+          break;
+        case NoteMarkdownDecorationKind.listItem:
+          final checkbox = RegExp(r'\[[ xX]\]').firstMatch(raw);
+          if (checkbox != null) {
+            final checked = raw[checkbox.start + 1].toLowerCase() == 'x';
+            replacement = raw.replaceRange(
+              checkbox.start,
+              checkbox.end,
+              checked ? '☑  ' : '☐  ',
+            );
+          } else {
+            final marker = RegExp(r'[-+*]').firstMatch(raw);
+            if (marker != null) {
+              replacement = raw.replaceRange(
+                marker.start,
+                marker.end,
+                '•',
+              );
+            }
+          }
+          break;
+        default:
+          break;
+      }
+      if (replacement != null && replacement.length == item.range.length) {
+        replacements.add(
+          NoteMarkdownDisplayReplacement(
+            range: item.range,
+            text: replacement,
+          ),
+        );
+      }
+    }
+
     final hidden = decorations.values
         .where(
           (item) =>
               item.isSyntax &&
-              _isInlineKind(item.kind) &&
-              !activeNodeIds.contains(item.nodeStableId),
+              (_isInlineKind(item.kind) || _isStructuralKind(item.kind)) &&
+              !activeNodeIds.contains(item.nodeStableId) &&
+              !replacements.any(
+                (replacement) => replacement.range == item.range,
+              ),
         )
         .map((item) => item.range);
 
@@ -57,7 +112,11 @@ class NoteMarkdownLivePreviewProjection {
       document,
       decorations,
       activeNodeIds,
-      NoteMarkdownPositionMap(source: document.source, hiddenRanges: hidden),
+      NoteMarkdownPositionMap(
+        source: document.source,
+        hiddenRanges: hidden,
+        displayReplacements: replacements,
+      ),
     );
   }
 
@@ -174,6 +233,14 @@ class NoteMarkdownLivePreviewProjection {
       composing: nextMap.displayRangeToSource(nextDisplayValue.composing),
     );
   }
+
+  static bool _isStructuralKind(NoteMarkdownDecorationKind kind) =>
+      switch (kind) {
+        NoteMarkdownDecorationKind.heading ||
+        NoteMarkdownDecorationKind.listItem ||
+        NoteMarkdownDecorationKind.blockQuote => true,
+        _ => false,
+      };
 
   static bool _isInlineKind(NoteMarkdownDecorationKind kind) => switch (kind) {
     NoteMarkdownDecorationKind.strong ||
