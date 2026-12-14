@@ -194,6 +194,29 @@ increment; no general latency or throughput improvement is claimed here.
   middle paragraph label. The benchmark remains a comparison harness and
   does not assert an unmeasured speedup.
 
+## Reparse boundary verification follow-up
+
+- The planner now verifies the entry boundary in both source versions: the
+  mapped offsets must be exact line starts, the unchanged prefix must match,
+  the entry contexts must match, and the entry must be either the document
+  root or follow a known independent block boundary.
+- A convergence candidate is no longer accepted merely because two adjacent
+  lines match. The line after the candidate boundary must itself be a valid
+  independent parser entry in both versions, with matching text and structural
+  context. This prevents resuming from a line that still inherits list,
+  blockquote, or multiline-container state.
+- NoteMarkdownReparsePlan exposes explicit entry/exit verification flags.
+  Partial parsing is gated on both flags, and the engine repeats the gate
+  before preparing a source window. A missing convergence point uses EOF as
+  the verified exit boundary; an unverified entry rejects partial parsing.
+- Added planner regressions for a newly introduced list container and a
+  blank-line continuation, while retaining root-of-document container edits
+  as valid parser entries. Differential engine tests continue to compare
+  eligible incremental results against a fresh full parse.
+- This is a conservative boundary proof for the currently eligible scanner
+  subset, not a serialized CommonMark parser state. Context-dependent
+  documents remain on the authoritative full-parse path.
+
 ## Structural context hardening follow-up
 
 - Expanded the line-context scanner to retain explicit context fingerprints and
