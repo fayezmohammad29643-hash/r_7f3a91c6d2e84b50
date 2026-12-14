@@ -143,7 +143,595 @@ void main() {
         replacement: 'updated quote continuation',
       ),
       (
-        source: 'Intro\n\n' + r'$' + '\nx + y\n' + r'$' + '\n\nTail',
+        source: 'Intro\n\n' + r'
+        target: 'x + y',
+        replacement: 'x + y + z',
+      ),
+      (
+        source: 'Intro\n\n<details>\n<summary>Title</summary>\nbody\n</details>\n\nTail',
+        target: 'body',
+        replacement: 'updated body',
+      ),
+      (
+        source: 'Intro\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nTail',
+        target: '| 1 | 2 |',
+        replacement: '| 3 | 4 |',
+      ),
+    ];
+    for (final scenario in scenarios) {
+      final before = engine.parse(scenario.source);
+      final start = scenario.source.indexOf(scenario.target);
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
+        replacement: scenario.replacement,
+        description: 'stateful context: ${scenario.target}',
+      );
+    }
+  });
+
+  test('matches full parse when edits change Markdown block structure', () {
+    final scenarios = <({String source, String target, String replacement})>[
+      (
+        source: 'Intro\n\nA plain paragraph\n\nTail',
+        target: 'A plain paragraph',
+        replacement: '# A heading',
+      ),
+      (
+        source: 'Intro\n\n- first item\n- second item\n\nTail',
+        target: '- second item',
+        replacement: '> second item',
+      ),
+      (
+        source: 'Intro\n\n> quoted text\n\nTail',
+        target: '> quoted text',
+        replacement: '\x60\x60\x60text\nquoted text\n\x60\x60\x60',
+      ),
+      (
+        source: 'Intro\n\n### Heading\n\nTail',
+        target: '### Heading',
+        replacement: 'Heading\n-------',
+      ),
+    ];
+    for (final scenario in scenarios) {
+      final before = engine.parse(scenario.source);
+      final start = scenario.source.indexOf(scenario.target);
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
+        replacement: scenario.replacement,
+        description: 'structural transition: ${scenario.target}',
+      );
+    }
+  });
+
+  test('matches full parse with Arabic, emoji and UTF-16 source ranges', () {
+    const source = 'عنوان ثابت 👋\n\nنص قديم\n\nنهاية المستند 🌙';
+    final before = engine.parse(source);
+    final start = source.indexOf('نص قديم');
+    final after = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'نص قديم'.length,
+      replacement: 'نص جديد 👨‍👩‍👧‍👦\nمع سطر إضافي',
+      description: 'Arabic and supplementary Unicode insertion',
+    );
+    expect(after.source, contains('نص جديد'));
+    expect(after.blocks.last.range.end, after.source.length);
+  });
+
+  test(
+    'matches full parse for rich nodes, attributes, syntax and references',
+    () {
+      const source = '''
+# Heading with *emphasis*
+
+> [!NOTE] A callout
+> quoted **content**
+
+- [ ] task one
+- [x] task two
+
+| Name | Value |
+| --- | --- |
+| alpha | beta |
+
+\x60\x60\x60dart
+final answer = 42;
+\x60\x60\x60
+
+[[linked-note#section]]
+[external](https://example.com)
+''';
+      final before = engine.parse(source);
+      final start = source.indexOf('task one');
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + 'task one'.length,
+        replacement: 'updated task',
+        description: 'rich document differential fingerprint',
+      );
+    },
+  );
+
+  test('uses the authoritative full parse for reference definitions', () {
+    const source =
+        'before\n\n[ref]: https://example.com\n\n[link][ref]\n\nlast';
+    final before = engine.parse(source);
+    final start = source.indexOf('before');
+    final incremental = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'before'.length,
+      replacement: 'before edited',
+      description: 'cross-document reference definition fallback',
+    );
+    expect(incremental.references, isNotEmpty);
+  });
+
+  test(
+    'falls back to full parse when edit metadata does not describe the change',
+    () {
+      const changed = 'alpha changed\n\nbeta\n\ngamma';
+      final before = engine.parse('alpha\n\nbeta\n\ngamma');
+      final incremental = engine.parse(
+        changed,
+        previousDocument: before,
+        previousEditRange: const NoteMarkdownSourceRange(0, 0),
+        insertedLength: 1,
+      );
+      expect(
+        documentFingerprint(incremental),
+        documentFingerprint(engine.parse(changed)),
+      );
+    },
+  );
+}
+ + r'
+        target: 'x + y',
+        replacement: 'x + y + z',
+      ),
+      (
+        source: 'Intro\n\n<details>\n<summary>Title</summary>\nbody\n</details>\n\nTail',
+        target: 'body',
+        replacement: 'updated body',
+      ),
+      (
+        source: 'Intro\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nTail',
+        target: '| 1 | 2 |',
+        replacement: '| 3 | 4 |',
+      ),
+    ];
+    for (final scenario in scenarios) {
+      final before = engine.parse(scenario.source);
+      final start = scenario.source.indexOf(scenario.target);
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
+        replacement: scenario.replacement,
+        description: 'stateful context: ${scenario.target}',
+      );
+    }
+  });
+
+  test('matches full parse when edits change Markdown block structure', () {
+    final scenarios = <({String source, String target, String replacement})>[
+      (
+        source: 'Intro\n\nA plain paragraph\n\nTail',
+        target: 'A plain paragraph',
+        replacement: '# A heading',
+      ),
+      (
+        source: 'Intro\n\n- first item\n- second item\n\nTail',
+        target: '- second item',
+        replacement: '> second item',
+      ),
+      (
+        source: 'Intro\n\n> quoted text\n\nTail',
+        target: '> quoted text',
+        replacement: '\x60\x60\x60text\nquoted text\n\x60\x60\x60',
+      ),
+      (
+        source: 'Intro\n\n### Heading\n\nTail',
+        target: '### Heading',
+        replacement: 'Heading\n-------',
+      ),
+    ];
+    for (final scenario in scenarios) {
+      final before = engine.parse(scenario.source);
+      final start = scenario.source.indexOf(scenario.target);
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
+        replacement: scenario.replacement,
+        description: 'structural transition: ${scenario.target}',
+      );
+    }
+  });
+
+  test('matches full parse with Arabic, emoji and UTF-16 source ranges', () {
+    const source = 'عنوان ثابت 👋\n\nنص قديم\n\nنهاية المستند 🌙';
+    final before = engine.parse(source);
+    final start = source.indexOf('نص قديم');
+    final after = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'نص قديم'.length,
+      replacement: 'نص جديد 👨‍👩‍👧‍👦\nمع سطر إضافي',
+      description: 'Arabic and supplementary Unicode insertion',
+    );
+    expect(after.source, contains('نص جديد'));
+    expect(after.blocks.last.range.end, after.source.length);
+  });
+
+  test(
+    'matches full parse for rich nodes, attributes, syntax and references',
+    () {
+      const source = '''
+# Heading with *emphasis*
+
+> [!NOTE] A callout
+> quoted **content**
+
+- [ ] task one
+- [x] task two
+
+| Name | Value |
+| --- | --- |
+| alpha | beta |
+
+\x60\x60\x60dart
+final answer = 42;
+\x60\x60\x60
+
+[[linked-note#section]]
+[external](https://example.com)
+''';
+      final before = engine.parse(source);
+      final start = source.indexOf('task one');
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + 'task one'.length,
+        replacement: 'updated task',
+        description: 'rich document differential fingerprint',
+      );
+    },
+  );
+
+  test('uses the authoritative full parse for reference definitions', () {
+    const source =
+        'before\n\n[ref]: https://example.com\n\n[link][ref]\n\nlast';
+    final before = engine.parse(source);
+    final start = source.indexOf('before');
+    final incremental = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'before'.length,
+      replacement: 'before edited',
+      description: 'cross-document reference definition fallback',
+    );
+    expect(incremental.references, isNotEmpty);
+  });
+
+  test(
+    'falls back to full parse when edit metadata does not describe the change',
+    () {
+      const changed = 'alpha changed\n\nbeta\n\ngamma';
+      final before = engine.parse('alpha\n\nbeta\n\ngamma');
+      final incremental = engine.parse(
+        changed,
+        previousDocument: before,
+        previousEditRange: const NoteMarkdownSourceRange(0, 0),
+        insertedLength: 1,
+      );
+      expect(
+        documentFingerprint(incremental),
+        documentFingerprint(engine.parse(changed)),
+      );
+    },
+  );
+}
+ + '\nx + y\n' + r'
+        target: 'x + y',
+        replacement: 'x + y + z',
+      ),
+      (
+        source: 'Intro\n\n<details>\n<summary>Title</summary>\nbody\n</details>\n\nTail',
+        target: 'body',
+        replacement: 'updated body',
+      ),
+      (
+        source: 'Intro\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nTail',
+        target: '| 1 | 2 |',
+        replacement: '| 3 | 4 |',
+      ),
+    ];
+    for (final scenario in scenarios) {
+      final before = engine.parse(scenario.source);
+      final start = scenario.source.indexOf(scenario.target);
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
+        replacement: scenario.replacement,
+        description: 'stateful context: ${scenario.target}',
+      );
+    }
+  });
+
+  test('matches full parse when edits change Markdown block structure', () {
+    final scenarios = <({String source, String target, String replacement})>[
+      (
+        source: 'Intro\n\nA plain paragraph\n\nTail',
+        target: 'A plain paragraph',
+        replacement: '# A heading',
+      ),
+      (
+        source: 'Intro\n\n- first item\n- second item\n\nTail',
+        target: '- second item',
+        replacement: '> second item',
+      ),
+      (
+        source: 'Intro\n\n> quoted text\n\nTail',
+        target: '> quoted text',
+        replacement: '\x60\x60\x60text\nquoted text\n\x60\x60\x60',
+      ),
+      (
+        source: 'Intro\n\n### Heading\n\nTail',
+        target: '### Heading',
+        replacement: 'Heading\n-------',
+      ),
+    ];
+    for (final scenario in scenarios) {
+      final before = engine.parse(scenario.source);
+      final start = scenario.source.indexOf(scenario.target);
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
+        replacement: scenario.replacement,
+        description: 'structural transition: ${scenario.target}',
+      );
+    }
+  });
+
+  test('matches full parse with Arabic, emoji and UTF-16 source ranges', () {
+    const source = 'عنوان ثابت 👋\n\nنص قديم\n\nنهاية المستند 🌙';
+    final before = engine.parse(source);
+    final start = source.indexOf('نص قديم');
+    final after = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'نص قديم'.length,
+      replacement: 'نص جديد 👨‍👩‍👧‍👦\nمع سطر إضافي',
+      description: 'Arabic and supplementary Unicode insertion',
+    );
+    expect(after.source, contains('نص جديد'));
+    expect(after.blocks.last.range.end, after.source.length);
+  });
+
+  test(
+    'matches full parse for rich nodes, attributes, syntax and references',
+    () {
+      const source = '''
+# Heading with *emphasis*
+
+> [!NOTE] A callout
+> quoted **content**
+
+- [ ] task one
+- [x] task two
+
+| Name | Value |
+| --- | --- |
+| alpha | beta |
+
+\x60\x60\x60dart
+final answer = 42;
+\x60\x60\x60
+
+[[linked-note#section]]
+[external](https://example.com)
+''';
+      final before = engine.parse(source);
+      final start = source.indexOf('task one');
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + 'task one'.length,
+        replacement: 'updated task',
+        description: 'rich document differential fingerprint',
+      );
+    },
+  );
+
+  test('uses the authoritative full parse for reference definitions', () {
+    const source =
+        'before\n\n[ref]: https://example.com\n\n[link][ref]\n\nlast';
+    final before = engine.parse(source);
+    final start = source.indexOf('before');
+    final incremental = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'before'.length,
+      replacement: 'before edited',
+      description: 'cross-document reference definition fallback',
+    );
+    expect(incremental.references, isNotEmpty);
+  });
+
+  test(
+    'falls back to full parse when edit metadata does not describe the change',
+    () {
+      const changed = 'alpha changed\n\nbeta\n\ngamma';
+      final before = engine.parse('alpha\n\nbeta\n\ngamma');
+      final incremental = engine.parse(
+        changed,
+        previousDocument: before,
+        previousEditRange: const NoteMarkdownSourceRange(0, 0),
+        insertedLength: 1,
+      );
+      expect(
+        documentFingerprint(incremental),
+        documentFingerprint(engine.parse(changed)),
+      );
+    },
+  );
+}
+ + r'
+        target: 'x + y',
+        replacement: 'x + y + z',
+      ),
+      (
+        source: 'Intro\n\n<details>\n<summary>Title</summary>\nbody\n</details>\n\nTail',
+        target: 'body',
+        replacement: 'updated body',
+      ),
+      (
+        source: 'Intro\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nTail',
+        target: '| 1 | 2 |',
+        replacement: '| 3 | 4 |',
+      ),
+    ];
+    for (final scenario in scenarios) {
+      final before = engine.parse(scenario.source);
+      final start = scenario.source.indexOf(scenario.target);
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
+        replacement: scenario.replacement,
+        description: 'stateful context: ${scenario.target}',
+      );
+    }
+  });
+
+  test('matches full parse when edits change Markdown block structure', () {
+    final scenarios = <({String source, String target, String replacement})>[
+      (
+        source: 'Intro\n\nA plain paragraph\n\nTail',
+        target: 'A plain paragraph',
+        replacement: '# A heading',
+      ),
+      (
+        source: 'Intro\n\n- first item\n- second item\n\nTail',
+        target: '- second item',
+        replacement: '> second item',
+      ),
+      (
+        source: 'Intro\n\n> quoted text\n\nTail',
+        target: '> quoted text',
+        replacement: '\x60\x60\x60text\nquoted text\n\x60\x60\x60',
+      ),
+      (
+        source: 'Intro\n\n### Heading\n\nTail',
+        target: '### Heading',
+        replacement: 'Heading\n-------',
+      ),
+    ];
+    for (final scenario in scenarios) {
+      final before = engine.parse(scenario.source);
+      final start = scenario.source.indexOf(scenario.target);
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
+        replacement: scenario.replacement,
+        description: 'structural transition: ${scenario.target}',
+      );
+    }
+  });
+
+  test('matches full parse with Arabic, emoji and UTF-16 source ranges', () {
+    const source = 'عنوان ثابت 👋\n\nنص قديم\n\nنهاية المستند 🌙';
+    final before = engine.parse(source);
+    final start = source.indexOf('نص قديم');
+    final after = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'نص قديم'.length,
+      replacement: 'نص جديد 👨‍👩‍👧‍👦\nمع سطر إضافي',
+      description: 'Arabic and supplementary Unicode insertion',
+    );
+    expect(after.source, contains('نص جديد'));
+    expect(after.blocks.last.range.end, after.source.length);
+  });
+
+  test(
+    'matches full parse for rich nodes, attributes, syntax and references',
+    () {
+      const source = '''
+# Heading with *emphasis*
+
+> [!NOTE] A callout
+> quoted **content**
+
+- [ ] task one
+- [x] task two
+
+| Name | Value |
+| --- | --- |
+| alpha | beta |
+
+\x60\x60\x60dart
+final answer = 42;
+\x60\x60\x60
+
+[[linked-note#section]]
+[external](https://example.com)
+''';
+      final before = engine.parse(source);
+      final start = source.indexOf('task one');
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + 'task one'.length,
+        replacement: 'updated task',
+        description: 'rich document differential fingerprint',
+      );
+    },
+  );
+
+  test('uses the authoritative full parse for reference definitions', () {
+    const source =
+        'before\n\n[ref]: https://example.com\n\n[link][ref]\n\nlast';
+    final before = engine.parse(source);
+    final start = source.indexOf('before');
+    final incremental = applyAndVerifyEdit(
+      previous: before,
+      start: start,
+      end: start + 'before'.length,
+      replacement: 'before edited',
+      description: 'cross-document reference definition fallback',
+    );
+    expect(incremental.references, isNotEmpty);
+  });
+
+  test(
+    'falls back to full parse when edit metadata does not describe the change',
+    () {
+      const changed = 'alpha changed\n\nbeta\n\ngamma';
+      final before = engine.parse('alpha\n\nbeta\n\ngamma');
+      final incremental = engine.parse(
+        changed,
+        previousDocument: before,
+        previousEditRange: const NoteMarkdownSourceRange(0, 0),
+        insertedLength: 1,
+      );
+      expect(
+        documentFingerprint(incremental),
+        documentFingerprint(engine.parse(changed)),
+      );
+    },
+  );
+}
+ + '\n\nTail',
         target: 'x + y',
         replacement: 'x + y + z',
       ),
