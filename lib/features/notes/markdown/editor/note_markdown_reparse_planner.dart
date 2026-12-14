@@ -54,7 +54,10 @@ class NoteMarkdownReparsePlanner {
             newSource.length &&
         oldSource.substring(0, oldStart) == newSource.substring(0, oldStart) &&
         oldSource.substring(oldEnd) == newSource.substring(newEditEnd);
-    if (!editIsConsistent || !startBoundaryVerified) {
+    if (!editIsConsistent ||
+        !startBoundaryVerified ||
+        before.requiresFullParse ||
+        after.requiresFullParse) {
       return NoteMarkdownReparsePlan(
         oldRange: NoteMarkdownSourceRange(startOffset, oldSource.length),
         newRange: NoteMarkdownSourceRange(startOffset, newSource.length),
