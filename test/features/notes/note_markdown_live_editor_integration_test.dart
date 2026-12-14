@@ -178,46 +178,48 @@ void main() {
     },
   );
 
-  testWidgets('source selection and composing ranges stay in global UTF-16 offsets', (
-    tester,
-  ) async {
-    const source = 'العربية **bold**\n\n👩‍👩‍👧‍👦 text';
-    final document = NoteMarkdownDocumentController(
-      source: source,
-      selection: TextSelection.collapsed(offset: source.indexOf('bold') + 2),
-    );
-    final focusNode = FocusNode();
-    addTearDown(document.dispose);
-    addTearDown(focusNode.dispose);
+  testWidgets(
+    'source selection and composing ranges stay in global UTF-16 offsets',
+    (tester) async {
+      const source = 'العربية **bold**\\n\\n👩‍👩‍👧‍👦 text';
+      final document = NoteMarkdownDocumentController(
+        source: source,
+        selection: TextSelection.collapsed(offset: source.indexOf('bold') + 2),
+      );
+      final focusNode = FocusNode();
+      addTearDown(document.dispose);
+      addTearDown(focusNode.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: AnimatedBuilder(
-            animation: document,
-            builder: (context, _) => NoteMarkdownLiveEditor(
-              source: document.state.source,
-              selection: document.state.selection,
-              composingRange: document.state.composingRange,
-              focusNode: focusNode,
-              onUndo: document.undo,
-              onRedo: document.redo,
-              inputFormatters: const [],
-              onChanged: document.applyTextEditingValue,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AnimatedBuilder(
+              animation: document,
+              builder: (context, _) => NoteMarkdownLiveEditor(
+                source: document.state.source,
+                selection: document.state.selection,
+                composingRange: document.state.composingRange,
+                focusNode: focusNode,
+                onUndo: document.undo,
+                onRedo: document.redo,
+                inputFormatters: const [],
+                onChanged: document.applyTextEditingValue,
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    final field = tester.widget<TextField>(
-      find.byKey(const ValueKey<String>('note-markdown-content-field')),
-    );
-    expect(field.textDirection, isNotNull);
-    expect(field.controller!.text, source);
-    expect(
-      field.controller!.selection.extentOffset,
-      source.indexOf('bold') + 2,
-    );
-  });
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+      );
+      expect(field.textDirection, isNotNull);
+      expect(field.controller!.text, source);
+      expect(
+        field.controller!.selection.extentOffset,
+        source.indexOf('bold') + 2,
+      );
+    },
+  );
+}
 }
