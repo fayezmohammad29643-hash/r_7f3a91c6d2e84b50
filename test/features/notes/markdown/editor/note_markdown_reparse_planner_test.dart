@@ -57,8 +57,8 @@ void main() {
     });
 
     test('maps convergence offsets after a multiline insertion', () {
-      const before = 'one\n\ntwo\nbody\n\nthree';
-      const after = 'one\ninserted\nlines\n\ntwo\nbody\n\nthree';
+      const before = 'one\n\ntwo\nbody\n\nthree\nlast';
+      const after = 'one\ninserted\nlines\n\ntwo\nbody\n\nthree\nlast';
       final result = plan(
         before,
         after,
@@ -68,7 +68,7 @@ void main() {
       );
       expect(result.converged, isTrue);
       expect(result.newRange.end, greaterThan(result.oldRange.end));
-      expect(after.substring(result.newRange.end), contains('three'));
+      expect(after.substring(result.newRange.end), contains('last'));
     });
 
     test('falls back to EOF when structural context never converges', () {
