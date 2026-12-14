@@ -105,7 +105,7 @@ void main() {
       expect(result.newRange.end, lessThan(after.length));
     });
 
-    test('does not converge inside a context-dependent continuation', () {
+    test('does not claim convergence for context-dependent list documents', () {
       const before = '- item\n  continuation\n\nstable\nbody\n\nlast';
       const after = '- item changed\n  continuation\n\nstable\nbody\n\nlast';
       final result = plan(
