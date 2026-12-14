@@ -10,20 +10,24 @@ class NoteMarkdownLineIndex {
     for (var index = 0; index < source.length; index++) {
       if (source.codeUnitAt(index) != 10) continue;
       final crlf = index > start && source.codeUnitAt(index - 1) == 13;
-      lines.add(NoteMarkdownLine(
-        number: lines.length,
-        start: start,
-        contentEnd: crlf ? index - 1 : index,
-        end: index + 1,
-      ));
+      lines.add(
+        NoteMarkdownLine(
+          number: lines.length,
+          start: start,
+          contentEnd: crlf ? index - 1 : index,
+          end: index + 1,
+        ),
+      );
       start = index + 1;
     }
-    lines.add(NoteMarkdownLine(
-      number: lines.length,
-      start: start,
-      contentEnd: source.length,
-      end: source.length,
-    ));
+    lines.add(
+      NoteMarkdownLine(
+        number: lines.length,
+        start: start,
+        contentEnd: source.length,
+        end: source.length,
+      ),
+    );
     return NoteMarkdownLineIndex._(
       source,
       List<NoteMarkdownLine>.unmodifiable(lines),
@@ -163,8 +167,7 @@ class NoteMarkdownStructuralIndex {
     var previousWasList = false;
     var requiresFullParse = false;
 
-    final listMarkerPattern =
-        RegExp(r'^( *)(?:([-+*])|(\d{1,9}[.)]))[ \t]+');
+    final listMarkerPattern = RegExp(r'^( *)(?:([-+*])|(\d{1,9}[.)]))[ \t]+');
     final fencePattern = RegExp(r'^ {0,3}(\x60{3,}|~{3,})(.*)$');
     final quotePattern = RegExp(r'^(?: {0,3}>[ \t]?)+');
     // Over-classify HTML rather than risk a partial window inside a raw block.
@@ -173,8 +176,20 @@ class NoteMarkdownStructuralIndex {
       caseSensitive: false,
     );
     const voidHtmlTags = {
-      'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
-      'link', 'meta', 'param', 'source', 'track', 'wbr',
+      'area',
+      'base',
+      'br',
+      'col',
+      'embed',
+      'hr',
+      'img',
+      'input',
+      'link',
+      'meta',
+      'param',
+      'source',
+      'track',
+      'wbr',
     };
 
     for (var i = 0; i < rawLines.length; i++) {
@@ -184,19 +199,22 @@ class NoteMarkdownStructuralIndex {
 
       if (fenceCharacter != null) {
         final marker = fence?.group(1);
-        final closes = marker != null &&
+        final closes =
+            marker != null &&
             marker[0] == fenceCharacter &&
             marker.length >= fenceLength &&
             fence!.group(2)!.trim().isEmpty;
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.fencedCode,
-          fenceCharacter: fenceCharacter,
-          fenceLength: fenceLength,
-          isFenceClosing: closes,
-          isContextDependent: true,
-          contextSignature: 'fence:$fenceCharacter:$fenceLength',
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.fencedCode,
+            fenceCharacter: fenceCharacter,
+            fenceLength: fenceLength,
+            isFenceClosing: closes,
+            isContextDependent: true,
+            contextSignature: 'fence:$fenceCharacter:$fenceLength',
+          ),
+        );
         requiresFullParse = true;
         if (closes) {
           fenceCharacter = null;
@@ -206,15 +224,18 @@ class NoteMarkdownStructuralIndex {
       }
 
       if (mathDelimiter != null) {
-        final closes = trimmed == mathDelimiter ||
+        final closes =
+            trimmed == mathDelimiter ||
             (mathDelimiter == r'\[' && trimmed == r'\]') ||
             (mathDelimiter == r'\(' && trimmed == r'\)');
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.paragraph,
-          isContextDependent: true,
-          contextSignature: 'math:$mathDelimiter',
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.paragraph,
+            isContextDependent: true,
+            contextSignature: 'math:$mathDelimiter',
+          ),
+        );
         requiresFullParse = true;
         if (closes) mathDelimiter = null;
         continue;
@@ -223,14 +244,18 @@ class NoteMarkdownStructuralIndex {
       if (htmlComment || htmlTag != null) {
         final closes = htmlComment
             ? line.contains('-->')
-            : RegExp(r'</\s*' + htmlTag + r'\s*>', caseSensitive: false)
-                .hasMatch(line);
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.htmlBlock,
-          isContextDependent: true,
-          contextSignature: htmlComment ? 'html:comment' : 'html:$htmlTag',
-        ));
+            : RegExp(
+                r'</\s*' + htmlTag + r'\s*>',
+                caseSensitive: false,
+              ).hasMatch(line);
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.htmlBlock,
+            isContextDependent: true,
+            contextSignature: htmlComment ? 'html:comment' : 'html:$htmlTag',
+          ),
+        );
         requiresFullParse = true;
         if (closes) {
           htmlComment = false;
@@ -242,29 +267,31 @@ class NoteMarkdownStructuralIndex {
       if (fence != null) {
         fenceCharacter = fence.group(1)![0];
         fenceLength = fence.group(1)!.length;
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.fencedCode,
-          fenceCharacter: fenceCharacter,
-          fenceLength: fenceLength,
-          isFenceOpening: true,
-          isContextDependent: true,
-          contextSignature: 'fence:$fenceCharacter:$fenceLength',
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.fencedCode,
+            fenceCharacter: fenceCharacter,
+            fenceLength: fenceLength,
+            isFenceOpening: true,
+            isContextDependent: true,
+            contextSignature: 'fence:$fenceCharacter:$fenceLength',
+          ),
+        );
         requiresFullParse = true;
         continue;
       }
 
-      if (trimmed == r'$$' ||
-          trimmed == r'\[' ||
-          trimmed == r'\(') {
+      if (trimmed == r'$$' || trimmed == r'\[' || trimmed == r'\(') {
         mathDelimiter = trimmed;
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.paragraph,
-          isContextDependent: true,
-          contextSignature: 'math:$mathDelimiter',
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.paragraph,
+            isContextDependent: true,
+            contextSignature: 'math:$mathDelimiter',
+          ),
+        );
         requiresFullParse = true;
         continue;
       }
@@ -274,27 +301,32 @@ class NoteMarkdownStructuralIndex {
         // indented block or same-level item can continue the list container.
         final next = i + 1 < rawLines.length ? rawLines[i + 1] : '';
         final nextList = listMarkerPattern.firstMatch(next);
-        final nextIndent = RegExp(r'^( *)(\S)').firstMatch(next)?.group(1)!.length;
-        final continuesList = listIndent >= 0 &&
+        final nextIndent = RegExp(r'^( *)(\S)')
+            .firstMatch(next)
+            ?.group(1)!
+            .length;
+        final continuesList =
+            listIndent >= 0 &&
             next.trim().isNotEmpty &&
             ((nextIndent != null && nextIndent >= listContentIndent) ||
-                (nextList != null &&
-                    nextList.group(1)!.length == listIndent));
-        final contextDependent = quoteDepth > 0 ||
-            (listIndent >= 0 && continuesList);
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.blank,
-          quoteDepth: quoteDepth,
-          listIndent: listIndent < 0 ? 0 : listIndent,
-          isContextDependent: contextDependent,
-          contextSignature: _signature(
-            quoteDepth,
-            listIndent,
-            listContentIndent,
-            listMarker,
+                (nextList != null && nextList.group(1)!.length == listIndent));
+        final contextDependent =
+            quoteDepth > 0 || (listIndent >= 0 && continuesList);
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.blank,
+            quoteDepth: quoteDepth,
+            listIndent: listIndent < 0 ? 0 : listIndent,
+            isContextDependent: contextDependent,
+            contextSignature: _signature(
+              quoteDepth,
+              listIndent,
+              listContentIndent,
+              listMarker,
+            ),
           ),
-        ));
+        );
         if (contextDependent) requiresFullParse = true;
         if (!continuesList) {
           listIndent = -1;
@@ -317,15 +349,17 @@ class NoteMarkdownStructuralIndex {
           r'^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]',
           caseSensitive: false,
         ).hasMatch(remainder.trimLeft());
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: callout
-              ? NoteMarkdownLineKind.callout
-              : NoteMarkdownLineKind.blockquote,
-          quoteDepth: quoteDepth,
-          isContextDependent: true,
-          contextSignature: 'quote:$quoteDepth',
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: callout
+                ? NoteMarkdownLineKind.callout
+                : NoteMarkdownLineKind.blockquote,
+            quoteDepth: quoteDepth,
+            isContextDependent: true,
+            contextSignature: 'quote:$quoteDepth',
+          ),
+        );
         requiresFullParse = true;
         previousWasQuote = true;
         previousWasList = false;
@@ -336,20 +370,23 @@ class NoteMarkdownStructuralIndex {
       if (list != null) {
         listIndent = list.group(1)!.length;
         listMarker = list.group(2) ?? list.group(3)!;
-        listContentIndent = listIndent + list.group(0)!.length - list.group(1)!.length;
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.listItem,
-          listIndent: listIndent,
-          listMarker: listMarker,
-          isContextDependent: true,
-          contextSignature: _signature(
-            quoteDepth,
-            listIndent,
-            listContentIndent,
-            listMarker,
+        listContentIndent =
+            listIndent + list.group(0)!.length - list.group(1)!.length;
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.listItem,
+            listIndent: listIndent,
+            listMarker: listMarker,
+            isContextDependent: true,
+            contextSignature: _signature(
+              quoteDepth,
+              listIndent,
+              listContentIndent,
+              listMarker,
+            ),
           ),
-        ));
+        );
         requiresFullParse = true;
         previousWasList = true;
         previousWasQuote = false;
@@ -357,30 +394,36 @@ class NoteMarkdownStructuralIndex {
       }
 
       final leadingIndent = RegExp(r'^ *').firstMatch(line)!.group(0)!.length;
-      final isIndentedContinuation = listIndent >= 0 &&
-          leadingIndent >= listContentIndent;
-      final isLazyListContinuation = listIndent >= 0 &&
+      final isIndentedContinuation =
+          listIndent >= 0 && leadingIndent >= listContentIndent;
+      final isLazyListContinuation =
+          listIndent >= 0 &&
           leadingIndent <= listIndent &&
           previousWasList &&
           !RegExp(r'^ {0,3}(?:#{1,6}[ \t]|>|[-+*][ \t]|\d+[.)][ \t])')
               .hasMatch(line);
-      final isLazyQuoteContinuation = previousWasQuote &&
+      final isLazyQuoteContinuation =
+          previousWasQuote &&
           !RegExp(r'^ {0,3}(?:#{1,6}[ \t]|>|[-+*][ \t]|\d+[.)][ \t])')
               .hasMatch(line);
-      if (isIndentedContinuation || isLazyListContinuation || isLazyQuoteContinuation) {
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.paragraph,
-          quoteDepth: isLazyQuoteContinuation ? quoteDepth : 0,
-          listIndent: listIndent < 0 ? 0 : listIndent,
-          isContextDependent: true,
-          contextSignature: _signature(
-            isLazyQuoteContinuation ? quoteDepth : 0,
-            listIndent,
-            listContentIndent,
-            listMarker,
+      if (isIndentedContinuation ||
+          isLazyListContinuation ||
+          isLazyQuoteContinuation) {
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.paragraph,
+            quoteDepth: isLazyQuoteContinuation ? quoteDepth : 0,
+            listIndent: listIndent < 0 ? 0 : listIndent,
+            isContextDependent: true,
+            contextSignature: _signature(
+              isLazyQuoteContinuation ? quoteDepth : 0,
+              listIndent,
+              listContentIndent,
+              listMarker,
+            ),
           ),
-        ));
+        );
         requiresFullParse = true;
         previousWasQuote = isLazyQuoteContinuation;
         previousWasList = isIndentedContinuation || isLazyListContinuation;
@@ -388,10 +431,12 @@ class NoteMarkdownStructuralIndex {
       }
 
       if (RegExp(r'^ {0,3}#{1,6}(?:[ \t]+|$)').hasMatch(line)) {
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.heading,
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.heading,
+          ),
+        );
         quoteDepth = 0;
         listIndent = -1;
         listContentIndent = 0;
@@ -402,21 +447,26 @@ class NoteMarkdownStructuralIndex {
       }
 
       if (RegExp(r'^ {0,3}(?:=+|-+)[ \t]*$').hasMatch(line) &&
-          i > 0 && rawLines[i - 1].trim().isNotEmpty) {
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.setextHeadingUnderline,
-        ));
+          i > 0 &&
+          rawLines[i - 1].trim().isNotEmpty) {
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.setextHeadingUnderline,
+          ),
+        );
         continue;
       }
 
       if (RegExp(
         r'^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$',
       ).hasMatch(line)) {
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.thematicBreak,
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.thematicBreak,
+          ),
+        );
         quoteDepth = 0;
         listIndent = -1;
         listContentIndent = 0;
@@ -434,16 +484,22 @@ class NoteMarkdownStructuralIndex {
         if (tag != null &&
             !voidHtmlTags.contains(tag) &&
             !line.trimRight().endsWith('/>') &&
-            !RegExp(r'</\s*' + tag + r'\s*>', caseSensitive: false)
-                .hasMatch(line)) {
+            !RegExp(
+              r'</\s*' + tag + r'\s*>',
+              caseSensitive: false,
+            ).hasMatch(line)) {
           htmlTag = tag;
         }
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.htmlBlock,
-          isContextDependent: true,
-          contextSignature: commentOpen ? 'html:comment' : 'html:${tag ?? 'block'}',
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.htmlBlock,
+            isContextDependent: true,
+            contextSignature: commentOpen
+                ? 'html:comment'
+                : 'html:${tag ?? 'block'}',
+          ),
+        );
         requiresFullParse = true;
         previousWasQuote = false;
         previousWasList = false;
@@ -452,15 +508,16 @@ class NoteMarkdownStructuralIndex {
 
       if (RegExp(r'^ {0,3}\|?.+\|.*$').hasMatch(line) &&
           i + 1 < rawLines.length &&
-          RegExp(r'^ {0,3}\|?[ \t:|-]+\|?[ \t]*$')
-              .hasMatch(rawLines[i + 1]) &&
+          RegExp(r'^ {0,3}\|?[ \t:|-]+\|?[ \t]*$').hasMatch(rawLines[i + 1]) &&
           rawLines[i + 1].contains('-')) {
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.tableCandidate,
-          isContextDependent: true,
-          contextSignature: 'table-candidate',
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.tableCandidate,
+            isContextDependent: true,
+            contextSignature: 'table-candidate',
+          ),
+        );
         requiresFullParse = true;
         continue;
       }
@@ -469,20 +526,24 @@ class NoteMarkdownStructuralIndex {
           line.contains('-') &&
           i > 0 &&
           rawLines[i - 1].contains('|')) {
-        contexts.add(NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.tableCandidate,
-          isContextDependent: true,
-          contextSignature: 'table-candidate',
-        ));
+        contexts.add(
+          NoteMarkdownLineContext(
+            lineNumber: i,
+            kind: NoteMarkdownLineKind.tableCandidate,
+            isContextDependent: true,
+            contextSignature: 'table-candidate',
+          ),
+        );
         requiresFullParse = true;
         continue;
       }
 
-      contexts.add(NoteMarkdownLineContext(
-        lineNumber: i,
-        kind: NoteMarkdownLineKind.paragraph,
-      ));
+      contexts.add(
+        NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.paragraph,
+        ),
+      );
       previousWasQuote = false;
       previousWasList = false;
     }
@@ -509,8 +570,7 @@ class NoteMarkdownStructuralIndex {
     int listIndent,
     int listContentIndent,
     String listMarker,
-  ) =>
-      'quote:$quoteDepth|list:$listIndent:$listContentIndent:$listMarker';
+  ) => 'quote:$quoteDepth|list:$listIndent:$listContentIndent:$listMarker';
 
   /// Walks back to a definitely independent block boundary. If the preceding
   /// region is ambiguous, keep walking rather than starting inside a container.
