@@ -286,11 +286,20 @@ This paragraph contains **bold text** and *italic text*.
         expect(column.children.last, isA<SafeArea>());
         final bodyRect = tester.getRect(body);
         final toolbarRect = tester.getRect(toolbar);
+        final editorRect = tester.getRect(
+          find.byKey(
+            const ValueKey<String>('note-markdown-unified-editing-surface'),
+          ),
+        );
         final keyboardTop = 800.0 - 300.0;
         expect(toolbarRect.bottom, closeTo(bodyRect.bottom, 0.5));
         expect(bodyRect.bottom, closeTo(keyboardTop, 1));
         expect(toolbarRect.bottom, closeTo(keyboardTop, 1));
         expect(toolbarRect.height, closeTo(48, 1));
+        expect(
+          editorRect.bottom,
+          lessThanOrEqualTo(toolbarRect.top + 0.5),
+        );
       },
     );
 
