@@ -18,6 +18,7 @@ import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
+import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
 
 void main() {
   setUpAll(sqfliteFfiInit);
@@ -241,12 +242,17 @@ void main() {
       await tester.enterText(editor, journeyMarkdown);
       await tester.pump();
       final enteredSource = tester.widget<TextField>(editor).controller!.text;
-      expect(enteredSource, journeyMarkdown);
-      debugPrint(
-        'PHASE10 E2E: Markdown entered in editor (' +
-            enteredSource.length.toString() +
-            ' chars)',
+      final liveEditor = tester.widget<NoteMarkdownLiveEditor>(
+        find.byType(NoteMarkdownLiveEditor),
       );
+      debugPrint(
+        'PHASE10 E2E: entered controller=' +
+            enteredSource.length.toString() +
+            ', document=' +
+            liveEditor.source.length.toString(),
+      );
+      expect(enteredSource, journeyMarkdown);
+      expect(liveEditor.source, journeyMarkdown);
 
       // Change Metadata while the source buffer is dirty. The subsequent
       // content autosave must not write stale title/summary values back.
