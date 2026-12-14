@@ -134,7 +134,7 @@ void main() {
 
     expect(
       result.displayText,
-      '# Heading\n\n- First\n  - Nested\n\n│ Quoted\n│ second line',
+      'Heading\n\n- First\n  - Nested\n\n│ Quoted\n│ second line',
     );
   });
 
@@ -174,4 +174,26 @@ void main() {
       expect(sourceValue.text, '- Updated item\n\nTail');
     },
   );
+
+  test('replacing the complete projected document replaces leading hidden syntax', () {
+    const source = '# Old heading\n\nBody';
+    final initial = project(
+      source,
+      TextSelection.collapsed(offset: source.length),
+    );
+    const replacement = '# New heading\n\nReplacement body';
+    final updated = initial.toSourceValue(
+      previousSourceValue: TextEditingValue(
+        text: source,
+        selection: TextSelection.collapsed(offset: source.length),
+      ),
+      nextDisplayValue: const TextEditingValue(
+        text: replacement,
+        selection: TextSelection.collapsed(offset: 31),
+      ),
+    );
+
+    expect(updated.text, replacement);
+  });
+
 }

@@ -195,11 +195,15 @@ class NoteMarkdownLivePreviewProjection {
 
     final sourceStart = positionMap.displayToSource(
       prefix,
-      bias: NoteMarkdownPositionBias.forward,
+      bias: prefix == 0
+          ? NoteMarkdownPositionBias.backward
+          : NoteMarkdownPositionBias.forward,
     );
     final sourceEnd = positionMap.displayToSource(
       oldSuffix,
-      bias: NoteMarkdownPositionBias.backward,
+      bias: oldSuffix == oldDisplay.length
+          ? NoteMarkdownPositionBias.forward
+          : NoteMarkdownPositionBias.backward,
     );
     final inserted = nextDisplay.substring(prefix, newSuffix);
     final nextSource = source.replaceRange(sourceStart, sourceEnd, inserted);

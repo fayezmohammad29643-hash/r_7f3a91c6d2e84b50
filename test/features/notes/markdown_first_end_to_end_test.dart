@@ -155,10 +155,14 @@ void main() {
         '#e2e-tag',
       ].join('\n\n');
       final journeyMarkdown = sourcePrefix + markdown;
-      final journeyDisplay = journeyMarkdown.replaceAllMapped(
-        RegExp(r'\[([^\]]+)\]\([^)]+\)'),
-        (match) => match.group(1)!,
-      );
+      final journeyDisplay = journeyMarkdown
+          .replaceAllMapped(
+            RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+            (match) => match.group(1)!,
+          )
+          .replaceFirst('# Original source', 'Original source')
+          .replaceFirst('# رحلة Markdown-first', 'رحلة Markdown-first')
+          .replaceFirst('- [ ] مراجعة الملاحظة', '• [ ] مراجعة الملاحظة');
 
       Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
         // Store the selected test file through the production NoteFileStore

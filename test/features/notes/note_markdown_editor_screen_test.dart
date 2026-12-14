@@ -197,6 +197,7 @@ This paragraph contains **bold text** and *italic text*.
         expect(
           controller.text,
           markdown
+              .replaceFirst('# Live preview test', 'Live preview test')
               .replaceAll('**bold text**', 'bold text')
               .replaceAll('*italic text*', 'italic text'),
         );
@@ -581,7 +582,10 @@ This paragraph contains **bold text** and *italic text*.
           const ValueKey<String>('note-markdown-content-field'),
         );
         final field = tester.widget<TextField>(fieldFinder);
-        expect(field.controller!.text, page.contentMd);
+        expect(
+          field.controller!.text,
+          page.contentMd.replaceFirst('# Preview heading', 'Preview heading'),
+        );
         expect(find.byType(TextField), findsNWidgets(2)); // title + body
         expect(find.byType(Table), findsNothing);
 
@@ -596,7 +600,7 @@ This paragraph contains **bold text** and *italic text*.
           tester.widget<TextField>(fieldFinder).controller,
           same(controller),
         );
-        expect(controller.text, '# Preview heading\n\n**Updated bold text**');
+        expect(controller.text, 'Preview heading\n\n**Updated bold text**');
       },
     );
 
