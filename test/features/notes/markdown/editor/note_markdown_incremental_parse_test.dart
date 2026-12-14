@@ -19,6 +19,8 @@ void main() {
     node.referenceId,
     node.anchorId,
     rangeFingerprint(node.anchorRange),
+    node.stableId,
+    node.parentStableId,
     node.calloutType,
     node.title,
     node.ordered,
@@ -213,6 +215,45 @@ void main() {
         description: 'structural transition: ${scenario.target}',
       );
     }
+  });
+
+  test('matches full parse across compound edits in separate regions', () {
+    var document = engine.parse(
+      '## First section\\n\\nFirst paragraph.\\n\\n'
+      '## Middle section\\n\\nMiddle paragraph.\\n\\n'
+      '## Final section\\n\\nFinal paragraph.',
+    );
+
+    var start = document.source.indexOf('First paragraph.');
+    document = applyAndVerifyEdit(
+      previous: document,
+      start: start,
+      end: start + 'First paragraph.'.length,
+      replacement: '**First paragraph updated.**',
+      description: 'compound edit 1: inline syntax and first region',
+    );
+
+    start = document.source.indexOf('Middle section');
+    document = applyAndVerifyEdit(
+      previous: document,
+      start: start,
+      end: start + 'Middle section'.length,
+      replacement: 'Middle section renamed',
+      description: 'compound edit 2: independent middle region',
+    );
+
+    start = document.source.indexOf('Final paragraph.');
+    document = applyAndVerifyEdit(
+      previous: document,
+      start: start,
+      end: start + 'Final paragraph.'.length,
+      replacement: '- Final item\\n- Second final item',
+      description: 'compound edit 3: structural change in final region',
+    );
+
+    expect(document.source, contains('**First paragraph updated.**'));
+    expect(document.source, contains('Middle section renamed'));
+    expect(document.source, contains('- Second final item'));
   });
 
   test('matches full parse with Arabic, emoji and UTF-16 source ranges', () {
