@@ -303,8 +303,8 @@ void main() {
       ),
       (
         source: 'Intro\r\n\r\n~~~dart\r\ncode\r\n~~~\r\n\r\nTail',
-        target: '~~~\r\n\r\nTail',
-        replacement: '~~~\r\n\r\nTail',
+        target: '\r\n~~~\r\n\r\nTail',
+        replacement: '\r\n~~\r\n\r\nTail',
       ),
       (
         source: 'Intro\r\n\r\n\$\$\r\nx + y\r\n\$\$\r\n\r\nTail',
