@@ -257,7 +257,8 @@ void main() {
             inserted = '$block$separator';
           } else {
             final remaining = lineCount - firstLine;
-            final removedLines = 1 + random.nextInt(remaining.clamp(1, 3).toInt());
+            final removedLines =
+                1 + random.nextInt(remaining.clamp(1, 3).toInt());
             start = starts[firstLine];
             final afterLine = firstLine + removedLines;
             end = afterLine < lineCount ? starts[afterLine] : source.length;
