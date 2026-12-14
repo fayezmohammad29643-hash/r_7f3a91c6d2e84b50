@@ -296,13 +296,10 @@ class NoteMarkdownStructuralIndex {
           listContentIndent = 0;
           listMarker = '';
         }
-        if (quoteDepth > 0) {
-          // A blank line inside a quote is still part of the quote's
-          // structural context; a later unmarked line is ambiguous.
-          previousWasQuote = true;
-        } else {
-          previousWasQuote = false;
-        }
+        // An unmarked line after a blank line is outside a blockquote in
+        // CommonMark. The blank itself remains dependent on the prior quote.
+        quoteDepth = 0;
+        previousWasQuote = false;
         previousWasList = continuesList;
         continue;
       }
