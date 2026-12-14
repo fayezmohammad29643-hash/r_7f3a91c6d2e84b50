@@ -9,29 +9,59 @@ void main() {
       range == null ? null : [range.start, range.end];
 
   List<Object?> nodeFingerprint(NoteMarkdownNode node) => [
-    node.type.name, rangeFingerprint(node.range), node.rawSource, node.text,
-    node.label, node.destination, node.language, node.referenceId, node.anchorId,
-    rangeFingerprint(node.anchorRange), node.calloutType, node.title,
-    node.ordered, node.checked, node.level, node.startNumber, node.isCollapsible,
-    node.initiallyExpanded, node.alignment,
+    node.type.name,
+    rangeFingerprint(node.range),
+    node.rawSource,
+    node.text,
+    node.label,
+    node.destination,
+    node.language,
+    node.referenceId,
+    node.anchorId,
+    rangeFingerprint(node.anchorRange),
+    node.calloutType,
+    node.title,
+    node.ordered,
+    node.checked,
+    node.level,
+    node.startNumber,
+    node.isCollapsible,
+    node.initiallyExpanded,
+    node.alignment,
     node.syntaxRanges.map(rangeFingerprint).toList(),
     (node.attributes.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
-        .map((entry) => [entry.key, entry.value]).toList(),
+        .map((entry) => [entry.key, entry.value])
+        .toList(),
     node.children.map(nodeFingerprint).toList(),
   ];
 
   List<Object?> documentFingerprint(NoteMarkdownDocument document) => [
     document.source,
     document.blocks.map(nodeFingerprint).toList(),
-    document.references.map((reference) => [
-      reference.type.name, reference.status.name, reference.uri,
-      reference.targetId, reference.label, rangeFingerprint(reference.range),
-      reference.anchorId, reference.isEmbed,
-    ]).toList(),
-    document.diagnostics.map((diagnostic) => [
-      diagnostic.code, diagnostic.message, rangeFingerprint(diagnostic.range),
-      diagnostic.isError,
-    ]).toList(),
+    document.references
+        .map(
+          (reference) => [
+            reference.type.name,
+            reference.status.name,
+            reference.uri,
+            reference.targetId,
+            reference.label,
+            rangeFingerprint(reference.range),
+            reference.anchorId,
+            reference.isEmbed,
+          ],
+        )
+        .toList(),
+    document.diagnostics
+        .map(
+          (diagnostic) => [
+            diagnostic.code,
+            diagnostic.message,
+            rangeFingerprint(diagnostic.range),
+            diagnostic.isError,
+          ],
+        )
+        .toList(),
   ];
 
   NoteMarkdownDocument applyAndVerifyEdit({
@@ -41,8 +71,16 @@ void main() {
     required String replacement,
     String? description,
   }) {
-    expect(start, inInclusiveRange(0, previous.source.length), reason: description);
-    expect(end, inInclusiveRange(start, previous.source.length), reason: description);
+    expect(
+      start,
+      inInclusiveRange(0, previous.source.length),
+      reason: description,
+    );
+    expect(
+      end,
+      inInclusiveRange(start, previous.source.length),
+      reason: description,
+    );
     final updatedSource = previous.source.replaceRange(start, end, replacement);
     final incremental = engine.parse(
       updatedSource,
@@ -58,46 +96,70 @@ void main() {
     return incremental;
   }
 
-  test('matches full parse across a sequence of edits to one evolving document', () {
-    var document = engine.parse(
-      'Introduction\n\nA paragraph.\n\n## Stable section\n\nFinal paragraph.',
-    );
-    var start = document.source.indexOf('A paragraph.');
-    document = applyAndVerifyEdit(
-      previous: document, start: start, end: start + 'A paragraph.'.length,
-      replacement: 'A longer replacement paragraph.',
-      description: 'length-changing paragraph replacement',
-    );
-    start = document.source.indexOf('Stable section');
-    document = applyAndVerifyEdit(
-      previous: document, start: start, end: start + 'Stable section'.length,
-      replacement: 'Updated section',
-      description: 'second edit after a previous incremental result',
-    );
-    start = document.source.indexOf('Final');
-    document = applyAndVerifyEdit(
-      previous: document, start: start, end: start + 'Final'.length,
-      replacement: 'Last', description: 'third consecutive edit',
-    );
-    expect(document.source, contains('Last paragraph.'));
-  });
+  test(
+    'matches full parse across a sequence of edits to one evolving document',
+    () {
+      var document = engine.parse(
+        'Introduction\n\nA paragraph.\n\n## Stable section\n\nFinal paragraph.',
+      );
+      var start = document.source.indexOf('A paragraph.');
+      document = applyAndVerifyEdit(
+        previous: document,
+        start: start,
+        end: start + 'A paragraph.'.length,
+        replacement: 'A longer replacement paragraph.',
+        description: 'length-changing paragraph replacement',
+      );
+      start = document.source.indexOf('Stable section');
+      document = applyAndVerifyEdit(
+        previous: document,
+        start: start,
+        end: start + 'Stable section'.length,
+        replacement: 'Updated section',
+        description: 'second edit after a previous incremental result',
+      );
+      start = document.source.indexOf('Final');
+      document = applyAndVerifyEdit(
+        previous: document,
+        start: start,
+        end: start + 'Final'.length,
+        replacement: 'Last',
+        description: 'third consecutive edit',
+      );
+      expect(document.source, contains('Last paragraph.'));
+    },
+  );
 
   test('matches full parse when edits change Markdown block structure', () {
     final scenarios = <({String source, String target, String replacement})>[
-      (source: 'Intro\n\nA plain paragraph\n\nTail',
-       target: 'A plain paragraph', replacement: '# A heading'),
-      (source: 'Intro\n\n- first item\n- second item\n\nTail',
-       target: '- second item', replacement: '> second item'),
-      (source: 'Intro\n\n> quoted text\n\nTail',
-       target: '> quoted text', replacement: '\x60\x60\x60text\nquoted text\n\x60\x60\x60'),
-      (source: 'Intro\n\n### Heading\n\nTail',
-       target: '### Heading', replacement: 'Heading\n-------'),
+      (
+        source: 'Intro\n\nA plain paragraph\n\nTail',
+        target: 'A plain paragraph',
+        replacement: '# A heading',
+      ),
+      (
+        source: 'Intro\n\n- first item\n- second item\n\nTail',
+        target: '- second item',
+        replacement: '> second item',
+      ),
+      (
+        source: 'Intro\n\n> quoted text\n\nTail',
+        target: '> quoted text',
+        replacement: '\x60\x60\x60text\nquoted text\n\x60\x60\x60',
+      ),
+      (
+        source: 'Intro\n\n### Heading\n\nTail',
+        target: '### Heading',
+        replacement: 'Heading\n-------',
+      ),
     ];
     for (final scenario in scenarios) {
       final before = engine.parse(scenario.source);
       final start = scenario.source.indexOf(scenario.target);
       applyAndVerifyEdit(
-        previous: before, start: start, end: start + scenario.target.length,
+        previous: before,
+        start: start,
+        end: start + scenario.target.length,
         replacement: scenario.replacement,
         description: 'structural transition: ${scenario.target}',
       );
@@ -109,7 +171,9 @@ void main() {
     final before = engine.parse(source);
     final start = source.indexOf('نص قديم');
     final after = applyAndVerifyEdit(
-      previous: before, start: start, end: start + 'نص قديم'.length,
+      previous: before,
+      start: start,
+      end: start + 'نص قديم'.length,
       replacement: 'نص جديد 👨‍👩‍👧‍👦\nمع سطر إضافي',
       description: 'Arabic and supplementary Unicode insertion',
     );
@@ -117,8 +181,10 @@ void main() {
     expect(after.blocks.last.range.end, after.source.length);
   });
 
-  test('matches full parse for rich nodes, attributes, syntax and references', () {
-    const source = '''
+  test(
+    'matches full parse for rich nodes, attributes, syntax and references',
+    () {
+      const source = '''
 # Heading with *emphasis*
 
 > [!NOTE] A callout
@@ -138,14 +204,17 @@ final answer = 42;
 [[linked-note#section]]
 [external](https://example.com)
 ''';
-    final before = engine.parse(source);
-    final start = source.indexOf('task one');
-    applyAndVerifyEdit(
-      previous: before, start: start, end: start + 'task one'.length,
-      replacement: 'updated task',
-      description: 'rich document differential fingerprint',
-    );
-  });
+      final before = engine.parse(source);
+      final start = source.indexOf('task one');
+      applyAndVerifyEdit(
+        previous: before,
+        start: start,
+        end: start + 'task one'.length,
+        replacement: 'updated task',
+        description: 'rich document differential fingerprint',
+      );
+    },
+  );
 
   test('uses the authoritative full parse for reference definitions', () {
     const source =
@@ -153,22 +222,30 @@ final answer = 42;
     final before = engine.parse(source);
     final start = source.indexOf('before');
     final incremental = applyAndVerifyEdit(
-      previous: before, start: start, end: start + 'before'.length,
+      previous: before,
+      start: start,
+      end: start + 'before'.length,
       replacement: 'before edited',
       description: 'cross-document reference definition fallback',
     );
     expect(incremental.references, isNotEmpty);
   });
 
-  test('falls back to full parse when edit metadata does not describe the change', () {
-    const changed = 'alpha changed\n\nbeta\n\ngamma';
-    final before = engine.parse('alpha\n\nbeta\n\ngamma');
-    final incremental = engine.parse(
-      changed, previousDocument: before,
-      previousEditRange: const NoteMarkdownSourceRange(0, 0),
-      insertedLength: 1,
-    );
-    expect(documentFingerprint(incremental),
-        documentFingerprint(engine.parse(changed)));
-  });
+  test(
+    'falls back to full parse when edit metadata does not describe the change',
+    () {
+      const changed = 'alpha changed\n\nbeta\n\ngamma';
+      final before = engine.parse('alpha\n\nbeta\n\ngamma');
+      final incremental = engine.parse(
+        changed,
+        previousDocument: before,
+        previousEditRange: const NoteMarkdownSourceRange(0, 0),
+        insertedLength: 1,
+      );
+      expect(
+        documentFingerprint(incremental),
+        documentFingerprint(engine.parse(changed)),
+      );
+    },
+  );
 }
