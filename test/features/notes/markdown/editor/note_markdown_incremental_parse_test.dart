@@ -374,14 +374,17 @@ final answer = 42;
       }
     }
 
+    final oldLink = before.blocks
+        .expand(descendants)
+        .firstWhere((node) => node.destination == 'https://final.example');
     final finalLink = updated.blocks
         .expand(descendants)
         .firstWhere((node) => node.destination == 'https://final.example');
+    final editDelta =
+        'A much longer first paragraph.'.length - 'First paragraph.'.length;
     expect(
       int.parse(finalLink.attributes['referenceRangeStart']!),
-      source.indexOf('[final link]') +
-          'A much longer first paragraph.'.length -
-          'First paragraph.'.length,
+      int.parse(oldLink.attributes['referenceRangeStart']!) + editDelta,
     );
   });
 }
