@@ -384,7 +384,7 @@ void main() {
       expect(controller.state.positionMap.source, edited);
     });
 
-    test('undo and redo traverse sequential typing, paste, and formatting transactions', () {
+    test('undo and redo traverse typing, paste, deletion, replacement, and formatting transactions', () {
       final controller = NoteMarkdownDocumentController(source: 'Start');
       addTearDown(controller.dispose);
 
@@ -419,8 +419,40 @@ void main() {
         ),
       );
       final formatted = controller.state.source;
+      final pastedEnd = controller.state.source.length;
+      final pastedStart = controller.state.source.indexOf('Pasted');
+      controller.apply(
+        NoteEditTransaction(
+          from: pastedStart,
+          to: pastedEnd,
+          insert: '',
+          selectionAfter: TextSelection.collapsed(offset: pastedStart),
+          origin: NoteEditOrigin.deletion,
+          expectedRevision: controller.state.revision,
+          label: 'delete pasted paragraph',
+        ),
+      );
+      final afterDeletion = controller.state.source;
+      controller.apply(
+        NoteEditTransaction(
+          from: 0,
+          to: 'Start'.length,
+          insert: 'Beginning',
+          selectionAfter: const TextSelection.collapsed(offset: 9),
+          origin: NoteEditOrigin.interactive,
+          expectedRevision: controller.state.revision,
+          label: 'replace selected heading text',
+        ),
+      );
+      final afterReplacement = controller.state.source;
 
       expect(formatted, 'Start **typed**\n\nPasted');
+      expect(afterDeletion, 'Start **typed**\n\n');
+      expect(afterReplacement, 'Beginning **typed**\n\n');
+      expect(controller.undo(), isTrue);
+      expect(controller.state.source, afterDeletion);
+      expect(controller.undo(), isTrue);
+      expect(controller.state.source, formatted);
       expect(controller.undo(), isTrue);
       expect(controller.state.source, beforeFormatting);
       expect(controller.undo(), isTrue);
@@ -435,6 +467,10 @@ void main() {
       expect(controller.state.source, beforeFormatting);
       expect(controller.redo(), isTrue);
       expect(controller.state.source, formatted);
+      expect(controller.redo(), isTrue);
+      expect(controller.state.source, afterDeletion);
+      expect(controller.redo(), isTrue);
+      expect(controller.state.source, afterReplacement);
       expect(controller.canRedo, isFalse);
     });
 
