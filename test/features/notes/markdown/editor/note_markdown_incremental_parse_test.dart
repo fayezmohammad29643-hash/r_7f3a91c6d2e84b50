@@ -133,27 +133,27 @@ void main() {
   test('uses safe full-parse semantics for container and multiline context', () {
     final scenarios = <({String source, String target, String replacement})>[
       (
-        source: 'Intro\\n\\n- item\\n  lazy continuation\\n\\nTail',
+        source: 'Intro\n\n- item\n  lazy continuation\n\nTail',
         target: 'lazy continuation',
         replacement: 'updated continuation',
       ),
       (
-        source: 'Intro\\n\\n> quoted line\\nlazy quote continuation\\n\\nTail',
+        source: 'Intro\n\n> quoted line\nlazy quote continuation\n\nTail',
         target: 'lazy quote continuation',
         replacement: 'updated quote continuation',
       ),
       (
-        source: 'Intro\\n\\n$\\nx + y\\n$\\n\\nTail',
+        source: 'Intro\n\n' + r'$' + '\nx + y\n' + r'$' + '\n\nTail',
         target: 'x + y',
         replacement: 'x + y + z',
       ),
       (
-        source: 'Intro\\n\\n<details>\\n<summary>Title</summary>\\nbody\\n</details>\\n\\nTail',
+        source: 'Intro\n\n<details>\n<summary>Title</summary>\nbody\n</details>\n\nTail',
         target: 'body',
         replacement: 'updated body',
       ),
       (
-        source: 'Intro\\n\\n| a | b |\\n| - | - |\\n| 1 | 2 |\\n\\nTail',
+        source: 'Intro\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nTail',
         target: '| 1 | 2 |',
         replacement: '| 3 | 4 |',
       ),
