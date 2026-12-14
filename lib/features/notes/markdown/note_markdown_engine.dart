@@ -2,10 +2,10 @@ import 'package:dart_markdown/dart_markdown.dart' as source_md;
 import 'package:markdown/markdown.dart' as md;
 
 import '../services/note_link_reference_codec.dart';
-import 'note_markdown_ast.dart';
 import 'editor/note_markdown_ast_reuse.dart';
 import 'editor/note_markdown_line_index.dart';
 import 'editor/note_markdown_reparse_planner.dart';
+import 'note_markdown_ast.dart';
 import 'note_markdown_ast_metadata.dart';
 import 'note_markdown_safety.dart';
 
