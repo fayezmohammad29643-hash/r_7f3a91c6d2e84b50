@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_line_index.dart';
+
 void main() {
   group('NoteMarkdownLineIndex', () {
     test('indexes LF, CRLF and trailing empty lines in UTF-16 offsets', () {
@@ -40,8 +41,9 @@ void main() {
       expect(index.contexts[4].kind, NoteMarkdownLineKind.paragraph);
     });
     test('classifies headings, nested quotes, callouts and list markers', () {
-      const source = '# عنوان\n> اقتباس\n> > اقتباس متداخل\n'
-        '> [!WARNING] انتبه\n  - عنصر\n    1. متداخل';
+      const source =
+          '# عنوان\n> اقتباس\n> > اقتباس متداخل\n'
+          '> [!WARNING] انتبه\n  - عنصر\n    1. متداخل';
       final index = NoteMarkdownStructuralIndex.build(source);
       expect(index.contexts[0].kind, NoteMarkdownLineKind.heading);
       expect(index.contexts[1].kind, NoteMarkdownLineKind.blockquote);
@@ -56,8 +58,10 @@ void main() {
       final index = NoteMarkdownStructuralIndex.build(source);
       expect(index.contexts[0].kind, NoteMarkdownLineKind.tableCandidate);
       expect(index.contexts[1].kind, NoteMarkdownLineKind.tableCandidate);
-      expect(index.contexts[4].kind,
-        NoteMarkdownLineKind.setextHeadingUnderline);
+      expect(
+        index.contexts[4].kind,
+        NoteMarkdownLineKind.setextHeadingUnderline,
+      );
     });
     test('does not classify fence-looking lines inside an open fence', () {
       const source = '\`\`\`\n> [!NOTE]\n- item\n';
