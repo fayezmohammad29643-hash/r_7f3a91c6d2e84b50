@@ -82,8 +82,10 @@ class NoteMarkdownAstReuse {
     ]);
   }
 
-  static String _key(NoteMarkdownNodeType type, NoteMarkdownSourceRange range) =>
-      '${type.name}:${range.start}:${range.end}';
+  static String _key(
+    NoteMarkdownNodeType type,
+    NoteMarkdownSourceRange range,
+  ) => '${type.name}:${range.start}:${range.end}';
 
   static NoteMarkdownNode _shiftNode(NoteMarkdownNode node, int delta) {
     NoteMarkdownSourceRange shiftRange(NoteMarkdownSourceRange range) =>
