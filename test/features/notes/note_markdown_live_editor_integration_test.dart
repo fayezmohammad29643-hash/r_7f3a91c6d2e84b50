@@ -136,10 +136,7 @@ void main() {
       controller.value = TextEditingValue(
         text: editedSource,
         selection: const TextSelection.collapsed(offset: secondStart + 13),
-        composing: TextRange(
-          start: secondStart + 9,
-          end: secondStart + 15,
-        ),
+        composing: TextRange(start: secondStart + 9, end: secondStart + 15),
       );
       await tester.pump();
 
@@ -168,9 +165,7 @@ void main() {
       );
 
       final firstParagraph = replacement.indexOf('Replacement first');
-      document.updateSelection(
-        TextSelection.collapsed(offset: firstParagraph),
-      );
+      document.updateSelection(TextSelection.collapsed(offset: firstParagraph));
       await tester.pump();
       expect(controller.selection.extentOffset, firstParagraph);
       expect(controller.text, replacement);
