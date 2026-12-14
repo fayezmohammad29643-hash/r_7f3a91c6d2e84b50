@@ -9,6 +9,7 @@ on:
       - 'lib/features/notes/**'
       - 'test/core/database/**'
       - 'test/features/notes/**'
+      - 'test/performance/**'
       - 'docs/notes-*.md'
       - 'docs/phase-7-qa-matrix.md'
       - 'docs/phase-10-final-validation.md'
