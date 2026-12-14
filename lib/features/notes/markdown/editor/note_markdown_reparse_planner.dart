@@ -217,8 +217,7 @@ class NoteMarkdownReparsePlan {
 
   /// Partial parsing is allowed only when both the entry state and the
   /// convergence/EOF exit boundary have been independently verified.
-  bool get boundariesVerified =>
-      startBoundaryVerified && endBoundaryVerified;
+  bool get boundariesVerified => startBoundaryVerified && endBoundaryVerified;
 
   /// True means the caller must reparse through EOF; no safe convergence
   /// point was found in the unchanged suffix.
