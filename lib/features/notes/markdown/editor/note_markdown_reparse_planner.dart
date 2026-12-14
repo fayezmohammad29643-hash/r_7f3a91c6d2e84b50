@@ -1,0 +1,158 @@
+import '../note_markdown_ast.dart';
+import 'note_markdown_line_index.dart';
+
+/// Plans a conservative block-level reparse window for one source edit.
+///
+/// The planner does not parse Markdown or mutate an AST. It identifies a
+/// source window and a point where the old and new structural contexts have
+/// demonstrably converged. Callers must still use the full parser until a
+/// partial parser can consume this plan and pass differential tests.
+class NoteMarkdownReparsePlanner {
+  const NoteMarkdownReparsePlanner();
+
+  NoteMarkdownReparsePlan plan({
+    required NoteMarkdownStructuralIndex before,
+    required NoteMarkdownStructuralIndex after,
+    required NoteMarkdownSourceRange editRange,
+    required int insertedLength,
+  }) {
+    final oldSource = before.lineIndex.source;
+    final newSource = after.lineIndex.source;
+    final oldStart = editRange.start.clamp(0, oldSource.length).toInt();
+    final oldEnd = editRange.end.clamp(oldStart, oldSource.length).toInt();
+    final inserted = insertedLength.clamp(0, newSource.length).toInt();
+    final delta = inserted - (oldEnd - oldStart);
+    final oldAffected = before.lineIndex.linesForRange(oldStart, oldEnd);
+
+    final oldStartLine = before.safeBlockStartLine(oldAffected.first);
+    var startOffset = before.lineIndex.lines[oldStartLine].start;
+    final correspondingNewLine = after.lineIndex.lineNumberAt(startOffset);
+    final newSafeStart = after.safeBlockStartLine(correspondingNewLine);
+    final newSafeOffset = after.lineIndex.lines[newSafeStart].start;
+    if (newSafeOffset < startOffset) startOffset = newSafeOffset;
+
+    final oldReparseStart = before.lineIndex.lineNumberAt(startOffset);
+    final newReparseStart = after.lineIndex.lineNumberAt(startOffset);
+    final oldScanFrom = oldAffected.last + 1;
+    var examined = 0;
+
+    // A convergence point must be an unchanged block boundary followed by
+    // another unchanged line with identical structural context. Requiring two
+    // adjacent matches avoids stopping on a coincidental single-line match.
+    for (var oldLine = oldScanFrom;
+        oldLine < before.lineIndex.lineCount;
+        oldLine++) {
+      final old = before.lineIndex.lines[oldLine];
+      if (old.start < oldEnd) continue;
+      final mappedOffset = old.start + delta;
+      if (mappedOffset < 0 || mappedOffset > newSource.length) continue;
+      final newLine = after.lineIndex.lineNumberAt(mappedOffset);
+      final current = after.lineIndex.lines[newLine];
+      if (current.start != mappedOffset ||
+          !_sameLine(before, oldLine, after, newLine) ||
+          !_isConvergenceBoundary(before.contexts[oldLine])) {
+        examined++;
+        continue;
+      }
+      examined++;
+      final oldNext = oldLine + 1;
+      final newNext = newLine + 1;
+      if (oldNext >= before.lineIndex.lineCount ||
+          newNext >= after.lineIndex.lineCount) {
+        continue;
+      }
+      final nextOld = before.lineIndex.lines[oldNext];
+      final nextNew = after.lineIndex.lines[newNext];
+      if (nextOld.start + delta != nextNew.start ||
+          !_sameLine(before, oldNext, after, newNext)) {
+        continue;
+      }
+
+      return NoteMarkdownReparsePlan(
+        oldRange: NoteMarkdownSourceRange(
+          startOffset,
+          nextOld.end,
+        ),
+        newRange: NoteMarkdownSourceRange(
+          startOffset,
+          nextNew.end,
+        ),
+        oldStartLine: oldReparseStart,
+        newStartLine: newReparseStart,
+        oldEndLine: oldNext,
+        newEndLine: newNext,
+        converged: true,
+        examinedLinePairs: examined,
+      );
+    }
+
+    return NoteMarkdownReparsePlan(
+      oldRange: NoteMarkdownSourceRange(startOffset, oldSource.length),
+      newRange: NoteMarkdownSourceRange(startOffset, newSource.length),
+      oldStartLine: oldReparseStart,
+      newStartLine: newReparseStart,
+      oldEndLine: before.lineIndex.lineCount - 1,
+      newEndLine: after.lineIndex.lineCount - 1,
+      converged: false,
+      examinedLinePairs: examined,
+    );
+  }
+
+  bool _sameLine(
+    NoteMarkdownStructuralIndex before,
+    int oldLine,
+    NoteMarkdownStructuralIndex after,
+    int newLine,
+  ) {
+    final oldText = before.lineIndex.textOf(oldLine);
+    final newText = after.lineIndex.textOf(newLine);
+    return oldText == newText &&
+        _sameContext(before.contexts[oldLine], after.contexts[newLine]);
+  }
+
+  bool _sameContext(
+    NoteMarkdownLineContext a,
+    NoteMarkdownLineContext b,
+  ) =>
+      a.kind == b.kind &&
+      a.fenceCharacter == b.fenceCharacter &&
+      a.fenceLength == b.fenceLength &&
+      a.quoteDepth == b.quoteDepth &&
+      a.listIndent == b.listIndent &&
+      a.listMarker == b.listMarker &&
+      a.isFenceOpening == b.isFenceOpening &&
+      a.isFenceClosing == b.isFenceClosing;
+
+  bool _isConvergenceBoundary(NoteMarkdownLineContext context) =>
+      context.kind == NoteMarkdownLineKind.blank ||
+      context.kind == NoteMarkdownLineKind.heading ||
+      context.kind == NoteMarkdownLineKind.thematicBreak ||
+      context.isFenceClosing;
+}
+
+/// Source windows are half-open UTF-16 ranges in their respective documents.
+class NoteMarkdownReparsePlan {
+  const NoteMarkdownReparsePlan({
+    required this.oldRange,
+    required this.newRange,
+    required this.oldStartLine,
+    required this.newStartLine,
+    required this.oldEndLine,
+    required this.newEndLine,
+    required this.converged,
+    required this.examinedLinePairs,
+  });
+
+  final NoteMarkdownSourceRange oldRange;
+  final NoteMarkdownSourceRange newRange;
+  final int oldStartLine;
+  final int newStartLine;
+  final int oldEndLine;
+  final int newEndLine;
+  final bool converged;
+  final int examinedLinePairs;
+
+  /// True means the caller must reparse through EOF; no safe convergence
+  /// point was found in the unchanged suffix.
+  bool get requiresReparseToEnd => !converged;
+}
