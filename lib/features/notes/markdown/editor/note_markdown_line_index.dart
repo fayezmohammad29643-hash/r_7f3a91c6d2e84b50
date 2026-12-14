@@ -245,7 +245,7 @@ class NoteMarkdownStructuralIndex {
         final closes = htmlComment
             ? line.contains('-->')
             : RegExp(
-                r'</\s*' + htmlTag + r'\s*>',
+                r'</\s*' + htmlTag! + r'\s*>',
                 caseSensitive: false,
               ).hasMatch(line);
         contexts.add(
