@@ -245,4 +245,93 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'keeps the source caret stable when Decorations hide and reveal syntax',
+    (tester) async {
+      const source = 'A **bold** word';
+      final document = const NoteMarkdownEngine().parse(source);
+      final decorations = NoteMarkdownDecorations.fromDocument(document);
+      final focusNode = FocusNode();
+      var selection = const TextSelection.collapsed(offset: 0);
+
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        focusNode.dispose();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              body: Column(
+                children: [
+                  Expanded(
+                    child: NoteMarkdownLiveEditor(
+                      source: source,
+                      selection: selection,
+                      focusNode: focusNode,
+                      inputFormatters: const [],
+                      document: document,
+                      decorations: decorations,
+                      onUndo: () {},
+                      onRedo: () {},
+                      onChanged: (_) {},
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey<String>('move-caret-inside-format'),
+                    onPressed: () => setState(() {
+                      selection = TextSelection.collapsed(
+                        offset: source.indexOf('bold') + 2,
+                      );
+                    }),
+                    child: const Text('Inside'),
+                  ),
+                  TextButton(
+                    key: const ValueKey<String>('move-caret-outside-format'),
+                    onPressed: () => setState(() {
+                      selection = TextSelection.collapsed(
+                        offset: source.indexOf('word'),
+                      );
+                    }),
+                    child: const Text('Outside'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final field = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      final controller = tester.widget<TextField>(field).controller!;
+      expect(controller.text, 'A bold word');
+      expect(controller.selection.extentOffset, 0);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('move-caret-inside-format')),
+      );
+      await tester.pump();
+
+      expect(tester.widget<TextField>(field).controller, same(controller));
+      expect(controller.text, source);
+      expect(controller.selection.extentOffset, source.indexOf('bold') + 2);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('move-caret-outside-format')),
+      );
+      await tester.pump();
+
+      expect(tester.widget<TextField>(field).controller, same(controller));
+      expect(controller.text, 'A bold word');
+      expect(
+        controller.selection.extentOffset,
+        source.indexOf('word') - 4,
+      );
+    },
+  );
+
 }
