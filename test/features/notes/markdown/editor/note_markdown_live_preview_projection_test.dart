@@ -360,8 +360,7 @@ void main() {
     final orderedSyntax = result.decorations.values
         .where(
           (item) =>
-              item.isSyntax &&
-              item.kind == NoteMarkdownDecorationKind.listItem,
+              item.isSyntax && item.kind == NoteMarkdownDecorationKind.listItem,
         )
         .toList(growable: false);
     expect(orderedSyntax, hasLength(3));
@@ -496,10 +495,7 @@ void main() {
       );
       addTearDown(document.dispose);
 
-      final initialValue = TextEditingValue(
-        text: source,
-        selection: selection,
-      );
+      final initialValue = TextEditingValue(text: source, selection: selection);
       final projection = NoteMarkdownLivePreviewProjection(
         document: document.state.document,
         decorations: document.state.decorations,
@@ -513,8 +509,7 @@ void main() {
       final updatedDisplayValue = TextEditingValue(
         text: editedDisplay,
         selection: TextSelection.collapsed(
-          offset:
-              editedDisplay.indexOf('Updated item') + 'Updated item'.length,
+          offset: editedDisplay.indexOf('Updated item') + 'Updated item'.length,
         ),
       );
       final updatedSourceValue = projection.toSourceValue(
@@ -526,18 +521,13 @@ void main() {
         updatedSourceValue,
         origin: NoteEditOrigin.typing,
       );
-      expect(
-        document.state.source,
-        '5) Updated item\n6) Second item\n\nTail',
-      );
+      expect(document.state.source, '5) Updated item\n6) Second item\n\nTail');
 
       expect(document.undo(), isTrue);
       expect(document.state.source, source);
 
       expect(document.redo(), isTrue);
-      expect(
-        document.state.source,
-        '5) Updated item\n6) Second item\n\nTail',
-      );
+      expect(document.state.source, '5) Updated item\n6) Second item\n\nTail');
     },
-  );}
+  );
+}
