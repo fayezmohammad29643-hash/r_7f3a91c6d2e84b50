@@ -28,21 +28,20 @@ void main() {
     document.source,
     document.blocks.map(nodeFingerprint).toList(),
     document.references
-        .map((item) => [
-              item.type.name,
-              item.status.name,
-              item.uri,
-              item.range.start,
-              item.range.end,
-            ])
+        .map(
+          (item) => [
+            item.type.name,
+            item.status.name,
+            item.uri,
+            item.range.start,
+            item.range.end,
+          ],
+        )
         .toList(),
     document.diagnostics
-        .map((item) => [
-              item.code,
-              item.range.start,
-              item.range.end,
-              item.isError,
-            ])
+        .map(
+          (item) => [item.code, item.range.start, item.range.end, item.isError],
+        )
         .toList(),
   ];
 
@@ -55,13 +54,18 @@ void main() {
   test('reports repeatable full-vs-incremental Markdown parse measurements', () {
     final source = List<String>.generate(
       180,
-      (index) => '## Section $index\n\nParagraph $index contains stable Markdown text.',
+      (index) =>
+          '## Section $index\n\nParagraph $index contains stable Markdown text.',
     ).join('\n\n');
     final previous = engine.parse(source);
     const target = 'Paragraph 090';
     final start = source.indexOf(target);
     const replacement = 'Updated paragraph 090 with a longer value';
-    final updated = source.replaceRange(start, start + target.length, replacement);
+    final updated = source.replaceRange(
+      start,
+      start + target.length,
+      replacement,
+    );
     final editRange = NoteMarkdownSourceRange(start, start + target.length);
 
     final plan = const NoteMarkdownReparsePlanner().plan(
