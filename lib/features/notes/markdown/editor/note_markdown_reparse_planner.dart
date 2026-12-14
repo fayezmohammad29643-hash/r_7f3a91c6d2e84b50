@@ -43,8 +43,7 @@ class NoteMarkdownReparsePlanner {
         newEditEnd <= newSource.length &&
         oldSource.length - (oldEnd - oldStart) + insertedLength ==
             newSource.length &&
-        oldSource.substring(0, oldStart) ==
-            newSource.substring(0, oldStart) &&
+        oldSource.substring(0, oldStart) == newSource.substring(0, oldStart) &&
         oldSource.substring(oldEnd) == newSource.substring(newEditEnd);
     if (!editIsConsistent) {
       return NoteMarkdownReparsePlan(
