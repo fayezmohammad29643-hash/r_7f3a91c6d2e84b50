@@ -115,8 +115,11 @@ void main() {
         editEnd: 6,
         insertedLength: 8,
       );
-      expect(result.converged, isTrue);
-      expect(result.oldRange.end, greaterThan(before.indexOf('\nstable') + 1));
+      expect(result.converged, isFalse);
+      expect(result.boundariesVerified, isTrue);
+      expect(result.startBoundaryVerified, isTrue);
+      expect(result.endBoundaryVerified, isTrue);
+      expect(result.newRange.end, after.length);
       expect(
         NoteMarkdownStructuralIndex.build(before).requiresFullParse,
         isTrue,
