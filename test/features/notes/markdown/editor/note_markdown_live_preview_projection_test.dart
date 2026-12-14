@@ -125,7 +125,8 @@ void main() {
   );
 
   test('reveals only the structural syntax whose block contains the caret', () {
-    const source = '# Heading\n\n- First\n  - Nested\n\n> Quoted\n> second line';
+    const source =
+        '# Heading\n\n- First\n  - Nested\n\n> Quoted\n> second line';
     final result = project(
       source,
       TextSelection.collapsed(offset: source.indexOf('Nested') + 2),
