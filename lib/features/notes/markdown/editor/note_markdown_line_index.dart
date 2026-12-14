@@ -218,7 +218,7 @@ class NoteMarkdownStructuralIndex {
       if (htmlComment || htmlTag != null) {
         final closes = htmlComment
             ? line.contains('-->')
-            : RegExp(r'</\\s*' + htmlTag + r'\\s*>', caseSensitive: false)
+            : RegExp(r'</\s*' + htmlTag + r'\s*>', caseSensitive: false)
                 .hasMatch(line);
         contexts.add(NoteMarkdownLineContext(
           lineNumber: i,
@@ -430,7 +430,7 @@ class NoteMarkdownStructuralIndex {
         final tag = htmlOpen?.group(1)?.toLowerCase();
         if (commentOpen) htmlComment = true;
         if (tag != null &&
-            !RegExp(r'</\\s*' + tag + r'\\s*>', caseSensitive: false).hasMatch(line)) {
+            !RegExp(r'</\s*' + tag + r'\s*>', caseSensitive: false).hasMatch(line)) {
           htmlTag = tag;
         }
         contexts.add(NoteMarkdownLineContext(
