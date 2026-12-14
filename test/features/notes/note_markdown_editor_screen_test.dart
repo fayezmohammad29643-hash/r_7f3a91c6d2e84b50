@@ -296,10 +296,7 @@ This paragraph contains **bold text** and *italic text*.
         expect(bodyRect.bottom, closeTo(keyboardTop, 1));
         expect(toolbarRect.bottom, closeTo(keyboardTop, 1));
         expect(toolbarRect.height, closeTo(48, 1));
-        expect(
-          editorRect.bottom,
-          lessThanOrEqualTo(toolbarRect.top + 0.5),
-        );
+        expect(editorRect.bottom, lessThanOrEqualTo(toolbarRect.top + 0.5));
       },
     );
 
