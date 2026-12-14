@@ -33,6 +33,15 @@ class NoteMarkdownReparsePlanner {
 
     final oldReparseStart = before.lineIndex.lineNumberAt(startOffset);
     final newReparseStart = after.lineIndex.lineNumberAt(startOffset);
+    final startBoundaryVerified =
+        oldSource.substring(0, startOffset) ==
+            newSource.substring(0, startOffset) &&
+        _isIndependentStartBoundary(before, oldReparseStart, startOffset) &&
+        _isIndependentStartBoundary(after, newReparseStart, startOffset) &&
+        _sameContext(
+          before.contexts[oldReparseStart],
+          after.contexts[newReparseStart],
+        );
     final newEditEnd = oldStart + inserted;
     final editIsConsistent =
         editRange.start >= 0 &&
@@ -45,7 +54,7 @@ class NoteMarkdownReparsePlanner {
             newSource.length &&
         oldSource.substring(0, oldStart) == newSource.substring(0, oldStart) &&
         oldSource.substring(oldEnd) == newSource.substring(newEditEnd);
-    if (!editIsConsistent) {
+    if (!editIsConsistent || !startBoundaryVerified) {
       return NoteMarkdownReparsePlan(
         oldRange: NoteMarkdownSourceRange(startOffset, oldSource.length),
         newRange: NoteMarkdownSourceRange(startOffset, newSource.length),
@@ -54,6 +63,8 @@ class NoteMarkdownReparsePlanner {
         oldEndLine: before.lineIndex.lineCount - 1,
         newEndLine: after.lineIndex.lineCount - 1,
         converged: false,
+        startBoundaryVerified: false,
+        endBoundaryVerified: true,
         examinedLinePairs: 0,
       );
     }
@@ -102,6 +113,8 @@ class NoteMarkdownReparsePlanner {
         oldEndLine: oldNext,
         newEndLine: newNext,
         converged: true,
+        startBoundaryVerified: true,
+        endBoundaryVerified: true,
         examinedLinePairs: examined,
       );
     }
@@ -114,6 +127,8 @@ class NoteMarkdownReparsePlanner {
       oldEndLine: before.lineIndex.lineCount - 1,
       newEndLine: after.lineIndex.lineCount - 1,
       converged: false,
+      startBoundaryVerified: startBoundaryVerified,
+      endBoundaryVerified: true,
       examinedLinePairs: examined,
     );
   }
@@ -142,6 +157,25 @@ class NoteMarkdownReparsePlanner {
       a.isContextDependent == b.isContextDependent &&
       a.contextSignature == b.contextSignature;
 
+  bool _isIndependentStartBoundary(
+    NoteMarkdownStructuralIndex index,
+    int lineNumber,
+    int offset,
+  ) {
+    if (lineNumber < 0 || lineNumber >= index.lineIndex.lineCount) {
+      return false;
+    }
+    final line = index.lineIndex.lines[lineNumber];
+    final context = index.contexts[lineNumber];
+    if (line.start != offset || context.isContextDependent) return false;
+    if (lineNumber == 0) return true;
+    final previous = index.contexts[lineNumber - 1];
+    return !previous.isContextDependent &&
+        (previous.kind == NoteMarkdownLineKind.blank ||
+            previous.kind == NoteMarkdownLineKind.heading ||
+            previous.kind == NoteMarkdownLineKind.thematicBreak);
+  }
+
   bool _isConvergenceBoundary(NoteMarkdownLineContext context) =>
       !context.isContextDependent &&
       (context.kind == NoteMarkdownLineKind.blank ||
@@ -160,6 +194,8 @@ class NoteMarkdownReparsePlan {
     required this.oldEndLine,
     required this.newEndLine,
     required this.converged,
+    required this.startBoundaryVerified,
+    required this.endBoundaryVerified,
     required this.examinedLinePairs,
   });
 
@@ -170,7 +206,14 @@ class NoteMarkdownReparsePlan {
   final int oldEndLine;
   final int newEndLine;
   final bool converged;
+  final bool startBoundaryVerified;
+  final bool endBoundaryVerified;
   final int examinedLinePairs;
+
+  /// Partial parsing is allowed only when both the entry state and the
+  /// convergence/EOF exit boundary have been independently verified.
+  bool get boundariesVerified =>
+      startBoundaryVerified && endBoundaryVerified;
 
   /// True means the caller must reparse through EOF; no safe convergence
   /// point was found in the unchanged suffix.
