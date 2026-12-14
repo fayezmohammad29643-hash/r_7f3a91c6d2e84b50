@@ -353,7 +353,6 @@ class NoteMarkdownAstMetadata {
           RegExp(r'^[ \t]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+'),
           add,
         );
-        _addListItemPrefixBeforeRange(source, range, parentRange, add);
         _addLinePrefixSyntax(
           source,
           range,
@@ -720,29 +719,6 @@ class NoteMarkdownAstMetadata {
       }
       if (newline < 0 || newline >= range.end) break;
       cursor = newline + 1;
-    }
-  }
-
-  /// Some source-span parser versions begin a list item's range at its
-  /// content, excluding the list marker that precedes it on the same line.
-  /// Recover only that exact adjacent prefix, bounded by the matched parent
-  /// list. This keeps syntax ranges source-derived and avoids searching for
-  /// a marker elsewhere in the document.
-  static void _addListItemPrefixBeforeRange(
-    String source,
-    NoteMarkdownSourceRange range,
-    NoteMarkdownSourceRange parentRange,
-    void Function(int start, int end) add,
-  ) {
-    if (range.start <= 0 || range.start > parentRange.end) return;
-    final lineStart = source.lastIndexOf('\n', range.start - 1) + 1;
-    if (lineStart < parentRange.start) return;
-
-    final prefix = source.substring(lineStart, range.start);
-    final marker = RegExp(r'^[ \t]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+$')
-        .firstMatch(prefix);
-    if (marker != null) {
-      add(lineStart + marker.start, lineStart + marker.end);
     }
   }
 

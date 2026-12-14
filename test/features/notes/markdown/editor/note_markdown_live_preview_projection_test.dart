@@ -382,10 +382,11 @@ void main() {
           '5. Starts at five\n'
           '6. Continues\n\n'
           '1) Parenthesized first\n'
-          '2) Parenthesized second';
+          '2) Parenthesized second\n\n'
+          'Tail';
       final result = project(
         source,
-        TextSelection.collapsed(offset: source.length),
+        TextSelection.collapsed(offset: source.indexOf('Tail')),
       );
 
       expect(
@@ -393,7 +394,8 @@ void main() {
         '5. Starts at five\n'
         '6. Continues\n\n'
         '1. Parenthesized first\n'
-        '2. Parenthesized second',
+        '2. Parenthesized second\n\n'
+        'Tail',
       );
       expect(result.source, source);
       expect(result.positionMap.displayText.length, source.length);
@@ -413,10 +415,11 @@ void main() {
         '- Unordered parent\n'
         '  5) Nested ordered child\n'
         '  6) Nested ordered child second\n'
-        '- Unordered parent second';
+        '- Unordered parent second\n\n'
+        'Tail';
     final result = project(
       source,
-      TextSelection.collapsed(offset: source.length),
+      TextSelection.collapsed(offset: source.indexOf('Tail')),
     );
 
     expect(
@@ -428,7 +431,8 @@ void main() {
       '• Unordered parent\n'
       '  5. Nested ordered child\n'
       '  6. Nested ordered child second\n'
-      '• Unordered parent second',
+      '• Unordered parent second\n\n'
+      'Tail',
     );
     expect(result.source, source);
   });
@@ -438,17 +442,21 @@ void main() {
         '5) First paragraph\n'
         '   continuation line\n'
         '6) [x] Completed task\n'
-        '7) [ ] Pending task';
+        '7) [ ] Pending task\n\n'
+        'Tail';
     final result = project(
       source,
-      TextSelection.collapsed(offset: source.length),
+      TextSelection.collapsed(offset: source.indexOf('Tail')),
     );
 
     expect(
       result.displayText,
-      startsWith('5. First paragraph\n   continuation line\n6.'),
+      '5. First paragraph\n'
+      '   continuation line\n'
+      '6. [x] Completed task\n'
+      '7. [ ] Pending task\n\n'
+      'Tail',
     );
-    expect(result.displayText, contains('\n7.'));
     expect(result.source, source);
   });
 
