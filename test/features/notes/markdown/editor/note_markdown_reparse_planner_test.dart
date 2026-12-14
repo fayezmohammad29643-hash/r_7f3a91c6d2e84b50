@@ -131,7 +131,7 @@ void main() {
         after,
         editStart: 7,
         editEnd: 16,
-        insertedLength: 29,
+        insertedLength: 26,
       );
       expect(result.startBoundaryVerified, isFalse);
       expect(result.converged, isFalse);
@@ -139,18 +139,19 @@ void main() {
       expect(result.newRange.end, after.length);
     });
 
-    test('requires an independent unchanged block after convergence boundary', () {
-      const before = 'Intro\\n\\nparagraph\\n\\n# stable\\nbody\\n\\nlast';
-      const after = 'Intro\\n\\nparagraph\\n\\n- stable\\n  lazy body\\n\\nlast';
+    test('does not converge across a newly introduced blank-line list continuation', () {
+      const before = 'Intro\\n\\nparagraph\\n\\nTail';
+      const after = 'Intro\\n\\n- item\\n\\n  lazy continuation\\n\\nTail';
       final result = plan(
         before,
         after,
-        editStart: 17,
-        editEnd: 29,
-        insertedLength: 31,
+        editStart: 7,
+        editEnd: 16,
+        insertedLength: 27,
       );
       expect(result.converged, isFalse);
-      expect(result.endBoundaryVerified, isTrue);
+      expect(result.startBoundaryVerified, isFalse);
+      expect(result.boundariesVerified, isFalse);
       expect(result.newRange.end, after.length);
     });
 
