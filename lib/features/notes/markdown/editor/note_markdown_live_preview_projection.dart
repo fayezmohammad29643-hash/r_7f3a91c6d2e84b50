@@ -72,11 +72,7 @@ class NoteMarkdownLivePreviewProjection {
               .firstMatch(raw);
           if (orderedMarker != null) {
             final punctuation = orderedMarker.end - 1;
-            replacement = raw.replaceRange(
-              punctuation,
-              punctuation + 1,
-              '.',
-            );
+            replacement = raw.replaceRange(punctuation, punctuation + 1, '.');
           } else {
             final checkbox = RegExp(r'\[[ xX]\]').firstMatch(raw);
             if (checkbox != null) {
