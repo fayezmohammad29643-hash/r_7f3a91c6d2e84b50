@@ -122,7 +122,6 @@ void main() {
       );
     });
 
-
     test('rejects a reparse entry that begins inside a new list container', () {
       const before = 'Intro\n\nparagraph\n\nTail';
       const after = 'Intro\n\n- item\n  lazy continuation\n\nTail';
