@@ -145,7 +145,11 @@ class NoteMarkdownStructuralIndex {
       }
       if (RegExp(r'^ {0,3}(?:=+|-+)[ \t]*$').hasMatch(line) &&
           i > 0 && rawLines[i - 1].trim().isNotEmpty) {
-        if (RegExp(r'^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$')
+        contexts.add(NoteMarkdownLineContext(lineNumber: i,
+          kind: NoteMarkdownLineKind.setextHeadingUnderline));
+        continue;
+      }
+      if (RegExp(r'^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$')
           .hasMatch(line)) {
         contexts.add(NoteMarkdownLineContext(lineNumber: i,
           kind: NoteMarkdownLineKind.thematicBreak));
@@ -169,10 +173,6 @@ class NoteMarkdownStructuralIndex {
           line.contains('-') && i > 0 && rawLines[i - 1].contains('|')) {
         contexts.add(NoteMarkdownLineContext(lineNumber: i,
           kind: NoteMarkdownLineKind.tableCandidate));
-        continue;
-      }
-      contexts.add(NoteMarkdownLineContext(lineNumber: i,
-          kind: NoteMarkdownLineKind.setextHeadingUnderline));
         continue;
       }
       contexts.add(NoteMarkdownLineContext(lineNumber: i,
