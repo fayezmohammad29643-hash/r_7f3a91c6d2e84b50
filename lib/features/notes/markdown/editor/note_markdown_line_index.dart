@@ -161,7 +161,6 @@ class NoteMarkdownStructuralIndex {
     var listMarker = '';
     var previousWasQuote = false;
     var previousWasList = false;
-    var previousWasParagraph = false;
     var requiresFullParse = false;
 
     final listMarkerPattern =
@@ -305,7 +304,6 @@ class NoteMarkdownStructuralIndex {
           previousWasQuote = false;
         }
         previousWasList = continuesList;
-        previousWasParagraph = false;
         continue;
       }
 
@@ -329,7 +327,6 @@ class NoteMarkdownStructuralIndex {
         requiresFullParse = true;
         previousWasQuote = true;
         previousWasList = false;
-        previousWasParagraph = true;
         continue;
       }
 
@@ -401,7 +398,6 @@ class NoteMarkdownStructuralIndex {
         listMarker = '';
         previousWasQuote = false;
         previousWasList = false;
-        previousWasParagraph = false;
         continue;
       }
 
@@ -491,13 +487,6 @@ class NoteMarkdownStructuralIndex {
       ));
       previousWasQuote = false;
       previousWasList = false;
-      previousWasParagraph = true;
-      if (!previousWasParagraph) {
-        quoteDepth = 0;
-        listIndent = -1;
-        listContentIndent = 0;
-        listMarker = '';
-      }
     }
 
     return NoteMarkdownStructuralIndex._(
