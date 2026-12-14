@@ -33,11 +33,19 @@ class NoteMarkdownReparsePlanner {
 
     final oldReparseStart = before.lineIndex.lineNumberAt(startOffset);
     final newReparseStart = after.lineIndex.lineNumberAt(startOffset);
+    final newEditEnd = oldStart + inserted;
     final editIsConsistent =
+        editRange.start >= 0 &&
+        editRange.end >= editRange.start &&
+        editRange.end <= oldSource.length &&
         insertedLength >= 0 &&
         insertedLength <= newSource.length &&
+        newEditEnd <= newSource.length &&
         oldSource.length - (oldEnd - oldStart) + insertedLength ==
-            newSource.length;
+            newSource.length &&
+        oldSource.substring(0, oldStart) ==
+            newSource.substring(0, oldStart) &&
+        oldSource.substring(oldEnd) == newSource.substring(newEditEnd);
     if (!editIsConsistent) {
       return NoteMarkdownReparsePlan(
         oldRange: NoteMarkdownSourceRange(startOffset, oldSource.length),
