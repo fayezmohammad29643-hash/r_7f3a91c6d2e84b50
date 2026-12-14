@@ -74,7 +74,7 @@ void main() {
     }
 
     for (final block in document.blocks) {
-      visit(block, null);
+      visit(block, '');
     }
   }
 
