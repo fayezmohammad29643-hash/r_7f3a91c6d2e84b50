@@ -124,8 +124,8 @@ void main() {
 
 
     test('rejects a reparse entry that begins inside a new list container', () {
-      const before = 'Intro\\n\\nparagraph\\n\\nTail';
-      const after = 'Intro\\n\\n- item\\n  lazy continuation\\n\\nTail';
+      const before = 'Intro\n\nparagraph\n\nTail';
+      const after = 'Intro\n\n- item\n  lazy continuation\n\nTail';
       final result = plan(
         before,
         after,
@@ -140,8 +140,8 @@ void main() {
     });
 
     test('does not converge across a newly introduced blank-line list continuation', () {
-      const before = 'Intro\\n\\nparagraph\\n\\nTail';
-      const after = 'Intro\\n\\n- item\\n\\n  lazy continuation\\n\\nTail';
+      const before = 'Intro\n\nparagraph\n\nTail';
+      const after = 'Intro\n\n- item\n\n  lazy continuation\n\nTail';
       final result = plan(
         before,
         after,
