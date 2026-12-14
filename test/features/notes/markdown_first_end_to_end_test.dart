@@ -302,19 +302,33 @@ void main() {
       );
       expect(searchResults.map((entry) => entry.page.id), contains(source.id));
 
-      // Move the caret into the trailing editor region. The previous block
-      // is rendered in place while the editor remains open.
-      await tester.tap(
-        find.byKey(const ValueKey<String>('note-markdown-live-editor-end')),
-      );
-      await tester.pump();
-      final trailingEditor = tester.widget<TextField>(
+      // The unified surface keeps the entire source in one persistent field.
+      // Moving the caret does not switch to a block-local editor or renderer.
+      final unifiedEditor = tester.widget<TextField>(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
       );
-      expect(trailingEditor.controller!.text, isEmpty);
-      expect(find.byType(Table), findsOneWidget);
+      final unifiedController = unifiedEditor.controller!;
+      expect(unifiedController.text, journeyMarkdown);
+      expect(
+        find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(Table), findsNothing);
+      unifiedController.selection = TextSelection.collapsed(
+        offset: journeyMarkdown.length,
+      );
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        ).controller,
+        same(unifiedController),
+      );
+      expect(unifiedController.text, journeyMarkdown);
       debugPrint(
-        'PHASE10 E2E: live preview rendered while editor remains open',
+        'PHASE10 E2E: unified source editor retained across caret movement',
       );
 
       // Dispose the editor before restoring the historical source, then
