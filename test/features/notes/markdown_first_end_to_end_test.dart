@@ -310,9 +310,7 @@ void main() {
       final unifiedController = unifiedEditor.controller!;
       expect(unifiedController.text, journeyMarkdown);
       expect(
-        find.byKey(
-          const ValueKey<String>('note-markdown-content-field'),
-        ),
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
         findsOneWidget,
       );
       expect(find.byType(Table), findsNothing);
@@ -321,9 +319,11 @@ void main() {
       );
       await tester.pump();
       expect(
-        tester.widget<TextField>(
-          find.byKey(const ValueKey<String>('note-markdown-content-field')),
-        ).controller,
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('note-markdown-content-field')),
+            )
+            .controller,
         same(unifiedController),
       );
       expect(unifiedController.text, journeyMarkdown);
