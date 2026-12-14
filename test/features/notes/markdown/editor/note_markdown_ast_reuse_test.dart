@@ -91,7 +91,7 @@ void main() {
       final before = engine.parse(source);
       final oldEmphasis = findNode(
         before.blocks,
-        (node) => node.type == NoteMarkdownNodeType.emphasis,
+        (node) => node.type == NoteMarkdownNodeType.strong,
       )!;
       final oldStableText = findNode(
         oldEmphasis.children,
@@ -107,7 +107,7 @@ void main() {
       );
       final newEmphasis = findNode(
         after.blocks,
-        (node) => node.type == NoteMarkdownNodeType.emphasis,
+        (node) => node.type == NoteMarkdownNodeType.strong,
       )!;
       final newStableText = findNode(
         newEmphasis.children,
