@@ -19,8 +19,6 @@ void main() {
     node.referenceId,
     node.anchorId,
     rangeFingerprint(node.anchorRange),
-    node.stableId,
-    node.parentStableId,
     node.calloutType,
     node.title,
     node.ordered,
@@ -66,6 +64,20 @@ void main() {
         .toList(),
   ];
 
+  void verifyStableIdentityTree(NoteMarkdownDocument document) {
+    void visit(NoteMarkdownNode node, String? expectedParentStableId) {
+      expect(node.stableId, isNotEmpty);
+      expect(node.parentStableId, expectedParentStableId);
+      for (final child in node.children) {
+        visit(child, node.stableId);
+      }
+    }
+
+    for (final block in document.blocks) {
+      visit(block, null);
+    }
+  }
+
   NoteMarkdownDocument applyAndVerifyEdit({
     required NoteMarkdownDocument previous,
     required int start,
@@ -90,6 +102,7 @@ void main() {
       previousEditRange: NoteMarkdownSourceRange(start, end),
       insertedLength: replacement.length,
     );
+    verifyStableIdentityTree(incremental);
     expect(
       documentFingerprint(incremental),
       documentFingerprint(engine.parse(updatedSource)),
