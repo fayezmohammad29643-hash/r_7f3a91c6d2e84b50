@@ -64,9 +64,11 @@ class NoteMarkdownReparsePlanner {
     // A convergence point must be an unchanged block boundary followed by
     // another unchanged line with identical structural context. Requiring two
     // adjacent matches avoids stopping on a coincidental single-line match.
-    for (var oldLine = oldScanFrom;
-        oldLine < before.lineIndex.lineCount;
-        oldLine++) {
+    for (
+      var oldLine = oldScanFrom;
+      oldLine < before.lineIndex.lineCount;
+      oldLine++
+    ) {
       final old = before.lineIndex.lines[oldLine];
       if (old.start < oldEnd) continue;
       final mappedOffset = old.start + delta;
@@ -94,14 +96,8 @@ class NoteMarkdownReparsePlanner {
       }
 
       return NoteMarkdownReparsePlan(
-        oldRange: NoteMarkdownSourceRange(
-          startOffset,
-          nextOld.end,
-        ),
-        newRange: NoteMarkdownSourceRange(
-          startOffset,
-          nextNew.end,
-        ),
+        oldRange: NoteMarkdownSourceRange(startOffset, nextOld.end),
+        newRange: NoteMarkdownSourceRange(startOffset, nextNew.end),
         oldStartLine: oldReparseStart,
         newStartLine: newReparseStart,
         oldEndLine: oldNext,
@@ -135,10 +131,7 @@ class NoteMarkdownReparsePlanner {
         _sameContext(before.contexts[oldLine], after.contexts[newLine]);
   }
 
-  bool _sameContext(
-    NoteMarkdownLineContext a,
-    NoteMarkdownLineContext b,
-  ) =>
+  bool _sameContext(NoteMarkdownLineContext a, NoteMarkdownLineContext b) =>
       a.kind == b.kind &&
       a.fenceCharacter == b.fenceCharacter &&
       a.fenceLength == b.fenceLength &&
