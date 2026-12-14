@@ -739,13 +739,13 @@ class NoteMarkdownAstMetadata {
     if (lineStart < parentRange.start) return;
 
     final prefix = source.substring(lineStart, range.start);
-    final marker = RegExp(
-      r'^[ \t]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+$',
-    ).firstMatch(prefix);
+    final marker = RegExp(r'^[ \t]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+$')
+        .firstMatch(prefix);
     if (marker != null) {
       add(lineStart + marker.start, lineStart + marker.end);
     }
   }
+
   static void _addCodeFenceSyntax(
     String source,
     NoteMarkdownSourceRange range,
