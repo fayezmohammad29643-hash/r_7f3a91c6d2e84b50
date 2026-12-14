@@ -51,7 +51,7 @@ void main() {
         before,
         after,
         editStart: edit,
-        editEnd: edit + 4,
+        editEnd: edit + 5,
         insertedLength: 0,
       );
       expect(result.converged, isFalse);
