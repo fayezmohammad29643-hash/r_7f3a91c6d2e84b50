@@ -191,10 +191,18 @@ class NoteMarkdownEngine {
   NoteMarkdownNode _shiftIncrementalNode(NoteMarkdownNode node, int delta) {
     NoteMarkdownSourceRange shift(NoteMarkdownSourceRange range) =>
         NoteMarkdownSourceRange(range.start + delta, range.end + delta);
+    final attributes = Map<String, String>.of(node.attributes);
+    for (final key in const ['referenceRangeStart', 'referenceRangeEnd']) {
+      final offset = int.tryParse(attributes[key] ?? '');
+      if (offset != null) {
+        attributes[key] = (offset + delta).toString();
+      }
+    }
     return node.copyWith(
       range: shift(node.range),
       anchorRange: node.anchorRange == null ? null : shift(node.anchorRange!),
       syntaxRanges: node.syntaxRanges.map(shift).toList(growable: false),
+      attributes: attributes,
       children: node.children
           .map((child) => _shiftIncrementalNode(child, delta))
           .toList(growable: false),
