@@ -244,8 +244,9 @@ void main() {
           final lineCount = starts.length;
           final operation = random.nextInt(3);
           final firstLine = random.nextInt(lineCount);
-          final block = replacementBlocks[random.nextInt(replacementBlocks.length)]
-              .replaceAll('\n', separator);
+          final block =
+              replacementBlocks[random.nextInt(replacementBlocks.length)]
+                  .replaceAll('\n', separator);
 
           late int start;
           late int end;
@@ -256,7 +257,7 @@ void main() {
             inserted = '$block$separator';
           } else {
             final remaining = lineCount - firstLine;
-            final removedLines = 1 + random.nextInt(remaining.clamp(1, 3));
+            final removedLines = 1 + random.nextInt(remaining.clamp(1, 3).toInt());
             start = starts[firstLine];
             final afterLine = firstLine + removedLines;
             end = afterLine < lineCount ? starts[afterLine] : source.length;
@@ -273,9 +274,12 @@ void main() {
           expect(
             fingerprint(incremental),
             fingerprint(engine.parse(updatedSource)),
-            reason: 'seed=$seed step=$step operation=$operation '
-                'line=$firstLine replaced=' + (end - start).toString() +
-                ' inserted=' + inserted.length.toString(),
+            reason:
+                'seed=$seed step=$step operation=$operation '
+                    'line=$firstLine replaced=' +
+                (end - start).toString() +
+                ' inserted=' +
+                inserted.length.toString(),
           );
           source = updatedSource;
           document = incremental;
@@ -322,7 +326,11 @@ void main() {
       final previous = engine.parse(scenario.source);
       final start = scenario.source.indexOf(scenario.target);
       final end = start + scenario.target.length;
-      final updated = scenario.source.replaceRange(start, end, scenario.replacement);
+      final updated = scenario.source.replaceRange(
+        start,
+        end,
+        scenario.replacement,
+      );
       final incremental = engine.parse(
         updated,
         previousDocument: previous,
@@ -381,5 +389,4 @@ void main() {
     verify('redo after multi-region edits');
     expect(controller.state.source, editedSource);
   });
-
 }
