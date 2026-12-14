@@ -173,9 +173,7 @@ class NoteMarkdownReparsePlanner {
     // The beginning of the document always starts from the parser's root
     // state, even when its first block is itself a container construct.
     if (lineNumber == 0) return true;
-    // An opening fence is a self-contained parser entry: the delimiter is
-    // present in the window, so the parser can establish its own fence state.
-    if (context.isContextDependent && !context.isFenceOpening) return false;
+    if (context.isContextDependent) return false;
     final previous = index.contexts[lineNumber - 1];
     return !previous.isContextDependent &&
         (previous.kind == NoteMarkdownLineKind.blank ||
