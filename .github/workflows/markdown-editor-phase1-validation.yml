@@ -1,6 +1,16 @@
 name: Markdown editor rebuild — Phase 1 validation
 
 on:
+  pull_request:
+    branches:
+      - ci/phase-8-validation-20261211
+    types: [opened, synchronize, reopened, edited]
+    paths:
+      - 'lib/features/notes/markdown/**'
+      - 'test/features/notes/markdown/**'
+      - 'test/performance/**'
+      - 'docs/architecture/markdown-editor-phase-2-implementation-log.md'
+      - '.github/workflows/markdown-editor-phase1-validation.yml'
   push:
     branches:
       - work/phase-1-markdown-editor-foundation-20261212
