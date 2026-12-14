@@ -183,8 +183,9 @@ void main() {
 
         await tester.enterText(fieldFinder, 'bold me');
         await tester.pump();
-        final fieldController =
-            tester.widget<TextField>(fieldFinder).controller!;
+        final fieldController = tester
+            .widget<TextField>(fieldFinder)
+            .controller!;
         fieldController.selection = const TextSelection(
           baseOffset: 0,
           extentOffset: 7,
