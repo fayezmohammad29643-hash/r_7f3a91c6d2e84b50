@@ -1,12 +1,11 @@
 import '../note_markdown_ast.dart';
 
-/// Reuses unchanged top-level AST blocks after the full parser has produced
-/// the new document.
+/// Reconciles unchanged AST nodes at every depth after parsing the new source.
 ///
-/// The full parse remains authoritative. Reuse is accepted only when the
-/// mapped source slice and every semantic field (including descendants)
-/// match the freshly parsed block. This preserves object identity without
-/// allowing stale nodes to mask a parser or reference-resolution change.
+/// The fresh parse remains authoritative. A previous node is reused only when
+/// its complete mapped source span and every semantic/identity field match
+/// the fresh node. Nodes intersecting an edit are never reused, but their
+/// unchanged descendants are still considered independently.
 class NoteMarkdownAstReuse {
   const NoteMarkdownAstReuse._();
 
@@ -36,50 +35,82 @@ class NoteMarkdownAstReuse {
       return List<NoteMarkdownNode>.unmodifiable(newBlocks);
     }
 
-    final candidates = <String, NoteMarkdownNode>{
-      for (final node in newBlocks) _key(node.type, node.range): node,
-    };
     final delta = newSource.length - oldSource.length;
-    final result = <NoteMarkdownNode>[];
+    final candidates = <String, NoteMarkdownNode>{};
 
-    for (final oldNode in oldBlocks) {
-      final isPrefix = oldNode.range.end <= oldReparseRange.start;
-      final isSuffix =
-          allowSuffixReuse && oldNode.range.start >= oldReparseRange.end;
-      if (!isPrefix && !isSuffix) continue;
-
-      final shift = isSuffix ? delta : 0;
-      final mappedStart = oldNode.range.start + shift;
-      final mappedEnd = oldNode.range.end + shift;
-      if (mappedStart < 0 ||
-          mappedEnd > newSource.length ||
-          mappedEnd < mappedStart) {
-        continue;
+    void indexOldNodes(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        final isPrefix = node.range.end <= editRange.start;
+        final isSuffix = allowSuffixReuse &&
+            node.range.start >= editRange.end &&
+            node.range.start >= oldReparseRange.end;
+        if (isPrefix || isSuffix) {
+          final shift = isSuffix ? delta : 0;
+          final mapped = NoteMarkdownSourceRange(
+            node.range.start + shift,
+            node.range.end + shift,
+          );
+          if (mapped.start >= 0 &&
+              mapped.end <= newSource.length &&
+              oldSource.substring(node.range.start, node.range.end) ==
+                  newSource.substring(mapped.start, mapped.end)) {
+            candidates.putIfAbsent(_key(node.type, mapped), () => node);
+          }
+        }
+        // Index descendants independently: a parent may intersect the edit
+        // while a child before or after the edit remains wholly unchanged.
+        indexOldNodes(node.children);
       }
-
-      final key = _key(
-        oldNode.type,
-        NoteMarkdownSourceRange(mappedStart, mappedEnd),
-      );
-      final freshNode = candidates[key];
-      if (freshNode == null) continue;
-      if (oldSource.substring(oldNode.range.start, oldNode.range.end) !=
-          newSource.substring(mappedStart, mappedEnd)) {
-        continue;
-      }
-
-      final shifted = shift == 0 ? oldNode : _shiftNode(oldNode, shift);
-      if (_sameSemantics(shifted, freshNode)) result.add(shifted);
     }
 
-    if (result.isEmpty) return List<NoteMarkdownNode>.unmodifiable(newBlocks);
-    final reusedByKey = <String, NoteMarkdownNode>{
-      for (final node in result) _key(node.type, node.range): node,
-    };
-    return List<NoteMarkdownNode>.unmodifiable([
-      for (final node in newBlocks)
-        reusedByKey[_key(node.type, node.range)] ?? node,
-    ]);
+    indexOldNodes(oldBlocks);
+
+    NoteMarkdownNode reconcile(NoteMarkdownNode freshNode) {
+      final reconciledChildren = freshNode.children
+          .map(reconcile)
+          .toList(growable: false);
+      final fresh = identicalChildren(
+        freshNode,
+        reconciledChildren,
+      );
+
+      final oldNode = candidates[_key(fresh.type, fresh.range)];
+      if (oldNode == null) {
+        return fresh;
+      }
+
+      final shift = fresh.range.start - oldNode.range.start;
+      final mappedOld = shift == 0 ? oldNode : _shiftNode(oldNode, shift);
+      if (!_sameSemantics(mappedOld, fresh)) {
+        return fresh;
+      }
+
+      // Reuse object identity only when parent identity and all descendants
+      // already agree. Otherwise keep the fresh wrapper and retain any
+      // independently reusable descendants beneath it.
+      return shift == 0 ? oldNode : mappedOld;
+    }
+
+    return List<NoteMarkdownNode>.unmodifiable(
+      newBlocks.map(reconcile),
+    );
+  }
+
+  static NoteMarkdownNode identicalChildren(
+    NoteMarkdownNode node,
+    List<NoteMarkdownNode> children,
+  ) {
+    if (node.children.length == children.length) {
+      var unchanged = true;
+      for (var index = 0; index < children.length; index++) {
+        if (!identical(node.children[index], children[index])) {
+          unchanged = false;
+          break;
+        }
+      }
+      if (unchanged) return node;
+    }
+    return node.copyWith(children: children);
   }
 
   static String _key(
@@ -123,6 +154,8 @@ class NoteMarkdownAstReuse {
         a.isCollapsible != b.isCollapsible ||
         a.initiallyExpanded != b.initiallyExpanded ||
         a.alignment != b.alignment ||
+        a.stableId != b.stableId ||
+        a.parentStableId != b.parentStableId ||
         a.attributes.length != b.attributes.length ||
         a.syntaxRanges.length != b.syntaxRanges.length ||
         a.children.length != b.children.length) {
