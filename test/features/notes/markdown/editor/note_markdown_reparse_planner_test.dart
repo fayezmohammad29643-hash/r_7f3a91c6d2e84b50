@@ -100,8 +100,8 @@ void main() {
     });
 
     test('does not converge inside a context-dependent continuation', () {
-      const before = '- item\\n  continuation\\n\\nstable\\nbody\\n\\nlast';
-      const after = '- item changed\\n  continuation\\n\\nstable\\nbody\\n\\nlast';
+      const before = '- item\n  continuation\n\nstable\nbody\n\nlast';
+      const after = '- item changed\n  continuation\n\nstable\nbody\n\nlast';
       final result = plan(
         before,
         after,
@@ -112,7 +112,7 @@ void main() {
       expect(result.converged, isTrue);
       expect(
         result.oldRange.end,
-        greaterThan(before.indexOf('\\nstable') + 1),
+        greaterThan(before.indexOf('\nstable') + 1),
       );
       expect(
         NoteMarkdownStructuralIndex.build(before).requiresFullParse,
