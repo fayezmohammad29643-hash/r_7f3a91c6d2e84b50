@@ -65,10 +65,7 @@ class NoteMarkdownAstReuse {
       final reconciledChildren = freshNode.children
           .map(reconcile)
           .toList(growable: false);
-      final fresh = identicalChildren(
-        freshNode,
-        reconciledChildren,
-      );
+      final fresh = identicalChildren(freshNode, reconciledChildren);
 
       final oldNode = candidates[_key(fresh.type, fresh.range)];
       if (oldNode == null) {
@@ -87,9 +84,7 @@ class NoteMarkdownAstReuse {
       return shift == 0 ? oldNode : mappedOld;
     }
 
-    return List<NoteMarkdownNode>.unmodifiable(
-      newBlocks.map(reconcile),
-    );
+    return List<NoteMarkdownNode>.unmodifiable(newBlocks.map(reconcile));
   }
 
   static NoteMarkdownNode identicalChildren(
