@@ -66,7 +66,7 @@ class NoteMarkdownReparsePlanner {
         oldEndLine: before.lineIndex.lineCount - 1,
         newEndLine: after.lineIndex.lineCount - 1,
         converged: false,
-        startBoundaryVerified: false,
+        startBoundaryVerified: editIsConsistent && startBoundaryVerified,
         endBoundaryVerified: true,
         examinedLinePairs: 0,
       );
