@@ -41,7 +41,7 @@ class NoteMarkdownAstReuse {
         final isPrefix = node.range.end <= editRange.start;
         final isUnchangedSuffix = node.range.start >= editRange.end;
         if (isPrefix || isUnchangedSuffix) {
-          final shift = isSuffix ? delta : 0;
+          final shift = isUnchangedSuffix ? delta : 0;
           final mapped = NoteMarkdownSourceRange(
             node.range.start + shift,
             node.range.end + shift,
