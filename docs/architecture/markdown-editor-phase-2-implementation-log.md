@@ -352,3 +352,43 @@ printed with the `MARKDOWN_PARSE_BENCHMARK_MATRIX` prefix in the test log.
 No performance improvement is claimed until the resulting runner-specific
 measurements have been inspected.
 
+### First measured matrix run
+
+The matrix was executed by GitHub Actions run
+[49299048206](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/49299048206)
+on the repository's pinned Flutter 3.47.5 toolchain (Ubuntu 26.04 runner).
+It completed 25 scenarios, each with two warm-ups and eight measured iterations.
+The following figures are averages across the per-scenario p50 measurements
+within each group; the ratio is the mean of the per-scenario incremental/full
+p50 ratios, not a universal speedup guarantee.
+
+| Document group | Scenarios | Mean incremental p50 | Mean full p50 | Mean p50 ratio | Mean actual engine input |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Small (12 sections) | 6 | 6.33 ms | 7.68 ms | 0.842 | 31.5% of source |
+| Medium (80 sections) | 6 | 16.12 ms | 20.77 ms | 0.805 | 26.0% of source |
+| Large (360 sections) | 6 | 98.85 ms | 144.98 ms | 0.688 | 25.3% of source |
+| Complex (100 sections) | 6 | 44.84 ms | 41.04 ms | 1.097 | 100% (full fallback) |
+| Reference-heavy fallback | 1 | 25.76 ms | 24.05 ms | 1.071 | 100% (full fallback) |
+
+The simple-document groups show lower end-to-end p50 measurements in this
+runner, while both conservative fallback groups are slower than a direct full
+parse. This is expected overhead when safety checks and incremental planning
+run but the parser must still consume the whole source. The result confirms
+that the current implementation benefits the tested simple-document cases,
+not that every Markdown document or device is faster. The benchmark now
+reports both planned window size and actual parser input size so fallback
+overhead is visible rather than hidden behind a small planner window.
+
+The matrix's complete differential fingerprints passed for every scenario.
+The same CI run passed formatting, full application analysis, and the complete
+Flutter suite: `+379: All tests passed!`.
+
+### Differential finding fixed by the benchmark
+
+The expanded fingerprint exposed stale `referenceRangeStart` and
+`referenceRangeEnd` attributes in reused suffix nodes after a length-changing
+edit before a link. The suffix shift now translates those embedded UTF-16
+offsets recursively along with node, syntax, and anchor ranges. A focused
+incremental-parser regression test compares the shifted offsets with the
+original AST metadata and checks the full-parse differential fingerprint.
+
