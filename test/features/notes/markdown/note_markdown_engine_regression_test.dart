@@ -558,6 +558,34 @@ void main() {
     );
     expect(after.stableId, isNot(before.stableId));
   });
+
+  test('retains ordered-list start numbers for parent and nested lists', () {
+    const source =
+        '5. First parent\n'
+        '   3) Nested first\n'
+        '   4) Nested second\n'
+        '6. Second parent';
+    final document = engine.parse(source);
+    final orderedLists = _walk(document.blocks)
+        .where((node) => node.type == NoteMarkdownNodeType.orderedList)
+        .toList(growable: false);
+
+    expect(orderedLists, hasLength(2));
+    expect(orderedLists[0].startNumber, 5);
+    expect(orderedLists[1].startNumber, 3);
+    expect(
+      orderedLists[0].children.where(
+        (node) => node.type == NoteMarkdownNodeType.listItem,
+      ),
+      hasLength(2),
+    );
+    expect(
+      orderedLists[1].children.where(
+        (node) => node.type == NoteMarkdownNodeType.listItem,
+      ),
+      hasLength(2),
+    );
+  });
 }
 
 Iterable<NoteMarkdownNode> _walk(List<NoteMarkdownNode> nodes) sync* {

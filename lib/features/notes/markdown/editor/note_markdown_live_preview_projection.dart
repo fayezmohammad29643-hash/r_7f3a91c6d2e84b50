@@ -64,18 +64,34 @@ class NoteMarkdownLivePreviewProjection {
           }
           break;
         case NoteMarkdownDecorationKind.listItem:
-          final checkbox = RegExp(r'\[[ xX]\]').firstMatch(raw);
-          if (checkbox != null) {
-            final checked = raw[checkbox.start + 1].toLowerCase() == 'x';
+          // Ordered numbers are semantic visible content. Keep the explicit
+          // source number, while normalizing ')' to the renderer's '.' marker.
+          // The replacement remains the same UTF-16 length, so position maps
+          // keep exact source/display offsets.
+          final orderedMarker = RegExp(
+            r'^[ \t]*[0-9]{1,9}[.)](?=[ \t])',
+          ).firstMatch(raw);
+          if (orderedMarker != null) {
+            final punctuation = orderedMarker.end - 1;
             replacement = raw.replaceRange(
-              checkbox.start,
-              checkbox.end,
-              checked ? '☑  ' : '☐  ',
+              punctuation,
+              punctuation + 1,
+              '.',
             );
           } else {
-            final marker = RegExp(r'[-+*]').firstMatch(raw);
-            if (marker != null) {
-              replacement = raw.replaceRange(marker.start, marker.end, '•');
+            final checkbox = RegExp(r'\[[ xX]\]').firstMatch(raw);
+            if (checkbox != null) {
+              final checked = raw[checkbox.start + 1].toLowerCase() == 'x';
+              replacement = raw.replaceRange(
+                checkbox.start,
+                checkbox.end,
+                checked ? '☑  ' : '☐  ',
+              );
+            } else {
+              final marker = RegExp(r'[-+*]').firstMatch(raw);
+              if (marker != null) {
+                replacement = raw.replaceRange(marker.start, marker.end, '•');
+              }
             }
           }
           break;

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_decorations.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_live_preview_projection.dart';
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
@@ -344,4 +345,199 @@ void main() {
     expect(updated.text, 'قبل **مرحبا بك** وبعد');
     expect(updated.selection.extentOffset, caret + ' بك'.length);
   });
-}
+
+  test('keeps ordered list numbers visible outside the active item', () {
+    const source = '1. First\n2. Second\n3. Third\n\nTail';
+    final result = project(
+      source,
+      TextSelection.collapsed(offset: source.indexOf('Tail')),
+    );
+
+    expect(result.displayText, source);
+    expect(result.source, source);
+    expect(result.positionMap.displayText.length, source.length);
+
+    final orderedSyntax = result.decorations.values
+        .where(
+          (item) =>
+              item.isSyntax &&
+              item.kind == NoteMarkdownDecorationKind.listItem,
+        )
+        .toList(growable: false);
+    expect(orderedSyntax, hasLength(3));
+    for (final syntax in orderedSyntax) {
+      expect(
+        result.positionMap.displayReplacements.any(
+          (replacement) => replacement.range == syntax.range,
+        ),
+        isTrue,
+      );
+    }
+    expect(result.positionMap.hiddenRanges, isEmpty);
+  });
+
+  test(
+    'preserves non-one start values and normalizes parenthesized markers',
+    () {
+      const source =
+          '5. Starts at five\n'
+          '6. Continues\n\n'
+          '1) Parenthesized first\n'
+          '2) Parenthesized second';
+      final result = project(
+        source,
+        TextSelection.collapsed(offset: source.length),
+      );
+
+      expect(
+        result.displayText,
+        '5. Starts at five\n'
+        '6. Continues\n\n'
+        '1. Parenthesized first\n'
+        '2. Parenthesized second',
+      );
+      expect(result.source, source);
+      expect(result.positionMap.displayText.length, source.length);
+
+      final firstMarker = source.indexOf('5.');
+      expect(result.positionMap.sourceToDisplay(firstMarker), firstMarker);
+      expect(result.positionMap.displayToSource(firstMarker), firstMarker);
+    },
+  );
+
+  test('keeps ordered numbering in nested and mixed lists', () {
+    const source =
+        '5. Ordered parent\n'
+        '   1) Nested ordered first\n'
+        '   2) Nested ordered second\n'
+        '6. Ordered parent second\n\n'
+        '- Unordered parent\n'
+        '  5) Nested ordered child\n'
+        '  6) Nested ordered child second\n'
+        '- Unordered parent second';
+    final result = project(
+      source,
+      TextSelection.collapsed(offset: source.length),
+    );
+
+    expect(
+      result.displayText,
+      '5. Ordered parent\n'
+      '   1. Nested ordered first\n'
+      '   2. Nested ordered second\n'
+      '6. Ordered parent second\n\n'
+      '• Unordered parent\n'
+      '  5. Nested ordered child\n'
+      '  6. Nested ordered child second\n'
+      '• Unordered parent second',
+    );
+    expect(result.source, source);
+  });
+
+  test('keeps numbering on multiline and task-list items', () {
+    const source =
+        '5) First paragraph\n'
+        '   continuation line\n'
+        '6) [x] Completed task\n'
+        '7) [ ] Pending task';
+    final result = project(
+      source,
+      TextSelection.collapsed(offset: source.length),
+    );
+
+    expect(
+      result.displayText,
+      startsWith('5. First paragraph\n   continuation line\n6.'),
+    );
+    expect(result.displayText, contains('\n7.'));
+    expect(result.source, source);
+  });
+
+  test('reveals the exact ordered marker only for the active item', () {
+    const source = '1) First item\n2) Second item\n\nTail';
+    final outside = project(
+      source,
+      TextSelection.collapsed(offset: source.indexOf('Tail')),
+    );
+    expect(outside.displayText, '1. First item\n2. Second item\n\nTail');
+
+    final firstActive = project(
+      source,
+      TextSelection.collapsed(offset: source.indexOf('First item') + 2),
+    );
+    expect(firstActive.displayText, '1) First item\n2. Second item\n\nTail');
+
+    final secondActive = project(
+      source,
+      TextSelection.collapsed(offset: source.indexOf('Second item') + 2),
+    );
+    expect(secondActive.displayText, '1. First item\n2) Second item\n\nTail');
+
+    final spanningSelection = project(
+      source,
+      TextSelection(
+        baseOffset: source.indexOf('First item'),
+        extentOffset: source.indexOf('Second item') + 'Second item'.length,
+      ),
+    );
+    expect(spanningSelection.displayText, source);
+  });
+
+  test(
+    'edits ordered list text without losing markers through undo and redo',
+    () {
+      const source = '5) First item\n6) Second item\n\nTail';
+      final selection = TextSelection.collapsed(
+        offset: source.indexOf('First item') + 2,
+      );
+      final document = NoteMarkdownDocumentController(
+        source: source,
+        selection: selection,
+      );
+      addTearDown(document.dispose);
+
+      final initialValue = TextEditingValue(
+        text: source,
+        selection: selection,
+      );
+      final projection = NoteMarkdownLivePreviewProjection(
+        document: document.state.document,
+        decorations: document.state.decorations,
+        selection: document.state.selection,
+      );
+      final displayValue = projection.toDisplayValue(initialValue);
+      final editedDisplay = displayValue.text.replaceFirst(
+        'First item',
+        'Updated item',
+      );
+      final updatedDisplayValue = TextEditingValue(
+        text: editedDisplay,
+        selection: TextSelection.collapsed(
+          offset:
+              editedDisplay.indexOf('Updated item') + 'Updated item'.length,
+        ),
+      );
+      final updatedSourceValue = projection.toSourceValue(
+        previousSourceValue: initialValue,
+        nextDisplayValue: updatedDisplayValue,
+      );
+
+      document.applyTextEditingValue(
+        updatedSourceValue,
+        origin: NoteEditOrigin.typing,
+      );
+      expect(
+        document.state.source,
+        '5) Updated item\n6) Second item\n\nTail',
+      );
+
+      expect(document.undo(), isTrue);
+      expect(document.state.source, source);
+
+      expect(document.redo(), isTrue);
+      expect(
+        document.state.source,
+        '5) Updated item\n6) Second item\n\nTail',
+      );
+    },
+  );}
