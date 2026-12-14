@@ -155,6 +155,10 @@ void main() {
         '#e2e-tag',
       ].join('\n\n');
       final journeyMarkdown = sourcePrefix + markdown;
+      final journeyDisplay = journeyMarkdown.replaceAllMapped(
+        RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+        (match) => match.group(1)!,
+      );
 
       Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
         // Store the selected test file through the production NoteFileStore
@@ -245,7 +249,7 @@ void main() {
       final liveEditor = tester.widget<NoteMarkdownLiveEditor>(
         find.byType(NoteMarkdownLiveEditor),
       );
-      expect(enteredSource, journeyMarkdown);
+      expect(enteredSource, journeyDisplay);
       expect(liveEditor.source, journeyMarkdown);
 
       // Change Metadata while the source buffer is dirty. The subsequent
@@ -315,14 +319,14 @@ void main() {
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
       );
       final unifiedController = unifiedEditor.controller!;
-      expect(unifiedController.text, journeyMarkdown);
+      expect(unifiedController.text, journeyDisplay);
       expect(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
         findsOneWidget,
       );
       expect(find.byType(Table), findsNothing);
       unifiedController.selection = TextSelection.collapsed(
-        offset: journeyMarkdown.length,
+        offset: journeyDisplay.length,
       );
       await tester.pump();
       expect(

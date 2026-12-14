@@ -194,7 +194,12 @@ This paragraph contains **bold text** and *italic text*.
         await tester.enterText(fieldFinder, markdown);
         await tester.pump();
 
-        expect(controller.text, markdown);
+        expect(
+          controller.text,
+          markdown
+              .replaceAll('**bold text**', 'bold text')
+              .replaceAll('*italic text*', 'italic text'),
+        );
         expect(fieldFinder, findsOneWidget);
         expect(
           find.byKey(
