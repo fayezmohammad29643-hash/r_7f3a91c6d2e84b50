@@ -247,11 +247,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     if (!_ready || !mounted) return;
 
     if (previous.source != next.source) {
-      setState(() => _saveError = null);
+      if (_saveError != null) setState(() => _saveError = null);
       _scheduleSave();
-    } else if (previous.selection != next.selection ||
-        previous.composingRange != next.composingRange) {
-      setState(() {});
     }
   }
 
@@ -993,16 +990,20 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Widget _bodyView() {
-    return NoteMarkdownLiveEditor(
-      source: _document.state.source,
-      selection: _document.state.selection,
-      focusNode: _bodyFocus,
-      onUndo: _undoMarkdown,
-      onRedo: _redoMarkdown,
-      inputFormatters: const [MarkdownAutoIndentFormatter()],
-      onChanged: (value) =>
-          _applyBodyValue(value, origin: NoteEditOrigin.typing),
-      attachmentBuilder: _attachmentPlaceholder,
+    return ListenableBuilder(
+      listenable: _document,
+      builder: (context, _) => NoteMarkdownLiveEditor(
+        source: _document.state.source,
+        selection: _document.state.selection,
+        composingRange: _document.state.composingRange,
+        focusNode: _bodyFocus,
+        onUndo: _undoMarkdown,
+        onRedo: _redoMarkdown,
+        inputFormatters: const [MarkdownAutoIndentFormatter()],
+        onChanged: (value) =>
+            _applyBodyValue(value, origin: NoteEditOrigin.typing),
+        attachmentBuilder: _attachmentPlaceholder,
+      ),
     );
   }
 

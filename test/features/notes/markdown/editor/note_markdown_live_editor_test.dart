@@ -4,57 +4,62 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
 
 void main() {
-  testWidgets('active block edits are emitted in complete source coordinates', (
-    tester,
-  ) async {
-    const source = 'العنوان\n\nStart English مرحبا';
-    final focusNode = FocusNode();
-    TextEditingValue? emitted;
-    var undoCalls = 0;
-    var redoCalls = 0;
+  testWidgets(
+    'one persistent editing field edits the complete source document',
+    (tester) async {
+      const source = '# العنوان\n\nStart English مرحبا\n\nSecond paragraph';
+      final focusNode = FocusNode();
+      TextEditingValue? emitted;
+      var undoCalls = 0;
+      var redoCalls = 0;
 
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      focusNode.dispose();
-    });
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        focusNode.dispose();
+      });
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: NoteMarkdownLiveEditor(
-            source: source,
-            selection: TextSelection.collapsed(
-              offset: source.indexOf('English'),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NoteMarkdownLiveEditor(
+              source: source,
+              selection: TextSelection.collapsed(
+                offset: source.indexOf('English'),
+              ),
+              focusNode: focusNode,
+              inputFormatters: const [],
+              onUndo: () => undoCalls++,
+              onRedo: () => redoCalls++,
+              onChanged: (value) => emitted = value,
             ),
-            focusNode: focusNode,
-            inputFormatters: const [],
-            onUndo: () => undoCalls++,
-            onRedo: () => redoCalls++,
-            onChanged: (value) => emitted = value,
           ),
         ),
-      ),
-    );
+      );
 
-    final field = find.byKey(
-      const ValueKey<String>('note-markdown-content-field'),
-    );
-    expect(field, findsOneWidget);
-    expect(
-      tester.widget<TextField>(field).controller!.text,
-      'Start English مرحبا',
-    );
+      final field = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      expect(field, findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      final controller = tester.widget<TextField>(field).controller!;
+      expect(controller.text, source);
+      expect(controller.selection.extentOffset, source.indexOf('English'));
 
-    await tester.enterText(field, 'Updated English مرحبا');
-    await tester.pump();
+      const updated = '# العنوان\n\nUpdated English مرحبا\n\nSecond paragraph';
+      await tester.enterText(field, updated);
+      await tester.pump();
 
-    const updated = 'العنوان\n\nUpdated English مرحبا';
-    expect(emitted, isNotNull);
-    expect(emitted!.text, updated);
-    expect(emitted!.selection.extentOffset, updated.length);
-    expect(undoCalls, 0);
-    expect(redoCalls, 0);
-  });
+      expect(emitted, isNotNull);
+      expect(emitted!.text, updated);
+      expect(emitted!.selection.extentOffset, updated.length);
+      expect(
+        tester.widget<TextField>(field).controller,
+        same(controller),
+      );
+      expect(undoCalls, 0);
+      expect(redoCalls, 0);
+    },
+  );
 
   testWidgets('keyboard undo and redo use the document history callbacks', (
     tester,
@@ -90,8 +95,8 @@ void main() {
     );
     await tester.tap(field);
     await tester.pump();
-    final localController = tester.widget<TextField>(field).controller!;
-    final originalText = localController.text;
+    final controller = tester.widget<TextField>(field).controller!;
+    final originalText = controller.text;
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
@@ -100,7 +105,7 @@ void main() {
     await tester.pump();
 
     expect(undoCalls, 1);
-    expect(localController.text, originalText);
+    expect(controller.text, originalText);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -111,6 +116,59 @@ void main() {
     await tester.pump();
 
     expect(redoCalls, 1);
-    expect(localController.text, originalText);
+    expect(controller.text, originalText);
+  });
+
+  testWidgets('external document replacement keeps the editing controller', (
+    tester,
+  ) async {
+    const original = '# Original\n\nFirst\n\nSecond';
+    const replacement = '# Restored\n\nOne\n\nTwo';
+    final focusNode = FocusNode();
+    var source = original;
+    var selection = TextSelection.collapsed(offset: original.length);
+
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      focusNode.dispose();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            body: NoteMarkdownLiveEditor(
+              source: source,
+              selection: selection,
+              focusNode: focusNode,
+              inputFormatters: const [],
+              onUndo: () {},
+              onRedo: () {},
+              onChanged: (_) {},
+            ),
+            floatingActionButton: FloatingActionButton(
+              onPressed: () => setState(() {
+                source = replacement;
+                selection = TextSelection.collapsed(offset: replacement.length);
+              }),
+              child: const Icon(Icons.restore),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final field = find.byKey(
+      const ValueKey<String>('note-markdown-content-field'),
+    );
+    final controller = tester.widget<TextField>(field).controller!;
+    expect(controller.text, original);
+
+    await tester.tap(find.byIcon(Icons.restore));
+    await tester.pump();
+
+    expect(controller.text, replacement);
+    expect(tester.widget<TextField>(field).controller, same(controller));
+    expect(controller.selection.extentOffset, replacement.length);
   });
 }

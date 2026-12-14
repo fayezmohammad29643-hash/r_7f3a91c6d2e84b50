@@ -86,3 +86,21 @@ No production architecture is considered accepted until the next batch proves th
 - IME composition is deferred rather than committed against a changing projection.
 - Existing Phase 1/2 contracts and the production editor remain unchanged.
 - Flutter CI must pass formatting, analysis, and the new focused tests before Batch 1 is marked complete.
+
+
+## Batch 2 production-surface decision
+
+The production widget-level spike uses **one source-backed TextField** rather than wiring the display-projection adapter into Flutter's platform text-input client. The display-projection adapter remains a deterministic, test-only experiment.
+
+This is a deliberate safety choice, not a change to the canonical document model:
+- Flutter's editing value, selection, replacement ranges, and IME composing range remain in the same UTF-16 coordinate space as the canonical Markdown source.
+- One long-lived `TextEditingController` and one `FocusNode` span the entire document. Parent echoes and document restores update the existing controller instead of replacing it.
+- Every edit is handed to `NoteMarkdownDocumentController.applyTextEditingValue`, which computes a grapheme-safe minimal edit and commits it through `NoteEditTransaction`. Phase 2's incremental engine remains behind the document controller.
+- The widget no longer parses the document or creates block-local fields. It rebuilds only its document-listenable subtree; the screen does not rebuild its entire scaffold on every source keystroke.
+- Native Markdown delimiters remain visible in this batch. Hiding them is a later decoration/projection concern and must not be introduced until selection and IME behavior can be proven end-to-end.
+
+The projection adapter is not yet a production-safe IME implementation: its composing updates are deferred against a stable baseline, but the Flutter widget/platform lifecycle and selection replacement semantics have not been proven on a real device. It will remain isolated until the later decoration batch can validate those conditions without sacrificing text-input correctness.
+
+### Batch 2 acceptance boundary
+
+This batch accepts the unified source-backed editing surface as the production editing foundation. It does not claim Live Preview syntax hiding, per-decoration rendering, Android device IME validation, or viewport virtualization. The single-field widget tests and full Flutter CI are required before the batch is accepted.

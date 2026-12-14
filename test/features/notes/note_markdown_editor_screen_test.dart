@@ -14,12 +14,6 @@ import 'package:observant/features/notes/models/note_revision.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
 
-bool _containsRenderedMarkdownText(WidgetTester tester, String value) {
-  return tester
-      .widgetList<RichText>(find.byType(RichText))
-      .any((widget) => widget.text.toPlainText().contains(value));
-}
-
 void main() {
   group('NoteMarkdownEditorScreen', () {
     late _MemoryNotesRepository repository;
@@ -99,12 +93,12 @@ void main() {
       final field = tester.widget<TextField>(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
       );
-      // The explicit anchor is a source-only marker and stays hidden in
-      // reading view. Its original global caret location is represented by an
-      // empty editable line after the last rendered block.
-      expect(field.controller!.text, isEmpty);
-      expect(field.controller!.selection.baseOffset, 0);
-      expect(find.byType(RichText), findsWidgets);
+      // The unified surface keeps the complete canonical source editable.
+      expect(field.controller!.text, page.contentMd);
+      expect(
+        field.controller!.selection.extentOffset,
+        page.contentMd.indexOf('^target-section') + '^target-section'.length,
+      );
       expect(repository.savedBodies, isEmpty);
     });
 
@@ -177,13 +171,9 @@ void main() {
     });
 
     testWidgets(
-      'pasting a complete Markdown note renders its blocks outside the caret',
+      'pasting a complete Markdown note keeps one unified source editor',
       (tester) async {
-        tester.view.resetViewInsets();
         await openEditor(tester);
-        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-        await tester.pump();
-
         const markdown = '''
 # Live preview test
 
@@ -200,34 +190,27 @@ This paragraph contains **bold text** and *italic text*.
         final fieldFinder = find.byKey(
           const ValueKey<String>('note-markdown-content-field'),
         );
+        final controller = tester.widget<TextField>(fieldFinder).controller!;
         await tester.enterText(fieldFinder, markdown);
         await tester.pump();
-        await tester.pump();
 
-        // Pasting must not leave the entire document trapped in the one
-        // TextField that happened to receive the paste.
-        final activeField = tester.widget<TextField>(fieldFinder);
-        expect(activeField.controller!.text, isEmpty);
-        expect(find.text('Live preview test'), findsOneWidget);
-        expect(find.byType(Table), findsOneWidget);
-        expect(find.text('Important'), findsOneWidget);
+        expect(controller.text, markdown);
+        expect(fieldFinder, findsOneWidget);
         expect(
-          _containsRenderedMarkdownText(
-            tester,
-            'This callout must render as a card.',
+          find.byKey(
+            const ValueKey<String>('note-markdown-unified-editing-surface'),
           ),
-          isTrue,
+          findsOneWidget,
         );
+        expect(find.byType(TextField), findsNWidgets(2)); // title + body
       },
     );
 
     testWidgets(
-      'table toolbar insertion immediately renders the table and leaves an editable paragraph',
+      'table toolbar insertion edits the canonical source in the unified field',
       (tester) async {
         tester.view.resetViewInsets();
         await openEditor(tester);
-        expect(find.byTooltip('Table'), findsNothing);
-
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
         await tester.pump();
         final tableTool = find.byTooltip('Table');
@@ -235,13 +218,13 @@ This paragraph contains **bold text** and *italic text*.
         await tester.ensureVisible(tableTool);
         await tester.tap(tableTool);
         await tester.pump();
-        await tester.pump();
 
-        expect(find.byType(Table), findsOneWidget);
-        final activeField = tester.widget<TextField>(
+        final field = tester.widget<TextField>(
           find.byKey(const ValueKey<String>('note-markdown-content-field')),
         );
-        expect(activeField.controller!.text, isEmpty);
+        expect(field.controller!.text, contains('| Column | Column |'));
+        expect(field.controller!.text, contains('| Value | Value |'));
+        expect(find.byType(Table), findsNothing);
       },
     );
 
@@ -574,7 +557,7 @@ This paragraph contains **bold text** and *italic text*.
     });
 
     testWidgets(
-      'renders inactive Markdown blocks while keeping the caret block editable',
+      'keeps all Markdown blocks in one source-backed editing surface',
       (tester) async {
         final now = DateTime.utc(2026, 12, 10);
         final page = NotePage(
@@ -589,30 +572,26 @@ This paragraph contains **bold text** and *italic text*.
         repository.page = page;
 
         await openEditor(tester, page: page);
-
         final fieldFinder = find.byKey(
           const ValueKey<String>('note-markdown-content-field'),
         );
-        expect(fieldFinder, findsOneWidget);
-        expect(
-          tester.widget<TextField>(fieldFinder).controller!.text,
-          '**Bold text**',
-        );
-        expect(find.text('Preview heading'), findsOneWidget);
+        final field = tester.widget<TextField>(fieldFinder);
+        expect(field.controller!.text, page.contentMd);
+        expect(find.byType(TextField), findsNWidgets(2)); // title + body
+        expect(find.byType(Table), findsNothing);
 
-        expect(find.byTooltip('Preview'), findsNothing);
-        expect(
-          find.byKey(const ValueKey<String>('note-markdown-preview')),
-          findsNothing,
+        final controller = field.controller!;
+        controller.value = const TextEditingValue(
+          text: '# Preview heading\n\n**Updated bold text**',
+          selection: TextSelection.collapsed(offset: 34),
         );
-
-        await tester.tap(find.text('Preview heading'));
         await tester.pump();
+
         expect(
-          tester.widget<TextField>(fieldFinder).controller!.text,
-          '# Preview heading',
+          tester.widget<TextField>(fieldFinder).controller,
+          same(controller),
         );
-        expect(find.text('Bold text'), findsOneWidget);
+        expect(controller.text, '# Preview heading\n\n**Updated bold text**');
       },
     );
 

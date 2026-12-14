@@ -5,7 +5,7 @@ import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart'
 
 void main() {
   testWidgets(
-    'routes Arabic IME edits through the document controller and refreshes '
+    'routes Arabic IME edits through document transactions and refreshes '
     'the source/display position map',
     (tester) async {
       const original = 'مرحب **عالم** 👩🏽‍💻';
@@ -23,6 +23,7 @@ void main() {
               builder: (context, _) => NoteMarkdownLiveEditor(
                 source: document.state.source,
                 selection: document.state.selection,
+                composingRange: document.state.composingRange,
                 focusNode: focusNode,
                 onUndo: document.undo,
                 onRedo: document.redo,
@@ -41,12 +42,11 @@ void main() {
         const ValueKey<String>('note-markdown-content-field'),
       );
       expect(fieldFinder, findsOneWidget);
-      final field = tester.widget<TextField>(fieldFinder);
-      final activeController = field.controller!;
+      expect(find.byType(TextField), findsOneWidget);
+      final controller = tester.widget<TextField>(fieldFinder).controller!;
+      expect(controller.text, original);
 
-      // Model a platform composing update over the Arabic word while the
-      // active block still contains Markdown source and a joined emoji.
-      activeController.value = TextEditingValue(
+      controller.value = TextEditingValue(
         text: edited,
         selection: const TextSelection.collapsed(offset: 5),
         composing: const TextRange(start: 0, end: 5),
@@ -72,8 +72,7 @@ void main() {
         edited.indexOf('**عالم**') + 2,
       );
 
-      // IME commit keeps the source and selection but clears composition.
-      activeController.value = TextEditingValue(
+      controller.value = TextEditingValue(
         text: edited,
         selection: const TextSelection.collapsed(offset: 5),
       );
@@ -81,15 +80,18 @@ void main() {
       expect(document.state.source, edited);
       expect(document.state.composingRange, TextRange.empty);
       expect(document.state.revision, 1);
+      expect(
+        tester.widget<TextField>(fieldFinder).controller,
+        same(controller),
+      );
     },
   );
 
   testWidgets(
-    'keeps the active block synchronized across parent echoes, external '
-    'replacements, cross-block selection and global IME offsets',
+    'maintains one global editing controller across multi-block edits, '
+    'external replacements, and selection movement',
     (tester) async {
       const original = '# Heading\n\nFirst paragraph.\n\nSecond **block**.';
-      const editedBlock = 'Second **edited**.';
       const editedSource =
           '# Heading\n\nFirst paragraph.\n\nSecond **edited**.';
       const replacement =
@@ -111,6 +113,7 @@ void main() {
               builder: (context, _) => NoteMarkdownLiveEditor(
                 source: document.state.source,
                 selection: document.state.selection,
+                composingRange: document.state.composingRange,
                 focusNode: focusNode,
                 onUndo: document.undo,
                 onRedo: document.redo,
@@ -125,65 +128,96 @@ void main() {
       final fieldFinder = find.byKey(
         const ValueKey<String>('note-markdown-content-field'),
       );
-      await tester.tap(fieldFinder);
-      await tester.pump();
+      expect(find.byType(TextField), findsOneWidget);
+      final controller = tester.widget<TextField>(fieldFinder).controller!;
+      expect(controller.text, original);
+      expect(controller.selection.extentOffset, original.length);
 
-      final activeController = tester
-          .widget<TextField>(fieldFinder)
-          .controller!;
-      expect(activeController.text, 'Second **block**.');
-      expect(
-        activeController.selection.extentOffset,
-        original.length - secondStart,
-      );
-
-      // The local composing range must be translated to document coordinates.
-      activeController.value = TextEditingValue(
-        text: editedBlock,
-        selection: const TextSelection.collapsed(offset: 6),
-        composing: const TextRange(start: 7, end: 15),
+      controller.value = TextEditingValue(
+        text: editedSource,
+        selection: const TextSelection.collapsed(offset: secondStart + 13),
+        composing: TextRange(
+          start: secondStart + 9,
+          end: secondStart + 15,
+        ),
       );
       await tester.pump();
 
       expect(document.state.source, editedSource);
-      expect(document.state.selection.extentOffset, secondStart + 6);
+      expect(document.state.selection.extentOffset, secondStart + 13);
       expect(
         document.state.composingRange,
-        TextRange(start: secondStart + 7, end: secondStart + 15),
+        TextRange(start: secondStart + 9, end: secondStart + 15),
       );
-      // Parent echo must not replace the live controller or replay the edit.
+      expect(document.state.revision, 1);
       expect(
         tester.widget<TextField>(fieldFinder).controller,
-        same(activeController),
+        same(controller),
       );
-      expect(activeController.text, editedBlock);
-      expect(document.state.revision, 1);
+      expect(controller.text, editedSource);
 
-      // An authoritative restore replaces the active adapter contents.
       document.reset(
         replacement,
         selection: TextSelection.collapsed(offset: replacement.length),
       );
       await tester.pump();
-      final restoredController = tester
-          .widget<TextField>(fieldFinder)
-          .controller!;
-      expect(restoredController, isNot(same(activeController)));
-      expect(restoredController.text, 'Replacement **second**.');
-      expect(document.state.source, replacement);
+      expect(controller.text, replacement);
+      expect(
+        tester.widget<TextField>(fieldFinder).controller,
+        same(controller),
+      );
 
-      // Moving the canonical caret to another block switches the active range.
+      final firstParagraph = replacement.indexOf('Replacement first');
       document.updateSelection(
-        TextSelection.collapsed(
-          offset: replacement.indexOf('Replacement first'),
-        ),
+        TextSelection.collapsed(offset: firstParagraph),
       );
       await tester.pump();
-      expect(
-        tester.widget<TextField>(fieldFinder).controller!.text,
-        'Replacement first.',
-      );
-      expect(document.state.source, replacement);
+      expect(controller.selection.extentOffset, firstParagraph);
+      expect(controller.text, replacement);
+      expect(find.byType(TextField), findsOneWidget);
     },
   );
+
+  testWidgets('source selection and composing ranges stay in global UTF-16 offsets', (
+    tester,
+  ) async {
+    const source = 'العربية **bold**\n\n👩‍👩‍👧‍👦 text';
+    final document = NoteMarkdownDocumentController(
+      source: source,
+      selection: TextSelection.collapsed(offset: source.indexOf('bold') + 2),
+    );
+    final focusNode = FocusNode();
+    addTearDown(document.dispose);
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: document,
+            builder: (context, _) => NoteMarkdownLiveEditor(
+              source: document.state.source,
+              selection: document.state.selection,
+              composingRange: document.state.composingRange,
+              focusNode: focusNode,
+              onUndo: document.undo,
+              onRedo: document.redo,
+              inputFormatters: const [],
+              onChanged: document.applyTextEditingValue,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('note-markdown-content-field')),
+    );
+    expect(field.textDirection, isNotNull);
+    expect(field.controller!.text, source);
+    expect(
+      field.controller!.selection.extentOffset,
+      source.indexOf('bold') + 2,
+    );
+  });
 }
