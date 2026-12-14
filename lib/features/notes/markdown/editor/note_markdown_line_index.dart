@@ -143,7 +143,9 @@ class NoteMarkdownStructuralIndex {
         quoteDepth = 0; listIndent = 0;
         continue;
       }
-      if (RegExp(r'^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$')
+      if (RegExp(r'^ {0,3}(?:=+|-+)[ \t]*$').hasMatch(line) &&
+          i > 0 && rawLines[i - 1].trim().isNotEmpty) {
+        if (RegExp(r'^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$')
           .hasMatch(line)) {
         contexts.add(NoteMarkdownLineContext(lineNumber: i,
           kind: NoteMarkdownLineKind.thematicBreak));
@@ -169,9 +171,7 @@ class NoteMarkdownStructuralIndex {
           kind: NoteMarkdownLineKind.tableCandidate));
         continue;
       }
-      if (RegExp(r'^ {0,3}(?:=+|-+)[ \t]*$').hasMatch(line) &&
-          i > 0 && rawLines[i - 1].trim().isNotEmpty) {
-        contexts.add(NoteMarkdownLineContext(lineNumber: i,
+      contexts.add(NoteMarkdownLineContext(lineNumber: i,
           kind: NoteMarkdownLineKind.setextHeadingUnderline));
         continue;
       }

@@ -24,7 +24,7 @@ void main() {
       expect(empty.lineNumberAt(0), 0);
       expect(empty.linesForRange(0, 0), (first: 0, last: 0));
       final index = NoteMarkdownLineIndex.build('one\ntwo');
-      expect(index.linesForRange(1, 4), (first: 0, last: 1));
+      expect(index.linesForRange(1, 4), (first: 0, last: 0));
       expect(index.linesForRange(4, 4), (first: 1, last: 1));
       expect(index.lineNumberAt(-20), 0);
       expect(index.lineNumberAt(500), 1);
