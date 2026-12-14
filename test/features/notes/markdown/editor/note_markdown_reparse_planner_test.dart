@@ -99,6 +99,27 @@ void main() {
       expect(result.newRange.end, lessThan(after.length));
     });
 
+    test('does not converge inside a context-dependent continuation', () {
+      const before = '- item\\n  continuation\\n\\nstable\\nbody\\n\\nlast';
+      const after = '- item changed\\n  continuation\\n\\nstable\\nbody\\n\\nlast';
+      final result = plan(
+        before,
+        after,
+        editStart: 2,
+        editEnd: 2,
+        insertedLength: 8,
+      );
+      expect(result.converged, isTrue);
+      expect(
+        result.oldRange.end,
+        greaterThan(before.indexOf('\\nstable') + 1),
+      );
+      expect(
+        NoteMarkdownStructuralIndex.build(before).requiresFullParse,
+        isTrue,
+      );
+    });
+
     test('reports EOF when no unchanged suffix exists', () {
       const before = 'old';
       const after = 'new text';
