@@ -187,6 +187,11 @@ void main() {
         replacement: '> second item',
       ),
       (
+        source: 'Intro\n\nparagraph\n\nTail',
+        target: 'paragraph',
+        replacement: '- item\n\n  lazy continuation',
+      ),
+      (
         source: 'Intro\n\n> quoted text\n\nTail',
         target: '> quoted text',
         replacement: '\x60\x60\x60text\nquoted text\n\x60\x60\x60',
