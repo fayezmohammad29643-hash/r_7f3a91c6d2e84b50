@@ -55,27 +55,30 @@ void main() {
     expect(result.activeNodeIds.length, greaterThanOrEqualTo(2));
   });
 
-  test('maps display edits back to source without losing hidden delimiters', () {
-    const source = 'A **bold** word.';
-    final initial = project(
-      source,
-      TextSelection.collapsed(offset: source.indexOf('A')),
-    );
-    const editedDisplay = 'A bright word.';
-    final sourceValue = initial.toSourceValue(
-      previousSourceValue: TextEditingValue(
-        text: source,
-        selection: TextSelection.collapsed(offset: source.indexOf('A')),
-      ),
-      nextDisplayValue: const TextEditingValue(
-        text: editedDisplay,
-        selection: TextSelection.collapsed(offset: 8),
-      ),
-    );
+  test(
+    'maps display edits back to source without losing hidden delimiters',
+    () {
+      const source = 'A **bold** word.';
+      final initial = project(
+        source,
+        TextSelection.collapsed(offset: source.indexOf('A')),
+      );
+      const editedDisplay = 'A bright word.';
+      final sourceValue = initial.toSourceValue(
+        previousSourceValue: TextEditingValue(
+          text: source,
+          selection: TextSelection.collapsed(offset: source.indexOf('A')),
+        ),
+        nextDisplayValue: const TextEditingValue(
+          text: editedDisplay,
+          selection: TextSelection.collapsed(offset: 8),
+        ),
+      );
 
-    expect(sourceValue.text, 'A **bright** word.');
-    expect(sourceValue.selection.extentOffset, 'A **bright'.length);
-  });
+      expect(sourceValue.text, 'A **bright** word.');
+      expect(sourceValue.selection.extentOffset, 'A **bright'.length);
+    },
+  );
 
   test('maps Arabic, emoji and combining text without splitting graphemes', () {
     const source = 'مرحبا **👩🏽‍💻 e\u0301** بالعالم';
