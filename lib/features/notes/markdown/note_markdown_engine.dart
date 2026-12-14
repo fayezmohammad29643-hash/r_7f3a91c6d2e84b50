@@ -39,6 +39,7 @@ class NoteMarkdownEngine {
       // Keep those documents on the authoritative full-parse path.
       if (!before.requiresFullParse &&
           !after.requiresFullParse &&
+          plan.boundariesVerified &&
           _canParseIncrementalWindow(previousDocument, contentMd, plan)) {
         final diagnostics = <NoteMarkdownDiagnostic>[];
         final prepared = _prepare(
@@ -151,7 +152,9 @@ class NoteMarkdownEngine {
     String source,
     NoteMarkdownReparsePlan plan,
   ) {
-    if (previous.diagnostics.isNotEmpty) return false;
+    if (previous.diagnostics.isNotEmpty || !plan.boundariesVerified) {
+      return false;
+    }
     final globalConstructs = RegExp(
       // Observant HTML blocks are extracted as complete source constructs.
       // A partial window cannot decide whether their closing tags lie beyond
