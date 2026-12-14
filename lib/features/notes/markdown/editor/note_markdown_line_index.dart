@@ -167,10 +167,15 @@ class NoteMarkdownStructuralIndex {
         RegExp(r'^( *)(?:([-+*])|(\d{1,9}[.)]))[ \t]+');
     final fencePattern = RegExp(r'^ {0,3}(\x60{3,}|~{3,})(.*)$');
     final quotePattern = RegExp(r'^(?: {0,3}>[ \t]?)+');
+    // Over-classify HTML rather than risk a partial window inside a raw block.
     final htmlOpenPattern = RegExp(
-      r'^ {0,3}<(details|table|pre|script|style|div|section|article|ul|ol|blockquote)\b',
+      r'^ {0,3}<([a-zA-Z][a-zA-Z0-9-]*)\b',
       caseSensitive: false,
     );
+    const voidHtmlTags = {
+      'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+      'link', 'meta', 'param', 'source', 'track', 'wbr',
+    };
 
     for (var i = 0; i < rawLines.length; i++) {
       final line = rawLines[i];
@@ -427,7 +432,10 @@ class NoteMarkdownStructuralIndex {
         final tag = htmlOpen?.group(1)?.toLowerCase();
         if (commentOpen) htmlComment = true;
         if (tag != null &&
-            !RegExp(r'</\s*' + tag + r'\s*>', caseSensitive: false).hasMatch(line)) {
+            !voidHtmlTags.contains(tag) &&
+            !line.trimRight().endsWith('/>') &&
+            !RegExp(r'</\s*' + tag + r'\s*>', caseSensitive: false)
+                .hasMatch(line)) {
           htmlTag = tag;
         }
         contexts.add(NoteMarkdownLineContext(
