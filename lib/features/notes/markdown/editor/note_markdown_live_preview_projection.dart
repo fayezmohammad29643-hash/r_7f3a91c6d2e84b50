@@ -36,9 +36,10 @@ class NoteMarkdownLivePreviewProjection {
         if (activeStart <= offset && offset <= activeEnd) {
           activeNodeIds.add(item.nodeStableId);
         }
-      } else if (NoteMarkdownSourceRange(activeStart, activeEnd).overlaps(
-        NoteMarkdownSourceRange(selection.start, selection.end),
-      )) {
+      } else if (NoteMarkdownSourceRange(
+        activeStart,
+        activeEnd,
+      ).overlaps(NoteMarkdownSourceRange(selection.start, selection.end))) {
         activeNodeIds.add(item.nodeStableId);
       }
     }
