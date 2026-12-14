@@ -138,13 +138,16 @@ class NoteMarkdownReparsePlanner {
       a.listIndent == b.listIndent &&
       a.listMarker == b.listMarker &&
       a.isFenceOpening == b.isFenceOpening &&
-      a.isFenceClosing == b.isFenceClosing;
+      a.isFenceClosing == b.isFenceClosing &&
+      a.isContextDependent == b.isContextDependent &&
+      a.contextSignature == b.contextSignature;
 
   bool _isConvergenceBoundary(NoteMarkdownLineContext context) =>
-      context.kind == NoteMarkdownLineKind.blank ||
-      context.kind == NoteMarkdownLineKind.heading ||
-      context.kind == NoteMarkdownLineKind.thematicBreak ||
-      context.isFenceClosing;
+      !context.isContextDependent &&
+      (context.kind == NoteMarkdownLineKind.blank ||
+          context.kind == NoteMarkdownLineKind.heading ||
+          context.kind == NoteMarkdownLineKind.thematicBreak ||
+          context.isFenceClosing);
 }
 
 /// Source windows are half-open UTF-16 ranges in their respective documents.
