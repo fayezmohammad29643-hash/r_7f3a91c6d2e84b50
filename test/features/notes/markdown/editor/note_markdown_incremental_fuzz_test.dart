@@ -31,8 +31,7 @@ void main() {
     node.initiallyExpanded,
     node.alignment,
     node.syntaxRanges.map(rangeFingerprint).toList(),
-    (node.attributes.entries.toList()
-          ..sort((a, b) => a.key.compareTo(b.key)))
+    (node.attributes.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
         .map((entry) => [entry.key, entry.value])
         .toList(),
     node.children.map(nodeFingerprint).toList(),
@@ -42,24 +41,28 @@ void main() {
     document.source,
     document.blocks.map(nodeFingerprint).toList(),
     document.references
-        .map((reference) => [
-              reference.type.name,
-              reference.status.name,
-              reference.uri,
-              reference.targetId,
-              reference.label,
-              rangeFingerprint(reference.range),
-              reference.anchorId,
-              reference.isEmbed,
-            ])
+        .map(
+          (reference) => [
+            reference.type.name,
+            reference.status.name,
+            reference.uri,
+            reference.targetId,
+            reference.label,
+            rangeFingerprint(reference.range),
+            reference.anchorId,
+            reference.isEmbed,
+          ],
+        )
         .toList(),
     document.diagnostics
-        .map((diagnostic) => [
-              diagnostic.code,
-              diagnostic.message,
-              rangeFingerprint(diagnostic.range),
-              diagnostic.isError,
-            ])
+        .map(
+          (diagnostic) => [
+            diagnostic.code,
+            diagnostic.message,
+            rangeFingerprint(diagnostic.range),
+            diagnostic.isError,
+          ],
+        )
         .toList(),
   ];
 
@@ -126,7 +129,8 @@ void main() {
         expect(
           fingerprint(incremental),
           fingerprint(full),
-          reason: 'seed=$seed step=$step line=$lineIndex replacement=$replacement',
+          reason:
+              'seed=$seed step=$step line=$lineIndex replacement=$replacement',
         );
 
         source = updatedSource;
@@ -135,52 +139,55 @@ void main() {
     }
   });
 
-  test('regression: fence, quote, list and reference boundary edits remain safe', () {
-    final scenarios = <({String source, String target, String replacement})>[
-      (
-        source: 'before\n\n~~~dart\nfinal value = 1;\n~~~\n\nafter',
-        target: '~~~',
-        replacement: '',
-      ),
-      (
-        source: 'before\n\n> quoted\n> continuation\n\nafter',
-        target: '> quoted',
-        replacement: 'quoted without marker',
-      ),
-      (
-        source: 'before\n\n- first\n  - nested\n- last\n\nafter',
-        target: '  - nested',
-        replacement: '- promoted',
-      ),
-      (
-        source: 'before\n\n[ref]: https://example.com\n\n[link][ref]',
-        target: 'https://example.com',
-        replacement: 'https://example.org',
-      ),
-    ];
+  test(
+    'regression: fence, quote, list and reference boundary edits remain safe',
+    () {
+      final scenarios = <({String source, String target, String replacement})>[
+        (
+          source: 'before\n\n~~~dart\nfinal value = 1;\n~~~\n\nafter',
+          target: '~~~',
+          replacement: '',
+        ),
+        (
+          source: 'before\n\n> quoted\n> continuation\n\nafter',
+          target: '> quoted',
+          replacement: 'quoted without marker',
+        ),
+        (
+          source: 'before\n\n- first\n  - nested\n- last\n\nafter',
+          target: '  - nested',
+          replacement: '- promoted',
+        ),
+        (
+          source: 'before\n\n[ref]: https://example.com\n\n[link][ref]',
+          target: 'https://example.com',
+          replacement: 'https://example.org',
+        ),
+      ];
 
-    for (final scenario in scenarios) {
-      final previous = engine.parse(scenario.source);
-      final start = scenario.source.indexOf(scenario.target);
-      final updated = scenario.source.replaceRange(
-        start,
-        start + scenario.target.length,
-        scenario.replacement,
-      );
-      final incremental = engine.parse(
-        updated,
-        previousDocument: previous,
-        previousEditRange: NoteMarkdownSourceRange(
+      for (final scenario in scenarios) {
+        final previous = engine.parse(scenario.source);
+        final start = scenario.source.indexOf(scenario.target);
+        final updated = scenario.source.replaceRange(
           start,
           start + scenario.target.length,
-        ),
-        insertedLength: scenario.replacement.length,
-      );
-      expect(
-        fingerprint(incremental),
-        fingerprint(engine.parse(updated)),
-        reason: 'regression: ${scenario.target}',
-      );
-    }
-  });
+          scenario.replacement,
+        );
+        final incremental = engine.parse(
+          updated,
+          previousDocument: previous,
+          previousEditRange: NoteMarkdownSourceRange(
+            start,
+            start + scenario.target.length,
+          ),
+          insertedLength: scenario.replacement.length,
+        );
+        expect(
+          fingerprint(incremental),
+          fingerprint(engine.parse(updated)),
+          reason: 'regression: ${scenario.target}',
+        );
+      }
+    },
+  );
 }
