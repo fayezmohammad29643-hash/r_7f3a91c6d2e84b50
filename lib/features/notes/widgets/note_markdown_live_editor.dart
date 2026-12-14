@@ -227,9 +227,7 @@ class _LivePreviewTextEditingController extends TextEditingController {
     final boundaries = <int>{0, text.length};
     for (final decoration in current.decorations.values) {
       if (decoration.isSyntax ||
-          !NoteMarkdownLivePreviewProjectionStyle.isInline(
-            decoration.kind,
-          )) {
+          !NoteMarkdownLivePreviewProjectionStyle.isInline(decoration.kind)) {
         continue;
       }
       final mapped = current.positionMap.sourceRangeToDisplay(
@@ -261,21 +259,24 @@ class _LivePreviewTextEditingController extends TextEditingController {
       );
       var segmentStyle = style ?? const TextStyle();
       for (final item in active) {
-        segmentStyle = segmentStyle.merge(
-          switch (item.kind) {
-            NoteMarkdownDecorationKind.strong =>
-              const TextStyle(fontWeight: FontWeight.bold),
-            NoteMarkdownDecorationKind.emphasis =>
-              const TextStyle(fontStyle: FontStyle.italic),
-            NoteMarkdownDecorationKind.strikethrough =>
-              const TextStyle(decoration: TextDecoration.lineThrough),
-            NoteMarkdownDecorationKind.inlineCode =>
-              const TextStyle(fontFamily: 'monospace'),
-            NoteMarkdownDecorationKind.link =>
-              const TextStyle(decoration: TextDecoration.underline),
-            _ => const TextStyle(),
-          },
-        );
+        segmentStyle = segmentStyle.merge(switch (item.kind) {
+          NoteMarkdownDecorationKind.strong => const TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
+          NoteMarkdownDecorationKind.emphasis => const TextStyle(
+            fontStyle: FontStyle.italic,
+          ),
+          NoteMarkdownDecorationKind.strikethrough => const TextStyle(
+            decoration: TextDecoration.lineThrough,
+          ),
+          NoteMarkdownDecorationKind.inlineCode => const TextStyle(
+            fontFamily: 'monospace',
+          ),
+          NoteMarkdownDecorationKind.link => const TextStyle(
+            decoration: TextDecoration.underline,
+          ),
+          _ => const TextStyle(),
+        });
       }
       if (withComposing &&
           value.composing.isValid &&
@@ -285,7 +286,9 @@ class _LivePreviewTextEditingController extends TextEditingController {
           const TextStyle(decoration: TextDecoration.underline),
         );
       }
-      spans.add(TextSpan(text: text.substring(start, end), style: segmentStyle));
+      spans.add(
+        TextSpan(text: text.substring(start, end), style: segmentStyle),
+      );
     }
     return TextSpan(style: style, children: spans);
   }
