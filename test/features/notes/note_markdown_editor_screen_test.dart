@@ -220,7 +220,7 @@ void main() {
         await tester.ensureVisible(find.byTooltip('Redo'));
         await tester.tap(find.byTooltip('Redo'));
         await tester.pump();
-        expect(fieldController.text, 'bold me');
+        expect(fieldController.text, '**bold me**');
         await tester.pump(const Duration(milliseconds: 700));
         for (var attempt = 0; attempt < 8; attempt++) {
           await tester.pump();
