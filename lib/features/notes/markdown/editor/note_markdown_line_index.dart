@@ -1,39 +1,39 @@
-/// UTF-16 line index and lightweight block context for incremental Markdown
-/// parsing. This index is metadata, not an AST or a semantic parser.
+/// UTF-16 line index and conservative block context for incremental Markdown
+/// parsing. The full Markdown parser remains authoritative whenever a line
+/// depends on preceding container or multiline-block state.
 class NoteMarkdownLineIndex {
   NoteMarkdownLineIndex._(this.source, this.lines);
+
   factory NoteMarkdownLineIndex.build(String source) {
     final lines = <NoteMarkdownLine>[];
     var start = 0;
     for (var index = 0; index < source.length; index++) {
       if (source.codeUnitAt(index) != 10) continue;
       final crlf = index > start && source.codeUnitAt(index - 1) == 13;
-      lines.add(
-        NoteMarkdownLine(
-          number: lines.length,
-          start: start,
-          contentEnd: crlf ? index - 1 : index,
-          end: index + 1,
-        ),
-      );
-      start = index + 1;
-    }
-    lines.add(
-      NoteMarkdownLine(
+      lines.add(NoteMarkdownLine(
         number: lines.length,
         start: start,
-        contentEnd: source.length,
-        end: source.length,
-      ),
-    );
+        contentEnd: crlf ? index - 1 : index,
+        end: index + 1,
+      ));
+      start = index + 1;
+    }
+    lines.add(NoteMarkdownLine(
+      number: lines.length,
+      start: start,
+      contentEnd: source.length,
+      end: source.length,
+    ));
     return NoteMarkdownLineIndex._(
       source,
       List<NoteMarkdownLine>.unmodifiable(lines),
     );
   }
+
   final String source;
   final List<NoteMarkdownLine> lines;
   int get lineCount => lines.length;
+
   int lineNumberAt(int offset) {
     final target = offset.clamp(0, source.length).toInt();
     var low = 0, high = lines.length - 1;
@@ -52,6 +52,7 @@ class NoteMarkdownLineIndex {
   }
 
   NoteMarkdownLine lineAtOffset(int offset) => lines[lineNumberAt(offset)];
+
   String textOf(int lineNumber) {
     final line = lines[lineNumber];
     return source.substring(line.start, line.contentEnd);
@@ -74,6 +75,7 @@ class NoteMarkdownLine {
     required this.contentEnd,
     required this.end,
   });
+
   final int number;
   final int start;
   final int contentEnd;
@@ -106,7 +108,10 @@ class NoteMarkdownLineContext {
     this.listMarker = '',
     this.isFenceOpening = false,
     this.isFenceClosing = false,
+    this.isContextDependent = false,
+    this.contextSignature = '',
   });
+
   final int lineNumber;
   final NoteMarkdownLineKind kind;
   final String? fenceCharacter;
@@ -116,12 +121,27 @@ class NoteMarkdownLineContext {
   final String listMarker;
   final bool isFenceOpening;
   final bool isFenceClosing;
+
+  /// True when interpreting this line requires parser state from earlier
+  /// lines (list/quote continuation, math, HTML, or another open container).
+  final bool isContextDependent;
+
+  /// Stable state fingerprint used by the reparse planner at convergence.
+  final String contextSignature;
+
   bool get isInsideFence => kind == NoteMarkdownLineKind.fencedCode;
 }
 
-/// Conservative block classifier. The full Markdown parser stays authoritative.
+/// A conservative line-level state scanner. It deliberately does not attempt
+/// to replace CommonMark parsing. Ambiguous container continuations are marked
+/// context-dependent, and callers must use the full parser for such documents.
 class NoteMarkdownStructuralIndex {
-  NoteMarkdownStructuralIndex._(this.lineIndex, this.contexts);
+  NoteMarkdownStructuralIndex._(
+    this.lineIndex,
+    this.contexts,
+    this.requiresFullParse,
+  );
+
   factory NoteMarkdownStructuralIndex.build(String source) {
     final lineIndex = NoteMarkdownLineIndex.build(source);
     final rawLines = List<String>.generate(
@@ -131,193 +151,409 @@ class NoteMarkdownStructuralIndex {
     );
     final contexts = <NoteMarkdownLineContext>[];
     String? fenceCharacter;
-    var fenceLength = 0, quoteDepth = 0, listIndent = 0;
+    var fenceLength = 0;
+    String? mathDelimiter;
+    String? htmlTag;
+    var htmlComment = false;
+    var quoteDepth = 0;
+    var listIndent = -1;
+    var listContentIndent = 0;
+    var listMarker = '';
+    var previousWasQuote = false;
+    var previousWasList = false;
+    var previousWasParagraph = false;
+    var requiresFullParse = false;
+
+    final listMarkerPattern =
+        RegExp(r'^( *)(?:([-+*])|(\\d{1,9}[.)]))[ \\t]+');
+    final fencePattern = RegExp(r'^ {0,3}(\\x60{3,}|~{3,})(.*)$');
+    final quotePattern = RegExp(r'^(?: {0,3}>[ \\t]?)+');
+    final htmlOpenPattern = RegExp(
+      r'^ {0,3}<(details|table|pre|script|style|div|section|article|ul|ol|blockquote)\\b',
+      caseSensitive: false,
+    );
+
     for (var i = 0; i < rawLines.length; i++) {
       final line = rawLines[i];
-      final fence = RegExp(r'^ {0,3}(\x60{3,}|~{3,})(.*)$').firstMatch(line);
+      final trimmed = line.trim();
+      final fence = fencePattern.firstMatch(line);
+
       if (fenceCharacter != null) {
         final marker = fence?.group(1);
-        final closes =
-            marker != null &&
+        final closes = marker != null &&
             marker[0] == fenceCharacter &&
             marker.length >= fenceLength &&
             fence!.group(2)!.trim().isEmpty;
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.fencedCode,
-            fenceCharacter: fenceCharacter,
-            fenceLength: fenceLength,
-            isFenceClosing: closes,
-          ),
-        );
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.fencedCode,
+          fenceCharacter: fenceCharacter,
+          fenceLength: fenceLength,
+          isFenceClosing: closes,
+          isContextDependent: true,
+          contextSignature: 'fence:$fenceCharacter:$fenceLength',
+        ));
+        requiresFullParse = true;
         if (closes) {
           fenceCharacter = null;
           fenceLength = 0;
         }
         continue;
       }
+
+      if (mathDelimiter != null) {
+        final closes = trimmed == mathDelimiter ||
+            (mathDelimiter == r'\\[' && trimmed == r'\\]') ||
+            (mathDelimiter == r'\\(' && trimmed == r'\\)');
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.paragraph,
+          isContextDependent: true,
+          contextSignature: 'math:$mathDelimiter',
+        ));
+        requiresFullParse = true;
+        if (closes) mathDelimiter = null;
+        continue;
+      }
+
+      if (htmlComment || htmlTag != null) {
+        final closes = htmlComment
+            ? line.contains('-->')
+            : RegExp('</\\s*$htmlTag\\s*>', caseSensitive: false)
+                .hasMatch(line);
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.htmlBlock,
+          isContextDependent: true,
+          contextSignature: htmlComment ? 'html:comment' : 'html:$htmlTag',
+        ));
+        requiresFullParse = true;
+        if (closes) {
+          htmlComment = false;
+          htmlTag = null;
+        }
+        continue;
+      }
+
       if (fence != null) {
         fenceCharacter = fence.group(1)![0];
         fenceLength = fence.group(1)!.length;
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.fencedCode,
-            fenceCharacter: fenceCharacter,
-            fenceLength: fenceLength,
-            isFenceOpening: true,
-          ),
-        );
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.fencedCode,
+          fenceCharacter: fenceCharacter,
+          fenceLength: fenceLength,
+          isFenceOpening: true,
+          isContextDependent: true,
+          contextSignature: 'fence:$fenceCharacter:$fenceLength',
+        ));
+        requiresFullParse = true;
         continue;
       }
-      if (line.trim().isEmpty) {
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.blank,
-          ),
-        );
-        quoteDepth = 0;
-        listIndent = 0;
+
+      if (trimmed == r'$$' ||
+          trimmed == r'\\[' ||
+          trimmed == r'\\(') {
+        mathDelimiter = trimmed;
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.paragraph,
+          isContextDependent: true,
+          contextSignature: 'math:$mathDelimiter',
+        ));
+        requiresFullParse = true;
         continue;
       }
-      final quote = RegExp(r'^(?: {0,3}>[ \t]?)+').firstMatch(line);
+
+      if (trimmed.isEmpty) {
+        // A blank line does not necessarily terminate a list: a following
+        // indented block or same-level item can continue the list container.
+        final next = i + 1 < rawLines.length ? rawLines[i + 1] : '';
+        final nextList = listMarkerPattern.firstMatch(next);
+        final nextIndent = RegExp(r'^( *)(\\S)').firstMatch(next)?.group(1)!.length;
+        final continuesList = listIndent >= 0 &&
+            next.trim().isNotEmpty &&
+            ((nextIndent != null && nextIndent >= listContentIndent) ||
+                (nextList != null &&
+                    nextList.group(1)!.length == listIndent));
+        final contextDependent = quoteDepth > 0 ||
+            (listIndent >= 0 && continuesList);
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.blank,
+          quoteDepth: quoteDepth,
+          listIndent: listIndent < 0 ? 0 : listIndent,
+          isContextDependent: contextDependent,
+          contextSignature: _signature(
+            quoteDepth,
+            listIndent,
+            listContentIndent,
+            listMarker,
+          ),
+        ));
+        if (contextDependent) requiresFullParse = true;
+        if (!continuesList) {
+          listIndent = -1;
+          listContentIndent = 0;
+          listMarker = '';
+        }
+        if (quoteDepth > 0) {
+          // A blank line inside a quote is still part of the quote's
+          // structural context; a later unmarked line is ambiguous.
+          previousWasQuote = true;
+        } else {
+          previousWasQuote = false;
+        }
+        previousWasList = continuesList;
+        previousWasParagraph = false;
+        continue;
+      }
+
+      final quote = quotePattern.firstMatch(line);
       if (quote != null) {
         quoteDepth = RegExp(r'>').allMatches(quote.group(0)!).length;
         final remainder = line.substring(quote.end);
         final callout = RegExp(
-          r'^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]',
+          r'^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\\]',
           caseSensitive: false,
         ).hasMatch(remainder.trimLeft());
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: callout
-                ? NoteMarkdownLineKind.callout
-                : NoteMarkdownLineKind.blockquote,
-            quoteDepth: quoteDepth,
-          ),
-        );
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: callout
+              ? NoteMarkdownLineKind.callout
+              : NoteMarkdownLineKind.blockquote,
+          quoteDepth: quoteDepth,
+          isContextDependent: true,
+          contextSignature: 'quote:$quoteDepth',
+        ));
+        requiresFullParse = true;
+        previousWasQuote = true;
+        previousWasList = false;
+        previousWasParagraph = true;
         continue;
       }
-      final list = RegExp(r'^( *)(?:([-+*])|(\d{1,9}[.)]))[ \t]+')
-          .firstMatch(line);
+
+      final list = listMarkerPattern.firstMatch(line);
       if (list != null) {
         listIndent = list.group(1)!.length;
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.listItem,
-            listIndent: listIndent,
-            listMarker: list.group(2) ?? list.group(3)!,
+        listMarker = list.group(2) ?? list.group(3)!;
+        listContentIndent = listIndent + list.group(0)!.length - list.group(1)!.length;
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.listItem,
+          listIndent: listIndent,
+          listMarker: listMarker,
+          isContextDependent: true,
+          contextSignature: _signature(
+            quoteDepth,
+            listIndent,
+            listContentIndent,
+            listMarker,
           ),
-        );
+        ));
+        requiresFullParse = true;
+        previousWasList = true;
+        previousWasQuote = false;
+        previousWasParagraph = true;
         continue;
       }
-      if (RegExp(r'^ {0,3}#{1,6}(?:[ \t]+|$)').hasMatch(line)) {
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.heading,
+
+      final leadingIndent = RegExp(r'^ *').firstMatch(line)!.group(0)!.length;
+      final isIndentedContinuation = listIndent >= 0 &&
+          leadingIndent >= listContentIndent;
+      final isLazyListContinuation = listIndent >= 0 &&
+          leadingIndent <= listIndent &&
+          previousWasList &&
+          !RegExp(r'^ {0,3}(?:#{1,6}[ \\t]|>|[-+*][ \\t]|\\d+[.)][ \\t])')
+              .hasMatch(line);
+      final isLazyQuoteContinuation = previousWasQuote &&
+          !RegExp(r'^ {0,3}(?:#{1,6}[ \\t]|>|[-+*][ \\t]|\\d+[.)][ \\t])')
+              .hasMatch(line);
+      if (isIndentedContinuation || isLazyListContinuation || isLazyQuoteContinuation) {
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.paragraph,
+          quoteDepth: isLazyQuoteContinuation ? quoteDepth : 0,
+          listIndent: listIndent < 0 ? 0 : listIndent,
+          isContextDependent: true,
+          contextSignature: _signature(
+            isLazyQuoteContinuation ? quoteDepth : 0,
+            listIndent,
+            listContentIndent,
+            listMarker,
           ),
-        );
+        ));
+        requiresFullParse = true;
+        previousWasQuote = isLazyQuoteContinuation;
+        previousWasList = isIndentedContinuation || isLazyListContinuation;
+        previousWasParagraph = true;
+        continue;
+      }
+
+      if (RegExp(r'^ {0,3}#{1,6}(?:[ \\t]+|$)').hasMatch(line)) {
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.heading,
+        ));
         quoteDepth = 0;
-        listIndent = 0;
+        listIndent = -1;
+        listContentIndent = 0;
+        listMarker = '';
+        previousWasQuote = false;
+        previousWasList = false;
+        previousWasParagraph = false;
         continue;
       }
-      if (RegExp(r'^ {0,3}(?:=+|-+)[ \t]*$').hasMatch(line) &&
-          i > 0 &&
-          rawLines[i - 1].trim().isNotEmpty) {
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.setextHeadingUnderline,
-          ),
-        );
+
+      if (RegExp(r'^ {0,3}(?:=+|-+)[ \\t]*$').hasMatch(line) &&
+          i > 0 && rawLines[i - 1].trim().isNotEmpty) {
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.setextHeadingUnderline,
+        ));
+        previousWasParagraph = false;
         continue;
       }
+
       if (RegExp(
-        r'^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$',
+        r'^ {0,3}(?:(?:\\*[ \\t]*){3,}|(?:-[ \\t]*){3,}|(?:_[ \\t]*){3,})$',
       ).hasMatch(line)) {
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.thematicBreak,
-          ),
-        );
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.thematicBreak,
+        ));
         quoteDepth = 0;
-        listIndent = 0;
+        listIndent = -1;
+        listContentIndent = 0;
+        listMarker = '';
+        previousWasQuote = false;
+        previousWasList = false;
+        previousWasParagraph = false;
         continue;
       }
+
       if (RegExp(r'^ {0,3}(?:<!--|</?[a-zA-Z])').hasMatch(line)) {
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.htmlBlock,
-          ),
-        );
+        final commentOpen = line.contains('<!--') && !line.contains('-->');
+        final htmlOpen = htmlOpenPattern.firstMatch(line);
+        final tag = htmlOpen?.group(1)?.toLowerCase();
+        if (commentOpen) htmlComment = true;
+        if (tag != null &&
+            !RegExp('</\\s*$tag\\s*>', caseSensitive: false).hasMatch(line)) {
+          htmlTag = tag;
+        }
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.htmlBlock,
+          isContextDependent: true,
+          contextSignature: commentOpen ? 'html:comment' : 'html:${tag ?? 'block'}',
+        ));
+        requiresFullParse = true;
+        previousWasQuote = false;
+        previousWasList = false;
+        previousWasParagraph = false;
         continue;
       }
-      if (RegExp(r'^ {0,3}\|?.+\|.*$').hasMatch(line) &&
+
+      if (RegExp(r'^ {0,3}\\|?.+\\|.*$').hasMatch(line) &&
           i + 1 < rawLines.length &&
-          RegExp(r'^ {0,3}\|?[ \t:|-]+\|?[ \t]*$').hasMatch(rawLines[i + 1]) &&
+          RegExp(r'^ {0,3}\\|?[ \\t:|-]+\\|?[ \\t]*$')
+              .hasMatch(rawLines[i + 1]) &&
           rawLines[i + 1].contains('-')) {
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.tableCandidate,
-          ),
-        );
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.tableCandidate,
+          isContextDependent: true,
+          contextSignature: 'table-candidate',
+        ));
+        requiresFullParse = true;
+        previousWasParagraph = false;
         continue;
       }
-      if (RegExp(r'^ {0,3}\|?[ \t:|-]+\|?[ \t]*$').hasMatch(line) &&
+
+      if (RegExp(r'^ {0,3}\\|?[ \\t:|-]+\\|?[ \\t]*$').hasMatch(line) &&
           line.contains('-') &&
           i > 0 &&
           rawLines[i - 1].contains('|')) {
-        contexts.add(
-          NoteMarkdownLineContext(
-            lineNumber: i,
-            kind: NoteMarkdownLineKind.tableCandidate,
-          ),
-        );
+        contexts.add(NoteMarkdownLineContext(
+          lineNumber: i,
+          kind: NoteMarkdownLineKind.tableCandidate,
+          isContextDependent: true,
+          contextSignature: 'table-candidate',
+        ));
+        requiresFullParse = true;
+        previousWasParagraph = false;
         continue;
       }
-      contexts.add(
-        NoteMarkdownLineContext(
-          lineNumber: i,
-          kind: NoteMarkdownLineKind.paragraph,
-          quoteDepth: quoteDepth,
-          listIndent: listIndent,
-        ),
-      );
+
+      contexts.add(NoteMarkdownLineContext(
+        lineNumber: i,
+        kind: NoteMarkdownLineKind.paragraph,
+      ));
+      previousWasQuote = false;
+      previousWasList = false;
+      previousWasParagraph = true;
+      if (!previousWasParagraph) {
+        quoteDepth = 0;
+        listIndent = -1;
+        listContentIndent = 0;
+        listMarker = '';
+      }
     }
+
     return NoteMarkdownStructuralIndex._(
       lineIndex,
       List<NoteMarkdownLineContext>.unmodifiable(contexts),
+      requiresFullParse,
     );
   }
+
   final NoteMarkdownLineIndex lineIndex;
   final List<NoteMarkdownLineContext> contexts;
+
+  /// True whenever the document contains constructs whose continuation state
+  /// this lightweight scanner cannot safely serialize into a parse window.
+  final bool requiresFullParse;
+
   NoteMarkdownLineContext contextAtOffset(int offset) =>
       contexts[lineIndex.lineNumberAt(offset)];
 
-  /// Initial boundary only; context convergence must decide where to stop.
+  static String _signature(
+    int quoteDepth,
+    int listIndent,
+    int listContentIndent,
+    String listMarker,
+  ) =>
+      'quote:$quoteDepth|list:$listIndent:$listContentIndent:$listMarker';
+
+  /// Walks back to a definitely independent block boundary. If the preceding
+  /// region is ambiguous, keep walking rather than starting inside a container.
   int safeBlockStartLine(int lineNumber) {
     var line = lineNumber.clamp(0, contexts.length - 1).toInt();
     while (line > 0) {
-      final current = contexts[line], previous = contexts[line - 1];
-      if (previous.kind == NoteMarkdownLineKind.heading) {
+      final current = contexts[line];
+      final previous = contexts[line - 1];
+      if (previous.kind == NoteMarkdownLineKind.heading &&
+          !previous.isContextDependent) {
         line--;
         break;
       }
-      if (previous.kind == NoteMarkdownLineKind.blank ||
-          previous.kind == NoteMarkdownLineKind.fencedCode ||
-          previous.kind == NoteMarkdownLineKind.thematicBreak)
+      if (previous.kind == NoteMarkdownLineKind.blank &&
+          !previous.isContextDependent) {
         break;
-      if (current.kind == NoteMarkdownLineKind.fencedCode &&
-          current.isFenceOpening)
+      }
+      if (previous.kind == NoteMarkdownLineKind.thematicBreak &&
+          !previous.isContextDependent) {
         break;
+      }
+      if (current.isContextDependent || previous.isContextDependent) {
+        line--;
+        continue;
+      }
+      if (previous.kind == NoteMarkdownLineKind.fencedCode ||
+          previous.kind == NoteMarkdownLineKind.htmlBlock) {
+        line--;
+        continue;
+      }
       line--;
     }
     return line;
