@@ -34,7 +34,12 @@ class NoteMarkdownEngine {
         editRange: previousEditRange,
         insertedLength: insertedLength,
       );
-      if (_canParseIncrementalWindow(previousDocument, contentMd, plan)) {
+      // Container continuation, multiline math/HTML, tables and fenced code
+      // need parser state that this line scanner cannot serialize safely.
+      // Keep those documents on the authoritative full-parse path.
+      if (!before.requiresFullParse &&
+          !after.requiresFullParse &&
+          _canParseIncrementalWindow(previousDocument, contentMd, plan)) {
         final diagnostics = <NoteMarkdownDiagnostic>[];
         final prepared = _prepare(
           contentMd.substring(plan.newRange.start, plan.newRange.end),
