@@ -384,5 +384,4 @@ final answer = 42;
           'First paragraph.'.length,
     );
   });
-
 }
