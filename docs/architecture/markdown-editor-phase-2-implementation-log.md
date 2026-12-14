@@ -102,3 +102,26 @@ reference/footnote dependencies.
 - This is the first partial-parser execution path, but it is intentionally
   eligibility-gated. Unsupported or uncertain documents continue to use full
   parsing; no blanket incremental-parsing claim is made.
+
+## Fifth increment: document revision synchronization
+
+- The controller now treats each synchronous parse candidate as belonging to
+  the exact source/revision being built and rejects a parser result whose
+  returned source differs from the requested source.
+- Edit publication is guarded by the identity of the state snapshot from
+  which the transaction started. If a newer state is committed reentrantly
+  while a candidate is being parsed, the older candidate is discarded instead
+  of replacing the newer document.
+- Document reset uses the same snapshot guard, so a stale replacement cannot
+  clear history or overwrite a newer edit after parsing.
+- Existing expected-revision checks continue to reject stale transactions;
+  undo, redo, and reset advance revisions monotonically rather than restoring
+  an older revision number.
+- Controller tests now exercise rapid sequential edits, undo/redo/reset
+  revision monotonicity, source/AST synchronization, and a reentrant parse
+  race in which the newer edit must remain published.
+- Parsing remains synchronous in this implementation. There are no background
+  parse jobs to cancel or await yet; the guards establish safe publication
+  semantics for the current pipeline and prevent stale synchronous candidates
+  from overwriting a newer state. An asynchronous scheduler will still need
+  cancellation/coalescing tokens if introduced later.

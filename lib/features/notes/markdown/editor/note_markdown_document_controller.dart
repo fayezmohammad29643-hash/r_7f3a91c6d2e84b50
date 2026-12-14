@@ -265,10 +265,11 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     TextRange composingRange = TextRange.empty,
     bool markAsSaved = true,
   }) {
+    final previousState = _state;
     final nextSavedSource = markAsSaved ? source : _savedSource;
     final nextState = _buildState(
       source: source,
-      revision: _state.revision + 1,
+      revision: previousState.revision + 1,
       selection: selection ?? TextSelection.collapsed(offset: source.length),
       composingRange: composingRange,
       invalidatedRanges: [
@@ -278,6 +279,12 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       undoDepth: 0,
       redoDepth: 0,
     );
+    if (!identical(_state, previousState)) {
+      throw StateError(
+        'Markdown document changed while the replacement revision was being parsed; '
+        'the stale reset result was discarded.',
+      );
+    }
     _undoStack.clear();
     _redoStack.clear();
     _savedSource = nextSavedSource;
@@ -401,6 +408,12 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       previousEditRange: NoteMarkdownSourceRange(replaced.start, replaced.end),
       insertedLength: transaction.insert.length,
     );
+    if (!identical(_state, before)) {
+      throw StateError(
+        'Markdown document changed while revision '
+        '${before.revision + 1} was being parsed; the stale parse result was discarded.',
+      );
+    }
 
     if (recordHistory) {
       _undoStack.add(_snapshot());
@@ -463,6 +476,11 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       previousEditRange: previousEditRange,
       insertedLength: insertedLength,
     );
+    if (document.source != source) {
+      throw StateError(
+        'Markdown parse result source does not match the requested document revision.',
+      );
+    }
     final decorations = NoteMarkdownDecorations.fromDocument(document);
     final positionMap = NoteMarkdownPositionMap.fromDocument(
       document,
