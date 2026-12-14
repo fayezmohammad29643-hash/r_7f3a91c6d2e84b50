@@ -170,6 +170,8 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             keyboardType: TextInputType.multiline,
             textInputAction: TextInputAction.newline,
             textCapitalization: TextCapitalization.sentences,
+            autocorrect: true,
+            enableSuggestions: true,
             inputFormatters: widget.inputFormatters,
             textDirection: resolveNoteTextDirection(
               _controller.text,
