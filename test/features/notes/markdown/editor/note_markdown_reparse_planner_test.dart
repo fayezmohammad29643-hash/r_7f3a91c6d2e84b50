@@ -105,8 +105,8 @@ void main() {
       final result = plan(
         before,
         after,
-        editStart: 2,
-        editEnd: 2,
+        editStart: 6,
+        editEnd: 6,
         insertedLength: 8,
       );
       expect(result.converged, isTrue);
