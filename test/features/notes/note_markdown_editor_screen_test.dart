@@ -280,10 +280,7 @@ This paragraph contains **bold text** and *italic text*.
         );
         expect(body, findsOneWidget);
         expect(toolbar, findsOneWidget);
-        expect(
-          find.ancestor(of: toolbar, matching: body),
-          findsOneWidget,
-        );
+        expect(find.ancestor(of: toolbar, matching: body), findsOneWidget);
 
         final column = tester.widget<Column>(body);
         expect(column.children.last, isA<SafeArea>());
