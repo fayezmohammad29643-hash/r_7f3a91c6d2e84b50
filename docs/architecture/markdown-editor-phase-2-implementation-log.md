@@ -270,3 +270,23 @@ increment; no general latency or throughput improvement is claimed here.
   retaining the identity of its unchanged text descendant.
 - The full parser remains the semantic oracle; this work improves recursive
   AST identity reuse and does not claim additional parser-time savings.
+
+
+## Differential fingerprint completeness follow-up
+
+- Closed the identity-metadata gap in the incremental/full-parse oracle: every
+  AST node fingerprint now includes both `stableId` and `parentStableId`,
+  recursively at every depth, in addition to the complete semantic fields,
+  source/anchor/syntax ranges, sorted attributes, and children.
+- Reference fingerprints explicitly include `anchorId` and `isEmbed` as
+  well as type, status, URI, target, label, and exact range.
+- Diagnostic fingerprints explicitly include the safe diagnostic message in
+  addition to code, exact range, and severity.
+- Added a compound evolving-document differential scenario with edits in
+  separate document regions: inline syntax insertion, an independent heading
+  rename, and a block-structure change. Each intermediate incremental result
+  becomes the next edit's prior document and is compared to a fresh full parse.
+- The recursive AST reuse suite separately asserts object identity where
+  reuse is required; the differential fingerprint checks that incremental
+  and full parses agree on stable and parent identity metadata, not merely
+  visible rendering semantics.
