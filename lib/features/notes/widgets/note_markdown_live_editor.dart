@@ -6,6 +6,7 @@ import '../markdown/note_markdown_ast.dart';
 import '../utils/note_text_direction.dart';
 import '../markdown/editor/note_markdown_decorations.dart';
 import '../markdown/editor/note_markdown_live_preview_projection.dart';
+import '../markdown/editor/note_markdown_position_map.dart';
 
 /// One source-backed editing surface for the complete Markdown document.
 ///
@@ -207,9 +208,9 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
 
 class _LivePreviewTextEditingController extends TextEditingController {
   _LivePreviewTextEditingController({
-    required super.value,
+    required TextEditingValue value,
     required this.projection,
-  });
+  }) : super.fromValue(value);
 
   NoteMarkdownLivePreviewProjection? projection;
 
