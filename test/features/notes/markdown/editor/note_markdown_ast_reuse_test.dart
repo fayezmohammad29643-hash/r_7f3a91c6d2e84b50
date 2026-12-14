@@ -35,6 +35,25 @@ void main() {
     node.language,
     node.referenceId,
     node.anchorId,
+    node.anchorRange == null
+        ? null
+        : [node.anchorRange!.start, node.anchorRange!.end],
+    node.calloutType,
+    node.title,
+    node.ordered,
+    node.checked,
+    node.level,
+    node.startNumber,
+    node.isCollapsible,
+    node.initiallyExpanded,
+    node.alignment,
+    node.stableId,
+    node.parentStableId,
+    node.syntaxRanges.map((range) => [range.start, range.end]).toList(),
+    (node.attributes.entries.toList()
+          ..sort((a, b) => a.key.compareTo(b.key)))
+        .map((entry) => [entry.key, entry.value])
+        .toList(),
     node.children.map(fingerprint).toList(),
   ];
 
