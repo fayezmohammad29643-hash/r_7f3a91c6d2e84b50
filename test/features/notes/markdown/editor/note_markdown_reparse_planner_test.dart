@@ -33,6 +33,9 @@ void main() {
         insertedLength: 8,
       );
       expect(result.converged, isTrue);
+      expect(result.boundariesVerified, isTrue);
+      expect(result.startBoundaryVerified, isTrue);
+      expect(result.endBoundaryVerified, isTrue);
       expect(result.requiresReparseToEnd, isFalse);
       expect(result.oldRange.start, 0);
       expect(result.newRange.start, 0);
@@ -52,6 +55,8 @@ void main() {
         insertedLength: 0,
       );
       expect(result.converged, isFalse);
+      expect(result.boundariesVerified, isTrue);
+      expect(result.endBoundaryVerified, isTrue);
       expect(result.requiresReparseToEnd, isTrue);
       expect(result.newRange.end, after.length);
     });
@@ -115,6 +120,38 @@ void main() {
         NoteMarkdownStructuralIndex.build(before).requiresFullParse,
         isTrue,
       );
+    });
+
+
+    test('rejects a reparse entry that begins inside a new list container', () {
+      const before = 'Intro\\n\\nparagraph\\n\\nTail';
+      const after = 'Intro\\n\\n- item\\n  lazy continuation\\n\\nTail';
+      final result = plan(
+        before,
+        after,
+        editStart: 7,
+        editEnd: 16,
+        insertedLength: 29,
+      );
+      expect(result.startBoundaryVerified, isFalse);
+      expect(result.converged, isFalse);
+      expect(result.boundariesVerified, isFalse);
+      expect(result.newRange.end, after.length);
+    });
+
+    test('requires an independent unchanged block after convergence boundary', () {
+      const before = 'Intro\\n\\nparagraph\\n\\n# stable\\nbody\\n\\nlast';
+      const after = 'Intro\\n\\nparagraph\\n\\n- stable\\n  lazy body\\n\\nlast';
+      final result = plan(
+        before,
+        after,
+        editStart: 17,
+        editEnd: 29,
+        insertedLength: 31,
+      );
+      expect(result.converged, isFalse);
+      expect(result.endBoundaryVerified, isTrue);
+      expect(result.newRange.end, after.length);
     });
 
     test('reports EOF when no unchanged suffix exists', () {
