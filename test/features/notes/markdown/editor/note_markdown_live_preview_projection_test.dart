@@ -200,7 +200,7 @@ void main() {
   );
 
   test('preserves a multi-line selection across different inline formats', () {
-    const source = 'First **bold** line\\nsecond *italic* line\\nthird';
+    const source = 'First **bold** line\nsecond *italic* line\nthird';
     final start = source.indexOf('**');
     final italicClose = source.indexOf('*', source.indexOf('italic') + 6);
     final selection = TextSelection(
