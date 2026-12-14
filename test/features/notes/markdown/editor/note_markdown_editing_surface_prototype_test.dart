@@ -170,31 +170,34 @@ void main() {
       expect(document.state.source, '**bold *and emphasized***');
     });
 
-    test('projection offsets remain source-safe for Arabic and joined emoji', () {
-      const source = 'مرحبا **👩‍👩‍👧‍👦 café** نهاية';
-      final document = NoteMarkdownDocumentController(source: source);
-      final map = document.state.positionMap;
-      final visible = map.displayText;
+    test(
+      'projection offsets remain source-safe for Arabic and joined emoji',
+      () {
+        const source = 'مرحبا **👩‍👩‍👧‍👦 café** نهاية';
+        final document = NoteMarkdownDocumentController(source: source);
+        final map = document.state.positionMap;
+        final visible = map.displayText;
 
-      expect(visible, 'مرحبا 👩‍👩‍👧‍👦 café نهاية');
+        expect(visible, 'مرحبا 👩‍👩‍👧‍👦 café نهاية');
 
-      final emojiOffset = visible.indexOf('👩');
-      final sourceOffset = map.displayToSource(
-        emojiOffset,
-        bias: NoteMarkdownPositionBias.forward,
-      );
-      expect(source.substring(sourceOffset), startsWith('👩‍👩‍👧‍👦'));
+        final emojiOffset = visible.indexOf('👩');
+        final sourceOffset = map.displayToSource(
+          emojiOffset,
+          bias: NoteMarkdownPositionBias.forward,
+        );
+        expect(source.substring(sourceOffset), startsWith('👩‍👩‍👧‍👦'));
 
-      final insideEmoji = sourceOffset + 1;
-      expect(
-        NoteMarkdownPositionMap.snapToGraphemeBoundary(
-          source,
-          insideEmoji,
-          bias: NoteMarkdownPositionBias.backward,
-        ),
-        sourceOffset,
-      );
-    });
+        final insideEmoji = sourceOffset + 1;
+        expect(
+          NoteMarkdownPositionMap.snapToGraphemeBoundary(
+            source,
+            insideEmoji,
+            bias: NoteMarkdownPositionBias.backward,
+          ),
+          sourceOffset,
+        );
+      },
+    );
 
     test('IME composing edits are deferred until composition commits', () {
       final document = NoteMarkdownDocumentController(source: 'A **bold** Z');
