@@ -199,9 +199,7 @@ void main() {
     },
   );
 
-  test(
-    'preserves a multi-line selection across different inline formats',
-    () {
+  test('preserves a multi-line selection across different inline formats', () {
       const source = 'First **bold** line\nsecond *italic* line\nthird';
       final start = source.indexOf('**');
       final italicClose = source.indexOf('*', source.indexOf('italic') + 6);
@@ -245,7 +243,9 @@ void main() {
       previousSourceValue: sourceValue,
       nextDisplayValue: TextEditingValue(
         text: nextText,
-        selection: TextSelection.collapsed(offset: displayValue.selection.start),
+        selection: TextSelection.collapsed(
+          offset: displayValue.selection.start,
+        ),
       ),
     );
 
@@ -323,10 +323,7 @@ void main() {
   test('inserts text inside formatted Arabic without dropping delimiters', () {
     const source = 'قبل **مرحبا** وبعد';
     final caret = source.indexOf('مرحبا') + 'مرحبا'.length;
-    final projection = project(
-      source,
-      TextSelection.collapsed(offset: caret),
-    );
+    final projection = project(source, TextSelection.collapsed(offset: caret));
     final display = projection.toDisplayValue(
       TextEditingValue(
         text: source,
