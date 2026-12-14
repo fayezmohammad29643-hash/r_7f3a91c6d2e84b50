@@ -174,14 +174,25 @@ void main() {
       'position': position,
       'edit_kind': editKind,
       'forced_fallback': forcedFallback,
+      'engine_path': forcedFallback ? 'full_parse_fallback' : 'incremental_window',
       'source_utf16_units': source.length,
       'updated_utf16_units': updated.length,
       'old_top_level_nodes': previous.blocks.length,
       'new_top_level_nodes': incremental.blocks.length,
-      'parse_window_utf16_units': plan.newRange.end - plan.newRange.start,
-      'parse_window_fraction': updated.isEmpty
+      'planned_parse_window_utf16_units':
+          plan.newRange.end - plan.newRange.start,
+      'planned_parse_window_fraction': updated.isEmpty
           ? 0
           : (plan.newRange.end - plan.newRange.start) / updated.length,
+      'engine_parse_input_utf16_units': forcedFallback
+          ? updated.length
+          : plan.newRange.end - plan.newRange.start,
+      'engine_parse_input_fraction': updated.isEmpty
+          ? 0
+          : (forcedFallback
+                    ? updated.length
+                    : plan.newRange.end - plan.newRange.start) /
+                updated.length,
       'planner_converged': plan.converged,
       'planner_examined_line_pairs': plan.examinedLinePairs,
       'reused_top_level_nodes': reused,
