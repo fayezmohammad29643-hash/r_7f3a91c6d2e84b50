@@ -239,7 +239,14 @@ void main() {
         const ValueKey<String>('note-markdown-content-field'),
       );
       await tester.enterText(editor, journeyMarkdown);
-      debugPrint('PHASE10 E2E: Markdown entered in editor');
+      await tester.pump();
+      final enteredSource = tester.widget<TextField>(editor).controller!.text;
+      expect(enteredSource, journeyMarkdown);
+      debugPrint(
+        'PHASE10 E2E: Markdown entered in editor (' +
+            enteredSource.length.toString() +
+            ' chars)',
+      );
 
       // Change Metadata while the source buffer is dirty. The subsequent
       // content autosave must not write stale title/summary values back.
