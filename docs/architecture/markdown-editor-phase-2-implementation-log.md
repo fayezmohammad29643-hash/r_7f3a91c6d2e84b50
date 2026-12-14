@@ -290,3 +290,28 @@ increment; no general latency or throughput improvement is claimed here.
   reuse is required; the differential fingerprint checks that incremental
   and full parses agree on stable and parent identity metadata, not merely
   visible rendering semantics.
+
+### Seeded fuzz coverage expansion
+
+- Retained the original three fixed seeds and 135 sequential single-line replacement
+  operations, and added a second deterministic campaign of 180 operations
+  (60 per seed) against an evolving document.
+- The expanded campaign randomly performs multi-line insertion, deletion, and
+  replacement over one-to-three source lines. Generated blocks include nested
+  lists, blockquotes, fenced code, tables, HTML details, footnotes, headings,
+  Arabic/emoji text, blank content, and malformed intermediate constructs.
+- The campaign runs with both LF and CRLF source documents. Edit offsets are
+  selected at line boundaries, so supplementary Unicode graphemes are never
+  split by the generator.
+- Added fixed differential regressions for CRLF documents, nested list and
+  quote context changes, display-math delimiter changes, HTML details changes,
+  and malformed-to-valid fenced-code transitions.
+- Added a controller-level sequence that edits three independent document
+  regions, compares each published AST with a fresh full parse, then repeats
+  the comparison after undo and redo.
+- All comparisons use the same recursive AST, reference, and diagnostic
+  fingerprint as the differential suite. The expanded cases verify
+  equivalence, not a broader claim that every generated edit takes the
+  partial-parser path; conservative full-parse fallback remains valid.
+- CI for this expansion passed changed-file formatting, complete Flutter
+  analysis, and all 378 Flutter tests.
