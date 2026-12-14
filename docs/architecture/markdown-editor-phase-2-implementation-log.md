@@ -193,3 +193,31 @@ increment; no general latency or throughput improvement is claimed here.
 - The parser benchmark fixture was corrected to target the actual generated
   middle paragraph label. The benchmark remains a comparison harness and
   does not assert an unmeasured speedup.
+
+## Structural context hardening follow-up
+
+- Expanded the line-context scanner to retain explicit context fingerprints and
+  dependency flags instead of treating each non-fence line as independently
+  parseable. The scanner now tracks fenced-code state, display-math delimiters,
+  multiline HTML/comment blocks, blockquote depth and lazy quote continuation,
+  list marker/indent/content-indent state, list continuation across eligible
+  blank lines, indented continuation, and table candidates.
+- A blank line inside a potentially continuing list or quote is not treated as
+  an unconditional convergence boundary. The safe-start calculation walks
+  backwards across context-dependent lines to a known independent boundary.
+- The reparse planner now compares the complete lightweight context signature
+  and refuses convergence on context-dependent lines, even when source text
+  matches.
+- Most importantly, the engine does not attempt a partial parse when either
+  source contains a context-dependent construct that the lightweight scanner
+  cannot serialize as the parser's complete container state. Such edits use
+  the authoritative full parse. This deliberately trades incremental coverage
+  for correctness until a parser-state-aware window interface exists.
+- Added regressions for list continuation after blank lines, nested list
+  indentation, lazy and nested blockquotes, display math, multiline details
+  HTML, tables, fenced code, planner convergence, and differential parity
+  against a fresh full parse.
+- This is conservative structural-context hardening, not a claim that the
+  lightweight scanner fully implements CommonMark container parsing. In
+  particular, the parser remains authoritative for nested container semantics;
+  unsupported or uncertain constructs continue to fall back to full parsing.
