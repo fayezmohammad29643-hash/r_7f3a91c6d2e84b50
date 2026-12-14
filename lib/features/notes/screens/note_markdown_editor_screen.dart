@@ -247,7 +247,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }) {
     final previous = _document.state;
     final next = _document.applyTextEditingValue(value, origin: origin);
-    debugPrint('PHASE3 DEBUG apply input=${value.text.length} previous=${previous.source.length} next=${next.source.length}');
+    debugPrint(
+      'PHASE3 DEBUG apply input=${value.text.length} previous=${previous.source.length} next=${next.source.length}',
+    );
     if (!_ready || !mounted) return;
 
     if (previous.source != next.source) {
