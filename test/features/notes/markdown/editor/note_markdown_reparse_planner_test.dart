@@ -55,7 +55,8 @@ void main() {
         insertedLength: 0,
       );
       expect(result.converged, isFalse);
-      expect(result.boundariesVerified, isTrue);
+      expect(result.startBoundaryVerified, isFalse);
+      expect(result.boundariesVerified, isFalse);
       expect(result.endBoundaryVerified, isTrue);
       expect(result.requiresReparseToEnd, isTrue);
       expect(result.newRange.end, after.length);
