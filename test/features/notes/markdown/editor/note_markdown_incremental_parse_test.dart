@@ -23,28 +23,38 @@ void main() {
 
   List<Object?> documentFingerprint(NoteMarkdownDocument document) => [
     document.blocks.map(fingerprint).toList(),
-    document.references.map((reference) => [
-      reference.type.name,
-      reference.status.name,
-      reference.uri,
-      reference.targetId,
-      reference.label,
-      reference.range.start,
-      reference.range.end,
-      reference.anchorId,
-      reference.isEmbed,
-    ]).toList(),
-    document.diagnostics.map((diagnostic) => [
-      diagnostic.code,
-      diagnostic.range.start,
-      diagnostic.range.end,
-      diagnostic.isError,
-    ]).toList(),
+    document.references
+        .map(
+          (reference) => [
+            reference.type.name,
+            reference.status.name,
+            reference.uri,
+            reference.targetId,
+            reference.label,
+            reference.range.start,
+            reference.range.end,
+            reference.anchorId,
+            reference.isEmbed,
+          ],
+        )
+        .toList(),
+    document.diagnostics
+        .map(
+          (diagnostic) => [
+            diagnostic.code,
+            diagnostic.range.start,
+            diagnostic.range.end,
+            diagnostic.isError,
+          ],
+        )
+        .toList(),
   ];
 
   test('window parse matches a fresh parse and retains suffix identity', () {
-    const source = 'first paragraph\n\nsecond paragraph\n\n# stable heading\n\nlast block';
-    const changed = 'first paragraph\n\nA longer replacement paragraph\n\n# stable heading\n\nlast block';
+    const source =
+        'first paragraph\n\nsecond paragraph\n\n# stable heading\n\nlast block';
+    const changed =
+        'first paragraph\n\nA longer replacement paragraph\n\n# stable heading\n\nlast block';
     final before = engine.parse(source);
     final oldLast = before.blocks.last;
     final editStart = source.indexOf('second paragraph');
@@ -64,8 +74,10 @@ void main() {
   });
 
   test('falls back safely for documents with reference definitions', () {
-    const source = 'before\n\n[ref]: https://example.com\n\n[link][ref]\n\nlast';
-    const changed = 'before edited\n\n[ref]: https://example.com\n\n[link][ref]\n\nlast';
+    const source =
+        'before\n\n[ref]: https://example.com\n\n[link][ref]\n\nlast';
+    const changed =
+        'before edited\n\n[ref]: https://example.com\n\n[link][ref]\n\nlast';
     final before = engine.parse(source);
     final start = source.indexOf('before');
     final after = engine.parse(
@@ -87,7 +99,10 @@ void main() {
     final after = engine.parse(
       changed,
       previousDocument: before,
-      previousEditRange: NoteMarkdownSourceRange(start, start + 'نص قديم'.length),
+      previousEditRange: NoteMarkdownSourceRange(
+        start,
+        start + 'نص قديم'.length,
+      ),
       insertedLength: 'نص جديد\nمع سطر إضافي'.length,
     );
     final full = engine.parse(changed);
