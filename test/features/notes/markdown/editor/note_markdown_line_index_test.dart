@@ -78,5 +78,55 @@ void main() {
       expect(index.safeBlockStartLine(1), 0);
       expect(index.safeBlockStartLine(4), 3);
     });
+
+    test('tracks lazy and indented list continuations across blank lines', () {
+      const source = '- first item\n\n  continuation paragraph\n'
+          '  - nested item\n\n- sibling item\n\noutside';
+      final index = NoteMarkdownStructuralIndex.build(source);
+      expect(index.contexts[0].kind, NoteMarkdownLineKind.listItem);
+      expect(index.contexts[1].isContextDependent, isTrue);
+      expect(index.contexts[2].isContextDependent, isTrue);
+      expect(index.contexts[3].kind, NoteMarkdownLineKind.listItem);
+      expect(index.contexts[3].listIndent, 2);
+      expect(index.requiresFullParse, isTrue);
+      expect(index.safeBlockStartLine(2), 0);
+    });
+
+    test('tracks lazy blockquote continuation and nested quote depth', () {
+      const source = '> outer\n> > nested\ncontinued quote paragraph\n\nend';
+      final index = NoteMarkdownStructuralIndex.build(source);
+      expect(index.contexts[0].quoteDepth, 1);
+      expect(index.contexts[1].quoteDepth, 2);
+      expect(index.contexts[2].isContextDependent, isTrue);
+      expect(index.contexts[2].quoteDepth, 2);
+      expect(index.requiresFullParse, isTrue);
+    });
+
+    test('marks math and multiline HTML as stateful contexts', () {
+      const math = 'before\n\n$\nx + y\n$\n\nafter';
+      final mathIndex = NoteMarkdownStructuralIndex.build(math);
+      expect(mathIndex.contexts[2].isContextDependent, isTrue);
+      expect(mathIndex.contexts[3].contextSignature, 'math:$');
+      expect(mathIndex.contexts[4].isContextDependent, isTrue);
+      expect(mathIndex.requiresFullParse, isTrue);
+
+      const html = 'before\n\n<details>\n<summary>Title</summary>\n'
+          'body\n</details>\n\nafter';
+      final htmlIndex = NoteMarkdownStructuralIndex.build(html);
+      expect(htmlIndex.contexts[2].kind, NoteMarkdownLineKind.htmlBlock);
+      expect(htmlIndex.contexts[4].isContextDependent, isTrue);
+      expect(htmlIndex.contexts[5].isContextDependent, isTrue);
+      expect(htmlIndex.requiresFullParse, isTrue);
+    });
+
+    test('marks tables and fenced code as requiring parser state', () {
+      const source = 'before\n\n| a | b |\n| - | - |\n\n'
+          '```dart\nfinal value = 1;\n```\n\nafter';
+      final index = NoteMarkdownStructuralIndex.build(source);
+      expect(index.contexts[2].kind, NoteMarkdownLineKind.tableCandidate);
+      expect(index.contexts[5].isFenceOpening, isTrue);
+      expect(index.contexts[6].isContextDependent, isTrue);
+      expect(index.requiresFullParse, isTrue);
+    });
   });
 }
