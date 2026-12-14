@@ -75,11 +75,7 @@ class NoteMarkdownLivePreviewProjection {
           } else {
             final marker = RegExp(r'[-+*]').firstMatch(raw);
             if (marker != null) {
-              replacement = raw.replaceRange(
-                marker.start,
-                marker.end,
-                '•',
-              );
+              replacement = raw.replaceRange(marker.start, marker.end, '•');
             }
           }
           break;
@@ -88,10 +84,7 @@ class NoteMarkdownLivePreviewProjection {
       }
       if (replacement != null && replacement.length == item.range.length) {
         replacements.add(
-          NoteMarkdownDisplayReplacement(
-            range: item.range,
-            text: replacement,
-          ),
+          NoteMarkdownDisplayReplacement(range: item.range, text: replacement),
         );
       }
     }
