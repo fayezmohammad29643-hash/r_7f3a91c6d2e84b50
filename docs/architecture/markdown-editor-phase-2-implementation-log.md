@@ -200,6 +200,7 @@ increment; no general latency or throughput improvement is claimed here.
   mapped offsets must be exact line starts, the unchanged prefix must match,
   the entry contexts must match, and the entry must be either the document
   root or follow a known independent block boundary.
+- The planner now refuses to report convergence at all when either structural index marks the document as requiring a full parse. A verified root entry does not make an un-serializable container state safe to resume from.
 - A convergence candidate is no longer accepted merely because two adjacent
   lines match. The line after the candidate boundary must itself be a valid
   independent parser entry in both versions, with matching text and structural
