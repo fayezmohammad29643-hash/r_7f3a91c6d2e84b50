@@ -1,6 +1,7 @@
 import 'package:characters/characters.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_position_map.dart';
 
@@ -78,7 +79,10 @@ NoteEditTransaction? projectedEditToTransaction({
         bias: NoteMarkdownPositionBias.forward,
       );
     }
-    if (offset >= insertTo) {
+    if (offset == insertTo) {
+      return sourceRange.start + inserted.length;
+    }
+    if (offset > insertTo) {
       final oldOffset = displayTo + offset - insertTo;
       return (baselineMap.displayToSource(
                 oldOffset,
@@ -135,7 +139,10 @@ void main() {
       document.apply(transaction!);
 
       expect(document.state.source, 'A **strong** Z');
-      expect(document.state.selection, const TextSelection.collapsed(offset: 9));
+      expect(
+        document.state.selection,
+        const TextSelection.collapsed(offset: 10),
+      );
       expect(document.state.revision, 1);
     });
 
