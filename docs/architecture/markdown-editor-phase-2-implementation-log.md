@@ -245,3 +245,28 @@ increment; no general latency or throughput improvement is claimed here.
   lightweight scanner fully implements CommonMark container parsing. In
   particular, the parser remains authoritative for nested container semantics;
   unsupported or uncertain constructs continue to fall back to full parsing.
+
+
+## Recursive AST reuse follow-up
+
+- Replaced top-level-only candidate matching with a recursive reconciliation
+  pass that indexes unchanged nodes at every depth, including descendants of
+  a parent whose source span intersects the edit.
+- Candidate nodes must be wholly outside the exact edit range, map to the
+  same new UTF-16 source span, and retain an identical source slice.
+- Reuse compares all semantic fields and metadata, including stable identity,
+  parent identity, attributes, syntax/anchor ranges, and recursively compared
+  children. Any mismatch keeps the fresh parser node.
+- When a changed parent receives a new stable identity, its unchanged child
+  wrapper is kept fresh so its `parentStableId` remains correct; deeper
+  descendants whose own parent identity is unchanged can still retain object
+  identity. This avoids preserving stale parent links merely to maximize
+  object reuse.
+- Length-shifted suffix nodes are copied with every descendant, syntax, and
+  anchor range shifted. Their stable identities are retained, but their
+  object identity changes because their immutable source ranges changed.
+- Added a regression proving that editing text in a paragraph changes the
+  parent and updates the unchanged emphasis node's parent identity while
+  retaining the identity of its unchanged text descendant.
+- The full parser remains the semantic oracle; this work improves recursive
+  AST identity reuse and does not claim additional parser-time savings.
