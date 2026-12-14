@@ -116,12 +116,6 @@ class NoteMarkdownEngine {
     if (previousDocument != null &&
         previousEditRange != null &&
         insertedLength != null) {
-      final plan = const NoteMarkdownReparsePlanner().plan(
-        before: NoteMarkdownStructuralIndex.build(previousDocument.source),
-        after: NoteMarkdownStructuralIndex.build(contentMd),
-        editRange: previousEditRange,
-        insertedLength: insertedLength,
-      );
       blocks = NoteMarkdownAstReuse.reuseBlocks(
         oldSource: previousDocument.source,
         newSource: contentMd,
