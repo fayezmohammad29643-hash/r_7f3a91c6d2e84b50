@@ -41,10 +41,8 @@ class NoteMarkdownAstReuse {
     void indexOldNodes(List<NoteMarkdownNode> nodes) {
       for (final node in nodes) {
         final isPrefix = node.range.end <= editRange.start;
-        final isSuffix = allowSuffixReuse &&
-            node.range.start >= editRange.end &&
-            node.range.start >= oldReparseRange.end;
-        if (isPrefix || isSuffix) {
+        final isUnchangedSuffix = node.range.start >= editRange.end;
+        if (isPrefix || isUnchangedSuffix) {
           final shift = isSuffix ? delta : 0;
           final mapped = NoteMarkdownSourceRange(
             node.range.start + shift,
