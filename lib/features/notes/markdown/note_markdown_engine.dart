@@ -84,8 +84,6 @@ class NoteMarkdownEngine {
           newBlocks: annotated,
           editRange: previousEditRange,
           insertedLength: insertedLength,
-          oldReparseRange: plan.oldRange,
-          allowSuffixReuse: plan.converged,
         );
         _validateFootnotes(blocks, diagnostics);
         _addMermaidDiagnostics(blocks, diagnostics);
@@ -131,8 +129,6 @@ class NoteMarkdownEngine {
         newBlocks: blocks,
         editRange: previousEditRange,
         insertedLength: insertedLength,
-        oldReparseRange: plan.oldRange,
-        allowSuffixReuse: plan.converged,
       );
     }
     _validateFootnotes(blocks, diagnostics);
