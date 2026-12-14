@@ -141,7 +141,7 @@ class NoteMarkdownStructuralIndex {
             marker != null &&
             marker[0] == fenceCharacter &&
             marker.length >= fenceLength &&
-            fence.group(2)!.trim().isEmpty;
+            fence!.group(2)!.trim().isEmpty;
         contexts.add(
           NoteMarkdownLineContext(
             lineNumber: i,
