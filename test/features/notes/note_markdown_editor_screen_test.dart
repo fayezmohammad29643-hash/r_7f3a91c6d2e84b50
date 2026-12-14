@@ -171,6 +171,65 @@ void main() {
     });
 
     testWidgets(
+      'Undo and Redo restore toolbar formatting and the selected source range',
+      (tester) async {
+        tester.view.resetViewInsets();
+        await openEditor(tester);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+
+        await tester.enterText(fieldFinder, 'bold me');
+        await tester.pump();
+        final fieldController =
+            tester.widget<TextField>(fieldFinder).controller!;
+        fieldController.selection = const TextSelection(
+          baseOffset: 0,
+          extentOffset: 7,
+        );
+        await tester.pump();
+
+        final boldTool = find.byTooltip('Bold');
+        await tester.ensureVisible(boldTool);
+        await tester.tap(boldTool);
+        await tester.pump();
+        expect(fieldController.selection.isCollapsed, isTrue);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == '**bold me**') break;
+        }
+        expect(repository.page?.contentMd, '**bold me**');
+
+        await tester.ensureVisible(find.byTooltip('Undo'));
+        await tester.tap(find.byTooltip('Undo'));
+        await tester.pump();
+        expect(fieldController.text, 'bold me');
+        expect(fieldController.selection.baseOffset, 0);
+        expect(fieldController.selection.extentOffset, 7);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == 'bold me') break;
+        }
+        expect(repository.page?.contentMd, 'bold me');
+
+        await tester.ensureVisible(find.byTooltip('Redo'));
+        await tester.tap(find.byTooltip('Redo'));
+        await tester.pump();
+        expect(fieldController.text, 'bold me');
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == '**bold me**') break;
+        }
+        expect(repository.page?.contentMd, '**bold me**');
+      },
+    );
+
+    testWidgets(
       'pasting a complete Markdown note keeps one unified source editor',
       (tester) async {
         await openEditor(tester);

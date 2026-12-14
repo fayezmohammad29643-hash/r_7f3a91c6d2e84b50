@@ -147,6 +147,37 @@ void main() {
     expect(find.text('Review'), findsOneWidget);
     expect(find.text('More'), findsOneWidget);
   });
+  testWidgets(
+    'keeps Toggle expansion while the Markdown document is reparsed',
+    (tester) async {
+      const firstSource =
+          '<details>\\n<summary>More</summary>\\n\\nOriginal body.\\n\\n</details>';
+      const updatedSource =
+          '<details>\\n<summary>More</summary>\\n\\nUpdated body.\\n\\n</details>';
+
+      Widget buildView(String source) => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NoteMarkdownView(document: engine.parse(source)),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildView(firstSource));
+      expect(find.text('More'), findsOneWidget);
+      expect(find.text('Original body.'), findsNothing);
+
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Original body.'), findsOneWidget);
+
+      await tester.pumpWidget(buildView(updatedSource));
+      await tester.pumpAndSettle();
+      expect(find.text('Updated body.'), findsOneWidget);
+      expect(find.text('Original body.'), findsNothing);
+    },
+  );
+
   testWidgets('does not activate reserved Project references', (tester) async {
     const source =
         '[Project](observant://project/project_1) and ![Project embed](observant://project/project_2)';
