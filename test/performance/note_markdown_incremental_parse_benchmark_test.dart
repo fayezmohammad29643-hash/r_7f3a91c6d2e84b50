@@ -174,7 +174,9 @@ void main() {
       'position': position,
       'edit_kind': editKind,
       'forced_fallback': forcedFallback,
-      'engine_path': forcedFallback ? 'full_parse_fallback' : 'incremental_window',
+      'engine_path': forcedFallback
+          ? 'full_parse_fallback'
+          : 'incremental_window',
       'source_utf16_units': source.length,
       'updated_utf16_units': updated.length,
       'old_top_level_nodes': previous.blocks.length,
