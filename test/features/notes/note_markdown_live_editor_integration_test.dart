@@ -135,7 +135,7 @@ void main() {
 
       controller.value = TextEditingValue(
         text: editedSource,
-        selection: const TextSelection.collapsed(offset: secondStart + 13),
+        selection: TextSelection.collapsed(offset: secondStart + 13),
         composing: TextRange(start: secondStart + 9, end: secondStart + 15),
       );
       await tester.pump();
