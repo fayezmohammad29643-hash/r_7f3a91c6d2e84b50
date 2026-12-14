@@ -50,8 +50,7 @@ void main() {
     node.stableId,
     node.parentStableId,
     node.syntaxRanges.map((range) => [range.start, range.end]).toList(),
-    (node.attributes.entries.toList()
-          ..sort((a, b) => a.key.compareTo(b.key)))
+    (node.attributes.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
         .map((entry) => [entry.key, entry.value])
         .toList(),
     node.children.map(fingerprint).toList(),
@@ -96,8 +95,8 @@ void main() {
       )!;
       final oldStableText = findNode(
         oldEmphasis.children,
-        (node) => node.type == NoteMarkdownNodeType.text &&
-            node.text == 'stable',
+        (node) =>
+            node.type == NoteMarkdownNodeType.text && node.text == 'stable',
       )!;
 
       final after = engine.parse(
