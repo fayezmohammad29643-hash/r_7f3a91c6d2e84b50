@@ -299,7 +299,10 @@ void main() {
     final displayValue = projection.toDisplayValue(sourceValue);
 
     expect(displayValue.text, 'مرحبا mixed English\nsecond سطر');
-    expect(displayValue.selection.extentOffset, displayValue.text.indexOf('mixed') + 2);
+    expect(
+      displayValue.selection.extentOffset,
+      displayValue.text.indexOf('mixed') + 2,
+    );
     expect(
       displayValue.composing,
       TextRange(
@@ -320,7 +323,10 @@ void main() {
   test('inserts text inside formatted Arabic without dropping delimiters', () {
     const source = 'قبل **مرحبا** وبعد';
     final caret = source.indexOf('مرحبا') + 'مرحبا'.length;
-    final projection = project(source, TextSelection.collapsed(offset: caret));
+    final projection = project(
+      source,
+      TextSelection.collapsed(offset: caret),
+    );
     final display = projection.toDisplayValue(
       TextEditingValue(
         text: source,
@@ -342,5 +348,4 @@ void main() {
     expect(updated.text, 'قبل **مرحبا بك** وبعد');
     expect(updated.selection.extentOffset, caret + ' بك'.length);
   });
-
 }

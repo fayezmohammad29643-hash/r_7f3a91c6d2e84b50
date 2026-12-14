@@ -210,23 +210,37 @@ void main() {
       final controller = tester.widget<TextField>(field).controller!;
       expect(controller.text, 'مرحبا mixed English\nsecond سطر');
 
-      final displayStart = controller.text.indexOf('mixed') + 1;
-      final displayEnd = controller.text.indexOf('mixed') + 4;
+      final displayStart = controller.text.indexOf('mixed');
+      final nextDisplayText = controller.text.replaceRange(
+        displayStart,
+        displayStart + 'mixed'.length,
+        'مرحبا',
+      );
       controller.value = TextEditingValue(
-        text: controller.text,
-        selection: TextSelection.collapsed(offset: displayStart + 1),
-        composing: TextRange(start: displayStart, end: displayEnd),
+        text: nextDisplayText,
+        selection: TextSelection.collapsed(
+          offset: displayStart + 'مرحبا'.length,
+        ),
+        composing: TextRange(
+          start: displayStart,
+          end: displayStart + 'مرحبا'.length,
+        ),
       );
       await tester.pump();
 
+      const expectedSource = '**مرحبا** مرحبا English\\nsecond *سطر*';
+      final composedWordStart = expectedSource.indexOf('مرحبا', 3);
       expect(emitted, isNotNull);
-      expect(emitted!.text, source);
-      expect(emitted!.selection.extentOffset, source.indexOf('mixed') + 2);
+      expect(emitted!.text, expectedSource);
+      expect(
+        emitted!.selection.extentOffset,
+        composedWordStart + 'مرحبا'.length,
+      );
       expect(
         emitted!.composing,
         TextRange(
-          start: source.indexOf('mixed') + 1,
-          end: source.indexOf('mixed') + 4,
+          start: composedWordStart,
+          end: composedWordStart + 'مرحبا'.length,
         ),
       );
     },
