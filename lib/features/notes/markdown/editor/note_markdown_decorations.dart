@@ -2,6 +2,9 @@ import '../note_markdown_ast.dart';
 
 enum NoteMarkdownDecorationKind {
   heading,
+  unorderedList,
+  orderedList,
+  listItem,
   strong,
   emphasis,
   strikethrough,
@@ -28,12 +31,14 @@ class NoteMarkdownDecoration {
     required this.range,
     required this.nodeStableId,
     this.isSyntax = false,
+    this.level = 0,
   });
 
   final NoteMarkdownDecorationKind kind;
   final NoteMarkdownSourceRange range;
   final String nodeStableId;
   final bool isSyntax;
+  final int level;
 }
 
 class NoteMarkdownDecorations {
@@ -51,6 +56,7 @@ class NoteMarkdownDecorations {
             kind: kind,
             range: node.range,
             nodeStableId: node.stableId,
+            level: node.level,
           ),
         );
       }
@@ -113,6 +119,11 @@ class NoteMarkdownDecorations {
   static NoteMarkdownDecorationKind? _kindFor(NoteMarkdownNodeType type) {
     return switch (type) {
       NoteMarkdownNodeType.heading => NoteMarkdownDecorationKind.heading,
+      NoteMarkdownNodeType.unorderedList =>
+        NoteMarkdownDecorationKind.unorderedList,
+      NoteMarkdownNodeType.orderedList =>
+        NoteMarkdownDecorationKind.orderedList,
+      NoteMarkdownNodeType.listItem => NoteMarkdownDecorationKind.listItem,
       NoteMarkdownNodeType.strong => NoteMarkdownDecorationKind.strong,
       NoteMarkdownNodeType.emphasis => NoteMarkdownDecorationKind.emphasis,
       NoteMarkdownNodeType.strikethrough =>
