@@ -12,6 +12,18 @@ void main() {
     return document.blocks.firstWhere((node) => node.rawSource.contains(value));
   }
 
+  NoteMarkdownNode? findNode(
+    List<NoteMarkdownNode> nodes,
+    bool Function(NoteMarkdownNode) predicate,
+  ) {
+    for (final node in nodes) {
+      if (predicate(node)) return node;
+      final nested = findNode(node.children, predicate);
+      if (nested != null) return nested;
+    }
+    return null;
+  }
+
   List<Object?> fingerprint(NoteMarkdownNode node) => [
     node.type.name,
     node.range.start,
@@ -53,6 +65,43 @@ void main() {
         ),
         isTrue,
       );
+    });
+
+    test('reuses unchanged deep descendants when their parent changes', () {
+      const source = 'before **stable** after';
+      const updated = 'around **stable** after';
+      final before = engine.parse(source);
+      final oldEmphasis = findNode(
+        before.blocks,
+        (node) => node.type == NoteMarkdownNodeType.emphasis,
+      )!;
+      final oldStableText = findNode(
+        oldEmphasis.children,
+        (node) => node.type == NoteMarkdownNodeType.text &&
+            node.text == 'stable',
+      )!;
+
+      final after = engine.parse(
+        updated,
+        previousDocument: before,
+        previousEditRange: const NoteMarkdownSourceRange(0, 6),
+        insertedLength: 6,
+      );
+      final newEmphasis = findNode(
+        after.blocks,
+        (node) => node.type == NoteMarkdownNodeType.emphasis,
+      )!;
+      final newStableText = findNode(
+        newEmphasis.children,
+        (node) => node.type == NoteMarkdownNodeType.text &&
+            node.text == 'stable',
+      )!;
+
+      expect(identical(oldEmphasis, newEmphasis), isFalse);
+      expect(oldEmphasis.stableId, newEmphasis.stableId);
+      expect(oldEmphasis.parentStableId, isNot(newEmphasis.parentStableId));
+      expect(identical(oldStableText, newStableText), isTrue);
+      expect(newStableText.parentStableId, newEmphasis.stableId);
     });
 
     test('shifts reused suffix source ranges after a length-changing edit', () {
