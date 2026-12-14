@@ -315,3 +315,40 @@ increment; no general latency or throughput improvement is claimed here.
   partial-parser path; conservative full-parse fallback remains valid.
 - CI for this expansion passed changed-file formatting, complete Flutter
   analysis, and all 378 Flutter tests.
+
+## Seventh increment: reproducible performance benchmark matrix
+
+The previous single mid-document benchmark was too narrow to characterize the
+incremental path. The dedicated benchmark now emits one JSON matrix containing
+25 deterministic scenarios:
+
+- Small (12 sections), medium (80), large (360), and structurally complex
+  (100) documents.
+- Beginning, middle, and end edits for both inline text and block-structural
+  changes.
+- A reference-definition-heavy case that exercises the engine's conservative
+  document-wide dependency fallback.
+- Two warm-up iterations and eight measured iterations per scenario. The
+  report includes p50/p95 wall time for incremental and fresh full parses,
+  their p50 ratio and delta, source UTF-16 length, old/new top-level node
+  counts, planned parse-window length/fraction, planner convergence and
+  examined line pairs, and top-level object reuse.
+- Every scenario compares the complete semantic/source fingerprint of the
+  incremental result against a fresh full parse before and during measurement.
+
+The benchmark deliberately makes no timing threshold assertions: wall-clock
+results vary by runner, runtime warm-up, and host load. The reported ratio is
+an end-to-end engine measurement, not an isolated parser speedup. It includes
+structural-index construction, planning, safety checks, metadata/anchor work,
+validation, reference extraction, and reuse overhead. Parse-window size is
+reported separately so a smaller window is not mistaken for proof of a faster
+end-to-end edit. Top-level reuse count is an allocation/retention proxy only;
+it is not a heap-allocation or peak-memory measurement.
+
+The editor validation workflow now watches `test/performance/**` and this
+implementation log, ensuring benchmark changes run through formatting,
+complete Flutter analysis, and the complete test suite. Benchmark output is
+printed with the `MARKDOWN_PARSE_BENCHMARK_MATRIX` prefix in the test log.
+No performance improvement is claimed until the resulting runner-specific
+measurements have been inspected.
+
