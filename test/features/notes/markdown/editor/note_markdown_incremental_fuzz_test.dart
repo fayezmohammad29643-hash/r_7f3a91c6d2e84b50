@@ -1,3 +1,4 @@
+// Fixed seeds keep fuzz failures reproducible across local and CI runs.
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
