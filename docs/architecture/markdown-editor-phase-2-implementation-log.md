@@ -83,3 +83,22 @@ reuse is validated. No parser-time or keystroke-latency improvement is claimed
 from this increment. A later increment can replace the full parse only after
 partial parsing is proven equivalent for cross-block constructs and global
 reference/footnote dependencies.
+
+## Fourth increment: bounded partial parsing with conservative fallback
+
+- The engine now parses only the planner's new source window when the previous
+  document has no diagnostics and the document contains no detected
+  cross-window reference-definition, footnote, or block-anchor constructs.
+- Unchanged prefix blocks are retained, the changed window is parsed with
+  absolute UTF-16 source offsets, and converged suffix blocks are shifted and
+  merged before metadata annotation and stable-identity restoration.
+- Footnote validation, Mermaid diagnostics, and reference extraction still
+  run over the complete merged AST.
+- Any invalid range, boundary-crossing block, source mismatch, prior parser
+  diagnostic, or detected global dependency takes the authoritative full-parse
+  path. A missing convergence point reparses through EOF.
+- Differential tests compare complete AST fingerprints (including syntax
+  ranges and attributes), references, and diagnostics with a fresh full parse.
+- This is the first partial-parser execution path, but it is intentionally
+  eligibility-gated. Unsupported or uncertain documents continue to use full
+  parsing; no blanket incremental-parsing claim is made.

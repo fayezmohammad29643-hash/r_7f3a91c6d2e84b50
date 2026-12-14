@@ -23,6 +23,75 @@ class NoteMarkdownEngine {
     NoteMarkdownSourceRange? previousEditRange,
     int? insertedLength,
   }) {
+    if (previousDocument != null &&
+        previousEditRange != null &&
+        insertedLength != null) {
+      final before = NoteMarkdownStructuralIndex.build(previousDocument.source);
+      final after = NoteMarkdownStructuralIndex.build(contentMd);
+      final plan = const NoteMarkdownReparsePlanner().plan(
+        before: before,
+        after: after,
+        editRange: previousEditRange,
+        insertedLength: insertedLength,
+      );
+      if (_canParseIncrementalWindow(previousDocument, contentMd, plan)) {
+        final diagnostics = <NoteMarkdownDiagnostic>[];
+        final prepared = _prepare(
+          contentMd.substring(plan.newRange.start, plan.newRange.end),
+          diagnostics,
+          baseOffset: plan.newRange.start,
+        );
+        final parsed = _parsePrepared(
+          prepared,
+          rootSource: contentMd,
+          diagnostics: diagnostics,
+          depth: 0,
+        );
+        final windowBlocks = _attachAnchors(parsed, diagnostics, contentMd);
+        final merged = <NoteMarkdownNode>[
+          ...previousDocument.blocks.where(
+            (node) => node.range.end <= plan.oldRange.start,
+          ),
+          ...windowBlocks,
+          if (plan.converged)
+            ...previousDocument.blocks
+                .where((node) => node.range.start >= plan.oldRange.end)
+                .map(
+                  (node) => _shiftIncrementalNode(
+                    node,
+                    contentMd.length - previousDocument.source.length,
+                  ),
+                ),
+        ];
+        final annotated = NoteMarkdownAstMetadata.annotate(
+          contentMd,
+          merged,
+          previousSource: previousDocument.source,
+          previousNodes: previousDocument.blocks,
+          previousEditRange: previousEditRange,
+          insertedLength: insertedLength,
+        );
+        final blocks = NoteMarkdownAstReuse.reuseBlocks(
+          oldSource: previousDocument.source,
+          newSource: contentMd,
+          oldBlocks: previousDocument.blocks,
+          newBlocks: annotated,
+          editRange: previousEditRange,
+          insertedLength: insertedLength,
+          oldReparseRange: plan.oldRange,
+          allowSuffixReuse: plan.converged,
+        );
+        _validateFootnotes(blocks, diagnostics);
+        _addMermaidDiagnostics(blocks, diagnostics);
+        return NoteMarkdownDocument(
+          source: contentMd,
+          blocks: blocks,
+          references: _extractReferences(blocks),
+          diagnostics: diagnostics,
+        );
+      }
+    }
+
     final diagnostics = <NoteMarkdownDiagnostic>[];
     final prepared = _prepare(contentMd, diagnostics);
     final nodes = _parsePrepared(
@@ -62,12 +131,70 @@ class NoteMarkdownEngine {
     }
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
-    final references = _extractReferences(blocks);
     return NoteMarkdownDocument(
       source: contentMd,
       blocks: blocks,
-      references: references,
+      references: _extractReferences(blocks),
       diagnostics: diagnostics,
+    );
+  }
+
+  /// Restricts partial parsing to documents without out-of-window definition
+  /// or anchor dependencies. Any uncertainty retains the full-parse path.
+  bool _canParseIncrementalWindow(
+    NoteMarkdownDocument previous,
+    String source,
+    NoteMarkdownReparsePlan plan,
+  ) {
+    if (previous.diagnostics.isNotEmpty) return false;
+    final globalConstructs = RegExp(
+      r'^\s{0,3}\[\^|^\s{0,3}\[[^\]]+\]:|'
+      r'\]\s*\[|^\s{0,3}\^[^\n]*$|\^\[',
+      multiLine: true,
+    );
+    if (globalConstructs.hasMatch(previous.source) ||
+        globalConstructs.hasMatch(source)) {
+      return false;
+    }
+    final oldStart = plan.oldRange.start;
+    final oldEnd = plan.oldRange.end;
+    final newStart = plan.newRange.start;
+    final newEnd = plan.newRange.end;
+    if (oldStart < 0 ||
+        oldEnd < oldStart ||
+        oldEnd > previous.source.length ||
+        newStart < 0 ||
+        newEnd < newStart ||
+        newEnd > source.length) {
+      return false;
+    }
+    for (final node in previous.blocks) {
+      if (node.range.start < oldStart && node.range.end > oldStart) {
+        return false;
+      }
+      if (plan.converged &&
+          node.range.start < oldEnd &&
+          node.range.end > oldEnd) {
+        return false;
+      }
+    }
+    final delta = source.length - previous.source.length;
+    return previous.source.substring(0, oldStart) ==
+            source.substring(0, newStart) &&
+        previous.source.substring(oldEnd) == source.substring(newEnd) &&
+        delta == newEnd - oldEnd;
+  }
+
+  NoteMarkdownNode _shiftIncrementalNode(NoteMarkdownNode node, int delta) {
+    NoteMarkdownSourceRange shift(NoteMarkdownSourceRange range) =>
+        NoteMarkdownSourceRange(range.start + delta, range.end + delta);
+    return node.copyWith(
+      range: shift(node.range),
+      anchorRange: node.anchorRange == null ? null : shift(node.anchorRange!),
+      syntaxRanges: node.syntaxRanges.map(shift).toList(growable: false),
+      children: node.children
+          .map((child) => _shiftIncrementalNode(child, delta))
+          .toList(growable: false),
     );
   }
 
