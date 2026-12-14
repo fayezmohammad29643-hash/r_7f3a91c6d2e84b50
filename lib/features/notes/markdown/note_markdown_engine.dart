@@ -3,6 +3,9 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../services/note_link_reference_codec.dart';
 import 'note_markdown_ast.dart';
+import 'editor/note_markdown_ast_reuse.dart';
+import 'editor/note_markdown_line_index.dart';
+import 'editor/note_markdown_reparse_planner.dart';
 import 'note_markdown_ast_metadata.dart';
 import 'note_markdown_safety.dart';
 
@@ -29,7 +32,7 @@ class NoteMarkdownEngine {
       depth: 0,
     );
     final anchoredBlocks = _attachAnchors(nodes, diagnostics, contentMd);
-    final blocks = NoteMarkdownAstMetadata.annotate(
+    var blocks = NoteMarkdownAstMetadata.annotate(
       contentMd,
       anchoredBlocks,
       previousSource: previousDocument?.source,
@@ -37,6 +40,26 @@ class NoteMarkdownEngine {
       previousEditRange: previousEditRange,
       insertedLength: insertedLength,
     );
+    if (previousDocument != null &&
+        previousEditRange != null &&
+        insertedLength != null) {
+      final plan = const NoteMarkdownReparsePlanner().plan(
+        before: NoteMarkdownStructuralIndex.build(previousDocument.source),
+        after: NoteMarkdownStructuralIndex.build(contentMd),
+        editRange: previousEditRange,
+        insertedLength: insertedLength,
+      );
+      blocks = NoteMarkdownAstReuse.reuseBlocks(
+        oldSource: previousDocument.source,
+        newSource: contentMd,
+        oldBlocks: previousDocument.blocks,
+        newBlocks: blocks,
+        editRange: previousEditRange,
+        insertedLength: insertedLength,
+        oldReparseRange: plan.oldRange,
+        allowSuffixReuse: plan.converged,
+      );
+    }
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
     final references = _extractReferences(blocks);
