@@ -198,4 +198,143 @@ void main() {
       expect(updated.text, replacement);
     },
   );
+
+  test(
+    'preserves a multi-line selection across different inline formats',
+    () {
+      const source = 'First **bold** line\\nsecond *italic* line\\nthird';
+      final start = source.indexOf('**');
+      final italicClose = source.indexOf('*', source.indexOf('italic') + 6);
+      final selection = TextSelection(baseOffset: start, extentOffset: italicClose + 1);
+      final result = project(source, selection);
+      final sourceValue = TextEditingValue(text: source, selection: selection);
+
+      expect(result.displayText, source);
+      expect(result.activeNodeIds, hasLength(2));
+      final displayValue = result.toDisplayValue(sourceValue);
+      expect(displayValue.selection, selection);
+      final roundTrip = result.toSourceValue(
+        previousSourceValue: sourceValue,
+        nextDisplayValue: displayValue,
+      );
+      expect(roundTrip.text, source);
+      expect(roundTrip.selection, selection);
+    },
+  );
+
+  test('deleting a multi-line selection removes complete formatted spans', () {
+    const source = 'قبل **مرحبا** وبعد\\nثم *نص* أخير';
+    final start = source.indexOf('**');
+    final italicClose = source.indexOf('*', source.indexOf('نص') + 2);
+    final selection = TextSelection(
+      baseOffset: start,
+      extentOffset: italicClose + 1,
+    );
+    final projection = project(source, selection);
+    final sourceValue = TextEditingValue(text: source, selection: selection);
+    final displayValue = projection.toDisplayValue(sourceValue);
+    final nextText = displayValue.text.replaceRange(
+      displayValue.selection.start,
+      displayValue.selection.end,
+      '',
+    );
+    final updated = projection.toSourceValue(
+      previousSourceValue: sourceValue,
+      nextDisplayValue: TextEditingValue(
+        text: nextText,
+        selection: TextSelection.collapsed(offset: displayValue.selection.start),
+      ),
+    );
+
+    expect(updated.text, 'قبل  أخير');
+    expect(updated.selection.extentOffset, 'قبل '.length);
+  });
+
+  test('replacing a multi-line selection keeps surrounding Markdown valid', () {
+    const source = 'قبل **مرحبا** وبعد\\nثم *نص* أخير';
+    final start = source.indexOf('**');
+    final italicClose = source.indexOf('*', source.indexOf('نص') + 2);
+    final selection = TextSelection(
+      baseOffset: start,
+      extentOffset: italicClose + 1,
+    );
+    final projection = project(source, selection);
+    final sourceValue = TextEditingValue(text: source, selection: selection);
+    final displayValue = projection.toDisplayValue(sourceValue);
+    final nextText = displayValue.text.replaceRange(
+      displayValue.selection.start,
+      displayValue.selection.end,
+      'بديل',
+    );
+    final updated = projection.toSourceValue(
+      previousSourceValue: sourceValue,
+      nextDisplayValue: TextEditingValue(
+        text: nextText,
+        selection: TextSelection.collapsed(
+          offset: displayValue.selection.start + 'بديل'.length,
+        ),
+      ),
+    );
+
+    expect(updated.text, 'قبل بديل أخير');
+    expect(updated.selection.extentOffset, 'قبل بديل'.length);
+  });
+
+  test('preserves Arabic IME composing ranges after hidden syntax', () {
+    const source = '**مرحبا** mixed English\\nsecond *سطر*';
+    final caret = source.indexOf('mixed') + 2;
+    final composing = TextRange(
+      start: source.indexOf('mixed') + 1,
+      end: source.indexOf('mixed') + 4,
+    );
+    final sourceValue = TextEditingValue(
+      text: source,
+      selection: TextSelection.collapsed(offset: caret),
+      composing: composing,
+    );
+    final projection = project(source, sourceValue.selection);
+    final displayValue = projection.toDisplayValue(sourceValue);
+
+    expect(displayValue.text, 'مرحبا mixed English\\nsecond سطر');
+    expect(displayValue.selection.extentOffset, displayValue.text.indexOf('mixed') + 2);
+    expect(displayValue.composing, TextRange(
+      start: displayValue.text.indexOf('mixed') + 1,
+      end: displayValue.text.indexOf('mixed') + 4,
+    ));
+
+    final roundTrip = projection.toSourceValue(
+      previousSourceValue: sourceValue,
+      nextDisplayValue: displayValue,
+    );
+    expect(roundTrip.selection, sourceValue.selection);
+    expect(roundTrip.composing, composing);
+    expect(roundTrip.text, source);
+  });
+
+  test('inserts text inside formatted Arabic without dropping delimiters', () {
+    const source = 'قبل **مرحبا** وبعد';
+    final caret = source.indexOf('مرحبا') + 2;
+    final projection = project(source, TextSelection.collapsed(offset: caret));
+    final display = projection.toDisplayValue(
+      TextEditingValue(
+        text: source,
+        selection: TextSelection.collapsed(offset: caret),
+      ),
+    );
+    final updatedDisplay = display.text.replaceRange(caret, caret, 'بك');
+    final updated = projection.toSourceValue(
+      previousSourceValue: TextEditingValue(
+        text: source,
+        selection: TextSelection.collapsed(offset: caret),
+      ),
+      nextDisplayValue: TextEditingValue(
+        text: updatedDisplay,
+        selection: TextSelection.collapsed(offset: caret + 2),
+      ),
+    );
+
+    expect(updated.text, 'قبل **مرحبا بك** وبعد');
+    expect(updated.selection.extentOffset, caret + 2);
+  });
+
 }

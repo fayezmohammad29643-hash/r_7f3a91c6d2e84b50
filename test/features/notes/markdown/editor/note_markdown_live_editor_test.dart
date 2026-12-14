@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
+import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
+import 'package:observant/features/notes/markdown/editor/note_markdown_decorations.dart';
 
 void main() {
   testWidgets(
@@ -168,4 +170,66 @@ void main() {
     expect(tester.widget<TextField>(field).controller, same(controller));
     expect(controller.selection.extentOffset, replacement.length);
   });
+
+  testWidgets(
+    'maps Arabic selection and IME composition through the live TextField',
+    (tester) async {
+      const source = '**مرحبا** mixed English\\nsecond *سطر*';
+      final document = const NoteMarkdownEngine().parse(source);
+      final decorations = NoteMarkdownDecorations.fromDocument(document);
+      final sourceCaret = source.indexOf('mixed') + 2;
+      final focusNode = FocusNode();
+      TextEditingValue? emitted;
+
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        focusNode.dispose();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NoteMarkdownLiveEditor(
+              source: source,
+              selection: TextSelection.collapsed(offset: sourceCaret),
+              focusNode: focusNode,
+              inputFormatters: const [],
+              document: document,
+              decorations: decorations,
+              onUndo: () {},
+              onRedo: () {},
+              onChanged: (value) => emitted = value,
+            ),
+          ),
+        ),
+      );
+
+      final field = find.byKey(
+        const ValueKey<String>('note-markdown-content-field'),
+      );
+      final controller = tester.widget<TextField>(field).controller!;
+      expect(controller.text, 'مرحبا mixed English\\nsecond سطر');
+
+      final displayStart = controller.text.indexOf('mixed') + 1;
+      final displayEnd = controller.text.indexOf('mixed') + 4;
+      controller.value = TextEditingValue(
+        text: controller.text,
+        selection: TextSelection.collapsed(offset: displayStart + 1),
+        composing: TextRange(start: displayStart, end: displayEnd),
+      );
+      await tester.pump();
+
+      expect(emitted, isNotNull);
+      expect(emitted!.text, source);
+      expect(emitted!.selection.extentOffset, source.indexOf('mixed') + 2);
+      expect(
+        emitted!.composing,
+        TextRange(
+          start: source.indexOf('mixed') + 1,
+          end: source.indexOf('mixed') + 4,
+        ),
+      );
+    },
+  );
+
 }

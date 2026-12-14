@@ -251,6 +251,52 @@ This paragraph contains **bold text** and *italic text*.
       },
     );
 
+    testWidgets(
+      'formatting toolbar is the final body row directly above the keyboard',
+      (tester) async {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.view.physicalSize = const Size(400, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.resetViewInsets();
+        await openEditor(tester);
+
+        final toolbar = find.byKey(
+          const ValueKey<String>('note-markdown-formatting-toolbar'),
+        );
+        expect(toolbar, findsNothing);
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold)).bottomNavigationBar,
+          isNull,
+        );
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+
+        final body = find.byKey(
+          const ValueKey<String>('note-markdown-editor-body'),
+        );
+        expect(body, findsOneWidget);
+        expect(toolbar, findsOneWidget);
+        expect(
+          find.ancestor(of: toolbar, matching: body),
+          findsOneWidget,
+        );
+
+        final column = tester.widget<Column>(body);
+        expect(column.children.last, isA<SafeArea>());
+        final bodyRect = tester.getRect(body);
+        final toolbarRect = tester.getRect(toolbar);
+        final keyboardTop = 800.0 - 300.0;
+        expect(toolbarRect.bottom, closeTo(bodyRect.bottom, 0.5));
+        expect(bodyRect.bottom, closeTo(keyboardTop, 1));
+        expect(toolbarRect.bottom, closeTo(keyboardTop, 1));
+        expect(toolbarRect.height, closeTo(48, 1));
+      },
+    );
+
     testWidgets('Arabic input resolves the editor direction to RTL', (
       tester,
     ) async {

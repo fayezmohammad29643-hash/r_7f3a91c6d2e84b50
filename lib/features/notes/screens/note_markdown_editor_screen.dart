@@ -1695,29 +1695,29 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                 ),
               )
             : Column(
+                key: const ValueKey<String>('note-markdown-editor-body'),
                 children: [
                   Expanded(child: _bodyView()),
                   if (!_saving && !_dirty && _saveError == null)
                     const SizedBox.shrink(
                       key: ValueKey<String>('note-markdown-autosave-idle'),
                     ),
+                  if (keyboardVisible)
+                    SafeArea(
+                      top: false,
+                      child: SizedBox(
+                        key: const ValueKey<String>(
+                          'note-markdown-formatting-toolbar',
+                        ),
+                        height: 48,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(children: _toolbar()),
+                        ),
+                      ),
+                    ),
                 ],
               ),
-        // Formatting controls are an input accessory, not a permanent
-        // footer. Scaffold moves this bar above the IME while it is visible;
-        // when the keyboard closes the toolbar disappears completely.
-        bottomNavigationBar: keyboardVisible && !_loading && _loadError == null
-            ? SafeArea(
-                top: false,
-                child: SizedBox(
-                  height: 48,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(children: _toolbar()),
-                  ),
-                ),
-              )
-            : null,
       ),
     );
   }
