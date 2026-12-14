@@ -16,8 +16,6 @@ class NoteMarkdownAstReuse {
     required List<NoteMarkdownNode> newBlocks,
     required NoteMarkdownSourceRange editRange,
     required int insertedLength,
-    required NoteMarkdownSourceRange oldReparseRange,
-    required bool allowSuffixReuse,
   }) {
     final newEditEnd = editRange.start + insertedLength;
     final editIsConsistent =
