@@ -80,7 +80,8 @@ void main() {
     });
 
     test('tracks lazy and indented list continuations across blank lines', () {
-      const source = '- first item\n\n  continuation paragraph\n'
+      const source =
+          '- first item\n\n  continuation paragraph\n'
           '  - nested item\n\n- sibling item\n\noutside';
       final index = NoteMarkdownStructuralIndex.build(source);
       expect(index.contexts[0].kind, NoteMarkdownLineKind.listItem);
@@ -110,7 +111,8 @@ void main() {
       expect(mathIndex.contexts[4].isContextDependent, isTrue);
       expect(mathIndex.requiresFullParse, isTrue);
 
-      const html = 'before\n\n<details>\n<summary>Title</summary>\n'
+      const html =
+          'before\n\n<details>\n<summary>Title</summary>\n'
           'body\n</details>\n\nafter';
       final htmlIndex = NoteMarkdownStructuralIndex.build(html);
       expect(htmlIndex.contexts[2].kind, NoteMarkdownLineKind.htmlBlock);
@@ -120,7 +122,8 @@ void main() {
     });
 
     test('marks tables and fenced code as requiring parser state', () {
-      const source = 'before\n\n| a | b |\n| - | - |\n\n'
+      const source =
+          'before\n\n| a | b |\n| - | - |\n\n'
           '```dart\nfinal value = 1;\n```\n\nafter';
       final index = NoteMarkdownStructuralIndex.build(source);
       expect(index.contexts[2].kind, NoteMarkdownLineKind.tableCandidate);
