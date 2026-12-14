@@ -101,7 +101,9 @@ class NoteMarkdownReparsePlanner {
       final nextOld = before.lineIndex.lines[oldNext];
       final nextNew = after.lineIndex.lines[newNext];
       if (nextOld.start + delta != nextNew.start ||
-          !_sameLine(before, oldNext, after, newNext)) {
+          !_sameLine(before, oldNext, after, newNext) ||
+          !_isIndependentStartBoundary(before, oldNext, nextOld.start) ||
+          !_isIndependentStartBoundary(after, newNext, nextNew.start)) {
         continue;
       }
 
