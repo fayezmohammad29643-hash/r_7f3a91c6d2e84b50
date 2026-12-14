@@ -200,28 +200,27 @@ void main() {
   );
 
   test('preserves a multi-line selection across different inline formats', () {
-      const source = 'First **bold** line\nsecond *italic* line\nthird';
-      final start = source.indexOf('**');
-      final italicClose = source.indexOf('*', source.indexOf('italic') + 6);
-      final selection = TextSelection(
-        baseOffset: start,
-        extentOffset: italicClose + 1,
-      );
-      final result = project(source, selection);
-      final sourceValue = TextEditingValue(text: source, selection: selection);
+    const source = 'First **bold** line\\nsecond *italic* line\\nthird';
+    final start = source.indexOf('**');
+    final italicClose = source.indexOf('*', source.indexOf('italic') + 6);
+    final selection = TextSelection(
+      baseOffset: start,
+      extentOffset: italicClose + 1,
+    );
+    final result = project(source, selection);
+    final sourceValue = TextEditingValue(text: source, selection: selection);
 
-      expect(result.displayText, source);
-      expect(result.activeNodeIds, hasLength(2));
-      final displayValue = result.toDisplayValue(sourceValue);
-      expect(displayValue.selection, selection);
-      final roundTrip = result.toSourceValue(
-        previousSourceValue: sourceValue,
-        nextDisplayValue: displayValue,
-      );
-      expect(roundTrip.text, source);
-      expect(roundTrip.selection, selection);
-    },
-  );
+    expect(result.displayText, source);
+    expect(result.activeNodeIds, hasLength(2));
+    final displayValue = result.toDisplayValue(sourceValue);
+    expect(displayValue.selection, selection);
+    final roundTrip = result.toSourceValue(
+      previousSourceValue: sourceValue,
+      nextDisplayValue: displayValue,
+    );
+    expect(roundTrip.text, source);
+    expect(roundTrip.selection, selection);
+  });
 
   test('deleting a multi-line selection removes complete formatted spans', () {
     const source = 'قبل **مرحبا** وبعد\nثم *نص* أخير';
