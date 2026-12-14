@@ -367,9 +367,15 @@ final answer = 42;
       description: 'shift reference source offsets in the untouched suffix',
     );
 
+    Iterable<NoteMarkdownNode> descendants(NoteMarkdownNode node) sync* {
+      yield node;
+      for (final child in node.children) {
+        yield* descendants(child);
+      }
+    }
+
     final finalLink = updated.blocks
-        .expand((block) => block.children)
-        .expand((node) => node.children)
+        .expand(descendants)
         .firstWhere((node) => node.destination == 'https://final.example');
     expect(
       int.parse(finalLink.attributes['referenceRangeStart']!),
