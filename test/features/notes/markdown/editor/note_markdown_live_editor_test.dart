@@ -228,7 +228,7 @@ void main() {
       );
       await tester.pump();
 
-      const expectedSource = '**مرحبا** مرحبا English\\nsecond *سطر*';
+      const expectedSource = '**مرحبا** مرحبا English\nsecond *سطر*';
       final composedWordStart = expectedSource.indexOf('مرحبا', 3);
       expect(emitted, isNotNull);
       expect(emitted!.text, expectedSource);
