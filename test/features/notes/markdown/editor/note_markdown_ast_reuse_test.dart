@@ -111,8 +111,8 @@ void main() {
       )!;
       final newStableText = findNode(
         newEmphasis.children,
-        (node) => node.type == NoteMarkdownNodeType.text &&
-            node.text == 'stable',
+        (node) =>
+            node.type == NoteMarkdownNodeType.text && node.text == 'stable',
       )!;
 
       expect(identical(oldEmphasis, newEmphasis), isFalse);
