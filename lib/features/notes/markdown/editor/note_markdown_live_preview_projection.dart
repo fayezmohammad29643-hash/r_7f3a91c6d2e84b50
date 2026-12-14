@@ -68,9 +68,8 @@ class NoteMarkdownLivePreviewProjection {
           // source number, while normalizing ')' to the renderer's '.' marker.
           // The replacement remains the same UTF-16 length, so position maps
           // keep exact source/display offsets.
-          final orderedMarker = RegExp(
-            r'^[ \t]*[0-9]{1,9}[.)](?=[ \t])',
-          ).firstMatch(raw);
+          final orderedMarker = RegExp(r'^[ \t]*[0-9]{1,9}[.)](?=[ \t])')
+              .firstMatch(raw);
           if (orderedMarker != null) {
             final punctuation = orderedMarker.end - 1;
             replacement = raw.replaceRange(
