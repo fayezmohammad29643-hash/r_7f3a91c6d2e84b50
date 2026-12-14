@@ -52,10 +52,7 @@ void main() {
       expect(emitted, isNotNull);
       expect(emitted!.text, updated);
       expect(emitted!.selection.extentOffset, updated.length);
-      expect(
-        tester.widget<TextField>(field).controller,
-        same(controller),
-      );
+      expect(tester.widget<TextField>(field).controller, same(controller));
       expect(undoCalls, 0);
       expect(redoCalls, 0);
     },
