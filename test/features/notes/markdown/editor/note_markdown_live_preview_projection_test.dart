@@ -198,5 +198,4 @@ void main() {
       expect(updated.text, replacement);
     },
   );
-
 }
