@@ -33,6 +33,23 @@ class NoteMarkdownReparsePlanner {
 
     final oldReparseStart = before.lineIndex.lineNumberAt(startOffset);
     final newReparseStart = after.lineIndex.lineNumberAt(startOffset);
+    final editIsConsistent =
+        insertedLength >= 0 &&
+        insertedLength <= newSource.length &&
+        oldSource.length - (oldEnd - oldStart) + insertedLength ==
+            newSource.length;
+    if (!editIsConsistent) {
+      return NoteMarkdownReparsePlan(
+        oldRange: NoteMarkdownSourceRange(startOffset, oldSource.length),
+        newRange: NoteMarkdownSourceRange(startOffset, newSource.length),
+        oldStartLine: oldReparseStart,
+        newStartLine: newReparseStart,
+        oldEndLine: before.lineIndex.lineCount - 1,
+        newEndLine: after.lineIndex.lineCount - 1,
+        converged: false,
+        examinedLinePairs: 0,
+      );
+    }
     final oldScanFrom = oldAffected.last + 1;
     var examined = 0;
 
