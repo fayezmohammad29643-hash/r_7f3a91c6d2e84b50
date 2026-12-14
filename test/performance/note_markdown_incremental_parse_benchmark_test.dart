@@ -58,7 +58,7 @@ void main() {
           '## Section $index\n\nParagraph $index contains stable Markdown text.',
     ).join('\n\n');
     final previous = engine.parse(source);
-    const target = 'Paragraph 090';
+    const target = 'Paragraph 90';
     final start = source.indexOf(target);
     const replacement = 'Updated paragraph 090 with a longer value';
     final updated = source.replaceRange(

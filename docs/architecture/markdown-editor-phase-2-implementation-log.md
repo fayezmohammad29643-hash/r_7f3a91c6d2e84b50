@@ -178,3 +178,18 @@ increment; no general latency or throughput improvement is claimed here.
 - Benchmark timings are observations tied to the CI runner and are not hard
   pass/fail latency thresholds. Device-level profiling remains necessary
   before making mobile performance claims.
+
+### Fuzz-discovered HTML block boundary hardening
+
+- Seeded fuzzing exposed a real convergence hazard: inserting an opening
+  Observant HTML details block at a candidate partial-parse boundary could
+  leave the closing tag outside the parsed window. The window parser then
+  omitted the full-document unclosed-toggle diagnostic and produced a
+  different trailing AST.
+- The incremental eligibility gate now forces an authoritative full parse
+  whenever details/table HTML tags occur in either source. These constructs
+  are extracted as complete source blocks and are not yet represented in the
+  line-context convergence model.
+- The parser benchmark fixture was corrected to target the actual generated
+  middle paragraph label. The benchmark remains a comparison harness and
+  does not assert an unmeasured speedup.

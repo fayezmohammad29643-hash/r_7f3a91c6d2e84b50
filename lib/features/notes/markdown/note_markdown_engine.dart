@@ -148,9 +148,14 @@ class NoteMarkdownEngine {
   ) {
     if (previous.diagnostics.isNotEmpty) return false;
     final globalConstructs = RegExp(
-      r'^\s{0,3}\[\^|^\s{0,3}\[[^\]]+\]:|'
-      r'\]\s*\[|^\s{0,3}\^[^\n]*$|\^\[',
+      // Observant HTML blocks are extracted as complete source constructs.
+      // A partial window cannot decide whether their closing tags lie beyond
+      // its boundary, so any occurrence keeps the authoritative full parse.
+      r'<\\s*/?\\s*(?:details|table)\\b|'
+      r'^\\s{0,3}\\[\\^|^\\s{0,3}\\[[^\\]]+\\]:|'
+      r'\\]\\s*\\[|^\\s{0,3}\\^[^\\n]*$|\\^\\[',
       multiLine: true,
+      caseSensitive: false,
     );
     if (globalConstructs.hasMatch(previous.source) ||
         globalConstructs.hasMatch(source)) {
