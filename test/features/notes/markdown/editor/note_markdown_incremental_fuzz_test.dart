@@ -1,7 +1,6 @@
 // Fixed seeds keep fuzz failures reproducible across local and CI runs.
 import 'dart:math';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
@@ -203,7 +202,7 @@ void main() {
         '- parent item\n  - nested child\n- sibling item',
         '> quoted line\n> continued quote',
         '~~~dart\nfinal value = 42;\n~~~',
-        '$$ \nx + y\n$$',
+        '\$\$ \nx + y\n\$\$',
         '<details>\n<summary>generated</summary>\nbody\n</details>',
         '[^note]: generated footnote\n\nreference [^note]',
         'مرحبا 👋\nنص عربي مع 👨‍👩‍👧‍👦',
@@ -303,8 +302,8 @@ void main() {
         replacement: '~~~\r\n\r\nTail',
       ),
       (
-        source: 'Intro\r\n\r\n$$\r\nx + y\r\n$$\r\n\r\nTail',
-        target: '$$',
+        source: 'Intro\r\n\r\n\$\$\r\nx + y\r\n\$\$\r\n\r\nTail',
+        target: '\$\$',
         replacement: '',
       ),
       (
