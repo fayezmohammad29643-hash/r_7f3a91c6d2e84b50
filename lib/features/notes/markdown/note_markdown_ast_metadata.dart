@@ -740,7 +740,14 @@ class NoteMarkdownAstMetadata {
 
     final prefix = source.substring(lineStart, range.start);
     final marker = RegExp(
-      r'^[ \t]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+
+      r'^[ \\t]*(?:[-+*]|[0-9]{1,9}[.)])[ \\t]+$',
+    ).firstMatch(prefix);
+    if (marker != null) {
+      add(lineStart + marker.start, lineStart + marker.end);
+    }
+  }
+
+  static void _addCodeFenceSyntax(
     String source,
     NoteMarkdownSourceRange range,
     void Function(int start, int end) add,
