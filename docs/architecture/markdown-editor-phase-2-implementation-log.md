@@ -54,3 +54,32 @@ test suite remains the required CI gate.
   planning infrastructure only: the document controller still invokes the
   full semantic parser. Partial parsing, AST splicing/reuse, and differential
   equivalence remain subsequent work.
+
+## Third increment: convergence-gated AST block reuse
+
+- The engine now builds the before/after structural indexes and invokes the
+  reparse planner when a previous document and exact edit metadata are
+  available.
+- After the authoritative full parse and metadata annotation, unchanged
+  top-level blocks outside the planned window are candidates for reuse.
+- A candidate is reused only when the mapped source slice and the complete
+  semantic tree (node fields, attributes, syntax ranges, anchor ranges, and
+  descendants) exactly match the freshly parsed block.
+- Prefix blocks retain their original object identity. Suffix blocks retain
+  their stable identity while all source, syntax, anchor, and descendant
+  ranges are shifted by the document-length delta.
+- Suffix reuse is disabled unless the planner proves structural convergence.
+  Inconsistent edit metadata disables all reuse. Unmatched or semantically
+  changed nodes always remain the fresh parser output.
+- Footnote validation, Mermaid diagnostics, and reference extraction run
+  against the final combined block list.
+
+### Correctness boundary
+
+This increment introduces verified AST block reuse, not yet partial parser
+execution. The Markdown parsers still parse the complete source on every edit;
+the full parse is intentionally retained as the semantic oracle while block
+reuse is validated. No parser-time or keystroke-latency improvement is claimed
+from this increment. A later increment can replace the full parse only after
+partial parsing is proven equivalent for cross-block constructs and global
+reference/footnote dependencies.
