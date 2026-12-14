@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
-import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_decorations.dart';
+import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
+import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
 
 void main() {
   testWidgets(
@@ -174,7 +174,7 @@ void main() {
   testWidgets(
     'maps Arabic selection and IME composition through the live TextField',
     (tester) async {
-      const source = '**مرحبا** mixed English\\nsecond *سطر*';
+      const source = '**مرحبا** mixed English\nsecond *سطر*';
       final document = const NoteMarkdownEngine().parse(source);
       final decorations = NoteMarkdownDecorations.fromDocument(document);
       final sourceCaret = source.indexOf('mixed') + 2;
@@ -208,7 +208,7 @@ void main() {
         const ValueKey<String>('note-markdown-content-field'),
       );
       final controller = tester.widget<TextField>(field).controller!;
-      expect(controller.text, 'مرحبا mixed English\\nsecond سطر');
+      expect(controller.text, 'مرحبا mixed English\nsecond سطر');
 
       final displayStart = controller.text.indexOf('mixed') + 1;
       final displayEnd = controller.text.indexOf('mixed') + 4;
