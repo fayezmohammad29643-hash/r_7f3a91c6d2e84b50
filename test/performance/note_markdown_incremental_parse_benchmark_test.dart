@@ -196,71 +196,67 @@ void main() {
     };
   }
 
-  test(
-    'reports a deterministic size, edit-position, edit-kind and fallback matrix',
-    () {
-      final reports = <Map<String, Object?>>[];
-      final sizes = <String, int>{
-        'small': 12,
-        'medium': 80,
-        'large': 360,
-        'complex': 100,
-      };
-      for (final entry in sizes.entries) {
-        final source = buildDocument(
-          entry.value,
-          complex: entry.key == 'complex',
-        );
-        for (final position in ['beginning', 'middle', 'end']) {
-          for (final editKind in ['inline', 'structural']) {
-            reports.add(
-              runCase(
-                size: entry.key,
-                source: source,
-                position: position,
-                editKind: editKind,
-                forcedFallback: entry.key == 'complex',
-              ),
-            );
-          }
+  test('reports a deterministic size, edit-position, edit-kind and fallback matrix', () {
+    final reports = <Map<String, Object?>>[];
+    final sizes = <String, int>{
+      'small': 12,
+      'medium': 80,
+      'large': 360,
+      'complex': 100,
+    };
+    for (final entry in sizes.entries) {
+      final source = buildDocument(
+        entry.value,
+        complex: entry.key == 'complex',
+      );
+      for (final position in ['beginning', 'middle', 'end']) {
+        for (final editKind in ['inline', 'structural']) {
+          reports.add(
+            runCase(
+              size: entry.key,
+              source: source,
+              position: position,
+              editKind: editKind,
+              forcedFallback: entry.key == 'complex',
+            ),
+          );
         }
       }
+    }
 
-      // A definition anywhere in the document intentionally exercises the
-      // conservative document-wide dependency guard, even when editing elsewhere.
-      final fallbackSource =
-          buildDocument(80) + '\n\n[^global]: shared definition';
-      reports.add(
-        runCase(
-          size: 'fallback-reference-heavy',
-          source: fallbackSource,
-          position: 'middle',
-          editKind: 'inline',
-          forcedFallback: true,
-        ),
-      );
+    // A definition anywhere in the document intentionally exercises the
+    // conservative document-wide dependency guard, even when editing elsewhere.
+    final fallbackSource =
+        buildDocument(80) + '\n\n[^global]: shared definition';
+    reports.add(
+      runCase(
+        size: 'fallback-reference-heavy',
+        source: fallbackSource,
+        position: 'middle',
+        editKind: 'inline',
+        forcedFallback: true,
+      ),
+    );
 
-      expect(reports, hasLength(25));
-      expect(
-        reports.every((item) => (item['source_utf16_units'] as int) > 0),
-        isTrue,
-      );
-      expect(
-        reports.where((item) => item['forced_fallback'] == true),
-        hasLength(7),
-      );
-      // Measurements are observations, never brittle wall-clock CI thresholds.
-      // ignore: avoid_print
-      print(
-        'MARKDOWN_PARSE_BENCHMARK_MATRIX ' +
-            jsonEncode({
-              'warmup_iterations': warmups,
-              'measured_iterations': samples,
-              'runtime':
-                  'Dart VM Stopwatch; runner-specific; no performance budget asserted',
-              'cases': reports,
-            }),
-      );
-    },
-  );
+    expect(reports, hasLength(25));
+    expect(
+      reports.every((item) => (item['source_utf16_units'] as int) > 0),
+      isTrue,
+    );
+    expect(
+      reports.where((item) => item['forced_fallback'] == true),
+      hasLength(7),
+    );
+    // Measurements are observations, never brittle wall-clock CI thresholds.
+    // ignore: avoid_print
+    print(
+      'MARKDOWN_PARSE_BENCHMARK_MATRIX ' +
+          jsonEncode({
+            'warmup_iterations': warmups,
+            'measured_iterations': samples,
+            'runtime': 'Dart VM Stopwatch; runner-specific; no performance budget asserted',
+            'cases': reports,
+          }),
+    );
+  });
 }
