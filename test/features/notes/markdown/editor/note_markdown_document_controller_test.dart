@@ -401,79 +401,85 @@ void main() {
       expect(controller.state.source, 'restored');
     });
 
-    test('keeps parsed document and revision synchronized across rapid edits', () {
-      final controller = NoteMarkdownDocumentController(source: 'start');
-      addTearDown(controller.dispose);
+    test(
+      'keeps parsed document and revision synchronized across rapid edits',
+      () {
+        final controller = NoteMarkdownDocumentController(source: 'start');
+        addTearDown(controller.dispose);
 
-      for (var index = 1; index <= 5; index++) {
-        final before = controller.state;
-        controller.apply(
-          NoteEditTransaction(
-            from: before.source.length,
-            to: before.source.length,
-            insert: ' $index',
-            expectedRevision: before.revision,
-          ),
-        );
-        expect(controller.state.revision, before.revision + 1);
+        for (var index = 1; index <= 5; index++) {
+          final before = controller.state;
+          controller.apply(
+            NoteEditTransaction(
+              from: before.source.length,
+              to: before.source.length,
+              insert: ' $index',
+              expectedRevision: before.revision,
+            ),
+          );
+          expect(controller.state.revision, before.revision + 1);
+          expect(controller.state.document.source, controller.state.source);
+          expect(
+            controller.state.source,
+            'start ${List.generate(index, (i) => i + 1).join(' ')}',
+          );
+        }
+
+        final revisionBeforeUndo = controller.state.revision;
+        expect(controller.undo(), isTrue);
+        expect(controller.state.revision, revisionBeforeUndo + 1);
         expect(controller.state.document.source, controller.state.source);
+        expect(controller.redo(), isTrue);
+        expect(controller.state.revision, revisionBeforeUndo + 2);
+        expect(controller.state.document.source, controller.state.source);
+
+        final revisionBeforeReset = controller.state.revision;
+        controller.reset('reloaded');
+        expect(controller.state.revision, revisionBeforeReset + 1);
+        expect(controller.state.document.source, 'reloaded');
+        expect(controller.state.source, 'reloaded');
+      },
+    );
+
+    test(
+      'discards a parse candidate if a newer revision commits reentrantly',
+      () {
+        late NoteMarkdownDocumentController controller;
+        final engine = _ReentrantMarkdownEngine();
+        controller = NoteMarkdownDocumentController(
+          source: 'base',
+          engine: engine,
+        );
+        addTearDown(controller.dispose);
+
+        engine.onParse = () {
+          controller.apply(
+            NoteEditTransaction(
+              from: 0,
+              to: 4,
+              insert: 'newer',
+              expectedRevision: controller.state.revision,
+            ),
+          );
+        };
+        engine.armed = true;
+
         expect(
-          controller.state.source,
-          'start ${List.generate(index, (i) => i + 1).join(' ')}',
-        );
-      }
-
-      final revisionBeforeUndo = controller.state.revision;
-      expect(controller.undo(), isTrue);
-      expect(controller.state.revision, revisionBeforeUndo + 1);
-      expect(controller.state.document.source, controller.state.source);
-      expect(controller.redo(), isTrue);
-      expect(controller.state.revision, revisionBeforeUndo + 2);
-      expect(controller.state.document.source, controller.state.source);
-
-      final revisionBeforeReset = controller.state.revision;
-      controller.reset('reloaded');
-      expect(controller.state.revision, revisionBeforeReset + 1);
-      expect(controller.state.document.source, 'reloaded');
-      expect(controller.state.source, 'reloaded');
-    });
-
-    test('discards a parse candidate if a newer revision commits reentrantly', () {
-      late NoteMarkdownDocumentController controller;
-      final engine = _ReentrantMarkdownEngine();
-      controller = NoteMarkdownDocumentController(
-        source: 'base',
-        engine: engine,
-      );
-      addTearDown(controller.dispose);
-
-      engine.onParse = () {
-        controller.apply(
-          NoteEditTransaction(
-            from: 0,
-            to: 4,
-            insert: 'newer',
-            expectedRevision: controller.state.revision,
+          () => controller.apply(
+            NoteEditTransaction(
+              from: 0,
+              to: 4,
+              insert: 'older',
+              expectedRevision: controller.state.revision,
+            ),
           ),
+          throwsStateError,
         );
-      };
-      engine.armed = true;
-
-      expect(
-        () => controller.apply(
-          NoteEditTransaction(
-            from: 0,
-            to: 4,
-            insert: 'older',
-            expectedRevision: controller.state.revision,
-          ),
-        ),
-        throwsStateError,
-      );
-      expect(controller.state.revision, 1);
-      expect(controller.state.source, 'newer');
-      expect(controller.state.document.source, 'newer');
-    });
+        expect(controller.state.revision, 1);
+        expect(controller.state.source, 'newer');
+        expect(controller.state.document.source, 'newer');
+      },
+    );
 
     test('expands edits that would split a combining grapheme', () {
       final controller = NoteMarkdownDocumentController(source: 'e\u0301x');
