@@ -110,10 +110,7 @@ void main() {
         insertedLength: 8,
       );
       expect(result.converged, isTrue);
-      expect(
-        result.oldRange.end,
-        greaterThan(before.indexOf('\nstable') + 1),
-      );
+      expect(result.oldRange.end, greaterThan(before.indexOf('\nstable') + 1));
       expect(
         NoteMarkdownStructuralIndex.build(before).requiresFullParse,
         isTrue,
