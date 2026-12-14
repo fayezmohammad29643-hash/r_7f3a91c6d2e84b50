@@ -334,9 +334,7 @@ void main() {
       },
     );
 
-    test(
-      'undo and redo restore selection, composition, and derived Markdown state',
-      () {
+    test('undo and redo restore selection, composition, and derived Markdown state', () {
         const source = 'A **bold** and *italic* text.';
         final initialSelection = TextSelection(
           baseOffset: 2,
@@ -387,9 +385,7 @@ void main() {
       },
     );
 
-    test(
-      'undo and redo traverse sequential typing, paste, and formatting transactions',
-      () {
+    test('undo and redo traverse sequential typing, paste, and formatting transactions', () {
         final controller = NoteMarkdownDocumentController(source: 'Start');
         addTearDown(controller.dispose);
 
