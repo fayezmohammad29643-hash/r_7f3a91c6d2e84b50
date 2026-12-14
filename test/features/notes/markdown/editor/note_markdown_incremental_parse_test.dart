@@ -143,7 +143,7 @@ void main() {
         replacement: 'updated quote continuation',
       ),
       (
-        source: 'Intro\n\n' + r'
+        source: 'Intro\n\n\u0024\u0024\nx + y\n\u0024\u0024\n\nTail',
         target: 'x + y',
         replacement: 'x + y + z',
       ),
