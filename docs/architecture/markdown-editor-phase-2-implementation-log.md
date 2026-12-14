@@ -156,3 +156,25 @@ edit sequence. Partial parsing remains eligibility-gated and retains the
 authoritative full-parse fallback for unsupported or uncertain cases. Fuzz
 coverage and repeatable performance benchmarking remain part of the seventh
 increment; no general latency or throughput improvement is claimed here.
+
+## Seventh increment: deterministic regression, fuzzing, and parser benchmarks
+
+- Added seeded edit fuzzing across three fixed seeds and 45 edits per seed
+  (135 sequential edits). Each generated edit is applied to the evolving
+  document, and the incremental result is compared against a fresh full parse.
+- Generated replacements cover headings, paragraphs, nested and ordered
+  lists, blockquotes, fenced-code markers, tables, thematic breaks, callouts,
+  HTML details markers, reference definitions/uses, Arabic, emoji, empty
+  lines, and malformed/intermediate Markdown states.
+- Added focused regression scenarios for deleting a fence delimiter, changing
+  quote continuation, changing nested-list indentation, and editing a global
+  reference definition. The same AST/reference/diagnostic fingerprint is used
+  as the full-parse oracle.
+- Added a repeatable parser microbenchmark with a fixed 180-section document,
+  one middle-of-document length-changing edit, four warmups, and twenty
+  measured iterations for each path. It records p50/p95 full and incremental
+  parse times, source/window UTF-16 sizes, convergence, top-level AST reuse,
+  and the incremental/full p50 ratio in CI logs.
+- Benchmark timings are observations tied to the CI runner and are not hard
+  pass/fail latency thresholds. Device-level profiling remains necessary
+  before making mobile performance claims.
