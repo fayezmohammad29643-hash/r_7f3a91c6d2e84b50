@@ -167,8 +167,11 @@ class NoteMarkdownReparsePlanner {
     }
     final line = index.lineIndex.lines[lineNumber];
     final context = index.contexts[lineNumber];
-    if (line.start != offset || context.isContextDependent) return false;
+    if (line.start != offset) return false;
+    // The beginning of the document always starts from the parser's root
+    // state, even when its first block is itself a container construct.
     if (lineNumber == 0) return true;
+    if (context.isContextDependent) return false;
     final previous = index.contexts[lineNumber - 1];
     return !previous.isContextDependent &&
         (previous.kind == NoteMarkdownLineKind.blank ||
