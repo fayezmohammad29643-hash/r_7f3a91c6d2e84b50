@@ -335,110 +335,108 @@ void main() {
     );
 
     test('undo and redo restore selection, composition, and derived Markdown state', () {
-        const source = 'A **bold** and *italic* text.';
-        final initialSelection = TextSelection(
-          baseOffset: 2,
-          extentOffset: 8,
-          affinity: TextAffinity.upstream,
-          isDirectional: true,
-        );
-        const initialComposing = TextRange(start: 2, end: 8);
-        final controller = NoteMarkdownDocumentController(
-          source: source,
-          selection: initialSelection,
-          composingRange: initialComposing,
-        );
-        addTearDown(controller.dispose);
+      const source = 'A **bold** and *italic* text.';
+      final initialSelection = TextSelection(
+        baseOffset: 2,
+        extentOffset: 8,
+        affinity: TextAffinity.upstream,
+        isDirectional: true,
+      );
+      const initialComposing = TextRange(start: 2, end: 8);
+      final controller = NoteMarkdownDocumentController(
+        source: source,
+        selection: initialSelection,
+        composingRange: initialComposing,
+      );
+      addTearDown(controller.dispose);
 
-        const edited = 'A **brighter** and *italic* text.';
-        final editedSelection = TextSelection.collapsed(
-          offset: edited.indexOf('brighter') + 'brighter'.length,
-        );
-        controller.applyTextEditingValue(
-          TextEditingValue(
-            text: edited,
-            selection: editedSelection,
-            composing: TextRange.empty,
-          ),
-        );
+      const edited = 'A **brighter** and *italic* text.';
+      final editedSelection = TextSelection.collapsed(
+        offset: edited.indexOf('brighter') + 'brighter'.length,
+      );
+      controller.applyTextEditingValue(
+        TextEditingValue(
+          text: edited,
+          selection: editedSelection,
+          composing: TextRange.empty,
+        ),
+      );
 
-        final editedDocument = controller.state.document;
-        final editedDecorations = controller.state.decorations;
-        expect(controller.state.source, edited);
-        expect(controller.state.document.source, edited);
+      final editedDocument = controller.state.document;
+      final editedDecorations = controller.state.decorations;
+      expect(controller.state.source, edited);
+      expect(controller.state.document.source, edited);
 
-        expect(controller.undo(), isTrue);
-        expect(controller.state.source, source);
-        expect(controller.state.document.source, source);
-        expect(controller.state.selection, initialSelection);
-        expect(controller.state.composingRange, initialComposing);
-        expect(controller.state.document, isNot(same(editedDocument)));
-        expect(controller.state.decorations, isNot(same(editedDecorations)));
-        expect(controller.state.positionMap.source, source);
+      expect(controller.undo(), isTrue);
+      expect(controller.state.source, source);
+      expect(controller.state.document.source, source);
+      expect(controller.state.selection, initialSelection);
+      expect(controller.state.composingRange, initialComposing);
+      expect(controller.state.document, isNot(same(editedDocument)));
+      expect(controller.state.decorations, isNot(same(editedDecorations)));
+      expect(controller.state.positionMap.source, source);
 
-        expect(controller.redo(), isTrue);
-        expect(controller.state.source, edited);
-        expect(controller.state.document.source, edited);
-        expect(controller.state.selection, editedSelection);
-        expect(controller.state.composingRange, TextRange.empty);
-        expect(controller.state.positionMap.source, edited);
-      },
-    );
+      expect(controller.redo(), isTrue);
+      expect(controller.state.source, edited);
+      expect(controller.state.document.source, edited);
+      expect(controller.state.selection, editedSelection);
+      expect(controller.state.composingRange, TextRange.empty);
+      expect(controller.state.positionMap.source, edited);
+    });
 
     test('undo and redo traverse sequential typing, paste, and formatting transactions', () {
-        final controller = NoteMarkdownDocumentController(source: 'Start');
-        addTearDown(controller.dispose);
+      final controller = NoteMarkdownDocumentController(source: 'Start');
+      addTearDown(controller.dispose);
 
-        controller.applyTextEditingValue(
-          const TextEditingValue(
-            text: 'Start typed',
-            selection: TextSelection.collapsed(offset: 11),
-          ),
-          origin: NoteEditOrigin.typing,
-        );
-        controller.apply(
-          NoteEditTransaction(
-            from: controller.state.source.length,
-            to: controller.state.source.length,
-            insert: '\n\nPasted',
-            selectionAfter: const TextSelection.collapsed(offset: 19),
-            origin: NoteEditOrigin.paste,
-            expectedRevision: controller.state.revision,
-            label: 'paste paragraph',
-          ),
-        );
-        final beforeFormatting = controller.state.source;
-        controller.apply(
-          NoteEditTransaction(
-            from: 6,
-            to: 11,
-            insert: '**typed**',
-            selectionAfter: const TextSelection.collapsed(offset: 15),
-            origin: NoteEditOrigin.formatting,
-            expectedRevision: controller.state.revision,
-            label: 'bold selection',
-          ),
-        );
-        final formatted = controller.state.source;
+      controller.applyTextEditingValue(
+        const TextEditingValue(
+          text: 'Start typed',
+          selection: TextSelection.collapsed(offset: 11),
+        ),
+        origin: NoteEditOrigin.typing,
+      );
+      controller.apply(
+        NoteEditTransaction(
+          from: controller.state.source.length,
+          to: controller.state.source.length,
+          insert: '\n\nPasted',
+          selectionAfter: const TextSelection.collapsed(offset: 19),
+          origin: NoteEditOrigin.paste,
+          expectedRevision: controller.state.revision,
+          label: 'paste paragraph',
+        ),
+      );
+      final beforeFormatting = controller.state.source;
+      controller.apply(
+        NoteEditTransaction(
+          from: 6,
+          to: 11,
+          insert: '**typed**',
+          selectionAfter: const TextSelection.collapsed(offset: 15),
+          origin: NoteEditOrigin.formatting,
+          expectedRevision: controller.state.revision,
+          label: 'bold selection',
+        ),
+      );
+      final formatted = controller.state.source;
 
-        expect(formatted, 'Start **typed**\n\nPasted');
-        expect(controller.undo(), isTrue);
-        expect(controller.state.source, beforeFormatting);
-        expect(controller.undo(), isTrue);
-        expect(controller.state.source, 'Start typed');
-        expect(controller.undo(), isTrue);
-        expect(controller.state.source, 'Start');
-        expect(controller.canUndo, isFalse);
+      expect(formatted, 'Start **typed**\n\nPasted');
+      expect(controller.undo(), isTrue);
+      expect(controller.state.source, beforeFormatting);
+      expect(controller.undo(), isTrue);
+      expect(controller.state.source, 'Start typed');
+      expect(controller.undo(), isTrue);
+      expect(controller.state.source, 'Start');
+      expect(controller.canUndo, isFalse);
 
-        expect(controller.redo(), isTrue);
-        expect(controller.state.source, 'Start typed');
-        expect(controller.redo(), isTrue);
-        expect(controller.state.source, beforeFormatting);
-        expect(controller.redo(), isTrue);
-        expect(controller.state.source, formatted);
-        expect(controller.canRedo, isFalse);
-      },
-    );
+      expect(controller.redo(), isTrue);
+      expect(controller.state.source, 'Start typed');
+      expect(controller.redo(), isTrue);
+      expect(controller.state.source, beforeFormatting);
+      expect(controller.redo(), isTrue);
+      expect(controller.state.source, formatted);
+      expect(controller.canRedo, isFalse);
+    });
 
     test('merges explicit post-edit invalidation ranges', () {
       final controller = NoteMarkdownDocumentController(source: 'abcdef');
