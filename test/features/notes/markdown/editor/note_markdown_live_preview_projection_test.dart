@@ -76,7 +76,7 @@ void main() {
       );
 
       expect(sourceValue.text, 'A **bright** word.');
-      expect(sourceValue.selection.extentOffset, 'A **bright'.length);
+      expect(sourceValue.selection.extentOffset, 'A **bright**'.length);
     },
   );
 

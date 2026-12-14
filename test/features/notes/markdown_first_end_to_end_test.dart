@@ -337,7 +337,7 @@ void main() {
             .controller,
         same(unifiedController),
       );
-      expect(unifiedController.text, journeyMarkdown);
+      expect(unifiedController.text, journeyDisplay);
       debugPrint(
         'PHASE10 E2E: unified source editor retained across caret movement',
       );
