@@ -106,16 +106,19 @@ class NoteMarkdownTableParser {
 
     final physicalRows = isHtml
         ? const <_LineSpan>[]
-        : _lines(source, tableRange)
-            .where((line) => line.range != separator)
-            .toList(growable: false);
+        : _lines(
+            source,
+            tableRange,
+          ).where((line) => line.range != separator).toList(growable: false);
     if (!isHtml && physicalRows.length != astRows.length) {
       return const NoteMarkdownTableParseResult.failure(
         NoteMarkdownTableParseFailure.unsupportedMultilineRow,
       );
     }
     if (!isHtml &&
-        physicalRows.any((line) => _splitRow(source, line.range).length != columns)) {
+        physicalRows.any(
+          (line) => _splitRow(source, line.range).length != columns,
+        )) {
       return const NoteMarkdownTableParseResult.failure(
         NoteMarkdownTableParseFailure.inconsistentColumnCount,
       );
