@@ -143,6 +143,7 @@ void main() {
     }
     final incrementalSamples = <int>[];
     final fullSamples = <int>[];
+    final metrics = NoteMarkdownParseMetrics();
     for (var i = 0; i < samples; i++) {
       final incrementalWatch = Stopwatch()..start();
       final result = engine.parse(
@@ -150,6 +151,7 @@ void main() {
         previousDocument: previous,
         previousEditRange: editRange,
         insertedLength: replacement.length,
+        metrics: metrics,
       );
       incrementalWatch.stop();
       expect(fingerprint(result), fingerprint(full));
@@ -174,9 +176,8 @@ void main() {
       'position': position,
       'edit_kind': editKind,
       'forced_fallback': forcedFallback,
-      'engine_path': forcedFallback
-          ? 'full_parse_fallback'
-          : 'incremental_window',
+      'engine_path': metrics.path,
+      'fallback_reason': metrics.fallbackReason,
       'source_utf16_units': source.length,
       'updated_utf16_units': updated.length,
       'old_top_level_nodes': previous.blocks.length,
@@ -186,18 +187,24 @@ void main() {
       'planned_parse_window_fraction': updated.isEmpty
           ? 0
           : (plan.newRange.end - plan.newRange.start) / updated.length,
-      'engine_parse_input_utf16_units': forcedFallback
-          ? updated.length
-          : plan.newRange.end - plan.newRange.start,
+      'semantic_parser_input_utf16_units':
+          metrics.semanticParserInputUtf16Units,
+      'source_span_parser_input_utf16_units':
+          metrics.sourceSpanParserInputUtf16Units,
+      'total_parser_input_utf16_units': metrics.totalParserInputUtf16Units,
+      'semantic_parser_invocations': metrics.semanticParserInvocations,
+      'source_span_parser_invocations': metrics.sourceSpanParserInvocations,
+      'semantic_parser_micros': metrics.semanticParserMicros,
+      'source_span_parser_micros': metrics.sourceSpanParserMicros,
+      'planning_micros': metrics.planningMicros,
       'engine_parse_input_fraction': updated.isEmpty
           ? 0
-          : (forcedFallback
-                    ? updated.length
-                    : plan.newRange.end - plan.newRange.start) /
-                updated.length,
+          : metrics.semanticParserInputUtf16Units / updated.length,
       'planner_converged': plan.converged,
       'planner_examined_line_pairs': plan.examinedLinePairs,
       'reused_top_level_nodes': reused,
+      'reused_recursive_nodes': metrics.reusedNodeCount,
+      'rebuilt_recursive_nodes': metrics.rebuiltNodeCount,
       'incremental_p50_ms': incrementalP50,
       'incremental_p95_ms': percentileMs(incrementalSamples, .95),
       'full_p50_ms': fullP50,
