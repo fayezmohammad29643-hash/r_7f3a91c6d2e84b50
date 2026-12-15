@@ -1118,6 +1118,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         documentController: _document,
         onDocumentChanged: _syncBodyFromDocument,
         onOpenReference: _openMarkdownReference,
+        openLinkSemanticsLabel: _rtl
+            ? 'فتح رابط Markdown'
+            : 'Open Markdown link',
       ),
     );
   }
