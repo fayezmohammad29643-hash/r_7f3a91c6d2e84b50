@@ -414,10 +414,14 @@ final answer = 42;
     expect(partialMetrics.path, 'partial');
     expect(partialMetrics.semanticParserInvocations, greaterThan(0));
     expect(partialMetrics.sourceSpanParserInvocations, greaterThan(0));
+    final fullMetrics = NoteMarkdownParseMetrics();
+    engine.parse(updated, metrics: fullMetrics);
     expect(
       partialMetrics.semanticParserInputUtf16Units,
-      lessThan(updated.length),
+      lessThan(fullMetrics.semanticParserInputUtf16Units),
     );
+    expect(partialMetrics.reusedNodeCount, greaterThan(0));
+    expect(partialMetrics.rebuiltNodeCount, greaterThan(0));
 
     const fallbackSource =
         'Intro\n\n<details>\n<summary>Title</summary>\nbody\n</details>\n\nTail';
@@ -441,7 +445,15 @@ final answer = 42;
     );
     expect(fallbackMetrics.path, 'full');
     expect(fallbackMetrics.fallbackReason, isNotEmpty);
-    expect(fallbackMetrics.semanticParserInputUtf16Units, greaterThan(0));
-    expect(fallbackMetrics.sourceSpanParserInputUtf16Units, greaterThan(0));
+    final expectedFullMetrics = NoteMarkdownParseMetrics();
+    engine.parse(fallbackUpdated, metrics: expectedFullMetrics);
+    expect(fallbackMetrics.semanticParserInputUtf16Units,
+        expectedFullMetrics.semanticParserInputUtf16Units);
+    expect(fallbackMetrics.sourceSpanParserInputUtf16Units,
+        expectedFullMetrics.sourceSpanParserInputUtf16Units);
+    expect(fallbackMetrics.semanticParserInvocations,
+        expectedFullMetrics.semanticParserInvocations);
+    expect(fallbackMetrics.sourceSpanParserInvocations,
+        expectedFullMetrics.sourceSpanParserInvocations);
   });
 }
