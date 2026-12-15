@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
+import 'package:observant/features/notes/markdown/editor/note_markdown_ast_reuse.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_decorations.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_live_preview_projection.dart';
@@ -88,6 +89,33 @@ void main() {
             (source.length * index ~/ 32).clamp(0, source.length).toInt(),
       );
 
+      final previous = engine.parse(source);
+      final editRange = NoteMarkdownSourceRange(
+        source.length ~/ 2,
+        source.length ~/ 2,
+      );
+      final edited = source.replaceRange(
+        editRange.start,
+        editRange.end,
+        'x',
+      );
+      final fullEdited = engine.parse(edited);
+      final astReuse = measure(
+        () => NoteMarkdownAstReuse.reuseBlocks(
+          oldSource: source,
+          newSource: edited,
+          oldBlocks: previous.blocks,
+          newBlocks: fullEdited.blocks,
+          editRange: editRange,
+          insertedLength: 1,
+        ),
+      );
+      final incremental = engine.parse(
+        edited,
+        previousDocument: previous,
+        previousEditRange: editRange,
+        insertedLength: 1,
+      );
       final parse = measure(() => engine.parse(source));
       final decorationBuild = measure(
         () => NoteMarkdownDecorations.fromDocument(document),
@@ -121,21 +149,6 @@ void main() {
         controller.dispose();
       });
 
-      final previous = engine.parse(source);
-      final edited = source.replaceRange(
-        source.length ~/ 2,
-        source.length ~/ 2,
-        'x',
-      );
-      final incremental = engine.parse(
-        edited,
-        previousDocument: previous,
-        previousEditRange: NoteMarkdownSourceRange(
-          source.length ~/ 2,
-          source.length ~/ 2,
-        ),
-        insertedLength: 1,
-      );
       final previousNodeIdentities = <NoteMarkdownNode>{};
       void collectPrevious(NoteMarkdownNode node) {
         previousNodeIdentities.add(node);
@@ -160,6 +173,7 @@ void main() {
       }
 
       Map<String, Object?> textSpanStats = {'status': 'not_measured'};
+      Map<String, Object?> widgetUpdateStats = {'status': 'not_measured'};
       if (entry.key != 'large') {
         final focusNode = FocusNode();
         addTearDown(focusNode.dispose);
@@ -181,6 +195,36 @@ void main() {
           ),
         );
         final editable = tester.widget<EditableText>(find.byType(EditableText));
+        var controllerNotifications = 0;
+        editable.controller.addListener(() => controllerNotifications++);
+        final widgetUpdateTimes = <int>[];
+        for (var index = 0; index < samples; index++) {
+          final watch = Stopwatch()..start();
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: NoteMarkdownLiveEditor(
+                  source: source,
+                  selection: selection,
+                  focusNode: focusNode,
+                  onUndo: () {},
+                  onRedo: () {},
+                  inputFormatters: const [],
+                  onChanged: (_) {},
+                  document: document,
+                  decorations: decorations,
+                ),
+              ),
+            ),
+          );
+          watch.stop();
+          widgetUpdateTimes.add(watch.elapsedMicroseconds);
+        }
+        widgetUpdateStats = {
+          ...stats(widgetUpdateTimes),
+          'measured_widget_updates': samples,
+          'controller_value_notifications': controllerNotifications,
+        };
         final context = tester.element(find.byType(EditableText));
         final spans = measure(() {
           editable.controller.buildTextSpan(
@@ -207,13 +251,17 @@ void main() {
         'decoration_count': decorations.values.length,
         'hidden_syntax_count': decorations.hiddenSyntaxRanges.length,
         'reused_ast_nodes_after_local_edit': reusedNodes,
+        'decoration_instances_rebuilt_per_revision': decorations.values.length,
+        'decoration_instances_reused': 0,
         'parse': stats(parse),
+        'ast_reuse': stats(astReuse),
         'decorations': stats(decorationBuild),
         'position_map_build': stats(positionMapBuild),
         'position_map_64_offset_roundtrips': stats(positionLookups),
         'projection': stats(projectionBuild),
         'document_update_parse_plus_derived_state': stats(controllerUpdate),
         'build_text_span': textSpanStats,
+        'unchanged_widget_update': widgetUpdateStats,
       });
     }
 
