@@ -16,6 +16,7 @@ class NoteMarkdownParseMetrics {
   String path = 'full';
   String fallbackReason = '';
   int planningMicros = 0;
+  int pipelineMicros = 0;
   int semanticParserInputUtf16Units = 0;
   int sourceSpanParserInputUtf16Units = 0;
   int semanticParserInvocations = 0;
@@ -28,10 +29,15 @@ class NoteMarkdownParseMetrics {
   int get totalParserInputUtf16Units =>
       semanticParserInputUtf16Units + sourceSpanParserInputUtf16Units;
 
+  int get derivedAndReconciliationMicros =>
+      (pipelineMicros - planningMicros - semanticParserMicros - sourceSpanParserMicros)
+          .clamp(0, pipelineMicros);
+
   void reset() {
     path = 'full';
     fallbackReason = '';
     planningMicros = 0;
+    pipelineMicros = 0;
     semanticParserInputUtf16Units = 0;
     sourceSpanParserInputUtf16Units = 0;
     semanticParserInvocations = 0;
@@ -87,6 +93,7 @@ class NoteMarkdownEngine {
     NoteMarkdownParseMetrics? metrics,
   }) {
     metrics?.reset();
+    final pipelineWatch = Stopwatch()..start();
     final planningWatch = Stopwatch()..start();
     if (previousDocument != null &&
         previousEditRange != null &&
@@ -159,6 +166,8 @@ class NoteMarkdownEngine {
         metrics?.recordReuse(previousDocument.blocks, blocks);
         _validateFootnotes(blocks, diagnostics);
         _addMermaidDiagnostics(blocks, diagnostics);
+        pipelineWatch.stop();
+        if (metrics != null) metrics.pipelineMicros = pipelineWatch.elapsedMicroseconds;
         return NoteMarkdownDocument(
           source: contentMd,
           blocks: blocks,
@@ -214,6 +223,8 @@ class NoteMarkdownEngine {
     }
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
+    pipelineWatch.stop();
+    if (metrics != null) metrics.pipelineMicros = pipelineWatch.elapsedMicroseconds;
     return NoteMarkdownDocument(
       source: contentMd,
       blocks: blocks,
