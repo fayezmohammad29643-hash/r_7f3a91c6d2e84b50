@@ -282,7 +282,6 @@ void main() {
   });
 }
 
-
 class _FailingMarkdownEngine extends NoteMarkdownEngine {
   bool failNextParse = false;
 
