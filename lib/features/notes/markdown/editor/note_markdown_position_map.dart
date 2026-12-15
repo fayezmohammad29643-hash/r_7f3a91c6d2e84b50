@@ -80,8 +80,9 @@ class NoteMarkdownPositionMap {
   final List<int> _removedBefore;
   final List<int> _displayStarts;
   late final List<int> _sourceGraphemeBoundaries = _graphemeBoundaries(source);
-  late final List<int> _displayGraphemeBoundaries =
-      _graphemeBoundaries(displayText);
+  late final List<int> _displayGraphemeBoundaries = _graphemeBoundaries(
+    displayText,
+  );
 
   int sourceToDisplay(
     int sourceOffset, {
