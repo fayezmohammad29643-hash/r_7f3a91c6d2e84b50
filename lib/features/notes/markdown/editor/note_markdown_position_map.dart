@@ -87,7 +87,12 @@ class NoteMarkdownPositionMap {
     int sourceOffset, {
     NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
   }) {
-    final safeOffset = _snap(source, _sourceGraphemeBoundaries, sourceOffset, bias);
+    final safeOffset = _snap(
+      source,
+      _sourceGraphemeBoundaries,
+      sourceOffset,
+      bias,
+    );
     var low = 0;
     var high = hiddenRanges.length;
     while (low < high) {
