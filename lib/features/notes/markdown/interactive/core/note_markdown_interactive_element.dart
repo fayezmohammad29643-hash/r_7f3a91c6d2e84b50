@@ -10,6 +10,7 @@ class NoteMarkdownInteractiveElement {
     required this.revision,
     required this.nodeType,
     required this.nodeStableId,
+    required this.nodeRange,
     required this.sourceRange,
     required this.sourceSnapshot,
   });
@@ -26,27 +27,47 @@ class NoteMarkdownInteractiveElement {
       );
     }
 
-    final range = node.range;
-    if (range.start < 0 ||
-        range.end < range.start ||
-        range.end > state.source.length) {
+    final nodeRange = node.range;
+    if (nodeRange.start < 0 ||
+        nodeRange.end < nodeRange.start ||
+        nodeRange.end > state.source.length) {
       throw RangeError(
         'The AST node source range is outside the current document.',
       );
     }
 
+    var sourceStart = nodeRange.start;
+    var sourceEnd = nodeRange.end;
+    for (final syntaxRange in node.syntaxRanges) {
+      if (syntaxRange.start < 0 ||
+          syntaxRange.end < syntaxRange.start ||
+          syntaxRange.end > state.source.length) {
+        throw RangeError(
+          'The AST syntax range is outside the current document.',
+        );
+      }
+      if (syntaxRange.start < sourceStart) sourceStart = syntaxRange.start;
+      if (syntaxRange.end > sourceEnd) sourceEnd = syntaxRange.end;
+    }
+    final sourceRange = NoteMarkdownSourceRange(sourceStart, sourceEnd);
+
     return NoteMarkdownInteractiveElement._(
       revision: state.revision,
       nodeType: node.type,
       nodeStableId: node.stableId,
-      sourceRange: range,
-      sourceSnapshot: state.source.substring(range.start, range.end),
+      nodeRange: nodeRange,
+      sourceRange: sourceRange,
+      sourceSnapshot: state.source.substring(sourceStart, sourceEnd),
     );
   }
 
   final int revision;
   final NoteMarkdownNodeType nodeType;
   final String nodeStableId;
+  /// AST semantic range, used to re-resolve the exact node.
+  final NoteMarkdownSourceRange nodeRange;
+
+  /// Editing range expanded to include the node's own syntax delimiters.
   final NoteMarkdownSourceRange sourceRange;
   final String sourceSnapshot;
 
