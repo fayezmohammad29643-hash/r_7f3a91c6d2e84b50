@@ -256,8 +256,8 @@ void main() {
     'keeps Toggle state through unified document edits, Decorations, undo and redo',
     (tester) async {
       const source =
-          '<details>\\n<summary>First</summary>\\n\\nFirst body.\\n\\n</details>\\n\\n'
-          '<details>\\n<summary>Second</summary>\\n\\nSecond body.\\n\\n</details>';
+          '<details>\n<summary>First</summary>\n\nFirst body.\n\n</details>\n\n'
+          '<details>\n<summary>Second</summary>\n\nSecond body.\n\n</details>';
       final controller = NoteMarkdownDocumentController(source: source);
       addTearDown(controller.dispose);
 
@@ -285,7 +285,7 @@ void main() {
       expect(find.text('Second body.'), findsOneWidget);
       expect(find.text('First body.'), findsNothing);
 
-      final prefixedSource = 'Intro before the toggles.\\n\\n' + source;
+      final prefixedSource = 'Intro before the toggles.\n\n' + source;
       controller.applyTextEditingValue(
         TextEditingValue(
           text: prefixedSource,

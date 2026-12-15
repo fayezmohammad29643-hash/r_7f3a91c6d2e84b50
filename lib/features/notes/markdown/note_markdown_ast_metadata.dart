@@ -171,7 +171,7 @@ class NoteMarkdownAstMetadata {
     final range = _clampRange(node.range, source.length);
     final raw = source.substring(range.start, range.end);
     final match = RegExp(
-      r'<details\\b[^>]*>',
+      r'<details\b[^>]*>',
       caseSensitive: false,
     ).firstMatch(raw);
     if (match == null) return null;
