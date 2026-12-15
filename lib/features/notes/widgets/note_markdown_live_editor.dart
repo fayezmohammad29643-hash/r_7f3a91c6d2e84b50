@@ -243,15 +243,22 @@ class _LivePreviewTextEditingController extends TextEditingController {
         continue;
       }
       final mapped = current.positionMap.sourceRangeToDisplay(
-        TextRange(start: decoration.range.start, end: decoration.range.end),
+        TextRange(
+          start: decoration.range.start,
+          end: decoration.range.end,
+        ),
         startBias: NoteMarkdownPositionBias.backward,
         endBias: NoteMarkdownPositionBias.forward,
       );
       final start = mapped.start.clamp(0, text.length).toInt();
       final end = mapped.end.clamp(0, text.length).toInt();
       if (end <= start) continue;
-      mappedDecorations.add(_MappedPreviewDecoration(decoration, start, end, order++));
-      boundaries..add(start)..add(end);
+      mappedDecorations.add(
+        _MappedPreviewDecoration(decoration, start, end, order++),
+      );
+      boundaries
+        ..add(start)
+        ..add(end);
     }
     mappedDecorations.sort((a, b) {
       final byStart = a.start.compareTo(b.start);
@@ -265,15 +272,21 @@ class _LivePreviewTextEditingController extends TextEditingController {
       final start = sorted[index];
       final end = sorted[index + 1];
       if (end <= start) continue;
-      while (nextDecoration < mappedDecorations.length && mappedDecorations[nextDecoration].start <= start) {
+      while (nextDecoration < mappedDecorations.length &&
+          mappedDecorations[nextDecoration].start <= start) {
         active.add(mappedDecorations[nextDecoration++]);
       }
       active.removeWhere((item) => item.end <= start);
-      final sourceOffset = current.positionMap.displayToSource(start, bias: NoteMarkdownPositionBias.forward);
+      final sourceOffset = current.positionMap.displayToSource(
+        start,
+        bias: NoteMarkdownPositionBias.forward,
+      );
       var segmentStyle = style ?? const TextStyle();
       for (final mappedDecoration in active) {
         final item = mappedDecoration.decoration;
-        if (item.range.start > sourceOffset || item.range.end <= sourceOffset) continue;
+        if (item.range.start > sourceOffset || item.range.end <= sourceOffset) {
+          continue;
+        }
         segmentStyle = segmentStyle.merge(switch (item.kind) {
           NoteMarkdownDecorationKind.strong => const TextStyle(
             fontWeight: FontWeight.bold,
@@ -325,7 +338,12 @@ class _LivePreviewTextEditingController extends TextEditingController {
 }
 
 class _MappedPreviewDecoration {
-  const _MappedPreviewDecoration(this.decoration, this.start, this.end, this.order);
+  const _MappedPreviewDecoration(
+    this.decoration,
+    this.start,
+    this.end,
+    this.order,
+  );
   final NoteMarkdownDecoration decoration;
   final int start;
   final int end;
