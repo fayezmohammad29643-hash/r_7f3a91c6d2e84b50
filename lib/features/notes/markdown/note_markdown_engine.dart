@@ -29,12 +29,14 @@ class NoteMarkdownParseMetrics {
   int get totalParserInputUtf16Units =>
       semanticParserInputUtf16Units + sourceSpanParserInputUtf16Units;
 
-  int get derivedAndReconciliationMicros =>
-      (pipelineMicros -
-              planningMicros -
-              semanticParserMicros -
-              sourceSpanParserMicros)
-          .clamp(0, pipelineMicros);
+  int get derivedAndReconciliationMicros {
+    final elapsed =
+        pipelineMicros -
+        planningMicros -
+        semanticParserMicros -
+        sourceSpanParserMicros;
+    return elapsed < 0 ? 0 : elapsed;
+  }
 
   void reset() {
     path = 'full';
