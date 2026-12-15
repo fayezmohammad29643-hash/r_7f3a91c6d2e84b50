@@ -96,9 +96,15 @@ class NoteMarkdownPositionMap {
       }
     }
     if (low < hiddenRanges.length && safeOffset >= hiddenRanges[low].start) {
-      return snapToGraphemeBoundary(displayText, _displayStarts[low], bias: bias);
+      return snapToGraphemeBoundary(
+        displayText,
+        _displayStarts[low],
+        bias: bias,
+      );
     }
-    final removed = low == 0 ? 0 : _removedBefore[low - 1] + hiddenRanges[low - 1].length;
+    final removed = low == 0
+        ? 0
+        : _removedBefore[low - 1] + hiddenRanges[low - 1].length;
     return snapToGraphemeBoundary(
       displayText,
       (safeOffset - removed).clamp(0, displayText.length).toInt(),
@@ -110,7 +116,11 @@ class NoteMarkdownPositionMap {
     int displayOffset, {
     NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
   }) {
-    final safeOffset = snapToGraphemeBoundary(displayText, displayOffset, bias: bias);
+    final safeOffset = snapToGraphemeBoundary(
+      displayText,
+      displayOffset,
+      bias: bias,
+    );
     var low = 0;
     var high = _displayStarts.length;
     while (low < high) {
