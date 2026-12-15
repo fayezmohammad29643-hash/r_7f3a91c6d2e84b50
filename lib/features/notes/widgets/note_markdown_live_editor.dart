@@ -34,6 +34,7 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
     this.documentController,
     this.onDocumentChanged,
     this.onOpenReference,
+    this.openLinkSemanticsLabel = 'Open Markdown link',
   });
 
   final String source;
@@ -50,6 +51,7 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
   final NoteMarkdownDocumentController? documentController;
   final VoidCallback? onDocumentChanged;
   final NoteMarkdownReferenceAction? onOpenReference;
+  final String openLinkSemanticsLabel;
 
   @override
   State<NoteMarkdownLiveEditor> createState() => _NoteMarkdownLiveEditorState();
@@ -299,7 +301,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
           child: Semantics(
             customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
-              CustomSemanticsAction(label: 'Open Markdown link'):
+              CustomSemanticsAction(label: widget.openLinkSemanticsLabel):
                   _activateSelectedReference,
             },
             child: TextField(
