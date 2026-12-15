@@ -84,7 +84,8 @@ void main() {
       final selection = TextSelection.collapsed(offset: 0);
       final offsets = List<int>.generate(
         32,
-        (index) => (source.length * index ~/ 32).clamp(0, source.length).toInt(),
+        (index) =>
+            (source.length * index ~/ 32).clamp(0, source.length).toInt(),
       );
 
       final parse = measure(() => engine.parse(source));
@@ -142,6 +143,7 @@ void main() {
           collectPrevious(child);
         }
       }
+
       for (final block in previous.blocks) {
         collectPrevious(block);
       }
@@ -152,6 +154,7 @@ void main() {
           countReused(child);
         }
       }
+
       for (final block in incremental.blocks) {
         countReused(block);
       }
@@ -177,9 +180,7 @@ void main() {
             ),
           ),
         );
-        final editable = tester.widget<EditableText>(
-          find.byType(EditableText),
-        );
+        final editable = tester.widget<EditableText>(find.byType(EditableText));
         final context = tester.element(find.byType(EditableText));
         final spans = measure(() {
           editable.controller.buildTextSpan(
