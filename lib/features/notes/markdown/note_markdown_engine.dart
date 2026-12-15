@@ -9,6 +9,66 @@ import 'note_markdown_ast.dart';
 import 'note_markdown_ast_metadata.dart';
 import 'note_markdown_safety.dart';
 
+/// Optional, content-free instrumentation for parser verification and benchmarks.
+/// Counters are recorded at each concrete parser invocation, including nested
+/// Observant blocks. UTF-16 lengths use Dart String.length.
+class NoteMarkdownParseMetrics {
+  String path = 'full';
+  String fallbackReason = '';
+  int planningMicros = 0;
+  int semanticParserInputUtf16Units = 0;
+  int sourceSpanParserInputUtf16Units = 0;
+  int semanticParserInvocations = 0;
+  int sourceSpanParserInvocations = 0;
+  int semanticParserMicros = 0;
+  int sourceSpanParserMicros = 0;
+  int reusedNodeCount = 0;
+  int rebuiltNodeCount = 0;
+
+  int get totalParserInputUtf16Units =>
+      semanticParserInputUtf16Units + sourceSpanParserInputUtf16Units;
+
+  void reset() {
+    path = 'full';
+    fallbackReason = '';
+    planningMicros = 0;
+    semanticParserInputUtf16Units = 0;
+    sourceSpanParserInputUtf16Units = 0;
+    semanticParserInvocations = 0;
+    sourceSpanParserInvocations = 0;
+    semanticParserMicros = 0;
+    sourceSpanParserMicros = 0;
+    reusedNodeCount = 0;
+    rebuiltNodeCount = 0;
+  }
+
+  void recordReuse(
+    List<NoteMarkdownNode> previous,
+    List<NoteMarkdownNode> current,
+  ) {
+    final oldNodes = Set<NoteMarkdownNode>.identity();
+    void index(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        oldNodes.add(node);
+        index(node.children);
+      }
+    }
+    var currentCount = 0;
+    var reused = 0;
+    void count(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        currentCount++;
+        if (oldNodes.contains(node)) reused++;
+        count(node.children);
+      }
+    }
+    index(previous);
+    count(current);
+    reusedNodeCount = reused;
+    rebuiltNodeCount = currentCount - reused;
+  }
+}
+
 /// Parses Observant Markdown into one ephemeral AST.
 ///
 /// CommonMark/GFM parsing, Observant extension normalization and reference
@@ -22,7 +82,10 @@ class NoteMarkdownEngine {
     NoteMarkdownDocument? previousDocument,
     NoteMarkdownSourceRange? previousEditRange,
     int? insertedLength,
+    NoteMarkdownParseMetrics? metrics,
   }) {
+    metrics?.reset();
+    final planningWatch = Stopwatch()..start();
     if (previousDocument != null &&
         previousEditRange != null &&
         insertedLength != null) {
@@ -34,6 +97,8 @@ class NoteMarkdownEngine {
         editRange: previousEditRange,
         insertedLength: insertedLength,
       );
+      planningWatch.stop();
+      if (metrics != null) metrics.planningMicros += planningWatch.elapsedMicroseconds;
       // Container continuation, multiline math/HTML, tables and fenced code
       // need parser state that this line scanner cannot serialize safely.
       // Keep those documents on the authoritative full-parse path.
@@ -52,7 +117,9 @@ class NoteMarkdownEngine {
           rootSource: contentMd,
           diagnostics: diagnostics,
           depth: 0,
+          metrics: metrics,
         );
+        if (metrics != null) metrics.path = 'partial';
         final windowBlocks = _attachAnchors(parsed, diagnostics, contentMd);
         final merged = <NoteMarkdownNode>[
           ...previousDocument.blocks.where(
@@ -85,6 +152,7 @@ class NoteMarkdownEngine {
           editRange: previousEditRange,
           insertedLength: insertedLength,
         );
+        metrics?.recordReuse(previousDocument.blocks, blocks);
         _validateFootnotes(blocks, diagnostics);
         _addMermaidDiagnostics(blocks, diagnostics);
         return NoteMarkdownDocument(
@@ -93,7 +161,16 @@ class NoteMarkdownEngine {
           references: _extractReferences(blocks),
           diagnostics: diagnostics,
         );
+      } else if (metrics != null) {
+        metrics.fallbackReason = previousDocument.diagnostics.isNotEmpty
+            ? 'previous_document_has_diagnostics'
+            : !plan.boundariesVerified
+            ? 'unverified_parse_boundaries'
+            : 'incremental_window_ineligible';
       }
+    } else {
+      planningWatch.stop();
+      if (metrics != null) metrics.planningMicros += planningWatch.elapsedMicroseconds;
     }
 
     final diagnostics = <NoteMarkdownDiagnostic>[];
@@ -103,6 +180,7 @@ class NoteMarkdownEngine {
       rootSource: contentMd,
       diagnostics: diagnostics,
       depth: 0,
+      metrics: metrics,
     );
     final anchoredBlocks = _attachAnchors(nodes, diagnostics, contentMd);
     var blocks = NoteMarkdownAstMetadata.annotate(
@@ -124,6 +202,9 @@ class NoteMarkdownEngine {
         editRange: previousEditRange,
         insertedLength: insertedLength,
       );
+      metrics?.recordReuse(previousDocument.blocks, blocks);
+    } else if (metrics != null) {
+      metrics.recordReuse(const [], blocks);
     }
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
@@ -214,6 +295,7 @@ class NoteMarkdownEngine {
     required String rootSource,
     required List<NoteMarkdownDiagnostic> diagnostics,
     required int depth,
+    NoteMarkdownParseMetrics? metrics,
   }) {
     if (depth > 12) {
       diagnostics.add(
@@ -241,7 +323,14 @@ class NoteMarkdownEngine {
         extensionSet: md.ExtensionSet.gitHubFlavored,
         encodeHtml: false,
       );
+      final semanticWatch = Stopwatch()..start();
       parsed = document.parse(prepared.text);
+      semanticWatch.stop();
+      if (metrics != null) {
+        metrics.semanticParserInvocations++;
+        metrics.semanticParserInputUtf16Units += prepared.text.length;
+        metrics.semanticParserMicros += semanticWatch.elapsedMicroseconds;
+      }
       final sourceDocument = source_md.Markdown(
         enableFencedBlockquote: false,
         enableEmoji: false,
@@ -251,7 +340,14 @@ class NoteMarkdownEngine {
         enableFootnote: false,
         enableTaskList: true,
       );
+      final sourceSpanWatch = Stopwatch()..start();
       sourceParsed = sourceDocument.parse(prepared.text);
+      sourceSpanWatch.stop();
+      if (metrics != null) {
+        metrics.sourceSpanParserInvocations++;
+        metrics.sourceSpanParserInputUtf16Units += prepared.text.length;
+        metrics.sourceSpanParserMicros += sourceSpanWatch.elapsedMicroseconds;
+      }
     } catch (_) {
       diagnostics.add(
         NoteMarkdownDiagnostic(
@@ -285,6 +381,7 @@ class NoteMarkdownEngine {
                   rootSource: rootSource,
                   diagnostics: diagnostics,
                   depth: depth + 1,
+                  metrics: metrics,
                 );
           blocks.add(
             NoteMarkdownNode(
@@ -323,6 +420,7 @@ class NoteMarkdownEngine {
                   rootSource: rootSource,
                   diagnostics: diagnostics,
                   depth: depth + 1,
+                  metrics: metrics,
                 )
               : const <NoteMarkdownNode>[];
           blocks.add(
