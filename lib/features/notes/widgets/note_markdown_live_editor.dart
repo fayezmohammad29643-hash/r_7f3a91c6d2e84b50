@@ -154,8 +154,8 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             previousSourceValue: _sourceValue,
             nextDisplayValue: _controller.value,
           );
-    final tableSerializedValue =
-        _tableController?.serializeCellTextEditingValue(
+    final tableSerializedValue = _tableController
+        ?.serializeCellTextEditingValue(
           previousValue: _sourceValue,
           nextValue: nextSourceValue,
         );
