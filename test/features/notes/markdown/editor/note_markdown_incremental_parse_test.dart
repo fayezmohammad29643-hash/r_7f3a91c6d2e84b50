@@ -432,7 +432,10 @@ final answer = 42;
     engine.parse(
       fallbackUpdated,
       previousDocument: fallbackBefore,
-      previousEditRange: NoteMarkdownSourceRange(fallbackStart, fallbackStart + 4),
+      previousEditRange: NoteMarkdownSourceRange(
+        fallbackStart,
+        fallbackStart + 4,
+      ),
       insertedLength: 'updated body'.length,
       metrics: fallbackMetrics,
     );
