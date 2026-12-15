@@ -304,7 +304,8 @@ void main() {
         TextEditingValue(
           text: editedSource,
           selection: TextSelection.collapsed(
-            offset: editedSource.indexOf('Second body edited.') +
+            offset:
+                editedSource.indexOf('Second body edited.') +
                 'Second body edited.'.length,
           ),
         ),
