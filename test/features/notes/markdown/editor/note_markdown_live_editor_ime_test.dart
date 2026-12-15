@@ -101,7 +101,7 @@ void main() {
 
       expect(document.state.source, secondText);
       expect(document.state.composingRange, secondComposition);
-      expect(document.state.source, '**boمرحبالd**');
+      expect(document.state.source, '**boمرحباًld**');
 
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
