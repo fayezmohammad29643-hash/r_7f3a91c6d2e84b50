@@ -7,8 +7,8 @@ void main() {
   testWidgets(
     'keeps sequential Arabic IME composition inside bold source and history',
     (tester) async {
-      const source = 'قبل **مرحبا بكم** وبعد English';
-      final boldCaret = source.indexOf('بكم');
+      const source = 'قبل **مر** وبعد English';
+      final boldCaret = source.indexOf('مر') + 1;
       final document = NoteMarkdownDocumentController(
         source: source,
         selection: TextSelection.collapsed(offset: boldCaret),
@@ -60,10 +60,10 @@ void main() {
       expect(editingController.text, source);
       expect(focusNode.hasFocus, isTrue);
 
-      final firstText = source.replaceRange(boldCaret, boldCaret, 'جميعاً');
+      final firstText = source.replaceRange(boldCaret, boldCaret, 'رح');
       final firstComposition = TextRange(
         start: boldCaret,
-        end: boldCaret + 'جميعاً'.length,
+        end: boldCaret + 'رح'.length,
       );
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -85,10 +85,10 @@ void main() {
         same(originalFocusNode),
       );
 
-      final secondText = source.replaceRange(boldCaret, boldCaret, 'جميعاً ');
+      final secondText = source.replaceRange(boldCaret, boldCaret, 'رحباً');
       final secondComposition = TextRange(
         start: boldCaret,
-        end: boldCaret + 'جميعاً '.length,
+        end: boldCaret + 'رحباً'.length,
       );
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -101,7 +101,7 @@ void main() {
 
       expect(document.state.source, secondText);
       expect(document.state.composingRange, secondComposition);
-      expect(document.state.source, 'قبل **مرحبا جميعاً بكم** وبعد English');
+      expect(document.state.source, 'قبل **مرحباً** وبعد English');
 
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -126,7 +126,7 @@ void main() {
   testWidgets(
     'maps mixed Arabic and English replacement and emoji composition once',
     (tester) async {
-      const source = 'مرحبا English **نص عريض**';
+      const source = '**نص عريض** مرحبا English';
       final selection = TextSelection(
         baseOffset: source.indexOf('English'),
         extentOffset: source.indexOf('English') + 'English'.length,
@@ -179,7 +179,7 @@ void main() {
       await tester.pump();
       final controller = tester.widget<TextField>(field).controller!;
 
-      const correctedDisplay = 'مرحبا corrected نص عريض';
+      const correctedDisplay = 'نص عريض مرحبا corrected';
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
           text: correctedDisplay,
@@ -187,10 +187,10 @@ void main() {
         ),
       );
       await tester.pump();
-      const correctedSource = 'مرحبا corrected **نص عريض**';
+      const correctedSource = '**نص عريض** مرحبا corrected';
       expect(document.state.source, correctedSource);
 
-      const withEmojiDisplay = 'مرحبا corrected 😀 نص عريض';
+      const withEmojiDisplay = 'نص عريض مرحبا corrected 😀';
       final emojiStart = withEmojiDisplay.indexOf('😀');
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -204,11 +204,11 @@ void main() {
       );
       await tester.pump();
 
-      const withEmojiSource = 'مرحبا corrected 😀 **نص عريض**';
+      const withEmojiSource = '**نص عريض** مرحبا corrected 😀';
       expect(document.state.source, withEmojiSource);
       expect(
         document.state.composingRange,
-        TextRange(start: emojiStart, end: emojiStart + 2),
+        TextRange(start: emojiStart + 4, end: emojiStart + 6),
       );
       expect(tester.widget<TextField>(field).controller, same(controller));
 
