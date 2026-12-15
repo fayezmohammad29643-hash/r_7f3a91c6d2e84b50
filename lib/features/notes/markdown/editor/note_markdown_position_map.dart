@@ -99,19 +99,21 @@ class NoteMarkdownPositionMap {
       }
     }
     if (low < hiddenRanges.length && safeOffset >= hiddenRanges[low].start) {
-      return snapToGraphemeBoundary(
+      return _snap(
         displayText,
+        _displayGraphemeBoundaries,
         _displayStarts[low],
-        bias: bias,
+        bias,
       );
     }
     final removed = low == 0
         ? 0
         : _removedBefore[low - 1] + hiddenRanges[low - 1].length;
-    return snapToGraphemeBoundary(
+    return _snap(
       displayText,
+      _displayGraphemeBoundaries,
       (safeOffset - removed).clamp(0, displayText.length).toInt(),
-      bias: bias,
+      bias,
     );
   }
 
@@ -119,10 +121,11 @@ class NoteMarkdownPositionMap {
     int displayOffset, {
     NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
   }) {
-    final safeOffset = snapToGraphemeBoundary(
+    final safeOffset = _snap(
       displayText,
+      _displayGraphemeBoundaries,
       displayOffset,
-      bias: bias,
+      bias,
     );
     var low = 0;
     var high = _displayStarts.length;
