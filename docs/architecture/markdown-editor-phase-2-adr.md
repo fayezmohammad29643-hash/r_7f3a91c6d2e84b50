@@ -115,3 +115,10 @@ The reason is compatibility and reversibility: it improves the measured common c
 - The current parser changes or custom syntax requirements make isolated-window parsing too fallback-heavy to justify its maintenance cost.
 
 Any reconsideration must include a side-by-side prototype, correctness parity evidence, workload-representative benchmark results, and migration/maintenance analysis. Until then, retain this ADR's selected approach and conservative fallback policy.
+
+
+## Phase 2.8 verification closure
+
+The benchmark's former `engine_parse_input_utf16_units` field was inferred from the scenario's forced-fallback label and planned parse window. It was not a direct observation of parser calls. Phase 2.8 replaces that inference with opt-in counters at the concrete semantic and source-span parser boundaries. Every call, including nested parser calls and calls that throw, contributes its actual Dart UTF-16 input length and elapsed time.
+
+The report distinguishes planner/index work, each parser's input and time, and derived/reconciliation work. It also measures recursive AST object-identity retention against the previous document. This is not a heap measurement. The 25-case benchmark continues to compare each incremental result with a fresh full parse and intentionally avoids runner-dependent timing gates. The implementation log records the instrumentation and its measurement limits.
