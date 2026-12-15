@@ -128,7 +128,10 @@ void main() {
       final result = NoteMarkdownInteractiveHelpers.commit(
         controller: controller,
         session: session,
-        range: NoteMarkdownSourceRange(node.range.start - 1, node.range.end),
+        range: NoteMarkdownSourceRange(
+          session.element.sourceRange.start - 1,
+          node.range.end,
+        ),
         replacement: 'invalid',
       );
 
