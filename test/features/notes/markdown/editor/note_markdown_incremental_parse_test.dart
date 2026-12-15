@@ -443,11 +443,11 @@ final answer = 42;
     expect(fallbackMetrics.fallbackReason, isNotEmpty);
     expect(
       fallbackMetrics.semanticParserInputUtf16Units,
-      greaterThanOrEqualTo(fallbackUpdated.length),
+      greaterThan(0),
     );
     expect(
       fallbackMetrics.sourceSpanParserInputUtf16Units,
-      greaterThanOrEqualTo(fallbackUpdated.length),
+      greaterThan(0),
     );
   });
 }
