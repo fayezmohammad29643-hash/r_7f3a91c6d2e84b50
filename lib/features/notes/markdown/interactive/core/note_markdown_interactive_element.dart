@@ -64,6 +64,7 @@ class NoteMarkdownInteractiveElement {
   final int revision;
   final NoteMarkdownNodeType nodeType;
   final String nodeStableId;
+
   /// AST semantic range, used to re-resolve the exact node.
   final NoteMarkdownSourceRange nodeRange;
 
