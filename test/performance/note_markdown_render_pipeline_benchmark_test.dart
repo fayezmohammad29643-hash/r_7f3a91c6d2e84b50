@@ -94,11 +94,7 @@ void main() {
         source.length ~/ 2,
         source.length ~/ 2,
       );
-      final edited = source.replaceRange(
-        editRange.start,
-        editRange.end,
-        'x',
-      );
+      final edited = source.replaceRange(editRange.start, editRange.end, 'x');
       final fullEdited = engine.parse(edited);
       final astReuse = measure(
         () => NoteMarkdownAstReuse.reuseBlocks(
