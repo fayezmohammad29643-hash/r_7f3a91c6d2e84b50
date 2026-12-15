@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../editor/note_markdown_document_controller.dart';
 import '../../note_markdown_ast.dart';
