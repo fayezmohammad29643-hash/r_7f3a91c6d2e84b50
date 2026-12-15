@@ -61,8 +61,7 @@ class NoteMarkdownPositionMap {
     this.displayText,
     this._removedBefore,
     this._displayStarts,
-  ) : _sourceGraphemeBoundaries = _graphemeBoundaries(source),
-      _displayGraphemeBoundaries = _graphemeBoundaries(displayText);
+  );
 
   factory NoteMarkdownPositionMap.fromDocument(
     NoteMarkdownDocument document,
@@ -80,8 +79,9 @@ class NoteMarkdownPositionMap {
   final String displayText;
   final List<int> _removedBefore;
   final List<int> _displayStarts;
-  final List<int> _sourceGraphemeBoundaries;
-  final List<int> _displayGraphemeBoundaries;
+  late final List<int> _sourceGraphemeBoundaries = _graphemeBoundaries(source);
+  late final List<int> _displayGraphemeBoundaries =
+      _graphemeBoundaries(displayText);
 
   int sourceToDisplay(
     int sourceOffset, {
