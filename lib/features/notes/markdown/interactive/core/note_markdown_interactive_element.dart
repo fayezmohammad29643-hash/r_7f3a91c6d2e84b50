@@ -21,14 +21,18 @@ class NoteMarkdownInteractiveElement {
     final matches = <NoteMarkdownNode>[];
     _collectIdentityMatches(state.document.blocks, node, matches);
     if (matches.length != 1) {
-      throw StateError('The AST node is not a unique member of the current document.');
+      throw StateError(
+        'The AST node is not a unique member of the current document.',
+      );
     }
 
     final range = node.range;
     if (range.start < 0 ||
         range.end < range.start ||
         range.end > state.source.length) {
-      throw RangeError('The AST node source range is outside the current document.');
+      throw RangeError(
+        'The AST node source range is outside the current document.',
+      );
     }
 
     return NoteMarkdownInteractiveElement._(
