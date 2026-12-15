@@ -673,4 +673,62 @@ The focused tests cover:
 
 ### 16.5 Boundary to Responsibility 1.2
 
-This package establishes the read-side table model and source map only. It does not claim that a table is editable. Responsibility 1.2 must build the editable table surface and operations on this mapping, open a fresh revision-bound session through NoteMarkdownInteractiveHelpers, and apply every change through the document controller's NoteEditTransaction path. Responsibility 1.3 remains responsible for source serialization, undo/redo, and save/reopen regression.
+This package establishes the read-side table model and source map. Responsibility 1.2 now builds the editable table surface and operations on this mapping, opens fresh revision-bound sessions through NoteMarkdownInteractiveHelpers, and applies structural changes through the document controller's NoteEditTransaction path. Responsibility 1.3 remains responsible for comprehensive source-serialization fidelity, undo/redo regression, and save/reopen verification.
+
+
+## 17. Responsibility 1.2 — Editable Table UI and Operations
+
+- **Status:** Implemented; formatting, full-app analysis, and the complete Flutter test suite pass in the branch validation workflow.
+- **Integration contract:** The table surface is part of NoteMarkdownLiveEditor. It does not create a second Markdown editor or a TextField per cell. The document-wide source TextField remains the only keyboard, selection, IME, and text-entry surface.
+- **Visibility:** Each mapped table initially shows a compact, collapsed "Edit table" control. Expanding it reveals source-backed cells and table operations. This preserves existing editor/preview behavior until the user explicitly enters table editing.
+
+### 17.1 Implemented files
+
+```text
+lib/features/notes/markdown/interactive/tables/
+  note_markdown_table_controller.dart
+  note_markdown_table_operations.dart
+  note_markdown_editable_table.dart
+  note_markdown_table_cell_editor.dart
+
+lib/features/notes/markdown/editor/
+  note_markdown_document_controller.dart
+
+lib/features/notes/widgets/
+  note_markdown_live_editor.dart
+
+lib/features/notes/screens/
+  note_markdown_editor_screen.dart
+
+test/features/notes/markdown/interactive/tables/
+  note_markdown_table_controller_test.dart
+```
+
+### 17.2 Cell editing and selection
+
+1. A cell tap resolves its current source-backed range and moves the selection in the shared document TextField. The existing editor FocusNode is focused; the cell widget itself has no TextField.
+2. Typing edits the canonical document through the existing document controller and transaction pipeline. Tab and Shift+Tab move selection to the next or previous mapped cell while the caret/selection is inside a table.
+3. The cell surface retains Arabic/RTL text direction and long-cell clipping. It displays the original Markdown cell source rather than inventing a separate persisted representation.
+4. A cell edit session captures a document checkpoint. Cancel restores the original source, selection, and the exact pre-session undo/redo stacks; this remains correct even if the bounded undo history fills or the source is manually reverted during the session. Finish keeps the edits.
+5. HTML cells are editable only when the AST provides a content-only source range. If the only available range includes the cell element itself, selection/editing is rejected rather than risking replacement of the opening/closing tags.
+
+### 17.3 Structural operations
+
+- Add a row above or below the active body row. The header row is protected; requesting a row above the header inserts the first body row after the header.
+- Delete a body row while retaining the required header/separator structure.
+- Add a column after the active column and delete a column while retaining at least one column.
+- Change a selected column's alignment to default, left, center, or right. Existing cell Markdown and column alignment values are carried into the replacement.
+- Structural operations are enabled for pipe tables. HTML table structural rewrites are intentionally disabled because they require HTML-specific serialization rules.
+- Each structural operation opens a fresh interactive session, verifies the current source-backed target, and commits one replacement through NoteMarkdownInteractiveHelpers and the shared document controller. Source outside the table range is not included in the replacement.
+
+### 17.4 Cancellation, autosave, and history
+
+- The live editor notifies the screen after a successful structural operation or a source-changing cancellation, so the existing autosave scheduler observes the new canonical source.
+- Cell typing remains ordinary document editing and therefore shares global Undo/Redo. Structural operations create one transaction each.
+- Document checkpoints are scoped to a controller instance and restore the exact undo/redo snapshots without resetting unrelated history.
+
+### 17.5 Validation and boundary to Responsibility 1.3
+
+Focused tests cover cell replacement, row insertion above/below, row/column operations, alignment, last-column protection, Tab/Shift+Tab mapping, stale models, shared undo/redo, and cancellation checkpoint restoration. The complete Flutter test suite also verifies that the table surface remains collapsed by default and does not regress the existing unified-editor/toolbar tests.
+
+The structural-operation helper currently emits valid pipe-table Markdown from the source-backed cell model and carries cell Markdown and alignment forward. Responsibility 1.3 must now harden serialization fidelity for original spacing and line endings, verify all edit-operation Undo/Redo paths, and prove save/close/reopen equality. Therefore 1.2 is complete, but the overall Interactive Tables responsibility is not complete until 1.3 passes.

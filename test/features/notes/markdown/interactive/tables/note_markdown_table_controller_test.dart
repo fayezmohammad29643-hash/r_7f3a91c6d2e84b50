@@ -1,6 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
+import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_editable_table.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_model.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
@@ -25,6 +27,63 @@ void main() {
   );
 
   NoteMarkdownTableModel currentModel() => tables.resolve(currentTable())!;
+
+  testWidgets(
+    'interactive table expands, selects mapped cells and applies row actions',
+    (tester) async {
+      final tableDocument = NoteMarkdownDocumentController(
+        source: '| Name | Value |\n| --- | --- |\n| A | 1 |',
+      );
+      addTearDown(tableDocument.dispose);
+      final tableController = NoteMarkdownTableController(
+        documentController: tableDocument,
+      );
+      final tableNode = tableDocument.state.document.blocks.single;
+      final tableModel = tableController.resolve(tableNode)!;
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+      var documentChanged = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                NoteMarkdownEditableTable(
+                  table: tableNode,
+                  model: tableModel,
+                  tableController: tableController,
+                  documentController: tableDocument,
+                  documentFocusNode: focusNode,
+                  onDocumentChanged: () => documentChanged = true,
+                ),
+                TextField(focusNode: focusNode),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(Table), findsNothing);
+      await tester.tap(find.byTooltip('Edit table'));
+      await tester.pump();
+      expect(find.byType(Table), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('interactive-table-cell-1-1')),
+      );
+      await tester.pump();
+      final selectedCell = tableModel.rows[1].cells[1].sourceRange;
+      expect(tableDocument.state.selection.start, selectedCell.start);
+      expect(tableDocument.state.selection.end, selectedCell.end);
+      expect(focusNode.hasFocus, isTrue);
+
+      await tester.tap(find.text('Add row below'));
+      await tester.pump();
+      expect(tableDocument.state.source, contains('|  |  |'));
+      expect(documentChanged, isTrue);
+    },
+  );
 
   test('cell replacement is a single revision-bound transaction', () {
     final result = tables.replaceCell(
