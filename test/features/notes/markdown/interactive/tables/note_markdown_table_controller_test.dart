@@ -127,7 +127,10 @@ void main() {
 
   test('undo and redo restore structural operations exactly', () {
     final original = document.state.source;
-    expect(tables.addRow(currentTable(), currentModel(), afterRow: 1).isApplied, isTrue);
+    expect(
+      tables.addRow(currentTable(), currentModel(), afterRow: 1).isApplied,
+      isTrue,
+    );
     final edited = document.state.source;
 
     expect(document.undo(), isTrue);
