@@ -329,6 +329,105 @@ void main() {
     expect(document.redo(), isTrue);
     expect(document.state.source, contains(serializedCell));
   });
+  test('unified text edits serialize the active cell and map the caret', () {
+    final original = document.state.source;
+    final model = currentModel();
+    expect(tables.selectCell(model, row: 1, column: 1), isTrue);
+    final previousValue = TextEditingValue(
+      text: document.state.source,
+      selection: document.state.selection,
+    );
+    const replacement = 'left | right\nمرحبا 👋 `code|span`';
+    final rawNextSource = previousValue.text.replaceRange(
+      previousValue.selection.start,
+      previousValue.selection.end,
+      replacement,
+    );
+    final rawNextValue = TextEditingValue(
+      text: rawNextSource,
+      selection: TextSelection.collapsed(
+        offset: previousValue.selection.start + replacement.length,
+      ),
+    );
+
+    final serializedValue = tables.serializeCellTextEditingValue(
+      previousValue: previousValue,
+      nextValue: rawNextValue,
+    );
+
+    expect(serializedValue, isNotNull);
+    final normalizedValue = serializedValue!;
+    final expectedCell = 'left ${String.fromCharCode(92)}| right<br>'
+        'مرحبا 👋 `code|span`';
+    expect(normalizedValue.text, contains(expectedCell));
+    final currentCell = currentModel().rows[1].cells[1].sourceRange;
+    expect(
+      normalizedValue.selection.extentOffset,
+      currentCell.start + expectedCell.length,
+    );
+
+    document.applyTextEditingValue(normalizedValue);
+    expect(document.state.source, contains(expectedCell));
+    expect(document.state.source.startsWith('before\n'), isTrue);
+    expect(document.state.source.endsWith('\nafter'), isTrue);
+    expect(currentModel().rowCount, 2);
+    expect(currentModel().columnCount, 2);
+
+    expect(document.undo(), isTrue);
+    expect(document.state.source, original);
+    expect(document.redo(), isTrue);
+    expect(document.state.source, contains(expectedCell));
+  });
+
+  test('cell input serialization defers IME composition and outside-cell edits', () {
+    final model = currentModel();
+    expect(tables.selectCell(model, row: 1, column: 1), isTrue);
+    final previousValue = TextEditingValue(
+      text: document.state.source,
+      selection: document.state.selection,
+    );
+    const replacement = '|';
+    final rawText = previousValue.text.replaceRange(
+      previousValue.selection.start,
+      previousValue.selection.end,
+      replacement,
+    );
+    final composingValue = TextEditingValue(
+      text: rawText,
+      selection: TextSelection.collapsed(
+        offset: previousValue.selection.start + 1,
+      ),
+      composing: TextRange(
+        start: previousValue.selection.start,
+        end: previousValue.selection.start + 1,
+      ),
+    );
+    expect(
+      tables.serializeCellTextEditingValue(
+        previousValue: previousValue,
+        nextValue: composingValue,
+      ),
+      isNull,
+    );
+
+    document.updateSelection(const TextSelection.collapsed(offset: 0));
+    final outsidePrevious = TextEditingValue(
+      text: document.state.source,
+      selection: document.state.selection,
+    );
+    final outsideNext = TextEditingValue(
+      text: 'prefix ${outsidePrevious.text}',
+      selection: const TextSelection.collapsed(offset: 7),
+    );
+    expect(
+      tables.serializeCellTextEditingValue(
+        previousValue: outsidePrevious,
+        nextValue: outsideNext,
+      ),
+      isNull,
+    );
+  });
+
   test('structural serialization preserves CRLF and original cell syntax', () {
     const crlfSource =
         'before\r\n'

@@ -1,3 +1,4 @@
+import 'package:characters/characters.dart';
 import 'package:flutter/services.dart';
 
 import '../../editor/note_markdown_document_controller.dart';
@@ -160,6 +161,78 @@ class NoteMarkdownTableController {
     'change table column alignment',
   );
 
+  /// Normalizes text entered through the unified document TextField when
+  /// the complete edit is contained in the currently selected Markdown cell.
+  ///
+  /// This keeps the one TextField and its IME/history behavior while ensuring
+  /// literal pipes and pasted newlines remain inside the selected cell. A null
+  /// result means the edit is outside a pipe-table cell or is still composing.
+  TextEditingValue? serializeCellTextEditingValue({
+    required TextEditingValue previousValue,
+    required TextEditingValue nextValue,
+  }) {
+    final state = documentController.state;
+    if (state.source != previousValue.text ||
+        previousValue.text == nextValue.text ||
+        !previousValue.selection.isValid ||
+        !nextValue.selection.isValid ||
+        _hasComposition(previousValue.composing) ||
+        _hasComposition(nextValue.composing) ||
+        _hasComposition(state.composingRange)) {
+      return null;
+    }
+
+    final active = _cellAtSelection(previousValue.selection);
+    if (active == null ||
+        active.model.sourceKind != NoteMarkdownTableSourceKind.markdown) {
+      return null;
+    }
+    final range = active.cell.sourceRange;
+    if (previousValue.selection.start < range.start ||
+        previousValue.selection.end > range.end) {
+      return null;
+    }
+
+    final edit = _minimalEdit(previousValue.text, nextValue.text);
+    if (edit.from < range.start || edit.to > range.end) return null;
+
+    final replacement = nextValue.text.substring(edit.newFrom, edit.newTo);
+    final nextCellSource = active.cell.source.replaceRange(
+      edit.from - range.start,
+      edit.to - range.start,
+      replacement,
+    );
+    final serialized = serializer.serializeCellContentWithOffsets(
+      nextCellSource,
+    );
+    if (serialized.source == nextCellSource) return null;
+
+    final nextSource = previousValue.text.replaceRange(
+      range.start,
+      range.end,
+      serialized.source,
+    );
+    final nextCellEnd = range.start + nextCellSource.length;
+    if (nextValue.selection.start < range.start ||
+        nextValue.selection.end > nextCellEnd) {
+      return null;
+    }
+
+    final selection = TextSelection(
+      baseOffset: range.start +
+          serialized.mapOffset(nextValue.selection.baseOffset - range.start),
+      extentOffset: range.start +
+          serialized.mapOffset(nextValue.selection.extentOffset - range.start),
+      affinity: nextValue.selection.affinity,
+      isDirectional: nextValue.selection.isDirectional,
+    );
+    return TextEditingValue(
+      text: nextSource,
+      selection: selection,
+      composing: TextRange.empty,
+    );
+  }
+
   bool get hasSelectedCell => _activeCell() != null;
 
   bool moveSelection({required bool backwards}) {
@@ -210,6 +283,75 @@ class NoteMarkdownTableController {
     return found;
   }
 
+  ({NoteMarkdownTableModel model, NoteMarkdownTableCellModel cell})?
+  _cellAtSelection(TextSelection selection) {
+    ({NoteMarkdownTableModel model, NoteMarkdownTableCellModel cell})? found;
+    void visit(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        if (found != null) return;
+        if (node.type == NoteMarkdownNodeType.table) {
+          final model = resolve(node);
+          if (model != null) {
+            for (final row in model.rows) {
+              for (final cell in row.cells) {
+                final range = cell.sourceRange;
+                final matches = selection.isCollapsed
+                    ? selection.extentOffset >= range.start &&
+                          selection.extentOffset <= range.end
+                    : selection.start >= range.start &&
+                          selection.end <= range.end;
+                if (matches) {
+                  found = (model: model, cell: cell);
+                  return;
+                }
+              }
+            }
+          }
+        }
+        visit(node.children);
+      }
+    }
+
+    visit(documentController.state.document.blocks);
+    return found;
+  }
+
+  _NoteMarkdownTableTextEdit _minimalEdit(String oldSource, String newSource) {
+    final oldClusters = oldSource.characters.toList(growable: false);
+    final newClusters = newSource.characters.toList(growable: false);
+    var prefix = 0;
+    while (prefix < oldClusters.length &&
+        prefix < newClusters.length &&
+        oldClusters[prefix] == newClusters[prefix]) {
+      prefix++;
+    }
+    var suffix = 0;
+    while (suffix < oldClusters.length - prefix &&
+        suffix < newClusters.length - prefix &&
+        oldClusters[oldClusters.length - suffix - 1] ==
+            newClusters[newClusters.length - suffix - 1]) {
+      suffix++;
+    }
+
+    int clusterOffset(List<String> clusters, int count) {
+      var offset = 0;
+      for (var index = 0; index < count; index++) {
+        offset += clusters[index].length;
+      }
+      return offset;
+    }
+
+    return _NoteMarkdownTableTextEdit(
+      from: clusterOffset(oldClusters, prefix),
+      to: clusterOffset(oldClusters, oldClusters.length - suffix),
+      newFrom: clusterOffset(newClusters, prefix),
+      newTo: clusterOffset(newClusters, newClusters.length - suffix),
+    );
+  }
+
+  bool _hasComposition(TextRange range) =>
+      range.isValid && !range.isCollapsed;
+
   NoteMarkdownInteractiveSession _begin(NoteMarkdownNode table) =>
       NoteMarkdownInteractiveHelpers.beginSession(
         state: documentController.state,
@@ -257,4 +399,18 @@ class NoteMarkdownTableController {
           message: message,
         ),
       );
+}
+
+class _NoteMarkdownTableTextEdit {
+  const _NoteMarkdownTableTextEdit({
+    required this.from,
+    required this.to,
+    required this.newFrom,
+    required this.newTo,
+  });
+
+  final int from;
+  final int to;
+  final int newFrom;
+  final int newTo;
 }

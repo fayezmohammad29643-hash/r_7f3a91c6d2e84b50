@@ -754,6 +754,7 @@ test/features/notes/markdown/interactive/tables/
 - It emits one header row, one separator row, and a consistent number of cells in every body row. Column alignment is transferred explicitly to the regenerated separator.
 - Unescaped pipe characters outside matched backtick code spans are escaped. Already-escaped pipes and pipes within code spans are preserved.
 - Newlines entered in a cell are represented by the Markdown engine's supported, attribute-free `<br>` extension. Newlines inside a code span are normalized to spaces, consistent with inline code-span parsing.
+- The serializer also returns a source-to-serialized UTF-16 boundary map. The unified TextField uses it to keep the caret and directional selection accurate when a pipe gains an escape or a newline expands to `<br>`.
 - Structural replacements preserve the table's existing LF or CRLF line-ending convention. Source before and after the table range is outside the replacement.
 - HTML table structural serialization remains unsupported; the implementation fails closed instead of applying pipe-table rules to HTML.
 - Invalid row widths, missing header structure, and invalid line-ending arguments are rejected before a transaction is created.
@@ -761,6 +762,7 @@ test/features/notes/markdown/interactive/tables/
 ### 18.2 Transaction integration
 
 - Cell replacement serializes the entered Markdown fragment before it is committed. The expected current cell source and the table session revision remain preconditions.
+- Typing and paste through the one document-wide TextField is also normalized when the minimal source edit is wholly contained by the selected pipe-table cell. The adapter serializes the complete updated cell (so pipes inside an existing code span remain literal), maps the caret back to source offsets, and then lets the normal document-controller text-edit path create the history entry. Text composition is left to the IME until it finishes; edits outside a table cell are untouched.
 - Row/column insertion, row/column deletion, and alignment changes all use the same serializer to produce a complete table-range replacement.
 - Every successful cell or structural edit is one `NoteEditTransaction` through `NoteMarkdownInteractiveHelpers`. Selection is placed after the serialized replacement in source-space UTF-16 offsets.
 - Undo and redo remain the document controller's shared history; the table feature adds no history stack.
@@ -776,6 +778,7 @@ Focused coverage includes:
 - Undo and redo for cell replacement, row insertion above/below, row deletion, column insertion/deletion, and alignment changes.
 - Repeated edits to the same cell with ordered multi-step undo/redo.
 - Long documents with a table between unrelated content, verifying the source outside the table range remains byte-for-byte unchanged, including callout, attachment reference, and HTML Toggle source.
-- Editor-level acceptance covering cell edit, row insertion/deletion, column insertion, alignment, multiple undo/redo steps, autosave, and reopening the saved Markdown source.
+- Controller coverage for the unified TextField adapter, including literal pipes, newlines, pipes inside a code span, caret offset mapping, IME composition deferral, and edits outside a cell.
+- Editor-level acceptance covering cell entry containing a literal pipe and newline, row insertion/deletion, column insertion, alignment, multiple undo/redo steps, autosave, and reopening the saved Markdown source.
 
 Responsibility 1.3 completes the table serialization and regression layer only. It does not close the remaining Phase 4 responsibilities (links, callouts, math, Mermaid, code blocks, cross-element integration, or release validation).

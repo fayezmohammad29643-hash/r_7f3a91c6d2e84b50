@@ -154,8 +154,14 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             previousSourceValue: _sourceValue,
             nextDisplayValue: _controller.value,
           );
-    _sourceValue = nextSourceValue;
-    widget.onChanged(nextSourceValue);
+    final tableSerializedValue =
+        _tableController?.serializeCellTextEditingValue(
+          previousValue: _sourceValue,
+          nextValue: nextSourceValue,
+        );
+    final sourceValue = tableSerializedValue ?? nextSourceValue;
+    _sourceValue = sourceValue;
+    widget.onChanged(sourceValue);
   }
 
   Widget _editor(BuildContext context) {

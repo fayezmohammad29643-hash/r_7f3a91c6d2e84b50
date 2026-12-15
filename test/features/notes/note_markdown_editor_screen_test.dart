@@ -106,7 +106,7 @@ void main() {
       tester,
     ) async {
       await openEditor(tester);
-      const markdown = '# Heading\n\nمرحبا **Observant**.';
+      const markdown = '# Heading\n\nمرحبا 👋 **Observant**.';
       await tester.enterText(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
         markdown,
@@ -160,7 +160,7 @@ void main() {
             'before\n\n'
             '| Name |  | Value |\n'
             '| :---: | --- | ---: |\n'
-            '| A |  | 9 |\n'
+            '| A |  | 9 \\| 10<br>مرحبا 👋 |\n'
             '| B |  | 2 |'
             '\n\nafter\n\nTail.';
         final now = DateTime.utc(2026, 12, 10);
@@ -191,17 +191,21 @@ void main() {
             .controller!;
         final selection = fieldController.selection;
         expect(selection.isCollapsed, isFalse);
+        const cellEntry = '9 | 10\nمرحبا 👋';
+        const serializedCell = '9 \\| 10<br>مرحبا 👋';
         final replaced = fieldController.text.replaceRange(
           selection.start,
           selection.end,
-          '9',
+          cellEntry,
         );
         fieldController.value = TextEditingValue(
           text: replaced,
-          selection: TextSelection.collapsed(offset: selection.start + 1),
+          selection: TextSelection.collapsed(
+            offset: selection.start + cellEntry.length,
+          ),
         );
         await tester.pump();
-        expect(fieldController.text, contains('| A | 9 |'));
+        expect(fieldController.text, contains('| A | ${serializedCell} |'));
 
         final addRowButton = find.text('Add row below');
         await tester.ensureVisible(addRowButton);
@@ -235,7 +239,10 @@ void main() {
         await tester.tap(find.text('Align center'));
         await tester.pump();
         expect(fieldController.text, contains('| :---: | --- | ---: |'));
-        expect(fieldController.text, contains('| A |  | 9 |'));
+        expect(
+          fieldController.text,
+          contains('| A |  | ${serializedCell} |'),
+        );
 
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
         await tester.pump();

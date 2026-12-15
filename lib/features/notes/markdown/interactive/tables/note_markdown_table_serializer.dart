@@ -1,5 +1,25 @@
 import 'note_markdown_table_model.dart';
 
+/// One serialized cell value plus its source-to-output UTF-16 offset map.
+class NoteMarkdownTableCellSerialization {
+  NoteMarkdownTableCellSerialization({
+    required this.source,
+    required List<int> sourceOffsetMap,
+  }) : sourceOffsetMap = List<int>.unmodifiable(sourceOffsetMap) {
+    if (this.sourceOffsetMap.isEmpty) {
+      throw ArgumentError.value(sourceOffsetMap, 'sourceOffsetMap');
+    }
+  }
+
+  final String source;
+  final List<int> sourceOffsetMap;
+
+  int mapOffset(int sourceOffset) {
+    final safeOffset = sourceOffset.clamp(0, sourceOffsetMap.length - 1).toInt();
+    return sourceOffsetMap[safeOffset];
+  }
+}
+
 /// Serializes a validated pipe-table model into the Markdown source consumed
 /// by the existing parser. The Markdown document remains the sole source of
 /// truth; this class only produces source replacements.
@@ -63,22 +83,37 @@ class NoteMarkdownTableSerializer {
   /// pipes and pipes inside matching backtick spans remain unchanged.
   /// Newlines become the engine-supported, attribute-free `<br>` extension;
   /// line breaks inside code spans follow CommonMark's space normalization.
-  String serializeCellContent(String source) {
+  String serializeCellContent(String source) =>
+      serializeCellContentWithOffsets(source).source;
+
+  /// Serializes cell content and retains a mapping from every source UTF-16
+  /// boundary to its serialized UTF-16 boundary.
+  ///
+  /// The mapping lets the unified document TextField keep its caret/selection
+  /// accurate when a typed pipe gains an escape or a newline becomes `<br>`.
+  NoteMarkdownTableCellSerialization serializeCellContentWithOffsets(
+    String source,
+  ) {
     final output = StringBuffer();
+    final offsetMap = List<int>.filled(source.length + 1, 0);
     var codeTicks = 0;
     var index = 0;
 
     while (index < source.length) {
       final unit = source.codeUnitAt(index);
       if (unit == 13 || unit == 10) {
+        final outputStart = output.length;
+        offsetMap[index] = outputStart;
         if (unit == 13 &&
             index + 1 < source.length &&
             source.codeUnitAt(index + 1) == 10) {
+          offsetMap[index + 1] = outputStart;
           index += 2;
         } else {
           index++;
         }
         output.write(codeTicks == 0 ? '<br>' : ' ');
+        offsetMap[index] = output.length;
         continue;
       }
 
@@ -95,20 +130,31 @@ class NoteMarkdownTableSerializer {
         } else if (runLength == codeTicks) {
           codeTicks = 0;
         }
+        final outputStart = output.length;
+        for (var boundary = index; boundary <= runEnd; boundary++) {
+          offsetMap[boundary] = outputStart + boundary - index;
+        }
         output.write(source.substring(index, runEnd));
         index = runEnd;
+        offsetMap[index] = output.length;
         continue;
       }
 
+      offsetMap[index] = output.length;
       if (unit == 124 && codeTicks == 0 && !_isEscaped(source, index)) {
         output.write('\\|');
       } else {
-        output.writeCharCode(unit);
+        output.write(source.substring(index, index + 1));
       }
       index++;
+      offsetMap[index] = output.length;
     }
 
-    return output.toString();
+    offsetMap[source.length] = output.length;
+    return NoteMarkdownTableCellSerialization(
+      source: output.toString(),
+      sourceOffsetMap: offsetMap,
+    );
   }
 
   /// Keeps the existing table's newline convention when a structural edit
