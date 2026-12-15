@@ -389,15 +389,25 @@ final answer = 42;
   });
 
   test('parser metrics count concrete partial and full parser inputs', () {
-    const source = 'Intro\\n\\nFirst paragraph.\\n\\n## Middle\\n\\nTail';
+    final source = List<String>.generate(
+      12,
+      (index) => '## Section $index\\n\\nParagraph $index has stable text.',
+    ).join('\\n\\n');
     final before = engine.parse(source);
-    final start = source.indexOf('First paragraph.');
-    final updated = source.replaceRange(start, start + 16, 'Revised paragraph.');
+    final start = source.indexOf('Paragraph 6 has stable text.');
+    final updated = source.replaceRange(
+      start,
+      start + 'Paragraph 6 has stable text.'.length,
+      'Revised paragraph.',
+    );
     final partialMetrics = NoteMarkdownParseMetrics();
     engine.parse(
       updated,
       previousDocument: before,
-      previousEditRange: NoteMarkdownSourceRange(start, start + 16),
+      previousEditRange: NoteMarkdownSourceRange(
+        start,
+        start + 'Paragraph 6 has stable text.'.length,
+      ),
       insertedLength: 'Revised paragraph.'.length,
       metrics: partialMetrics,
     );
