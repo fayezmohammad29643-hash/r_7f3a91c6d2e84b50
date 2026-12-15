@@ -113,6 +113,35 @@ class NoteMarkdownAstMetadata {
           final key = _identityKey(node.type, mapped, source);
           matches.putIfAbsent(key, () => node.stableId);
         }
+
+        // A Toggle's content may be edited while its opening <details> and
+        // summary remain unchanged. Preserve its identity from that stable
+        // header so ExpansionTile state is not discarded by a body edit.
+        final openingRange = _toggleOpeningTagRange(previousSource, node);
+        if (openingRange != null) {
+          final NoteMarkdownSourceRange? mappedOpening;
+          if (openingRange.end <= oldEditStart) {
+            mappedOpening = openingRange;
+          } else if (openingRange.start >= oldEditEnd) {
+            mappedOpening = NoteMarkdownSourceRange(
+              openingRange.start + delta,
+              openingRange.end + delta,
+            );
+          } else {
+            mappedOpening = null;
+          }
+          if (mappedOpening != null &&
+              mappedOpening.start >= 0 &&
+              mappedOpening.end <= source.length &&
+              previousSource.substring(
+                    openingRange.start,
+                    openingRange.end,
+                  ) ==
+                  source.substring(mappedOpening.start, mappedOpening.end)) {
+            final key = _toggleOpeningIdentityKey(source, mappedOpening);
+            matches.putIfAbsent(key, () => node.stableId);
+          }
+        }
         visit(node.children);
       }
     }
@@ -133,6 +162,33 @@ class NoteMarkdownAstMetadata {
       range.end.toString() +
       '|' +
       _fingerprint(source.substring(range.start, range.end));
+
+  static NoteMarkdownSourceRange? _toggleOpeningTagRange(
+    String source,
+    NoteMarkdownNode node,
+  ) {
+    if (node.type != NoteMarkdownNodeType.toggle) return null;
+    final range = _clampRange(node.range, source.length);
+    final raw = source.substring(range.start, range.end);
+    final match = RegExp(
+      r'<details\\b[^>]*>',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (match == null) return null;
+    return NoteMarkdownSourceRange(
+      range.start + match.start,
+      range.start + match.end,
+    );
+  }
+
+  static String _toggleOpeningIdentityKey(
+    String source,
+    NoteMarkdownSourceRange openingRange,
+  ) =>
+      'toggle-opening|' +
+      openingRange.start.toString() +
+      '|' +
+      _fingerprint(source.substring(openingRange.start, openingRange.end));
 
   static List<NoteMarkdownNode> _annotateSiblings(
     String source,
@@ -180,7 +236,15 @@ class NoteMarkdownAstMetadata {
       ifAbsent: () => 0,
     );
     final identityKey = _identityKey(node.type, range, source);
-    final retainedId = previousStableIds[identityKey];
+    final openingRange = _toggleOpeningTagRange(source, node);
+    final openingIdentityKey = openingRange == null
+        ? null
+        : _toggleOpeningIdentityKey(source, openingRange);
+    final retainedId =
+        previousStableIds[identityKey] ??
+        (openingIdentityKey == null
+            ? null
+            : previousStableIds[openingIdentityKey]);
     var stableId =
         retainedId ??
         'md-' +

@@ -59,9 +59,12 @@ class NoteMarkdownView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final block in document.blocks)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _buildBlock(context, block, stack),
+          KeyedSubtree(
+            key: ValueKey<String>(block.stableId),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _buildBlock(context, block, stack),
+            ),
           ),
       ],
     );
@@ -209,7 +212,13 @@ class NoteMarkdownView extends StatelessWidget {
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [for (final child in nodes) _buildBlock(context, child, stack)],
+      children: [
+        for (final child in nodes)
+          KeyedSubtree(
+            key: ValueKey<String>(child.stableId),
+            child: _buildBlock(context, child, stack),
+          ),
+      ],
     );
   }
 

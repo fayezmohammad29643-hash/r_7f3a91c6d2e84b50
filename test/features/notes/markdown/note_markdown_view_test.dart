@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
+import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/note_markdown_renderer.dart';
 
 void main() {
@@ -247,6 +249,80 @@ void main() {
       expect(find.text('First body v3.'), findsNothing);
       expect(find.text('Second body v3.'), findsOneWidget);
       expect(find.text('Second body v2.'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'keeps Toggle state through unified document edits, Decorations, undo and redo',
+    (tester) async {
+      const source =
+          '<details>\\n<summary>First</summary>\\n\\nFirst body.\\n\\n</details>\\n\\n'
+          '<details>\\n<summary>Second</summary>\\n\\nSecond body.\\n\\n</details>';
+      final controller = NoteMarkdownDocumentController(source: source);
+      addTearDown(controller.dispose);
+
+      Widget buildHarness() => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) {
+                final state = controller.state;
+                expect(state.decorations.values, isNotEmpty);
+                return NoteMarkdownView(document: state.document);
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildHarness());
+      expect(find.text('First body.'), findsNothing);
+      expect(find.text('Second body.'), findsNothing);
+
+      await tester.tap(find.text('Second'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second body.'), findsOneWidget);
+      expect(find.text('First body.'), findsNothing);
+
+      final prefixedSource = 'Intro before the toggles.\\n\\n' + source;
+      controller.applyTextEditingValue(
+        TextEditingValue(
+          text: prefixedSource,
+          selection: TextSelection.collapsed(offset: prefixedSource.length),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Second body.'), findsOneWidget);
+      expect(find.text('First body.'), findsNothing);
+
+      final editedSource = prefixedSource.replaceFirst(
+        'Second body.',
+        'Second body edited.',
+      );
+      controller.applyTextEditingValue(
+        TextEditingValue(
+          text: editedSource,
+          selection: TextSelection.collapsed(
+            offset: editedSource.indexOf('Second body edited.') +
+                'Second body edited.'.length,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Second body edited.'), findsOneWidget);
+      expect(find.text('First body.'), findsNothing);
+
+      expect(controller.undo(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Second body.'), findsOneWidget);
+      expect(find.text('Second body edited.'), findsNothing);
+
+      expect(controller.redo(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Second body edited.'), findsOneWidget);
+      expect(find.text('First body.'), findsNothing);
+      expect(controller.state.document.source, editedSource);
     },
   );
 
