@@ -109,8 +109,8 @@ class NoteMarkdownLinkResolver {
           final exists = document.references.any(
             (item) =>
                 item.type == NoteMarkdownReferenceType.anchor &&
-                item.targetId == reference.targetId &&
-                item.range != reference.range,
+                item.uri.isEmpty &&
+                item.targetId == reference.targetId,
           );
           return exists
               ? NoteMarkdownLinkTarget(
