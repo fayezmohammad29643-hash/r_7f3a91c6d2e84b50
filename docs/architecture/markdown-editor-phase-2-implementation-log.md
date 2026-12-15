@@ -402,3 +402,31 @@ original AST metadata and checks the full-parse differential fingerprint.
 - The decision records the benchmark evidence already collected, including the measured gains in the tested simple-document groups and the measured overhead in full-fallback groups. It does not generalize those runner-specific results.
 - Evidence boundary: only the selected wrapper has a repository implementation and measured benchmark prototype. The intermediate representation and native-incremental parser were assessed architecturally, not prototyped; the ADR states this explicitly rather than inventing comparative results.
 - The ADR also records operational safety rules, current pipeline limitations, and concrete triggers for reconsidering the decision.
+
+
+## Phase 2.8 — parser verification and performance evidence closure
+
+### Parser-boundary instrumentation
+
+- Added opt-in `NoteMarkdownParseMetrics` to the existing engine parse call. It does not retain source text or publish telemetry; callers explicitly provide a metrics object.
+- UTF-16 input counters are incremented immediately at each concrete semantic Markdown parser and source-span parser invocation, including nested Observant blocks. Calls that throw are still counted, and parser durations are recorded in `finally` blocks.
+- Reports the actual selected path (`partial` or `full`), a content-free fallback reason, planner/index timing, per-parser invocation counts and elapsed time, total parser input, and derived/reconciliation time.
+- The benchmark no longer derives parser input from its scenario's `forcedFallback` flag or planned window. Scenario intent remains separate from observed engine behavior.
+
+### Recursive AST identity evidence
+
+- The engine metrics walk the complete previous and resulting AST trees using identity-based membership. Reused object identities and rebuilt nodes are counted recursively, including descendants under changed parents.
+- The existing top-level reuse count remains in the report for continuity; it is now accompanied by recursive reuse and rebuild counts.
+- Node counts are identity-retention evidence only, not heap allocation or peak-memory measurements.
+
+### Verification coverage
+
+- Added direct assertions that a convergent edit reports the actual partial parser input and that a structurally ineligible HTML edit reports full-parse fallback with full-source parser input.
+- The deterministic 25-scenario matrix now records observed engine path, fallback reason, actual parser inputs, parser calls/timings, planning time, derived/reconciliation time, and recursive AST identity reuse. It retains differential comparison against fresh full parses and has no wall-clock CI threshold.
+- The existing expanded deterministic differential and seeded fuzz suites remain the correctness corpus. They cover nested structures, malformed transitions, Unicode, LF/CRLF, repeated edits, and undo/redo; this closure does not broaden partial-parse eligibility.
+
+### Evidence boundary
+
+- Instrumentation measures the concrete inputs passed to both parser implementations. Since both parser implementations process each prepared source window, their UTF-16 input counters are reported separately and must not be conflated with unique source characters.
+- Timing fields are stage observations on the current runner, not device latency guarantees. Derived/reconciliation time is the residual of measured pipeline time after planner/index and parser durations; it includes preparation, AST conversion/metadata, reuse, validation, and reference extraction.
+- No Android/iOS device profiling or heap profiling is claimed.
