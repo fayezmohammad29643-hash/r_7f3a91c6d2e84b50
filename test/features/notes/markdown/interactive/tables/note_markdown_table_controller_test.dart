@@ -20,16 +20,17 @@ void main() {
 
   tearDown(() => document.dispose());
 
-  NoteMarkdownNode get table => document.state.document.blocks.singleWhere(
-    (node) => node.type == NoteMarkdownNodeType.table,
-  );
+  NoteMarkdownNode currentTable() =>
+      document.state.document.blocks.singleWhere(
+        (node) => node.type == NoteMarkdownNodeType.table,
+      );
 
-  NoteMarkdownTableModel get model => tables.resolve(table)!;
+  NoteMarkdownTableModel currentModel() => tables.resolve(currentTable())!;
 
   test('cell replacement is a single revision-bound transaction', () {
     final result = tables.replaceCell(
-      table,
-      model,
+      currentTable(),
+      currentModel(),
       row: 1,
       column: 1,
       replacement: '٢',
@@ -43,14 +44,14 @@ void main() {
   });
 
   test('row and column operations preserve content outside the table', () {
-    expect(tables.addRow(table, model, afterRow: 1).isApplied, isTrue);
+    expect(tables.addRow(currentTable(), currentModel(), afterRow: 1).isApplied, isTrue);
     expect(document.state.source.startsWith('before\n'), isTrue);
     expect(document.state.source.endsWith('\nafter'), isTrue);
     expect(document.state.source, contains('| A | 1 |'));
     expect(document.state.source, contains('|  |  |'));
 
     expect(
-      tables.addColumn(table, model, afterColumn: 0).isApplied,
+      tables.addColumn(currentTable(), currentModel(), afterColumn: 0).isApplied,
       isTrue,
     );
     expect(document.state.source, contains('| Name |  | Value |'));
@@ -59,8 +60,8 @@ void main() {
 
   test('column alignment updates the selected separator column', () {
     final result = tables.setColumnAlignment(
-      table,
-      model,
+      currentTable(),
+      currentModel(),
       column: 0,
       alignment: NoteMarkdownTableAlignment.center,
     );
@@ -94,7 +95,7 @@ void main() {
 
   test('undo and redo restore structural operations exactly', () {
     final original = document.state.source;
-    expect(tables.addRow(table, model, afterRow: 1).isApplied, isTrue);
+    expect(tables.addRow(currentTable(), currentModel(), afterRow: 1).isApplied, isTrue);
     final edited = document.state.source;
 
     expect(document.undo(), isTrue);
@@ -104,8 +105,8 @@ void main() {
   });
 
   test('stale table models cannot overwrite a newer document revision', () {
-    final oldNode = table;
-    final oldModel = model;
+    final oldNode = currentTable();
+    final oldModel = currentModel();
     document.apply(
       NoteEditTransaction(
         from: 0,
