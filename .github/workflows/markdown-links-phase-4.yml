@@ -24,10 +24,6 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
-      - name: Capture Dart formatter diff
-        run: |
-          dart format lib/features/notes/widgets/note_markdown_live_editor.dart lib/features/notes/screens/note_markdown_editor_screen.dart
-          git diff -- lib/features/notes/widgets/note_markdown_live_editor.dart lib/features/notes/screens/note_markdown_editor_screen.dart
       - name: Verify Dart formatting
         run: >-
           dart format --output=none --set-exit-if-changed
