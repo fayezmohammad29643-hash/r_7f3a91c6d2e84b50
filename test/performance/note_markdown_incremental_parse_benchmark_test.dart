@@ -196,6 +196,7 @@ void main() {
       'source_span_parser_invocations': metrics.sourceSpanParserInvocations,
       'semantic_parser_micros': metrics.semanticParserMicros,
       'source_span_parser_micros': metrics.sourceSpanParserMicros,
+      'indexing_micros': metrics.indexingMicros,
       'planning_micros': metrics.planningMicros,
       'derived_and_reconciliation_micros':
           metrics.derivedAndReconciliationMicros,
@@ -291,6 +292,9 @@ void main() {
           jsonEncode({
             'warmup_iterations': warmups,
             'measured_iterations': samples,
+            'partial_cases': reports.where((item) => item['engine_path'] == 'partial').length,
+            'fallback_cases': reports.where((item) => item['engine_path'] == 'full').length,
+            'fallback_ratio': reports.where((item) => item['engine_path'] == 'full').length / reports.length,
             'runtime': 'Dart VM Stopwatch; runner-specific; no performance budget asserted',
             'cases': reports,
           }),
