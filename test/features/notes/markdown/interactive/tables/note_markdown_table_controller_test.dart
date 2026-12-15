@@ -409,31 +409,16 @@ void main() {
         column: 1,
         replacement: '9',
       ),
-      'row insertion after': () => tables.addRow(
-        currentTable(),
-        currentModel(),
-        afterRow: 1,
-      ),
-      'row insertion before': () => tables.addRowBefore(
-        currentTable(),
-        currentModel(),
-        beforeRow: 1,
-      ),
-      'row deletion': () => tables.deleteRow(
-        currentTable(),
-        currentModel(),
-        row: 1,
-      ),
-      'column insertion': () => tables.addColumn(
-        currentTable(),
-        currentModel(),
-        afterColumn: 0,
-      ),
-      'column deletion': () => tables.deleteColumn(
-        currentTable(),
-        currentModel(),
-        column: 1,
-      ),
+      'row insertion after': () =>
+          tables.addRow(currentTable(), currentModel(), afterRow: 1),
+      'row insertion before': () =>
+          tables.addRowBefore(currentTable(), currentModel(), beforeRow: 1),
+      'row deletion': () =>
+          tables.deleteRow(currentTable(), currentModel(), row: 1),
+      'column insertion': () =>
+          tables.addColumn(currentTable(), currentModel(), afterColumn: 0),
+      'column deletion': () =>
+          tables.deleteColumn(currentTable(), currentModel(), column: 1),
       'column alignment': () => tables.setColumnAlignment(
         currentTable(),
         currentModel(),
@@ -491,14 +476,8 @@ void main() {
     expect(result.isApplied, isTrue);
     final updated = longDocument.state.source;
     final updatedTable = controller.resolve(node())!;
-    expect(
-      updated.substring(0, updatedTable.sourceRange.start),
-      prefixBefore,
-    );
-    expect(
-      updated.substring(updatedTable.sourceRange.end),
-      suffixBefore,
-    );
+    expect(updated.substring(0, updatedTable.sourceRange.start), prefixBefore);
+    expect(updated.substring(updatedTable.sourceRange.end), suffixBefore);
     expect(updated, contains('Paragraph 119'));
     expect(updated, contains('observant-attachment://attachment-123'));
     expect(updated, contains('<summary>Keep toggle</summary>'));
