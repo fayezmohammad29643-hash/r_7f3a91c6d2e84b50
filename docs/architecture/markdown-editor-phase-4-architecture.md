@@ -622,3 +622,55 @@ The focused test file covers:
 Package 0.2 supplies the shared transaction adapter and revision-bound session primitives. It does not claim that feature-specific serializers, feature widgets, reference navigation, or persistence behavior are implemented. Each later feature must add its own parser/source-mapping/serialization and UI tests, and must call this shared core rather than mutate Markdown directly.
 
 Before a feature commits, it must re-resolve its target from the current state and open a fresh session. The shared core deliberately treats sessions as single-revision capabilities, not durable references to AST nodes.
+
+
+## 16. Responsibility 1.1 — Table AST and Source Mapping
+
+- **Status:** Implemented on the audited branch; formatting, static analysis, and the complete Flutter test suite are tracked by the GitHub Actions validation for the implementation commits.
+- **Scope:** Read-only projection of the existing table AST into a validated table model and immutable source map. This package does not add table editing UI, serialization, transactions, or a second source of truth.
+- **Canonical source:** The NoteMarkdownDocument.source supplied to the parser remains authoritative. Parsing and mapping never mutate or normalize it.
+
+### 16.1 Implemented files
+
+```text
+lib/features/notes/markdown/interactive/tables/
+  note_markdown_table_model.dart
+  note_markdown_table_parser.dart
+  note_markdown_table_source_map.dart
+
+test/features/notes/markdown/interactive/tables/
+  note_markdown_table_parser_test.dart
+```
+
+The implementation reuses NoteMarkdownNode, NoteMarkdownNodeType.table, tableRow, tableCell, and NoteMarkdownSourceRange. It does not create another Markdown AST or persist a table model.
+
+### 16.2 Structural and source-mapping contract
+
+1. The parser accepts only a table node and verifies that its table range is within the supplied document source. When the AST node carries rawSource, that slice must match the current document exactly; this rejects a table node carried over from a different source snapshot.
+2. Table rows and cells are collected from the existing AST, including the parser's structural wrapper nodes. AST row/cell structure remains the semantic authority for the number and order of elements.
+3. For pipe tables, physical source rows are aligned with AST rows after locating the separator row. Cell source spans are tokenized from the original row text rather than inferred only from inline AST ranges. The tokenizer recognizes escaped pipes and matching backtick code spans, so a pipe inside an escaped pipe sequence or inline code span does not become a cell boundary.
+4. The Markdown separator row is retained as its own source range and provides each column's left, center, right, or default alignment. The separator is not represented as an editable content row.
+5. For HTML tables, the parser reuses HTML table/row/cell AST nodes and their syntax ranges to exclude enclosing cell tags when those tag spans are available. Explicit cell alignment is projected from the AST.
+6. Each model row and cell retains its AST node and a half-open source range. Offsets are Dart String UTF-16 code-unit offsets, consistent with the document controller and position-map contracts. Cell source text is sliced directly from the canonical document using that range.
+7. The source map is immutable and provides indexed row/cell lookup plus a containment check against the table/document bounds.
+
+### 16.3 Fail-closed behavior
+
+The parser returns a typed failure instead of guessing when it encounters a wrong node type, an invalid/stale table range, an invalid row/cell structure, an inconsistent number of cells, an unsupported multi-line pipe-table row, or an invalid/missing separator row. The original Markdown source remains untouched in every success and failure path. Unsupported input is therefore retained by the document rather than being rewritten into a guessed table.
+
+### 16.4 Verified cases
+
+The focused tests cover:
+
+- Header and body row mapping, separator range, and left/center/right alignment.
+- Escaped pipe characters and pipes inside inline code spans.
+- Empty cells, inline emphasis, and links.
+- One-column tables, long cell content, and inconsistent AST cell counts.
+- Arabic and mixed Arabic/English content, emoji, and CRLF source offsets.
+- HTML table cell content and explicit alignment.
+- Malformed AST rejection without source mutation.
+- Rejection of a table node from a different source snapshot.
+
+### 16.5 Boundary to Responsibility 1.2
+
+This package establishes the read-side table model and source map only. It does not claim that a table is editable. Responsibility 1.2 must build the editable table surface and operations on this mapping, open a fresh revision-bound session through NoteMarkdownInteractiveHelpers, and apply every change through the document controller's NoteEditTransaction path. Responsibility 1.3 remains responsible for source serialization, undo/redo, and save/reopen regression.
