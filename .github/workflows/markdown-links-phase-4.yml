@@ -24,6 +24,12 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
+      - name: Inspect remaining formatter differences
+        run: |
+          dart format --output=show lib/features/notes/widgets/note_markdown_live_editor.dart > /tmp/live.dart
+          sed -n '/child: Semantics(/,/List<Widget> _interactiveTables()/p' /tmp/live.dart
+          dart format --output=show lib/features/notes/screens/note_markdown_editor_screen.dart > /tmp/screen.dart
+          sed -n '/Widget _bodyView()/,/NoteTransferService get _transferService/p' /tmp/screen.dart
       - name: Verify Dart formatting
         run: >-
           dart format --output=none --set-exit-if-changed
