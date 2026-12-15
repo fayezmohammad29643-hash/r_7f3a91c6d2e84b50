@@ -15,6 +15,7 @@ import 'note_markdown_safety.dart';
 class NoteMarkdownParseMetrics {
   String path = 'full';
   String fallbackReason = '';
+  int indexingMicros = 0;
   int planningMicros = 0;
   int pipelineMicros = 0;
   int semanticParserInputUtf16Units = 0;
@@ -32,6 +33,7 @@ class NoteMarkdownParseMetrics {
   int get derivedAndReconciliationMicros {
     final elapsed =
         pipelineMicros -
+        indexingMicros -
         planningMicros -
         semanticParserMicros -
         sourceSpanParserMicros;
@@ -41,6 +43,7 @@ class NoteMarkdownParseMetrics {
   void reset() {
     path = 'full';
     fallbackReason = '';
+    indexingMicros = 0;
     planningMicros = 0;
     pipelineMicros = 0;
     semanticParserInputUtf16Units = 0;
@@ -99,12 +102,17 @@ class NoteMarkdownEngine {
   }) {
     metrics?.reset();
     final pipelineWatch = Stopwatch()..start();
-    final planningWatch = Stopwatch()..start();
     if (previousDocument != null &&
         previousEditRange != null &&
         insertedLength != null) {
+      final indexingWatch = Stopwatch()..start();
       final before = NoteMarkdownStructuralIndex.build(previousDocument.source);
       final after = NoteMarkdownStructuralIndex.build(contentMd);
+      indexingWatch.stop();
+      if (metrics != null) {
+        metrics.indexingMicros += indexingWatch.elapsedMicroseconds;
+      }
+      final planningWatch = Stopwatch()..start();
       final plan = const NoteMarkdownReparsePlanner().plan(
         before: before,
         after: after,
@@ -189,10 +197,6 @@ class NoteMarkdownEngine {
             ? 'unverified_parse_boundaries'
             : 'incremental_window_ineligible';
       }
-    } else {
-      planningWatch.stop();
-      if (metrics != null)
-        metrics.planningMicros += planningWatch.elapsedMicroseconds;
     }
 
     final diagnostics = <NoteMarkdownDiagnostic>[];
