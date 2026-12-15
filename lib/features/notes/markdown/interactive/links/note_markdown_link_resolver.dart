@@ -114,6 +114,7 @@ class NoteMarkdownLinkResolver {
                 ? NoteMarkdownLinkTargetKind.heading
                 : NoteMarkdownLinkTargetKind.blockAnchor,
             'current-document-required',
+            targetId: reference.targetId,
           );
         }
         if (reference.anchorId.isNotEmpty) {
@@ -166,6 +167,7 @@ class NoteMarkdownLinkResolver {
           return NoteMarkdownLinkTarget(
             kind: NoteMarkdownLinkTargetKind.wikiNote,
             status: NoteMarkdownLinkResolutionStatus.ambiguous,
+            targetId: reference.targetId,
             reason: 'wiki-note-title-is-ambiguous',
           );
         }
@@ -190,21 +192,24 @@ class NoteMarkdownLinkResolver {
         return _unresolved(
           NoteMarkdownLinkTargetKind.attachment,
           'attachment-resolution-owned-by-attachment-service',
+          targetId: reference.targetId,
         );
       case NoteMarkdownReferenceType.project:
         return NoteMarkdownLinkTarget(
           kind: NoteMarkdownLinkTargetKind.reserved,
           status: NoteMarkdownLinkResolutionStatus.inert,
+          targetId: reference.targetId,
           reason: 'project-navigation-not-implemented',
         );
       case NoteMarkdownReferenceType.tag:
         return NoteMarkdownLinkTarget(
           kind: NoteMarkdownLinkTargetKind.unsupported,
           status: NoteMarkdownLinkResolutionStatus.inert,
+          targetId: reference.targetId,
           reason: 'tags-are-not-navigation-targets',
         );
       case NoteMarkdownReferenceType.invalid:
-        return _invalid('invalid-markdown-reference');
+        return _invalid('invalid-markdown-reference', targetId: reference.targetId);
     }
   }
 
@@ -302,9 +307,11 @@ class NoteMarkdownLinkResolver {
     reason: reason,
   );
 
-  NoteMarkdownLinkTarget _invalid(String reason) => NoteMarkdownLinkTarget(
-    kind: NoteMarkdownLinkTargetKind.unsupported,
-    status: NoteMarkdownLinkResolutionStatus.invalid,
-    reason: reason,
-  );
+  NoteMarkdownLinkTarget _invalid(String reason, {String? targetId}) =>
+      NoteMarkdownLinkTarget(
+        kind: NoteMarkdownLinkTargetKind.unsupported,
+        status: NoteMarkdownLinkResolutionStatus.invalid,
+        targetId: targetId,
+        reason: reason,
+      );
 }
