@@ -139,7 +139,9 @@ class NoteMarkdownPositionMap {
         bias: bias,
       );
     }
-    final removed = low == 0 ? 0 : _removedBefore[low - 1] + hiddenRanges[low - 1].length;
+    final removed = low == 0
+        ? 0
+        : _removedBefore[low - 1] + hiddenRanges[low - 1].length;
     return snapToGraphemeBoundary(
       source,
       (safeOffset + removed).clamp(0, source.length).toInt(),
