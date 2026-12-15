@@ -15,7 +15,9 @@ class NoteMarkdownTableCellSerialization {
   final List<int> sourceOffsetMap;
 
   int mapOffset(int sourceOffset) {
-    final safeOffset = sourceOffset.clamp(0, sourceOffsetMap.length - 1).toInt();
+    final safeOffset = sourceOffset
+        .clamp(0, sourceOffsetMap.length - 1)
+        .toInt();
     return sourceOffsetMap[safeOffset];
   }
 }
