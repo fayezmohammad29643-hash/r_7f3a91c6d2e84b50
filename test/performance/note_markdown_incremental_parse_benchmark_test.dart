@@ -292,9 +292,15 @@ void main() {
           jsonEncode({
             'warmup_iterations': warmups,
             'measured_iterations': samples,
-            'partial_cases': reports.where((item) => item['engine_path'] == 'partial').length,
-            'fallback_cases': reports.where((item) => item['engine_path'] == 'full').length,
-            'fallback_ratio': reports.where((item) => item['engine_path'] == 'full').length / reports.length,
+            'partial_cases': reports
+                .where((item) => item['engine_path'] == 'partial')
+                .length,
+            'fallback_cases': reports
+                .where((item) => item['engine_path'] == 'full')
+                .length,
+            'fallback_ratio':
+                reports.where((item) => item['engine_path'] == 'full').length /
+                reports.length,
             'runtime': 'Dart VM Stopwatch; runner-specific; no performance budget asserted',
             'cases': reports,
           }),
