@@ -370,10 +370,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     _undoStack.add(baseline);
     _trim(_undoStack);
     _redoStack.clear();
-    _state = _state.copyWith(
-      undoDepth: _undoStack.length,
-      redoDepth: 0,
-    );
+    _state = _state.copyWith(undoDepth: _undoStack.length, redoDepth: 0);
     notifyListeners();
   }
 
