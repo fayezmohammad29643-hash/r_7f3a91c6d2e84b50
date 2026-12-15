@@ -442,6 +442,10 @@ jobs:
       # أعد محاولة البناء بتأخير تصاعدي فقط عند أخطاء الشبكة المؤقتة؛ أما أخطاء Dart/Gradle الحقيقية فتفشل مباشرة.
       - name: Build 32-bit ARM APK (retry transient Maven errors)
         shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -uo pipefail
           max_attempts=4
