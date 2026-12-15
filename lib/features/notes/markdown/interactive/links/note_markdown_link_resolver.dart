@@ -35,6 +35,7 @@ class NoteMarkdownLinkTarget {
     required this.status,
     this.uri,
     this.pageId,
+    this.targetId,
     this.title,
     this.anchorId,
     this.reason,
@@ -44,6 +45,7 @@ class NoteMarkdownLinkTarget {
   final NoteMarkdownLinkResolutionStatus status;
   final Uri? uri;
   final String? pageId;
+  final String? targetId;
   final String? title;
   final String? anchorId;
   final String? reason;
@@ -273,7 +275,7 @@ class NoteMarkdownLinkResolver {
       kind: kind,
       status: NoteMarkdownLinkResolutionStatus.resolved,
       title: reference.label,
-      pageId: reference.targetId,
+      targetId: reference.targetId,
     );
   }
 
