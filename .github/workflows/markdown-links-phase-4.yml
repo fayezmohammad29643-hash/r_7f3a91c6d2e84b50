@@ -30,6 +30,13 @@ jobs:
           lib/features/notes/data/notes_repository.dart
           lib/features/notes/markdown/note_markdown_engine.dart
           lib/features/notes/markdown/interactive/links/note_markdown_link_resolver.dart
+          lib/features/notes/markdown/note_markdown_renderer.dart
+          lib/features/notes/widgets/note_markdown_live_editor.dart
+          lib/features/notes/screens/note_markdown_editor_screen.dart
           test/features/notes/markdown/note_markdown_link_resolver_test.dart
-      - name: Test link resolution
-        run: flutter test test/features/notes/markdown/note_markdown_link_resolver_test.dart
+          test/features/notes/widgets/note_markdown_live_editor_link_test.dart
+      - name: Test link resolution and live interaction
+        run: >-
+          flutter test
+          test/features/notes/markdown/note_markdown_link_resolver_test.dart
+          test/features/notes/widgets/note_markdown_live_editor_link_test.dart
