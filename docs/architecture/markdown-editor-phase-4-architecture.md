@@ -564,7 +564,7 @@ The existing document controller, AST model, live editor, renderer, repository, 
 
 1. A feature resolves its current `NoteMarkdownNode` from the current `NoteMarkdownDocumentState`.
 2. `NoteMarkdownInteractiveHelpers.beginSession(state: node:)` verifies that the exact node object belongs to the current AST, validates its source bounds, and captures a revision-bound `NoteMarkdownInteractiveElement`.
-3. The element captures node type, transient stable ID, source range, revision, and the exact source slice. The source slice is an in-memory precondition only and must not be logged or persisted.
+3. The element captures node type, transient stable ID, the AST semantic range, an editing range expanded to include the node's own syntax spans, revision, and the exact source slice for that expanded range. The source slice is an in-memory precondition only and must not be logged or persisted. Keeping the semantic node range separate from the expanded edit range prevents delimiter duplication when an AST node's semantic range excludes its Markdown markers.
 4. `NoteMarkdownInteractiveSession` captures the element and the opening selection/composition state. It is intentionally short-lived.
 5. The feature serializes its requested value to Markdown and calls `NoteMarkdownInteractiveHelpers.commit`.
 6. The helper requires the session revision to equal the controller revision, rejects active IME composition, resolves exactly one matching current AST node, validates the captured source slice and requested subrange, and expands the edit range to extended-grapheme boundaries.
@@ -591,7 +591,7 @@ The helper does not retarget an old session after a document edit or reset. A fe
 ### 15.4 Range and selection behavior
 
 - All ranges are half-open UTF-16 offsets in canonical source.
-- A feature may replace the whole element or a subrange contained by the captured element range.
+- A feature may replace the expanded source range (including syntax spans owned by that AST node) or a subrange contained by it.
 - Optional `expectedSource` is compared against the exact current source slice before mutation.
 - Requested ranges are snapped to extended-grapheme boundaries using the existing position-map utility. The snapped range must remain inside the target element.
 - The default post-edit selection is a collapsed caret immediately after inserted Markdown. A caller-supplied selection is validated against the resulting source and snapped while preserving direction and affinity.
