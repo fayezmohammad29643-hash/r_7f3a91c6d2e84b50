@@ -536,3 +536,88 @@ Package 0.1 is complete when all of the following are true:
 - [x] No application behavior or implementation code is changed by Package 0.1.
 
 **Gate to Package 0.2:** review and accept this contract first. Package 0.2 must implement only the shared interactive infrastructure, then prove revision rejection, range validation, transaction failure atomicity, source-space selection restoration, and shared undo/redo before any feature-specific editing UI is built.
+
+
+## 15. Package 0.2 — Shared Interactive Editing Infrastructure
+
+- **Status:** Implemented on the audited branch; automated validation is tracked by the GitHub Actions run for the implementation commit.
+- **Scope:** Shared, revision-bound target/session/result/error/helper primitives. No feature-specific table, link, callout, math, Mermaid, or code editor is included.
+- **Canonical mutation path:** `NoteMarkdownInteractiveHelpers.commit` → `NoteMarkdownDocumentController.apply` → `NoteEditTransaction`.
+
+### 15.1 Implemented files
+
+```text
+lib/features/notes/markdown/interactive/core/
+  note_markdown_interactive_element.dart
+  note_markdown_interactive_session.dart
+  note_markdown_interactive_edit_result.dart
+  note_markdown_interactive_error.dart
+  note_markdown_interactive_helpers.dart
+
+test/features/notes/markdown/interactive/core/
+  note_markdown_interactive_helpers_test.dart
+```
+
+The existing document controller, AST model, live editor, renderer, repository, and persistence schema are reused unchanged.
+
+### 15.2 Shared API and lifecycle
+
+1. A feature resolves its current `NoteMarkdownNode` from the current `NoteMarkdownDocumentState`.
+2. `NoteMarkdownInteractiveHelpers.beginSession(state: node:)` verifies that the exact node object belongs to the current AST, validates its source bounds, and captures a revision-bound `NoteMarkdownInteractiveElement`.
+3. The element captures node type, transient stable ID, source range, revision, and the exact source slice. The source slice is an in-memory precondition only and must not be logged or persisted.
+4. `NoteMarkdownInteractiveSession` captures the element and the opening selection/composition state. It is intentionally short-lived.
+5. The feature serializes its requested value to Markdown and calls `NoteMarkdownInteractiveHelpers.commit`.
+6. The helper requires the session revision to equal the controller revision, rejects active IME composition, resolves exactly one matching current AST node, validates the captured source slice and requested subrange, and expands the edit range to extended-grapheme boundaries.
+7. It validates/restores a source-space post-edit selection, then creates one `NoteEditTransaction` with `NoteEditOrigin.interactive`, the captured expected revision, history enabled, and an empty composing range.
+8. The controller remains responsible for parsing, deriving AST/decorations/position map, revision advancement, and shared undo/redo. The helper does not persist; the existing screen autosave path observes the resulting canonical source.
+
+### 15.3 Result and error behavior
+
+`NoteMarkdownInteractiveEditResult` distinguishes applied and rejected operations. Rejections carry a content-free `NoteMarkdownInteractiveError` with a stable code:
+
+- `staleRevision`
+- `targetNotFound`
+- `ambiguousTarget`
+- `invalidRange`
+- `sourceMismatch`
+- `compositionActive`
+- `unsupported` (reserved for feature serializers that cannot represent an operation)
+- `transactionFailed`
+
+Error values do not contain source text, replacement text, destinations, or attachment paths. Revision values may be included for stale-session diagnostics.
+
+The helper does not retarget an old session after a document edit or reset. A feature must obtain a fresh node from the new AST and start a new session. While a non-empty IME composing range is active, interactive commit is rejected without calling the controller; the caller must wait for composition to finish and re-resolve the element.
+
+### 15.4 Range and selection behavior
+
+- All ranges are half-open UTF-16 offsets in canonical source.
+- A feature may replace the whole element or a subrange contained by the captured element range.
+- Optional `expectedSource` is compared against the exact current source slice before mutation.
+- Requested ranges are snapped to extended-grapheme boundaries using the existing position-map utility. The snapped range must remain inside the target element.
+- The default post-edit selection is a collapsed caret immediately after inserted Markdown. A caller-supplied selection is validated against the resulting source and snapped while preserving direction and affinity.
+- The helper always clears the composing range for the committed transaction; it never restores an old display-space composing range.
+- Empty transaction invalidation ranges intentionally retain the controller's existing full-document invalidation behavior.
+
+### 15.5 Failure atomicity and history
+
+Precondition failures return a rejected result before invoking the controller. Controller failures are converted to content-free typed results. The helper itself does not mutate source, selection, AST, history, dirty state, or persistence. A successful operation creates one normal controller history entry; undo/redo remain shared across all interactive element types.
+
+### 15.6 Package 0.2 tests
+
+The focused test file covers:
+
+- Successful element replacement through one interactive transaction.
+- Shared controller undo/redo.
+- Stale revision rejection after an intervening edit.
+- Stale session rejection after document reset.
+- Out-of-target range rejection.
+- Exact subrange source-precondition mismatch.
+- Active IME composition rejection.
+- Grapheme expansion for a partial emoji range.
+- Preservation of reversed, directional selection and affinity.
+
+### 15.7 Implementation boundary and remaining gates
+
+Package 0.2 supplies the shared transaction adapter and revision-bound session primitives. It does not claim that feature-specific serializers, feature widgets, reference navigation, or persistence behavior are implemented. Each later feature must add its own parser/source-mapping/serialization and UI tests, and must call this shared core rather than mutate Markdown directly.
+
+Before a feature commits, it must re-resolve its target from the current state and open a fresh session. The shared core deliberately treats sessions as single-revision capabilities, not durable references to AST nodes.
