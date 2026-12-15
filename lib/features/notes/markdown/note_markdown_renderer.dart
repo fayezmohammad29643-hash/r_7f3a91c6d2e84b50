@@ -61,9 +61,7 @@ class NoteMarkdownView extends StatelessWidget {
         for (var index = 0; index < document.blocks.length; index++)
           Padding(
             key: document.blocks[index].type == NoteMarkdownNodeType.toggle
-                ? ValueKey<String>(
-                    _toggleWidgetKey(document.blocks, index),
-                  )
+                ? ValueKey<String>(_toggleWidgetKey(document.blocks, index))
                 : null,
             padding: const EdgeInsets.only(bottom: 8),
             child: _buildBlock(context, document.blocks[index], stack),
