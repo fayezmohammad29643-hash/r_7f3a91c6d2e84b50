@@ -7,8 +7,8 @@ void main() {
   testWidgets(
     'keeps sequential Arabic IME composition inside bold source and history',
     (tester) async {
-      const source = 'قبل **مر** وبعد English';
-      final boldCaret = source.indexOf('مر') + 1;
+      const source = 'قبل **ab** وبعد English';
+      final boldCaret = source.indexOf('ab') + 1;
       final document = NoteMarkdownDocumentController(
         source: source,
         selection: TextSelection.collapsed(offset: boldCaret),
@@ -60,10 +60,10 @@ void main() {
       expect(editingController.text, source);
       expect(focusNode.hasFocus, isTrue);
 
-      final firstText = source.replaceRange(boldCaret, boldCaret, 'رح');
+      final firstText = source.replaceRange(boldCaret, boldCaret, 'مر');
       final firstComposition = TextRange(
         start: boldCaret,
-        end: boldCaret + 'رح'.length,
+        end: boldCaret + 'مر'.length,
       );
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -85,10 +85,10 @@ void main() {
         same(originalFocusNode),
       );
 
-      final secondText = source.replaceRange(boldCaret, boldCaret, 'رحباً');
+      final secondText = source.replaceRange(boldCaret, boldCaret, 'مرحباً');
       final secondComposition = TextRange(
         start: boldCaret,
-        end: boldCaret + 'رحباً'.length,
+        end: boldCaret + 'مرحباً'.length,
       );
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -101,7 +101,7 @@ void main() {
 
       expect(document.state.source, secondText);
       expect(document.state.composingRange, secondComposition);
-      expect(document.state.source, 'قبل **مرحباً** وبعد English');
+      expect(document.state.source, 'قبل **aمرحباًb** وبعد English');
 
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -114,7 +114,7 @@ void main() {
 
       expect(document.state.source, secondText);
       expect(document.state.composingRange, TextRange.empty);
-      expect(document.state.source.split('بكم').length - 1, 1);
+      expect(document.state.source.split('مرحباً').length - 1, 1);
 
       expect(document.undo(), isTrue);
       expect(document.state.source, source);
