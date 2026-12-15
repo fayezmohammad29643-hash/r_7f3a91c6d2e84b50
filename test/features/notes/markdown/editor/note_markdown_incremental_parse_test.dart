@@ -441,13 +441,7 @@ final answer = 42;
     );
     expect(fallbackMetrics.path, 'full');
     expect(fallbackMetrics.fallbackReason, isNotEmpty);
-    expect(
-      fallbackMetrics.semanticParserInputUtf16Units,
-      greaterThan(0),
-    );
-    expect(
-      fallbackMetrics.sourceSpanParserInputUtf16Units,
-      greaterThan(0),
-    );
+    expect(fallbackMetrics.semanticParserInputUtf16Units, greaterThan(0));
+    expect(fallbackMetrics.sourceSpanParserInputUtf16Units, greaterThan(0));
   });
 }
