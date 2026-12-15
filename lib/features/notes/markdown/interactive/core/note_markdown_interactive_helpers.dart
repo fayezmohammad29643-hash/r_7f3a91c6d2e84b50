@@ -58,7 +58,8 @@ abstract final class NoteMarkdownInteractiveHelpers {
       return NoteMarkdownInteractiveEditResult.rejected(
         NoteMarkdownInteractiveError(
           code: NoteMarkdownInteractiveErrorCode.staleRevision,
-          message: 'The document changed while this interactive session was open.',
+          message:
+              'The document changed while this interactive session was open.',
           expectedRevision: session.revision,
           actualRevision: state.revision,
         ),
@@ -69,7 +70,8 @@ abstract final class NoteMarkdownInteractiveHelpers {
       return NoteMarkdownInteractiveEditResult.rejected(
         const NoteMarkdownInteractiveError(
           code: NoteMarkdownInteractiveErrorCode.compositionActive,
-          message: 'Finish text composition before applying an interactive edit.',
+          message:
+              'Finish text composition before applying an interactive edit.',
         ),
       );
     }
