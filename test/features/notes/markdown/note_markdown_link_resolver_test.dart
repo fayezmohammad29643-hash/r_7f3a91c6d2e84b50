@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/interactive/links/note_markdown_link_resolver.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
+import 'package:observant/features/notes/data/notes_repository.dart';
 
 void main() {
   group('NoteMarkdownLinkResolver URI policy', () {
@@ -79,6 +80,41 @@ void main() {
         NoteMarkdownLinkResolver.findHeadingBySlug(document, 'repeat-1'),
         'Repeat',
       );
+    });
+
+    test('resolves heading and block targets against the current AST', () async {
+      final document = const NoteMarkdownEngine().parse(
+        '# Getting Started\\n\\n'
+        '[Jump](#getting-started) and [Block](#^section-1)\\n\\n'
+        '^section-1',
+      );
+      final headingReference = document.references.firstWhere(
+        (reference) => reference.uri == '#getting-started',
+      );
+      final blockReference = document.references.firstWhere(
+        (reference) => reference.uri == '#^section-1',
+      );
+      final resolver = NoteMarkdownLinkResolver(
+        repository: NotesRepository(),
+      );
+
+      final headingTarget = await resolver.resolve(
+        headingReference,
+        currentDocument: document,
+        currentNoteId: 'current-note',
+      );
+      final blockTarget = await resolver.resolve(
+        blockReference,
+        currentDocument: document,
+        currentNoteId: 'current-note',
+      );
+
+      expect(headingTarget.kind, NoteMarkdownLinkTargetKind.heading);
+      expect(headingTarget.canNavigate, isTrue);
+      expect(headingTarget.anchorId, 'getting-started');
+      expect(blockTarget.kind, NoteMarkdownLinkTargetKind.blockAnchor);
+      expect(blockTarget.canNavigate, isTrue);
+      expect(blockTarget.anchorId, 'section-1');
     });
 
     test('parser recognizes local heading and block fragments', () {
