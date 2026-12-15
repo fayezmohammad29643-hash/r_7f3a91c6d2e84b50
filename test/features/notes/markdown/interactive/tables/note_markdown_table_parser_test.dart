@@ -121,5 +121,58 @@ void main() {
       expect(result.failure, NoteMarkdownTableParseFailure.invalidTableRange);
       expect(newDocument.source, changed);
     });
+
+    test('supports one-column tables, links, and long cell content', () {
+      const longValue =
+          'محتوى طويل متعدد الكلمات يحافظ على المصدر الأصلي دون اقتطاع '
+          'ومع نص إضافي لاختبار الخلايا الطويلة في الجداول التفاعلية.';
+      const source =
+          '| المحتوى |\\n'
+          '| --- |\\n'
+          '|   [رابط](https://example.com/path?a=1&b=2) — $longValue   |';
+      final document = engine.parse(source);
+      final table = tableFrom(source);
+      final result = parser.parse(document, table);
+
+      expect(result.isSuccess, isTrue);
+      expect(result.model!.columnCount, 1);
+      expect(result.model!.rowCount, 2);
+      expect(result.model!.rows.last.cells.single.source, contains('[رابط]'));
+      expect(result.model!.rows.last.cells.single.source, contains(longValue));
+      expect(
+        result.sourceMap!.cellAt(1, 0)!.range,
+        result.model!.rows.last.cells.single.sourceRange,
+      );
+      expect(document.source, source);
+    });
+
+    test('rejects rows whose AST cell count differs from the separator', () {
+      const source = '| A | B |\\n| --- | --- |\\n| 1 | 2 |';
+      final document = engine.parse(source);
+      final table = tableFrom(source);
+
+      NoteMarkdownNode removeLastCell(NoteMarkdownNode node) {
+        if (node.type == NoteMarkdownNodeType.tableRow) {
+          return node.copyWith(
+            children: node.children.take(node.children.length - 1).toList(),
+          );
+        }
+        return node.copyWith(
+          children: node.children.map(removeLastCell).toList(),
+        );
+      }
+
+      final malformed = table.copyWith(
+        children: table.children.map(removeLastCell).toList(),
+      );
+      final result = parser.parse(document, malformed);
+
+      expect(result.isSuccess, isFalse);
+      expect(
+        result.failure,
+        NoteMarkdownTableParseFailure.inconsistentColumnCount,
+      );
+      expect(document.source, source);
+    });
   });
 }
