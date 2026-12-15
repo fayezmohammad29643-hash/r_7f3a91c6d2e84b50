@@ -46,7 +46,10 @@ void main() {
       expect(result.state, same(controller.state));
       expect(controller.state.source, 'A **bright** word.');
       expect(controller.state.revision, 1);
-      expect(controller.state.lastTransaction?.origin, NoteEditOrigin.interactive);
+      expect(
+        controller.state.lastTransaction?.origin,
+        NoteEditOrigin.interactive,
+      );
       expect(controller.undoDepth, 1);
       expect(controller.undo(), isTrue);
       expect(controller.state.source, 'A **bold** word.');
@@ -54,37 +57,43 @@ void main() {
       expect(controller.state.source, 'A **bright** word.');
     });
 
-    test('rejects stale sessions without changing source, selection or history', () {
-      final session = NoteMarkdownInteractiveHelpers.beginSession(
-        state: controller.state,
-        node: findNode(NoteMarkdownNodeType.strong),
-      );
-      controller.apply(
-        NoteEditTransaction(
-          from: controller.state.source.length,
-          to: controller.state.source.length,
-          insert: '!',
-          expectedRevision: controller.state.revision,
-        ),
-      );
-      final before = controller.state;
-      final undoDepth = controller.undoDepth;
-      final redoDepth = controller.redoDepth;
+    test(
+      'rejects stale sessions without changing source, selection or history',
+      () {
+        final session = NoteMarkdownInteractiveHelpers.beginSession(
+          state: controller.state,
+          node: findNode(NoteMarkdownNodeType.strong),
+        );
+        controller.apply(
+          NoteEditTransaction(
+            from: controller.state.source.length,
+            to: controller.state.source.length,
+            insert: '!',
+            expectedRevision: controller.state.revision,
+          ),
+        );
+        final before = controller.state;
+        final undoDepth = controller.undoDepth;
+        final redoDepth = controller.redoDepth;
 
-      final result = NoteMarkdownInteractiveHelpers.commit(
-        controller: controller,
-        session: session,
-        replacement: '**stale**',
-      );
+        final result = NoteMarkdownInteractiveHelpers.commit(
+          controller: controller,
+          session: session,
+          replacement: '**stale**',
+        );
 
-      expect(result.isApplied, isFalse);
-      expect(result.error?.code, NoteMarkdownInteractiveErrorCode.staleRevision);
-      expect(controller.state.source, before.source);
-      expect(controller.state.revision, before.revision);
-      expect(controller.state.selection, before.selection);
-      expect(controller.undoDepth, undoDepth);
-      expect(controller.redoDepth, redoDepth);
-    });
+        expect(result.isApplied, isFalse);
+        expect(
+          result.error?.code,
+          NoteMarkdownInteractiveErrorCode.staleRevision,
+        );
+        expect(controller.state.source, before.source);
+        expect(controller.state.revision, before.revision);
+        expect(controller.state.selection, before.selection);
+        expect(controller.undoDepth, undoDepth);
+        expect(controller.redoDepth, redoDepth);
+      },
+    );
 
     test('rejects sessions after document reset', () {
       final session = NoteMarkdownInteractiveHelpers.beginSession(
@@ -99,7 +108,10 @@ void main() {
         replacement: 'unsafe stale replacement',
       );
 
-      expect(result.error?.code, NoteMarkdownInteractiveErrorCode.staleRevision);
+      expect(
+        result.error?.code,
+        NoteMarkdownInteractiveErrorCode.staleRevision,
+      );
       expect(controller.state.source, 'A different document.');
       expect(controller.undoDepth, 0);
       expect(controller.redoDepth, 0);
@@ -132,7 +144,10 @@ void main() {
         state: controller.state,
         node: node,
       );
-      final range = NoteMarkdownSourceRange(node.range.start, node.range.start + 2);
+      final range = NoteMarkdownSourceRange(
+        node.range.start,
+        node.range.start + 2,
+      );
 
       final result = NoteMarkdownInteractiveHelpers.commit(
         controller: controller,
@@ -142,7 +157,10 @@ void main() {
         replacement: '__',
       );
 
-      expect(result.error?.code, NoteMarkdownInteractiveErrorCode.sourceMismatch);
+      expect(
+        result.error?.code,
+        NoteMarkdownInteractiveErrorCode.sourceMismatch,
+      );
       expect(controller.state.source, 'A **bold** word.');
       expect(controller.undoDepth, 0);
     });
