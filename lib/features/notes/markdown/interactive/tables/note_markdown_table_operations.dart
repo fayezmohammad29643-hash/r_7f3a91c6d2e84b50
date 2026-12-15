@@ -91,7 +91,11 @@ abstract final class NoteMarkdownTableOperations {
           NoteMarkdownTableAlignment.defaultAlignment => '---',
         },
     ];
-    return [_row(rows.first), _row(separator), ...rows.skip(1).map(_row)].join('\n');
+    return [
+      _row(rows.first),
+      _row(separator),
+      ...rows.skip(1).map(_row),
+    ].join('\n');
   }
 
   static String _row(List<String> cells) => '| ${cells.join(' | ')} |';
