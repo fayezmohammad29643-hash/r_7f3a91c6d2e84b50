@@ -51,7 +51,6 @@ class NoteMarkdownPositionMap {
       _buildDisplayText(source, normalized, replacements),
       List<int>.unmodifiable(removedBefore),
       List<int>.unmodifiable(displayStarts),
-      removed,
     );
   }
 
@@ -62,7 +61,6 @@ class NoteMarkdownPositionMap {
     this.displayText,
     this._removedBefore,
     this._displayStarts,
-    this._totalRemoved,
   );
 
   factory NoteMarkdownPositionMap.fromDocument(
@@ -81,7 +79,6 @@ class NoteMarkdownPositionMap {
   final String displayText;
   final List<int> _removedBefore;
   final List<int> _displayStarts;
-  final int _totalRemoved;
 
   int sourceToDisplay(
     int sourceOffset, {

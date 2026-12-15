@@ -31,8 +31,9 @@ class NoteMarkdownLivePreviewProjection {
     for (final item in previewNodes) {
       var activeStart = item.range.start;
       var activeEnd = item.range.end;
-      for (final syntax in syntaxByNode[item.nodeStableId] ??
-          const <NoteMarkdownDecoration>[]) {
+      for (final syntax
+          in syntaxByNode[item.nodeStableId] ??
+              const <NoteMarkdownDecoration>[]) {
         if (syntax.range.start < activeStart) activeStart = syntax.range.start;
         if (syntax.range.end > activeEnd) activeEnd = syntax.range.end;
       }
@@ -105,8 +106,7 @@ class NoteMarkdownLivePreviewProjection {
     }
 
     final replacementKeys = <String>{
-      for (final replacement in replacements)
-        _rangeKey(replacement.range),
+      for (final replacement in replacements) _rangeKey(replacement.range),
     };
     final hidden = decorations.values
         .where(
