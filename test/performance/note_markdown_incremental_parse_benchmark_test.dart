@@ -197,6 +197,8 @@ void main() {
       'semantic_parser_micros': metrics.semanticParserMicros,
       'source_span_parser_micros': metrics.sourceSpanParserMicros,
       'planning_micros': metrics.planningMicros,
+      'derived_and_reconciliation_micros':
+          metrics.derivedAndReconciliationMicros,
       'engine_parse_input_fraction': updated.isEmpty
           ? 0
           : metrics.semanticParserInputUtf16Units / updated.length,
