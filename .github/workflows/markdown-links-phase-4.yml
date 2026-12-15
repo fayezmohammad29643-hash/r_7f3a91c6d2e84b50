@@ -1,4 +1,5 @@
 name: Markdown Links Phase 4.2.1
+# Re-run CI on every package revision.
 
 on:
   push:
