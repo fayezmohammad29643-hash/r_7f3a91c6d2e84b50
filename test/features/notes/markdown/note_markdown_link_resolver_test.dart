@@ -72,6 +72,16 @@ void main() {
         '# Repeat\n\n# Repeat',
       );
 
+      void dumpNode(NoteMarkdownNode node, [String indent = '']) {
+        // Temporary AST diagnostics for heading projection.
+        print('$indent${node.type} text=${node.text} label=${node.label} children=${node.children.length}');
+        for (final child in node.children) {
+          dumpNode(child, '$indent  ');
+        }
+      }
+      for (final block in document.blocks) {
+        dumpNode(block);
+      }
       expect(
         NoteMarkdownLinkResolver.findHeadingBySlug(document, 'repeat'),
         'Repeat',
