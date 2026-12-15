@@ -104,6 +104,23 @@ class NoteMarkdownTableParser {
           )
         : separatorCells.map(_alignment).toList(growable: false);
 
+    final physicalRows = isHtml
+        ? const <_LineSpan>[]
+        : _lines(source, tableRange)
+            .where((line) => line.range != separator)
+            .toList(growable: false);
+    if (!isHtml && physicalRows.length != astRows.length) {
+      return const NoteMarkdownTableParseResult.failure(
+        NoteMarkdownTableParseFailure.unsupportedMultilineRow,
+      );
+    }
+    if (!isHtml &&
+        physicalRows.any((line) => _splitRow(source, line.range).length != columns)) {
+      return const NoteMarkdownTableParseResult.failure(
+        NoteMarkdownTableParseFailure.inconsistentColumnCount,
+      );
+    }
+
     final rows = <NoteMarkdownTableRowModel>[];
     for (var rowIndex = 0; rowIndex < astRows.length; rowIndex++) {
       final row = astRows[rowIndex];
@@ -133,23 +150,20 @@ class NoteMarkdownTableParser {
             NoteMarkdownTableParseFailure.invalidCellRange,
           );
         }
-        final cellRange = isHtml ? _htmlCellContentRange(cell) : cell.range;
+        final cellRange = isHtml
+            ? _htmlCellContentRange(cell)
+            : _splitRow(source, physicalRows[rowIndex].range)[column].range;
         if (!_inBounds(cellRange, source.length) ||
-            cellRange.start < cell.range.start ||
-            cellRange.end > cell.range.end) {
+            cellRange.start < tableRange.start ||
+            cellRange.end > tableRange.end ||
+            (isHtml &&
+                (cellRange.start < cell.range.start ||
+                    cellRange.end > cell.range.end))) {
           return const NoteMarkdownTableParseResult.failure(
             NoteMarkdownTableParseFailure.invalidCellRange,
           );
         }
         final cellSource = source.substring(cellRange.start, cellRange.end);
-        if (!isHtml &&
-            cell.rawSource.isNotEmpty &&
-            cell.rawSource !=
-                source.substring(cell.range.start, cell.range.end)) {
-          return const NoteMarkdownTableParseResult.failure(
-            NoteMarkdownTableParseFailure.invalidCellRange,
-          );
-        }
         cells.add(
           NoteMarkdownTableCellModel(
             node: cell,
@@ -172,25 +186,6 @@ class NoteMarkdownTableParser {
           isHeader: cells.any((cell) => cell.isHeader),
         ),
       );
-    }
-
-    if (!isHtml) {
-      final physicalRows = _lines(
-        source,
-        tableRange,
-      ).where((line) => line.range != separator).toList(growable: false);
-      if (physicalRows.length != astRows.length) {
-        return const NoteMarkdownTableParseResult.failure(
-          NoteMarkdownTableParseFailure.unsupportedMultilineRow,
-        );
-      }
-      for (final line in physicalRows) {
-        if (_splitRow(source, line.range).length != columns) {
-          return const NoteMarkdownTableParseResult.failure(
-            NoteMarkdownTableParseFailure.inconsistentColumnCount,
-          );
-        }
-      }
     }
 
     final model = NoteMarkdownTableModel(
