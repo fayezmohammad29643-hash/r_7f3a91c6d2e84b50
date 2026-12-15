@@ -239,10 +239,7 @@ void main() {
         await tester.tap(find.text('Align center'));
         await tester.pump();
         expect(fieldController.text, contains('| :---: | --- | ---: |'));
-        expect(
-          fieldController.text,
-          contains('| A |  | ${serializedCell} |'),
-        );
+        expect(fieldController.text, contains('| A |  | ${serializedCell} |'));
 
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
         await tester.pump();
