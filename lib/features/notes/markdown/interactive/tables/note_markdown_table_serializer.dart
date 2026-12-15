@@ -38,7 +38,8 @@ class NoteMarkdownTableSerializer {
     }
 
     final normalizedRows = [
-      for (final row in rows) [for (final cell in row) serializeCellContent(cell)],
+      for (final row in rows)
+        [for (final cell in row) serializeCellContent(cell)],
     ];
     final separator = [
       for (final alignment in columnAlignments)
@@ -83,8 +84,7 @@ class NoteMarkdownTableSerializer {
 
       if (unit == 96 && !_isEscaped(source, index)) {
         var runEnd = index + 1;
-        while (runEnd < source.length &&
-            source.codeUnitAt(runEnd) == 96) {
+        while (runEnd < source.length && source.codeUnitAt(runEnd) == 96) {
           runEnd++;
         }
         final runLength = runEnd - index;
@@ -126,19 +126,17 @@ class NoteMarkdownTableSerializer {
 
   bool _isEscaped(String source, int offset) {
     var slashCount = 0;
-    for (var index = offset - 1;
-        index >= 0 && source.codeUnitAt(index) == 92;
-        index--) {
+    for (
+      var index = offset - 1;
+      index >= 0 && source.codeUnitAt(index) == 92;
+      index--
+    ) {
       slashCount++;
     }
     return slashCount.isOdd;
   }
 
-  bool _hasMatchingBacktickRun(
-    String source,
-    int start,
-    int expectedLength,
-  ) {
+  bool _hasMatchingBacktickRun(String source, int start, int expectedLength) {
     var index = start;
     while (index < source.length) {
       if (source.codeUnitAt(index) != 96 || _isEscaped(source, index)) {
@@ -146,8 +144,7 @@ class NoteMarkdownTableSerializer {
         continue;
       }
       var runEnd = index + 1;
-      while (runEnd < source.length &&
-          source.codeUnitAt(runEnd) == 96) {
+      while (runEnd < source.length && source.codeUnitAt(runEnd) == 96) {
         runEnd++;
       }
       if (runEnd - index == expectedLength) return true;
@@ -162,10 +159,10 @@ class NoteMarkdownTableSerializer {
         'Pipe-table serialization is not supported for HTML tables.',
       );
     }
-    if (model.rows.isEmpty ||
-        model.columnCount == 0 ||
-        !model.hasHeader) {
-      throw StateError('The table must contain a header and at least one column.');
+    if (model.rows.isEmpty || model.columnCount == 0 || !model.hasHeader) {
+      throw StateError(
+        'The table must contain a header and at least one column.',
+      );
     }
   }
 }
