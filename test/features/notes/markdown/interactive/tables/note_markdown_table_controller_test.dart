@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
+import 'package:observant/features/notes/markdown/interactive/core/note_markdown_interactive_edit_result.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_editable_table.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_model.dart';
@@ -293,6 +294,214 @@ void main() {
     expect(document.state.source, original);
     expect(document.undoDepth, undoDepth);
     expect(document.redoDepth, redoDepth);
+  });
+
+  test('cell serializer safely retains pipes, code spans and line breaks', () {
+    final original = document.state.source;
+    final slash = String.fromCharCode(92);
+    const codeSpan = '`x|y`';
+    final replacement = 'left | right\nمرحبا $codeSpan';
+    final result = tables.replaceCell(
+      currentTable(),
+      currentModel(),
+      row: 1,
+      column: 1,
+      replacement: replacement,
+    );
+
+    expect(result.isApplied, isTrue);
+    final serializedCell = 'left ${slash}| right<br>مرحبا $codeSpan';
+    expect(document.state.source, contains(serializedCell));
+
+    final modelAfterEdit = currentModel();
+    expect(modelAfterEdit.rowCount, 2);
+    expect(modelAfterEdit.columnCount, 2);
+    expect(modelAfterEdit.rows[1].cells[1].source, serializedCell);
+    expect(
+      modelAfterEdit.rows[1].cells[1].node.children.any(
+        (node) => node.type == NoteMarkdownNodeType.hardBreak,
+      ),
+      isTrue,
+    );
+
+    expect(document.undo(), isTrue);
+    expect(document.state.source, original);
+    expect(document.redo(), isTrue);
+    expect(document.state.source, contains(serializedCell));
+  });
+  test('structural serialization preserves CRLF and original cell syntax', () {
+    const crlfSource =
+        'before\r\n'
+        '| الاسم | الوصف |\r\n'
+        '| :--- | :---: |\r\n'
+        r'| قيمة\|أ | `x|y` |'
+        '\r\n'
+        '\r\n'
+        'after';
+    final crlfDocument = NoteMarkdownDocumentController(source: crlfSource);
+    addTearDown(crlfDocument.dispose);
+    final controller = NoteMarkdownTableController(
+      documentController: crlfDocument,
+    );
+    NoteMarkdownNode node() => crlfDocument.state.document.blocks.singleWhere(
+      (item) => item.type == NoteMarkdownNodeType.table,
+    );
+    final table = node();
+    final model = controller.resolve(table)!;
+
+    final result = controller.addRow(table, model, afterRow: 1);
+
+    expect(result.isApplied, isTrue);
+    final updated = crlfDocument.state.source;
+    expect(updated, contains(r'قيمة\|أ'));
+    expect(updated, contains(r'`x|y`'));
+    expect(updated, contains('\r\n|  |  |'));
+    expect(updated.replaceAll('\r\n', ''), isNot(contains('\n')));
+    expect(updated.startsWith('before\r\n'), isTrue);
+    expect(updated.endsWith('\r\n\r\nafter'), isTrue);
+  });
+
+  test('repeated cell edits create ordered shared undo and redo entries', () {
+    final original = document.state.source;
+    expect(
+      tables
+          .replaceCell(
+            currentTable(),
+            currentModel(),
+            row: 1,
+            column: 1,
+            replacement: '2',
+          )
+          .isApplied,
+      isTrue,
+    );
+    final firstEdit = document.state.source;
+    expect(
+      tables
+          .replaceCell(
+            currentTable(),
+            currentModel(),
+            row: 1,
+            column: 1,
+            replacement: '3',
+          )
+          .isApplied,
+      isTrue,
+    );
+    final secondEdit = document.state.source;
+
+    expect(document.undo(), isTrue);
+    expect(document.state.source, firstEdit);
+    expect(document.undo(), isTrue);
+    expect(document.state.source, original);
+    expect(document.redo(), isTrue);
+    expect(document.state.source, firstEdit);
+    expect(document.redo(), isTrue);
+    expect(document.state.source, secondEdit);
+  });
+
+  test('every table operation participates in document undo and redo', () {
+    final operations = <String, NoteMarkdownInteractiveEditResult Function()>{
+      'cell replacement': () => tables.replaceCell(
+        currentTable(),
+        currentModel(),
+        row: 1,
+        column: 1,
+        replacement: '9',
+      ),
+      'row insertion after': () => tables.addRow(
+        currentTable(),
+        currentModel(),
+        afterRow: 1,
+      ),
+      'row insertion before': () => tables.addRowBefore(
+        currentTable(),
+        currentModel(),
+        beforeRow: 1,
+      ),
+      'row deletion': () => tables.deleteRow(
+        currentTable(),
+        currentModel(),
+        row: 1,
+      ),
+      'column insertion': () => tables.addColumn(
+        currentTable(),
+        currentModel(),
+        afterColumn: 0,
+      ),
+      'column deletion': () => tables.deleteColumn(
+        currentTable(),
+        currentModel(),
+        column: 1,
+      ),
+      'column alignment': () => tables.setColumnAlignment(
+        currentTable(),
+        currentModel(),
+        column: 0,
+        alignment: NoteMarkdownTableAlignment.center,
+      ),
+    };
+
+    for (final entry in operations.entries) {
+      final original = document.state.source;
+      final result = entry.value();
+      expect(result.isApplied, isTrue, reason: entry.key);
+      final edited = document.state.source;
+      expect(edited, isNot(original), reason: entry.key);
+
+      expect(document.undo(), isTrue, reason: entry.key);
+      expect(document.state.source, original, reason: entry.key);
+      expect(document.redo(), isTrue, reason: entry.key);
+      expect(document.state.source, edited, reason: entry.key);
+
+      expect(document.undo(), isTrue, reason: entry.key);
+    }
+  });
+
+  test('table changes leave long-document neighbours byte-for-byte intact', () {
+    final prefix = [
+      '# Long document',
+      for (var index = 0; index < 120; index++)
+        'Paragraph $index contains Arabic مرحباً and mixed content.',
+      '',
+    ].join('\n');
+    const tableSource = '| Item | Value |\n| --- | ---: |\n| A | 1 |';
+    const suffix =
+        '\n\n> [!NOTE] Keep this callout\n'
+        '> Neighbouring content must remain unchanged.\n\n'
+        '![attachment](observant-attachment://attachment-123)\n\n'
+        '<details>\n<summary>Keep toggle</summary>\n'
+        'Toggle body must remain intact.\n</details>';
+    final source = '$prefix$tableSource$suffix';
+    final longDocument = NoteMarkdownDocumentController(source: source);
+    addTearDown(longDocument.dispose);
+    final controller = NoteMarkdownTableController(
+      documentController: longDocument,
+    );
+    NoteMarkdownNode node() => longDocument.state.document.blocks.singleWhere(
+      (item) => item.type == NoteMarkdownNodeType.table,
+    );
+    final table = node();
+    final model = controller.resolve(table)!;
+    final prefixBefore = source.substring(0, model.sourceRange.start);
+    final suffixBefore = source.substring(model.sourceRange.end);
+
+    final result = controller.addColumn(table, model, afterColumn: 0);
+
+    expect(result.isApplied, isTrue);
+    final updated = longDocument.state.source;
+    final updatedTable = controller.resolve(node())!;
+    expect(
+      updated.substring(0, updatedTable.sourceRange.start),
+      prefixBefore,
+    );
+    expect(
+      updated.substring(updatedTable.sourceRange.end),
+      suffixBefore,
+    );
+    expect(updated, contains('Paragraph 119'));
+    expect(updated, contains('observant-attachment://attachment-123'));
+    expect(updated, contains('<summary>Keep toggle</summary>'));
   });
 
   test('stale table models cannot overwrite a newer document revision', () {

@@ -9,15 +9,18 @@ import '../core/note_markdown_interactive_session.dart';
 import 'note_markdown_table_model.dart';
 import 'note_markdown_table_operations.dart';
 import 'note_markdown_table_parser.dart';
+import 'note_markdown_table_serializer.dart';
 
 class NoteMarkdownTableController {
   NoteMarkdownTableController({
     required this.documentController,
     this.parser = const NoteMarkdownTableParser(),
+    this.serializer = const NoteMarkdownTableSerializer(),
   });
 
   final NoteMarkdownDocumentController documentController;
   final NoteMarkdownTableParser parser;
+  final NoteMarkdownTableSerializer serializer;
 
   NoteMarkdownTableModel? resolve(NoteMarkdownNode table) {
     final result = parser.parse(documentController.state.document, table);
@@ -69,14 +72,18 @@ class NoteMarkdownTableController {
         'This HTML cell has no safe content-only source range.',
       );
     }
+    final serializedReplacement =
+        model.sourceKind == NoteMarkdownTableSourceKind.markdown
+        ? serializer.serializeCellContent(replacement)
+        : replacement;
     return NoteMarkdownInteractiveHelpers.commit(
       controller: documentController,
       session: _begin(table),
       range: cell.sourceRange,
       expectedSource: cell.source,
-      replacement: replacement,
+      replacement: serializedReplacement,
       selectionAfter: TextSelection.collapsed(
-        offset: cell.sourceRange.start + replacement.length,
+        offset: cell.sourceRange.start + serializedReplacement.length,
       ),
       label: 'edit table cell',
     );

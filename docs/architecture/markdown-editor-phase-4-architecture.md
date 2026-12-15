@@ -732,3 +732,50 @@ test/features/notes/markdown/interactive/tables/
 Focused tests cover cell replacement, row insertion above/below, row/column operations, alignment, last-column protection, Tab/Shift+Tab mapping, stale models, shared undo/redo, and cancellation checkpoint restoration. The complete Flutter test suite also verifies that the table surface remains collapsed by default and does not regress the existing unified-editor/toolbar tests.
 
 The structural-operation helper currently emits valid pipe-table Markdown from the source-backed cell model and carries cell Markdown and alignment forward. Responsibility 1.3 must now harden serialization fidelity for original spacing and line endings, verify all edit-operation Undo/Redo paths, and prove save/close/reopen equality. Therefore 1.2 is complete, but the overall Interactive Tables responsibility is not complete until 1.3 passes.
+
+
+## 18. Responsibility 1.3 — Table Serialization, Undo/Redo & Regression
+
+- **Status:** Implemented; final CI validation is associated with the commit that adds this section and the focused regression tests.
+- **Scope:** Serialize pipe-table edits into canonical Markdown source, route cell and structural replacements through the shared transaction path, and prove source fidelity across history and persistence.
+- **Canonical source:** The document controller's Markdown string remains authoritative. The serializer is a stateless source formatter; it does not own table state or persist a second representation.
+
+### 18.1 Serializer contract
+
+```text
+lib/features/notes/markdown/interactive/tables/
+  note_markdown_table_serializer.dart
+
+test/features/notes/markdown/interactive/tables/
+  note_markdown_table_serializer_test.dart
+```
+
+- The serializer accepts the existing table model and source fragments from its cells. It does not construct a new AST or normalize content through rendered text.
+- It emits one header row, one separator row, and a consistent number of cells in every body row. Column alignment is transferred explicitly to the regenerated separator.
+- Unescaped pipe characters outside matched backtick code spans are escaped. Already-escaped pipes and pipes within code spans are preserved.
+- Newlines entered in a cell are represented by the Markdown engine's supported, attribute-free `<br>` extension. Newlines inside a code span are normalized to spaces, consistent with inline code-span parsing.
+- Structural replacements preserve the table's existing LF or CRLF line-ending convention. Source before and after the table range is outside the replacement.
+- HTML table structural serialization remains unsupported; the implementation fails closed instead of applying pipe-table rules to HTML.
+- Invalid row widths, missing header structure, and invalid line-ending arguments are rejected before a transaction is created.
+
+### 18.2 Transaction integration
+
+- Cell replacement serializes the entered Markdown fragment before it is committed. The expected current cell source and the table session revision remain preconditions.
+- Row/column insertion, row/column deletion, and alignment changes all use the same serializer to produce a complete table-range replacement.
+- Every successful cell or structural edit is one `NoteEditTransaction` through `NoteMarkdownInteractiveHelpers`. Selection is placed after the serialized replacement in source-space UTF-16 offsets.
+- Undo and redo remain the document controller's shared history; the table feature adds no history stack.
+- HTML table cells are only source-editable when the AST supplies a content-only range. Pipe-table serialization is not applied to HTML cell content.
+
+### 18.3 Regression coverage
+
+Focused coverage includes:
+
+- Source round-trip for cells, header, column count, and left/center/right alignment.
+- Safe handling of escaped pipes, unescaped pipes, pipes in inline code, unmatched backticks, and backslash parity.
+- LF/CRLF normalization and multiline cell input using `<br>`, including hard-break AST verification.
+- Undo and redo for cell replacement, row insertion above/below, row deletion, column insertion/deletion, and alignment changes.
+- Repeated edits to the same cell with ordered multi-step undo/redo.
+- Long documents with a table between unrelated content, verifying the source outside the table range remains byte-for-byte unchanged, including callout, attachment reference, and HTML Toggle source.
+- Editor-level acceptance covering cell edit, row insertion/deletion, column insertion, alignment, multiple undo/redo steps, autosave, and reopening the saved Markdown source.
+
+Responsibility 1.3 completes the table serialization and regression layer only. It does not close the remaining Phase 4 responsibilities (links, callouts, math, Mermaid, code blocks, cross-element integration, or release validation).

@@ -146,6 +146,133 @@ void main() {
         );
       },
     );
+    testWidgets(
+      'table operations undo and redo as one source history and survive reopen',
+      (tester) async {
+        const original =
+            'before\n\n'
+            '| Name | Value |\n'
+            '| --- | ---: |\n'
+            '| A | 1 |\n'
+            '| B | 2 |'
+            '\n\nafter\n\nTail.';
+        const expected =
+            'before\n\n'
+            '| Name |  | Value |\n'
+            '| :---: | --- | ---: |\n'
+            '| A |  | 9 |\n'
+            '| B |  | 2 |'
+            '\n\nafter\n\nTail.';
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-interactive-table-persistence',
+          categoryId: category.id,
+          title: 'Interactive table persistence',
+          contentMd: original,
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+
+        await openEditor(tester, page: page);
+        await tester.tap(find.byTooltip('Edit table'));
+        await tester.pump();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('interactive-table-cell-1-1')),
+        );
+        await tester.pump();
+
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        final fieldController = tester.widget<TextField>(fieldFinder).controller!;
+        final selection = fieldController.selection;
+        expect(selection.isCollapsed, isFalse);
+        final replaced = fieldController.text.replaceRange(
+          selection.start,
+          selection.end,
+          '9',
+        );
+        fieldController.value = TextEditingValue(
+          text: replaced,
+          selection: TextSelection.collapsed(
+            offset: selection.start + 1,
+          ),
+        );
+        await tester.pump();
+        expect(fieldController.text, contains('| A | 9 |'));
+
+        final addRowButton = find.text('Add row below');
+        await tester.ensureVisible(addRowButton);
+        await tester.tap(addRowButton);
+        await tester.pump();
+        expect(fieldController.text, contains('|  |  |'));
+
+        final addedRowCell = find.byKey(
+          const ValueKey<String>('interactive-table-cell-2-0'),
+        );
+        await tester.ensureVisible(addedRowCell);
+        await tester.tap(addedRowCell);
+        await tester.pump();
+
+        final deleteRowButton = find.text('Delete row');
+        await tester.ensureVisible(deleteRowButton);
+        await tester.tap(deleteRowButton);
+        await tester.pump();
+        expect(fieldController.text, isNot(contains('|  |  |')));
+
+        final addColumnButton = find.text('Add column');
+        await tester.ensureVisible(addColumnButton);
+        await tester.tap(addColumnButton);
+        await tester.pump();
+        expect(fieldController.text, contains('| Name |  | Value |'));
+
+        final alignmentButton = find.byTooltip('Column alignment');
+        await tester.ensureVisible(alignmentButton);
+        await tester.tap(alignmentButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Align center'));
+        await tester.pump();
+        expect(fieldController.text, contains('| :---: | --- | ---: |'));
+        expect(fieldController.text, contains('| A |  | 9 |'));
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+        final undoButton = find.byTooltip('Undo');
+        final redoButton = find.byTooltip('Redo');
+        for (var index = 0; index < 5; index++) {
+          await tester.ensureVisible(undoButton);
+          await tester.tap(undoButton);
+          await tester.pump();
+        }
+        expect(fieldController.text, original);
+
+        for (var index = 0; index < 5; index++) {
+          await tester.ensureVisible(redoButton);
+          await tester.tap(redoButton);
+          await tester.pump();
+        }
+        expect(fieldController.text, expected);
+
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == expected) break;
+        }
+        expect(repository.page?.contentMd, expected);
+        expect(repository.savedBodies, contains(expected));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await openEditor(tester, page: repository.page);
+        final reopenedField = tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        );
+        expect(reopenedField.controller!.text, expected);
+      },
+    );
+
     testWidgets('Undo and Redo restore source text edits', (tester) async {
       tester.view.resetViewInsets();
       await openEditor(tester);

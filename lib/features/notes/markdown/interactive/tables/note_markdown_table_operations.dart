@@ -1,12 +1,16 @@
 import 'note_markdown_table_model.dart';
+import 'note_markdown_table_serializer.dart';
 
 abstract final class NoteMarkdownTableOperations {
+  static const NoteMarkdownTableSerializer _serializer =
+      NoteMarkdownTableSerializer();
+
   static String addRow(NoteMarkdownTableModel model, {required int afterRow}) {
     _requirePipeTable(model);
     final rows = _matrix(model);
     final index = afterRow.clamp(0, rows.length - 1).toInt() + 1;
     rows.insert(index, List<String>.filled(model.columnCount, ''));
-    return _serialize(rows, model.columnAlignments);
+    return _serialize(model, rows, model.columnAlignments);
   }
 
   static String addRowBefore(
@@ -19,7 +23,7 @@ abstract final class NoteMarkdownTableOperations {
     // body row, immediately after the required header/separator pair.
     final index = beforeRow.clamp(1, rows.length).toInt();
     rows.insert(index, List<String>.filled(model.columnCount, ''));
-    return _serialize(rows, model.columnAlignments);
+    return _serialize(model, rows, model.columnAlignments);
   }
 
   static String deleteRow(NoteMarkdownTableModel model, {required int row}) {
@@ -32,7 +36,7 @@ abstract final class NoteMarkdownTableOperations {
       );
     }
     final rows = _matrix(model)..removeAt(row);
-    return _serialize(rows, model.columnAlignments);
+    return _serialize(model, rows, model.columnAlignments);
   }
 
   static String addColumn(
@@ -47,7 +51,7 @@ abstract final class NoteMarkdownTableOperations {
     }
     final alignments = model.columnAlignments.toList()
       ..insert(index, NoteMarkdownTableAlignment.defaultAlignment);
-    return _serialize(rows, alignments);
+    return _serialize(model, rows, alignments);
   }
 
   static String deleteColumn(
@@ -66,7 +70,7 @@ abstract final class NoteMarkdownTableOperations {
       row.removeAt(column);
     }
     final alignments = model.columnAlignments.toList()..removeAt(column);
-    return _serialize(rows, alignments);
+    return _serialize(model, rows, alignments);
   }
 
   static String setColumnAlignment(
@@ -79,7 +83,7 @@ abstract final class NoteMarkdownTableOperations {
       throw RangeError.index(column, model.columnAlignments, 'column');
     }
     final alignments = model.columnAlignments.toList()..[column] = alignment;
-    return _serialize(_matrix(model), alignments);
+    return _serialize(model, _matrix(model), alignments);
   }
 
   static List<List<String>> _matrix(NoteMarkdownTableModel model) => model.rows
@@ -87,31 +91,14 @@ abstract final class NoteMarkdownTableOperations {
       .toList();
 
   static String _serialize(
+    NoteMarkdownTableModel model,
     List<List<String>> rows,
     List<NoteMarkdownTableAlignment> alignments,
-  ) {
-    if (rows.isEmpty ||
-        alignments.isEmpty ||
-        rows.any((row) => row.length != alignments.length)) {
-      throw StateError('A table requires a header and equal-width rows.');
-    }
-    final separator = <String>[
-      for (final alignment in alignments)
-        switch (alignment) {
-          NoteMarkdownTableAlignment.left => ':---',
-          NoteMarkdownTableAlignment.center => ':---:',
-          NoteMarkdownTableAlignment.right => '---:',
-          NoteMarkdownTableAlignment.defaultAlignment => '---',
-        },
-    ];
-    return [
-      _row(rows.first),
-      _row(separator),
-      ...rows.skip(1).map(_row),
-    ].join('\n');
-  }
-
-  static String _row(List<String> cells) => '| ${cells.join(' | ')} |';
+  ) => _serializer.serializeRows(
+    rows: rows,
+    columnAlignments: alignments,
+    lineEnding: _serializer.lineEndingFor(model),
+  );
 
   static void _requirePipeTable(NoteMarkdownTableModel model) {
     if (model.sourceKind != NoteMarkdownTableSourceKind.markdown) {
@@ -119,7 +106,7 @@ abstract final class NoteMarkdownTableOperations {
         'Structural editing is not supported for HTML tables.',
       );
     }
-    if (model.rows.isEmpty || model.columnCount == 0) {
+    if (model.rows.isEmpty || model.columnCount == 0 || !model.hasHeader) {
       throw StateError('The table model is structurally empty.');
     }
   }
