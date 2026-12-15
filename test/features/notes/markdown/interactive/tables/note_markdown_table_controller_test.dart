@@ -150,24 +150,19 @@ void main() {
 
   test('deleting body rows and columns preserves the remaining table', () {
     final deletionDocument = NoteMarkdownDocumentController(
-      source:
-          'before\n| Name | Value |\n| --- | ---: |\n| A | 1 |\n| B | 2 |\n\nafter',
+      source: 'before\n| Name | Value |\n| --- | ---: |\n| A | 1 |\n| B | 2 |\n\nafter',
     );
     addTearDown(deletionDocument.dispose);
     final controller = NoteMarkdownTableController(
       documentController: deletionDocument,
     );
-    NoteMarkdownNode tableNode() =>
-        deletionDocument.state.document.blocks.singleWhere(
-          (node) => node.type == NoteMarkdownNodeType.table,
-        );
+    NoteMarkdownNode tableNode() => deletionDocument.state.document.blocks
+        .singleWhere((node) => node.type == NoteMarkdownNodeType.table);
 
     expect(
-      controller.deleteRow(
-        tableNode(),
-        controller.resolve(tableNode())!,
-        row: 1,
-      ).isApplied,
+      controller
+          .deleteRow(tableNode(), controller.resolve(tableNode())!, row: 1)
+          .isApplied,
       isTrue,
     );
     expect(deletionDocument.state.source, isNot(contains('| A | 1 |')));
@@ -179,10 +174,7 @@ void main() {
       controller.deleteColumn(currentTable, currentModel, column: 1).isApplied,
       isTrue,
     );
-    expect(
-      deletionDocument.state.source,
-      contains('| Name |\n| --- |\n| B |'),
-    );
+    expect(deletionDocument.state.source, contains('| Name |\n| --- |\n| B |'));
     expect(deletionDocument.state.source, startsWith('before\n'));
     expect(deletionDocument.state.source, endsWith('\n\nafter'));
   });
