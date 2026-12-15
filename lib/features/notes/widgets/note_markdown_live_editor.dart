@@ -207,6 +207,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     visit(document.blocks);
     return tappedReference;
   }
+
   void _activateSelectedReference() {
     final reference = _referenceAtCurrentSelection();
     if (reference != null) widget.onOpenReference?.call(reference);
@@ -218,6 +219,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       if (mounted) _activateSelectedReference();
     });
   }
+
   void _editingValueChanged() {
     if (_synchronizing) return;
     final projection = _projection;
