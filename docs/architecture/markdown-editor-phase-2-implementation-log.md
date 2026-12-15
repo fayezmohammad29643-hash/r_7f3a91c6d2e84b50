@@ -430,3 +430,11 @@ original AST metadata and checks the full-parse differential fingerprint.
 - Instrumentation measures the concrete inputs passed to both parser implementations. Since both parser implementations process each prepared source window, their UTF-16 input counters are reported separately and must not be conflated with unique source characters.
 - Timing fields are stage observations on the current runner, not device latency guarantees. Derived/reconciliation time is the residual of measured pipeline time after planner/index and parser durations; it includes preparation, AST conversion/metadata, reuse, validation, and reference extraction.
 - No Android/iOS device profiling or heap profiling is claimed.
+
+
+### Phase 2.8 CI evidence (2026-12-15)
+
+- Validation commit: `0c426df28a8ae7553b310db95ef53a49bfe1f2ad`; GitHub Actions run `49653533926` completed successfully: changed-Dart formatting, full `flutter analyze`, and the complete Flutter test suite. The suite reported **464 tests passed**.
+- The 25-case incremental-parse matrix reported **9 partial parses and 16 full parses** (observed fallback ratio **64%**). All nine simple-document inline edits used the partial path. All nine simple-document structural edits conservatively used full parse with `structural_context_requires_full_parse`; the six complex-document cases used the same structural fallback, and the reference-definition case used `incremental_window_ineligible`.
+- Across the nine partial cases, the median of per-case incremental/full P50 ratios was **0.598**. Across the 16 full-fallback cases it was **1.149**. These are runner-specific observations, not acceptance thresholds or device performance claims. They confirm both the benefit in eligible inline edits and the overhead of planning plus fallback in ineligible cases.
+- Actual parser input counters were populated for both parser implementations in every case. The matrix also recorded indexing, planning, parser, and derived/reconciliation timings and recursive identity reuse/rebuild counts.
