@@ -20,10 +20,9 @@ void main() {
 
   tearDown(() => document.dispose());
 
-  NoteMarkdownNode currentTable() =>
-      document.state.document.blocks.singleWhere(
-        (node) => node.type == NoteMarkdownNodeType.table,
-      );
+  NoteMarkdownNode currentTable() => document.state.document.blocks.singleWhere(
+    (node) => node.type == NoteMarkdownNodeType.table,
+  );
 
   NoteMarkdownTableModel currentModel() => tables.resolve(currentTable())!;
 
@@ -44,14 +43,19 @@ void main() {
   });
 
   test('row and column operations preserve content outside the table', () {
-    expect(tables.addRow(currentTable(), currentModel(), afterRow: 1).isApplied, isTrue);
+    expect(
+      tables.addRow(currentTable(), currentModel(), afterRow: 1).isApplied,
+      isTrue,
+    );
     expect(document.state.source.startsWith('before\n'), isTrue);
     expect(document.state.source.endsWith('\nafter'), isTrue);
     expect(document.state.source, contains('| A | 1 |'));
     expect(document.state.source, contains('|  |  |'));
 
     expect(
-      tables.addColumn(currentTable(), currentModel(), afterColumn: 0).isApplied,
+      tables
+          .addColumn(currentTable(), currentModel(), afterColumn: 0)
+          .isApplied,
       isTrue,
     );
     expect(document.state.source, contains('| Name |  | Value |'));
@@ -117,7 +121,7 @@ void main() {
     expect(document.state.source, edited);
   });
 
-  test('interactive cancellation restores source and preserves prior history', () {
+  test('cancel restores source and history', () {
     document.apply(
       NoteEditTransaction(
         from: 0,
@@ -159,7 +163,7 @@ void main() {
     expect(document.state.source, startsWith('prior '));
   });
 
-  test('checkpoint restores history even when source was manually reverted', () {
+  test('checkpoint restores history after source revert', () {
     final original = document.state.source;
     final undoDepth = document.undoDepth;
     final redoDepth = document.redoDepth;
