@@ -120,7 +120,9 @@ void main() {
       );
 
       const html =
-          '<table><tr><th>Header</th></tr><tr><td>Value</td></tr></table>';
+          '<table>\n<tbody>\n'
+          '<tr><td align="right">يمين</td><td>Empty</td></tr>\n'
+          '</tbody>\n</table>';
       final htmlModel = modelFrom(html);
       expect(
         () => serializer.serializeModel(htmlModel),
