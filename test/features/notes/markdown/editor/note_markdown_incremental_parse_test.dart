@@ -391,8 +391,8 @@ final answer = 42;
   test('parser metrics count concrete partial and full parser inputs', () {
     final source = List<String>.generate(
       12,
-      (index) => '## Section $index\\n\\nParagraph $index has stable text.',
-    ).join('\\n\\n');
+      (index) => '## Section $index\n\nParagraph $index has stable text.',
+    ).join('\n\n');
     final before = engine.parse(source);
     final start = source.indexOf('Paragraph 6 has stable text.');
     final updated = source.replaceRange(
@@ -420,7 +420,7 @@ final answer = 42;
     );
 
     const fallbackSource =
-        'Intro\\n\\n<details>\\n<summary>Title</summary>\\nbody\\n</details>\\n\\nTail';
+        'Intro\n\n<details>\n<summary>Title</summary>\nbody\n</details>\n\nTail';
     final fallbackBefore = engine.parse(fallbackSource);
     final fallbackStart = fallbackSource.indexOf('body');
     final fallbackUpdated = fallbackSource.replaceRange(
