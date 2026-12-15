@@ -87,6 +87,7 @@ class NoteMarkdownLinkResolver {
           return _unresolved(
             NoteMarkdownLinkTargetKind.note,
             'note-not-found',
+            targetId: reference.targetId,
           );
         }
         final category = await _repository.getCategoryById(page.categoryId);
@@ -94,6 +95,7 @@ class NoteMarkdownLinkResolver {
           return _unresolved(
             NoteMarkdownLinkTargetKind.note,
             'note-category-unavailable',
+            targetId: reference.targetId,
           );
         }
         return NoteMarkdownLinkTarget(
@@ -131,6 +133,7 @@ class NoteMarkdownLinkResolver {
               : _unresolved(
                   NoteMarkdownLinkTargetKind.blockAnchor,
                   'block-anchor-not-found',
+                  targetId: reference.targetId,
                 );
         }
         final heading = findHeadingBySlug(document, reference.targetId);
@@ -138,6 +141,7 @@ class NoteMarkdownLinkResolver {
             ? _unresolved(
                 NoteMarkdownLinkTargetKind.heading,
                 'heading-not-found',
+                targetId: reference.targetId,
               )
             : NoteMarkdownLinkTarget(
                 kind: NoteMarkdownLinkTargetKind.heading,
@@ -155,6 +159,7 @@ class NoteMarkdownLinkResolver {
           return _unresolved(
             NoteMarkdownLinkTargetKind.wikiNote,
             'wiki-note-not-found',
+            targetId: reference.targetId,
           );
         }
         if (matches.length > 1) {
@@ -288,10 +293,12 @@ class NoteMarkdownLinkResolver {
 
   NoteMarkdownLinkTarget _unresolved(
     NoteMarkdownLinkTargetKind kind,
-    String reason,
-  ) => NoteMarkdownLinkTarget(
+    String reason, {
+    String? targetId,
+  }) => NoteMarkdownLinkTarget(
     kind: kind,
     status: NoteMarkdownLinkResolutionStatus.unresolved,
+    targetId: targetId,
     reason: reason,
   );
 
