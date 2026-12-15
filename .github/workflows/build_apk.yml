@@ -78,6 +78,32 @@ jobs:
           cache: true
           cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
 
+      # Release signing is used for every distributable build. Pull requests do not
+      # receive repository secrets, so they retain debug signing for validation only.
+      - name: Prepare persistent Android release keystore
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required repository secret $name is missing."
+              exit 1
+            fi
+          done
+          KEYSTORE_FILE="$RUNNER_TEMP/observant-release.p12"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          keytool -list -keystore "$KEYSTORE_FILE" -storetype PKCS12 \\
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "ANDROID_RELEASE_KEYSTORE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "Release keystore decoded and alias verified."
+
       - name: Setup Android Configuration
         shell: bash
         run: |
@@ -210,6 +236,14 @@ jobs:
               id("dev.flutter.flutter-gradle-plugin")
           }
 
+          val releaseKeystorePath = System.getenv("ANDROID_RELEASE_KEYSTORE")
+          val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+          val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+          val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+          val hasReleaseSigning = listOf(
+              releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
+          ).all { !it.isNullOrBlank() }
+
           android {
               namespace = "com.example.observant"
               compileSdk = 36
@@ -230,9 +264,27 @@ jobs:
                   multiDexEnabled = true
               }
 
+              signingConfigs {
+                  if (hasReleaseSigning) {
+                      create("release") {
+                          storeFile = file(releaseKeystorePath!!)
+                          storeType = "pkcs12"
+                          storePassword = releaseStorePassword
+                          keyAlias = releaseKeyAlias
+                          keyPassword = releaseKeyPassword
+                      }
+                  }
+              }
+
               buildTypes {
                   release {
-                      signingConfig = signingConfigs.getByName("debug")
+                      // PR validation has no access to repository secrets; distributable
+                      // builds must always use the persistent release key.
+                      signingConfig = if (hasReleaseSigning) {
+                          signingConfigs.getByName("release")
+                      } else {
+                          signingConfigs.getByName("debug")
+                      }
                       isMinifyEnabled = false
                       isShrinkResources = false
                   }
@@ -399,7 +451,7 @@ jobs:
             echo "Building release APK (attempt ${attempt}/${max_attempts})..."
 
             set +e
-            flutter build apk --release --target-platform android-arm 2>&1 | tee "$log_file"
+            flutter build apk --release --target-platform android-arm --build-number "$GITHUB_RUN_NUMBER" 2>&1 | tee "$log_file"
             build_status=${PIPESTATUS[0]}
             set -e
 
