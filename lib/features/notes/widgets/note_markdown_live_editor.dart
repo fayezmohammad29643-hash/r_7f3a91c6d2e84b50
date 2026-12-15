@@ -157,24 +157,53 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     if (!sourceSelection.isValid) return null;
     final offset = sourceSelection.extentOffset;
     NoteMarkdownReference? tappedReference;
-    for (final reference in document.references) {
-      if (reference.type == NoteMarkdownReferenceType.tag ||
-          reference.type == NoteMarkdownReferenceType.attachment ||
-          (reference.type == NoteMarkdownReferenceType.anchor &&
-              reference.uri.isEmpty)) {
-        continue;
-      }
-      if (offset < reference.range.start || offset > reference.range.end) {
-        continue;
-      }
-      if (tappedReference == null ||
-          reference.range.length < tappedReference.range.length) {
-        tappedReference = reference;
+    var tappedNodeLength = 1 << 30;
+
+    void visit(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        NoteMarkdownReference? candidate;
+        if (node.type == NoteMarkdownNodeType.link ||
+            node.type == NoteMarkdownNodeType.image) {
+          final referenceStart = int.tryParse(
+            node.attributes['referenceRangeStart'] ?? '',
+          );
+          for (final reference in document.references) {
+            if (reference.type != NoteMarkdownReferenceType.tag &&
+                reference.range.start == referenceStart &&
+                reference.uri == node.destination) {
+              candidate = reference;
+              break;
+            }
+          }
+        } else if (node.type == NoteMarkdownNodeType.wikiLink) {
+          for (final reference in document.references) {
+            if (reference.type == NoteMarkdownReferenceType.legacyWikiLink &&
+                reference.targetId == node.referenceId &&
+                reference.range.start == node.range.start) {
+              candidate = reference;
+              break;
+            }
+          }
+        }
+
+        // Reference.range points at the destination token in source. Hit
+        // testing must use the complete AST node range so visible link labels
+        // remain actionable after Markdown syntax has been projected away.
+        if (candidate != null &&
+            candidate.type != NoteMarkdownReferenceType.attachment &&
+            offset >= node.range.start &&
+            offset <= node.range.end &&
+            node.range.length < tappedNodeLength) {
+          tappedReference = candidate;
+          tappedNodeLength = node.range.length;
+        }
+        visit(node.children);
       }
     }
+
+    visit(document.blocks);
     return tappedReference;
   }
-
   void _activateSelectedReference() {
     final reference = _referenceAtCurrentSelection();
     if (reference != null) widget.onOpenReference?.call(reference);
