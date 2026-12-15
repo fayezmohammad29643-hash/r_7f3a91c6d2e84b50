@@ -446,7 +446,10 @@ final answer = 42;
       metrics: fallbackMetrics,
     );
     expect(fallbackMetrics.path, 'full');
-    expect(fallbackMetrics.fallbackReason, isNotEmpty);
+    expect(
+      fallbackMetrics.fallbackReason,
+      'structural_context_requires_full_parse',
+    );
     final expectedFullMetrics = NoteMarkdownParseMetrics();
     engine.parse(fallbackUpdated, metrics: expectedFullMetrics);
     expect(
