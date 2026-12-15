@@ -2512,7 +2512,7 @@ class NoteMarkdownEngine {
         return _Validation.invalid('invalid-local-anchor');
       }
       if (fragment.isEmpty ||
-          fragment.contains(RegExp(r'[\\u0000-\\u001F\\u007F]'))) {
+          fragment.contains(RegExp(r'[\u0000-\u001F\u007F]'))) {
         return _Validation.invalid('invalid-local-anchor');
       }
       if (fragment.startsWith('^')) {
