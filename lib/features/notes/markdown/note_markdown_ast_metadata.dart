@@ -133,10 +133,7 @@ class NoteMarkdownAstMetadata {
           if (mappedOpening != null &&
               mappedOpening.start >= 0 &&
               mappedOpening.end <= source.length &&
-              previousSource.substring(
-                    openingRange.start,
-                    openingRange.end,
-                  ) ==
+              previousSource.substring(openingRange.start, openingRange.end) ==
                   source.substring(mappedOpening.start, mappedOpening.end)) {
             final key = _toggleOpeningIdentityKey(source, mappedOpening);
             matches.putIfAbsent(key, () => node.stableId);
