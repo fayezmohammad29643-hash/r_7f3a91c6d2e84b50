@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_parser.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_model.dart';
+import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_parser.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 
@@ -38,8 +38,10 @@ void main() {
       expect(model.rows.last.cells[0].source, contains(r'\|'));
       expect(model.rows.last.cells[1].source, isEmpty);
       expect(model.rows.last.cells[2].source, contains('`a|b`'));
-      expect(result.sourceMap!.cellAt(1, 2)!.range,
-          model.rows.last.cells[2].sourceRange);
+      expect(
+        result.sourceMap!.cellAt(1, 2)!.range,
+        model.rows.last.cells[2].sourceRange,
+      );
       expect(model.source, source);
     });
 
@@ -60,10 +62,14 @@ void main() {
       final model = result.model!;
       expect(model.rows.last.cells.first.source, contains('مرحباً'));
       expect(model.rows.last.cells.last.source, contains('English'));
-      expect(model.source.substring(model.sourceRange.start, model.sourceRange.end),
-          table.rawSource);
-      expect(result.sourceMap!.contains(model.rows.last.cells.first.sourceRange),
-          isTrue);
+      expect(
+        model.source.substring(model.sourceRange.start, model.sourceRange.end),
+        table.rawSource,
+      );
+      expect(
+        result.sourceMap!.contains(model.rows.last.cells.first.sourceRange),
+        isTrue,
+      );
     });
 
     test('retains HTML table cell source and explicit alignment', () {
@@ -77,27 +83,29 @@ void main() {
 
       expect(result.isSuccess, isTrue);
       expect(result.model!.sourceKind, NoteMarkdownTableSourceKind.html);
-      expect(result.model!.rows.single.cells.first.alignment,
-          NoteMarkdownTableAlignment.right);
+      expect(
+        result.model!.rows.single.cells.first.alignment,
+        NoteMarkdownTableAlignment.right,
+      );
       expect(result.model!.rows.single.cells.first.source, 'يمين');
     });
 
-    test('rejects malformed or inconsistent table AST without changing source',
-        () {
-      const source = '| A | B |\n| --- | --- |\n| 1 | 2 |';
-      final document = engine.parse(source);
-      final table = tableFrom(source);
-      final malformed = table.copyWith(
-        children: [
-          table.children.first.copyWith(children: const []),
-        ],
-      );
-      final result = parser.parse(document, malformed);
+    test(
+      'rejects malformed or inconsistent table AST without changing source',
+      () {
+        const source = '| A | B |\n| --- | --- |\n| 1 | 2 |';
+        final document = engine.parse(source);
+        final table = tableFrom(source);
+        final malformed = table.copyWith(
+          children: [table.children.first.copyWith(children: const [])],
+        );
+        final result = parser.parse(document, malformed);
 
-      expect(result.isSuccess, isFalse);
-      expect(result.failure, isNotNull);
-      expect(document.source, source);
-    });
+        expect(result.isSuccess, isFalse);
+        expect(result.failure, isNotNull);
+        expect(document.source, source);
+      },
+    );
 
     test('rejects a node from a different source snapshot', () {
       const original = '| A | B |\n| --- | --- |\n| 1 | 2 |';
@@ -110,7 +118,10 @@ void main() {
       final result = parser.parse(newDocument, staleTable);
 
       expect(result.isSuccess, isFalse);
-      expect(result.failure, NoteMarkdownTableParseFailure.invalidTableRange);
+      expect(
+        result.failure,
+        NoteMarkdownTableParseFailure.invalidTableRange,
+      );
       expect(newDocument.source, changed);
     });
   });
