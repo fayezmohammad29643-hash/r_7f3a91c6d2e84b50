@@ -447,13 +447,21 @@ final answer = 42;
     expect(fallbackMetrics.fallbackReason, isNotEmpty);
     final expectedFullMetrics = NoteMarkdownParseMetrics();
     engine.parse(fallbackUpdated, metrics: expectedFullMetrics);
-    expect(fallbackMetrics.semanticParserInputUtf16Units,
-        expectedFullMetrics.semanticParserInputUtf16Units);
-    expect(fallbackMetrics.sourceSpanParserInputUtf16Units,
-        expectedFullMetrics.sourceSpanParserInputUtf16Units);
-    expect(fallbackMetrics.semanticParserInvocations,
-        expectedFullMetrics.semanticParserInvocations);
-    expect(fallbackMetrics.sourceSpanParserInvocations,
-        expectedFullMetrics.sourceSpanParserInvocations);
+    expect(
+      fallbackMetrics.semanticParserInputUtf16Units,
+      expectedFullMetrics.semanticParserInputUtf16Units,
+    );
+    expect(
+      fallbackMetrics.sourceSpanParserInputUtf16Units,
+      expectedFullMetrics.sourceSpanParserInputUtf16Units,
+    );
+    expect(
+      fallbackMetrics.semanticParserInvocations,
+      expectedFullMetrics.semanticParserInvocations,
+    );
+    expect(
+      fallbackMetrics.sourceSpanParserInvocations,
+      expectedFullMetrics.sourceSpanParserInvocations,
+    );
   });
 }
