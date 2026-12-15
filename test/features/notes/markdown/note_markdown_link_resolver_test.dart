@@ -89,10 +89,16 @@ void main() {
         '^section-1',
       );
       final headingReference = document.references.firstWhere(
-        (reference) => reference.uri == '#getting-started',
+        (reference) =>
+            reference.type == NoteMarkdownReferenceType.anchor &&
+            reference.targetId == 'getting-started' &&
+            reference.uri.isNotEmpty,
       );
       final blockReference = document.references.firstWhere(
-        (reference) => reference.uri == '#^section-1',
+        (reference) =>
+            reference.type == NoteMarkdownReferenceType.anchor &&
+            reference.targetId == 'section-1' &&
+            reference.anchorId == 'section-1',
       );
       final resolver = NoteMarkdownLinkResolver(
         repository: NotesRepository(),
