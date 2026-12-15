@@ -66,9 +66,7 @@ void main() {
     expect(document.state.revision, 0);
   });
 
-  testWidgets('tapping a Wiki link opens its parsed reference', (
-    tester,
-  ) async {
+  testWidgets('tapping a Wiki link opens its parsed reference', (tester) async {
     const source = '[[My Note|Open note]]';
     final document = NoteMarkdownDocumentController(source: source);
     final focusNode = FocusNode();
