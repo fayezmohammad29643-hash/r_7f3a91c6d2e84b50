@@ -387,4 +387,54 @@ final answer = 42;
       int.parse(oldLink.attributes['referenceRangeStart']!) + editDelta,
     );
   });
+
+  test('parser metrics count concrete partial and full parser inputs', () {
+    const source = 'Intro\\n\\nFirst paragraph.\\n\\n## Middle\\n\\nTail';
+    final before = engine.parse(source);
+    final start = source.indexOf('First paragraph.');
+    final updated = source.replaceRange(start, start + 16, 'Revised paragraph.');
+    final partialMetrics = NoteMarkdownParseMetrics();
+    engine.parse(
+      updated,
+      previousDocument: before,
+      previousEditRange: NoteMarkdownSourceRange(start, start + 16),
+      insertedLength: 'Revised paragraph.'.length,
+      metrics: partialMetrics,
+    );
+    expect(partialMetrics.path, 'partial');
+    expect(partialMetrics.semanticParserInvocations, greaterThan(0));
+    expect(partialMetrics.sourceSpanParserInvocations, greaterThan(0));
+    expect(
+      partialMetrics.semanticParserInputUtf16Units,
+      lessThan(updated.length),
+    );
+
+    const fallbackSource =
+        'Intro\\n\\n<details>\\n<summary>Title</summary>\\nbody\\n</details>\\n\\nTail';
+    final fallbackBefore = engine.parse(fallbackSource);
+    final fallbackStart = fallbackSource.indexOf('body');
+    final fallbackUpdated = fallbackSource.replaceRange(
+      fallbackStart,
+      fallbackStart + 4,
+      'updated body',
+    );
+    final fallbackMetrics = NoteMarkdownParseMetrics();
+    engine.parse(
+      fallbackUpdated,
+      previousDocument: fallbackBefore,
+      previousEditRange: NoteMarkdownSourceRange(fallbackStart, fallbackStart + 4),
+      insertedLength: 'updated body'.length,
+      metrics: fallbackMetrics,
+    );
+    expect(fallbackMetrics.path, 'full');
+    expect(fallbackMetrics.fallbackReason, isNotEmpty);
+    expect(
+      fallbackMetrics.semanticParserInputUtf16Units,
+      greaterThanOrEqualTo(fallbackUpdated.length),
+    );
+    expect(
+      fallbackMetrics.sourceSpanParserInputUtf16Units,
+      greaterThanOrEqualTo(fallbackUpdated.length),
+    );
+  });
 }
