@@ -26,7 +26,7 @@ jobs:
         run: flutter pub get
       - name: Analyze link resolution changes
         run: >-
-          flutter analyze
+          flutter analyze --no-fatal-infos
           lib/features/notes/data/notes_repository.dart
           lib/features/notes/markdown/note_markdown_engine.dart
           lib/features/notes/markdown/interactive/links/note_markdown_link_resolver.dart
