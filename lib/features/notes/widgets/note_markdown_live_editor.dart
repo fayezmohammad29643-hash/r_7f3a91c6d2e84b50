@@ -32,6 +32,7 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
     this.attachmentBuilder,
     this.documentController,
     this.onDocumentChanged,
+    this.onOpenReference,
   });
 
   final String source;
@@ -47,6 +48,7 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
   final NoteMarkdownAttachmentBuilder? attachmentBuilder;
   final NoteMarkdownDocumentController? documentController;
   final VoidCallback? onDocumentChanged;
+  final NoteMarkdownReferenceAction? onOpenReference;
 
   @override
   State<NoteMarkdownLiveEditor> createState() => _NoteMarkdownLiveEditorState();
@@ -145,6 +147,38 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     }
   }
 
+  void _handleReferenceTap() {
+    final callback = widget.onOpenReference;
+    final document = widget.document;
+    if (callback == null || document == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(document, widget.document)) return;
+      final displaySelection = _controller.selection;
+      final sourceSelection =
+          _projection?.positionMap.displaySelectionToSource(displaySelection) ??
+          displaySelection;
+      if (!sourceSelection.isValid) return;
+      final offset = sourceSelection.extentOffset;
+      NoteMarkdownReference? tappedReference;
+      for (final reference in document.references) {
+        if (reference.type == NoteMarkdownReferenceType.tag ||
+            (reference.type == NoteMarkdownReferenceType.anchor &&
+                reference.uri.isEmpty)) {
+          continue;
+        }
+        if (offset < reference.range.start || offset > reference.range.end) {
+          continue;
+        }
+        if (tappedReference == null ||
+            reference.range.length < tappedReference.range.length) {
+          tappedReference = reference;
+        }
+      }
+      if (tappedReference != null) callback(tappedReference);
+    });
+  }
+
   void _editingValueChanged() {
     if (_synchronizing) return;
     final projection = _projection;
@@ -219,6 +253,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             key: const ValueKey<String>('note-markdown-content-field'),
             controller: _controller,
             focusNode: widget.focusNode,
+            onTap: _handleReferenceTap,
             keyboardType: TextInputType.multiline,
             textInputAction: TextInputAction.newline,
             textCapitalization: TextCapitalization.sentences,
