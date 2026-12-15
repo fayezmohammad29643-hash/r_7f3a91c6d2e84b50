@@ -147,38 +147,45 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     }
   }
 
-  void _handleReferenceTap() {
-    final callback = widget.onOpenReference;
+  NoteMarkdownReference? _referenceAtCurrentSelection() {
     final document = widget.document;
-    if (callback == null || document == null) return;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !identical(document, widget.document)) return;
-      final displaySelection = _controller.selection;
-      final sourceSelection =
-          _projection?.positionMap.displaySelectionToSource(displaySelection) ??
-          displaySelection;
-      if (!sourceSelection.isValid) return;
-      final offset = sourceSelection.extentOffset;
-      NoteMarkdownReference? tappedReference;
-      for (final reference in document.references) {
-        if (reference.type == NoteMarkdownReferenceType.tag ||
-            (reference.type == NoteMarkdownReferenceType.anchor &&
-                reference.uri.isEmpty)) {
-          continue;
-        }
-        if (offset < reference.range.start || offset > reference.range.end) {
-          continue;
-        }
-        if (tappedReference == null ||
-            reference.range.length < tappedReference.range.length) {
-          tappedReference = reference;
-        }
+    if (document == null) return null;
+    final displaySelection = _controller.selection;
+    final sourceSelection =
+        _projection?.positionMap.displaySelectionToSource(displaySelection) ??
+        displaySelection;
+    if (!sourceSelection.isValid) return null;
+    final offset = sourceSelection.extentOffset;
+    NoteMarkdownReference? tappedReference;
+    for (final reference in document.references) {
+      if (reference.type == NoteMarkdownReferenceType.tag ||
+          reference.type == NoteMarkdownReferenceType.attachment ||
+          (reference.type == NoteMarkdownReferenceType.anchor &&
+              reference.uri.isEmpty)) {
+        continue;
       }
-      if (tappedReference != null) callback(tappedReference);
-    });
+      if (offset < reference.range.start || offset > reference.range.end) {
+        continue;
+      }
+      if (tappedReference == null ||
+          reference.range.length < tappedReference.range.length) {
+        tappedReference = reference;
+      }
+    }
+    return tappedReference;
   }
 
+  void _activateSelectedReference() {
+    final reference = _referenceAtCurrentSelection();
+    if (reference != null) widget.onOpenReference?.call(reference);
+  }
+
+  void _handleReferenceTap() {
+    if (widget.onOpenReference == null || widget.document == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _activateSelectedReference();
+    });
+  }
   void _editingValueChanged() {
     if (_synchronizing) return;
     final projection = _projection;
@@ -213,6 +220,10 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             _RedoMarkdownIntent(),
         SingleActivator(LogicalKeyboardKey.keyY, control: true):
             _RedoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.enter, control: true):
+            _OpenMarkdownReferenceIntent(),
+        SingleActivator(LogicalKeyboardKey.enter, meta: true):
+            _OpenMarkdownReferenceIntent(),
         if (tableNavigationActive)
           const SingleActivator(LogicalKeyboardKey.tab): _NextTableCellIntent(),
         if (tableNavigationActive)
@@ -233,6 +244,13 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
               return null;
             },
           ),
+          _OpenMarkdownReferenceIntent:
+              CallbackAction<_OpenMarkdownReferenceIntent>(
+                onInvoke: (_) {
+                  _activateSelectedReference();
+                  return null;
+                },
+              ),
           _NextTableCellIntent: CallbackAction<_NextTableCellIntent>(
             onInvoke: (_) {
               _tableController?.moveSelection(backwards: false);
@@ -249,7 +267,12 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
         child: Padding(
           key: const ValueKey<String>('note-markdown-unified-editing-surface'),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-          child: TextField(
+          child: Semantics(
+            customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+              CustomSemanticsAction(label: 'Open Markdown link'):
+                  _activateSelectedReference,
+            },
+            child: TextField(
             key: const ValueKey<String>('note-markdown-content-field'),
             controller: _controller,
             focusNode: widget.focusNode,
@@ -273,6 +296,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
               border: InputBorder.none,
               isDense: true,
               contentPadding: EdgeInsets.zero,
+            ),
             ),
           ),
         ),
@@ -491,6 +515,10 @@ class NoteMarkdownLivePreviewProjectionStyle {
 
   static bool isPreviewStyle(NoteMarkdownDecorationKind kind) =>
       isInline(kind) || isStructural(kind);
+}
+
+class _OpenMarkdownReferenceIntent extends Intent {
+  const _OpenMarkdownReferenceIntent();
 }
 
 class _UndoMarkdownIntent extends Intent {
