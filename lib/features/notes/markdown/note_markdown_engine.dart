@@ -3348,8 +3348,6 @@ class _Validation {
           anchorId: anchor,
         );
       }
-      // A plain fragment is a heading slug. Its existence is checked by the
-      // link resolver against the current document's heading structure.
       return _Validation(
         type: NoteMarkdownReferenceType.anchor,
         status: NoteMarkdownReferenceStatus.unresolved,
