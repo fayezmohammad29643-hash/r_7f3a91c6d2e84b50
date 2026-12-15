@@ -24,15 +24,6 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
-      - name: Inspect formatter output for changed sections
-        run: |
-          dart format --output=show lib/features/notes/widgets/note_markdown_live_editor.dart > /tmp/live.dart
-          sed -n '/NoteMarkdownReference? _referenceAtCurrentSelection()/,/void _editingValueChanged()/p' /tmp/live.dart
-          dart format --output=show lib/features/notes/screens/note_markdown_editor_screen.dart > /tmp/screen.dart
-          sed -n '/Future<void> _openMarkdownReference(/,/Widget _bodyView()/p' /tmp/screen.dart
-          dart format --output=show lib/features/notes/markdown/note_markdown_renderer.dart > /tmp/renderer.dart
-          sed -n '/case NoteMarkdownNodeType.link:/,/case NoteMarkdownNodeType.tag:/p' /tmp/renderer.dart
-          dart format --output=show test/features/notes/widgets/note_markdown_live_editor_link_test.dart
       - name: Verify Dart formatting
         run: >-
           dart format --output=none --set-exit-if-changed
