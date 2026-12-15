@@ -269,6 +269,21 @@ void main() {
       reports.where((item) => item['forced_fallback'] == true),
       hasLength(7),
     );
+    expect(
+      reports
+          .where((item) => item['forced_fallback'] == true)
+          .every((item) => item['engine_path'] == 'full'),
+      isTrue,
+      reason: 'forced-fallback scenarios must be confirmed by engine instrumentation',
+    );
+    expect(
+      reports.every(
+        (item) =>
+            (item['semantic_parser_invocations'] as int) > 0 &&
+            (item['source_span_parser_invocations'] as int) > 0,
+      ),
+      isTrue,
+    );
     // Measurements are observations, never brittle wall-clock CI thresholds.
     // ignore: avoid_print
     print(
