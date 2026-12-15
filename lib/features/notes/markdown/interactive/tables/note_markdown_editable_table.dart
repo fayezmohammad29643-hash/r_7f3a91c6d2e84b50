@@ -53,11 +53,19 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
   @override
   void didUpdateWidget(covariant NoteMarkdownEditableTable oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_isEditing &&
-        (_editingRow! >= widget.model.rowCount ||
-            _editingColumn! >= widget.model.columnCount)) {
-      _editingRow = null;
-      _editingColumn = null;
+    if (_isEditing) {
+      final selection = widget.documentController.state.selection;
+      final range = widget.model.rows[_editingRow!]
+          .cells[_editingColumn!]
+          .sourceRange;
+      final stillSelected = selection.isCollapsed
+          ? selection.extentOffset >= range.start &&
+                selection.extentOffset <= range.end
+          : selection.start < range.end && selection.end > range.start;
+      if (!stillSelected) {
+        _editingRow = null;
+        _editingColumn = null;
+      }
     }
   }
 

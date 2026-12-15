@@ -265,7 +265,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       widgets.add(
         NoteMarkdownEditableTable(
           key: ValueKey<String>(
-            'interactive-table-${node.stableId}-${node.range.start}',
+            'interactive-table-${node.range.start}',
           ),
           table: node,
           model: parsed.model!,

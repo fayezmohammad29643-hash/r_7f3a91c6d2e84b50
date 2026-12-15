@@ -12,13 +12,20 @@ abstract final class NoteMarkdownTableOperations {
   static String deleteRow(NoteMarkdownTableModel model, {required int row}) {
     _requirePipeTable(model);
     if (row <= 0 || row >= model.rowCount) {
-      throw ArgumentError.value(row, 'row', 'The header row cannot be deleted.');
+      throw ArgumentError.value(
+        row,
+        'row',
+        'The header row cannot be deleted.',
+      );
     }
     final rows = _matrix(model)..removeAt(row);
     return _serialize(rows, model.columnAlignments);
   }
 
-  static String addColumn(NoteMarkdownTableModel model, {required int afterColumn}) {
+  static String addColumn(
+    NoteMarkdownTableModel model, {
+    required int afterColumn,
+  }) {
     _requirePipeTable(model);
     final rows = _matrix(model);
     final index = afterColumn.clamp(0, model.columnCount - 1).toInt() + 1;
@@ -30,7 +37,10 @@ abstract final class NoteMarkdownTableOperations {
     return _serialize(rows, alignments);
   }
 
-  static String deleteColumn(NoteMarkdownTableModel model, {required int column}) {
+  static String deleteColumn(
+    NoteMarkdownTableModel model, {
+    required int column,
+  }) {
     _requirePipeTable(model);
     if (model.columnCount <= 1) {
       throw StateError('A Markdown table must retain at least one column.');
@@ -59,14 +69,17 @@ abstract final class NoteMarkdownTableOperations {
     return _serialize(_matrix(model), alignments);
   }
 
-  static List<List<String>> _matrix(NoteMarkdownTableModel model) =>
-      model.rows.map((row) => row.cells.map((cell) => cell.source).toList()).toList();
+  static List<List<String>> _matrix(NoteMarkdownTableModel model) => model.rows
+      .map((row) => row.cells.map((cell) => cell.source).toList())
+      .toList();
 
   static String _serialize(
     List<List<String>> rows,
     List<NoteMarkdownTableAlignment> alignments,
   ) {
-    if (rows.isEmpty || alignments.isEmpty || rows.any((row) => row.length != alignments.length)) {
+    if (rows.isEmpty ||
+        alignments.isEmpty ||
+        rows.any((row) => row.length != alignments.length)) {
       throw StateError('A table requires a header and equal-width rows.');
     }
     final separator = <String>[
@@ -85,7 +98,9 @@ abstract final class NoteMarkdownTableOperations {
 
   static void _requirePipeTable(NoteMarkdownTableModel model) {
     if (model.sourceKind != NoteMarkdownTableSourceKind.markdown) {
-      throw UnsupportedError('Structural editing is not supported for HTML tables.');
+      throw UnsupportedError(
+        'Structural editing is not supported for HTML tables.',
+      );
     }
     if (model.rows.isEmpty || model.columnCount == 0) {
       throw StateError('The table model is structurally empty.');
