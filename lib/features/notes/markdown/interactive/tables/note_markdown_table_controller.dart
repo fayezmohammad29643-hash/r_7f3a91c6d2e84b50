@@ -219,9 +219,11 @@ class NoteMarkdownTableController {
     }
 
     final selection = TextSelection(
-      baseOffset: range.start +
+      baseOffset:
+          range.start +
           serialized.mapOffset(nextValue.selection.baseOffset - range.start),
-      extentOffset: range.start +
+      extentOffset:
+          range.start +
           serialized.mapOffset(nextValue.selection.extentOffset - range.start),
       affinity: nextValue.selection.affinity,
       isDirectional: nextValue.selection.isDirectional,
@@ -349,8 +351,7 @@ class NoteMarkdownTableController {
     );
   }
 
-  bool _hasComposition(TextRange range) =>
-      range.isValid && !range.isCollapsed;
+  bool _hasComposition(TextRange range) => range.isValid && !range.isCollapsed;
 
   NoteMarkdownInteractiveSession _begin(NoteMarkdownNode table) =>
       NoteMarkdownInteractiveHelpers.beginSession(
