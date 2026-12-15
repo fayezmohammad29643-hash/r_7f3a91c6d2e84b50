@@ -24,10 +24,18 @@ class NoteMarkdownTableController {
     return result.isSuccess ? result.model : null;
   }
 
-  bool selectCell(NoteMarkdownTableModel model, {required int row, required int column}) {
+  bool selectCell(
+    NoteMarkdownTableModel model, {
+    required int row,
+    required int column,
+  }) {
     if (documentController.state.source != model.source ||
-        row < 0 || row >= model.rowCount ||
-        column < 0 || column >= model.columnCount) return false;
+        row < 0 ||
+        row >= model.rowCount ||
+        column < 0 ||
+        column >= model.columnCount) {
+      return false;
+    }
     final cell = model.rows[row].cells[column];
     if (model.sourceKind == NoteMarkdownTableSourceKind.html &&
         cell.sourceRange == cell.node.range) {
@@ -48,14 +56,18 @@ class NoteMarkdownTableController {
     required String replacement,
   }) {
     if (!_isCurrent(model)) return _staleResult();
-    if (row < 0 || row >= model.rowCount ||
-        column < 0 || column >= model.columnCount) {
+    if (row < 0 ||
+        row >= model.rowCount ||
+        column < 0 ||
+        column >= model.columnCount) {
       return _unsupported('The selected table cell no longer exists.');
     }
     final cell = model.rows[row].cells[column];
     if (model.sourceKind == NoteMarkdownTableSourceKind.html &&
         cell.sourceRange == cell.node.range) {
-      return _unsupported('This HTML cell has no safe content-only source range.');
+      return _unsupported(
+        'This HTML cell has no safe content-only source range.',
+      );
     }
     return NoteMarkdownInteractiveHelpers.commit(
       controller: documentController,
@@ -75,7 +87,8 @@ class NoteMarkdownTableController {
     NoteMarkdownTableModel model, {
     required int afterRow,
   }) => _replaceTable(
-    table, model,
+    table,
+    model,
     NoteMarkdownTableOperations.addRow(model, afterRow: afterRow),
     'add table row',
   );
@@ -96,7 +109,8 @@ class NoteMarkdownTableController {
     NoteMarkdownTableModel model, {
     required int row,
   }) => _replaceTable(
-    table, model,
+    table,
+    model,
     NoteMarkdownTableOperations.deleteRow(model, row: row),
     'delete table row',
   );
@@ -106,7 +120,8 @@ class NoteMarkdownTableController {
     NoteMarkdownTableModel model, {
     required int afterColumn,
   }) => _replaceTable(
-    table, model,
+    table,
+    model,
     NoteMarkdownTableOperations.addColumn(model, afterColumn: afterColumn),
     'add table column',
   );
@@ -116,7 +131,8 @@ class NoteMarkdownTableController {
     NoteMarkdownTableModel model, {
     required int column,
   }) => _replaceTable(
-    table, model,
+    table,
+    model,
     NoteMarkdownTableOperations.deleteColumn(model, column: column),
     'delete table column',
   );
@@ -127,9 +143,12 @@ class NoteMarkdownTableController {
     required int column,
     required NoteMarkdownTableAlignment alignment,
   }) => _replaceTable(
-    table, model,
+    table,
+    model,
     NoteMarkdownTableOperations.setColumnAlignment(
-      model, column: column, alignment: alignment,
+      model,
+      column: column,
+      alignment: alignment,
     ),
     'change table column alignment',
   );
@@ -165,9 +184,9 @@ class NoteMarkdownTableController {
                 final range = model.rows[row].cells[column].sourceRange;
                 final matches = selection.isCollapsed
                     ? selection.extentOffset >= range.start &&
-                        selection.extentOffset <= range.end
+                          selection.extentOffset <= range.end
                     : selection.start < range.end &&
-                        selection.end > range.start;
+                          selection.end > range.start;
                 if (matches) {
                   found = (model: model, row: row, column: column);
                   return;
