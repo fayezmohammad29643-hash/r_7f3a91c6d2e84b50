@@ -30,7 +30,10 @@ class NoteMarkdownParseMetrics {
       semanticParserInputUtf16Units + sourceSpanParserInputUtf16Units;
 
   int get derivedAndReconciliationMicros =>
-      (pipelineMicros - planningMicros - semanticParserMicros - sourceSpanParserMicros)
+      (pipelineMicros -
+              planningMicros -
+              semanticParserMicros -
+              sourceSpanParserMicros)
           .clamp(0, pipelineMicros);
 
   void reset() {
@@ -167,7 +170,8 @@ class NoteMarkdownEngine {
         _validateFootnotes(blocks, diagnostics);
         _addMermaidDiagnostics(blocks, diagnostics);
         pipelineWatch.stop();
-        if (metrics != null) metrics.pipelineMicros = pipelineWatch.elapsedMicroseconds;
+        if (metrics != null)
+          metrics.pipelineMicros = pipelineWatch.elapsedMicroseconds;
         return NoteMarkdownDocument(
           source: contentMd,
           blocks: blocks,
@@ -185,7 +189,8 @@ class NoteMarkdownEngine {
       }
     } else {
       planningWatch.stop();
-      if (metrics != null) metrics.planningMicros += planningWatch.elapsedMicroseconds;
+      if (metrics != null)
+        metrics.planningMicros += planningWatch.elapsedMicroseconds;
     }
 
     final diagnostics = <NoteMarkdownDiagnostic>[];
@@ -224,7 +229,8 @@ class NoteMarkdownEngine {
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
     pipelineWatch.stop();
-    if (metrics != null) metrics.pipelineMicros = pipelineWatch.elapsedMicroseconds;
+    if (metrics != null)
+      metrics.pipelineMicros = pipelineWatch.elapsedMicroseconds;
     return NoteMarkdownDocument(
       source: contentMd,
       blocks: blocks,
