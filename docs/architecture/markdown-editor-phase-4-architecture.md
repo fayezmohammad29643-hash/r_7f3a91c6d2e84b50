@@ -2,7 +2,8 @@
 
 - **Status:** Package 0.1 architecture audit; implementation contract for Phase 4.
 - **Audited branch:** `work/phase-1-markdown-editor-foundation-20261212`
-- **Audited code revision:** `1045f43a9c00964ef057931d6b7481eb07f48bc1` (the revision recorded by the Phase 1 implementation audit).
+- **Audited code revision:** `0c099c33080a979277e7554191e1ba4bbc2cf388` (the code revision recorded by the Phase 3 ADR's automated-validation record and confirmed as the code baseline for this documentation change).
+- **Historical Phase 1 audit revision:** `1045f43a9c00964ef057931d6b7481eb07f48bc1` (retained here as the reference used by the Phase 1 implementation-audit document; it is not presented as the current Phase 4 code baseline).
 - **Scope:** Read-only inspection of the existing Markdown editor architecture and definition of contracts required before interactive Markdown feature work.
 - **Related records:** `markdown-editor-phase-1-baseline.md`, `markdown-editor-phase-1-implementation-audit.md`, `markdown-editor-phase-2-adr.md`, `markdown-editor-phase-3-adr.md`, and `markdown-editor-android-ime-device-checklist.md`.
 - **Change boundary:** This package documents the current system and future contracts. It does not change application behavior, create an editor, or implement Package 0.2.
@@ -370,8 +371,15 @@ Diagnostics/logs should use stable error codes and content-free messages. Avoid 
 
 - `test/features/notes/markdown/note_markdown_engine_test.dart`
 - `test/features/notes/markdown/editor/note_markdown_document_controller_test.dart`
+- `test/features/notes/markdown/editor/note_markdown_live_editor_test.dart`
+- `test/features/notes/markdown/editor/note_markdown_live_editor_ime_test.dart`
+- `test/features/notes/markdown/editor/note_markdown_live_preview_projection_test.dart`
+- `test/features/notes/markdown/note_markdown_view_test.dart`
+- `test/features/notes/note_markdown_editor_screen_test.dart`
+- `test/features/notes/note_markdown_live_editor_integration_test.dart`
+- `test/features/notes/markdown_first_end_to_end_test.dart`
 
-The Phase 1 audit records additional focused regression coverage for live-editor parent echoes, external source replacement, selection movement between blocks, IME composition offset translation, autosave/conflicts, and Arabic direction. The exact test-file paths for every one of those groups were not inferred where not directly confirmed during this audit; locate the owning test before changing it.
+The Phase 1 audit also records focused coverage for live-editor parent echoes, external source replacement, selection movement between blocks, IME composition offset translation, autosave/conflicts, and Arabic direction. The paths above were confirmed from the branch's change inventory; inspect the exact test bodies before extending a particular scenario.
 
 ## 11. Expected Files to Change by Phase 4 Responsibility
 
