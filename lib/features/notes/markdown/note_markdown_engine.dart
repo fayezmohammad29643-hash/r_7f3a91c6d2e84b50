@@ -53,6 +53,7 @@ class NoteMarkdownParseMetrics {
         index(node.children);
       }
     }
+
     var currentCount = 0;
     var reused = 0;
     void count(List<NoteMarkdownNode> nodes) {
@@ -62,6 +63,7 @@ class NoteMarkdownParseMetrics {
         count(node.children);
       }
     }
+
     index(previous);
     count(current);
     reusedNodeCount = reused;
@@ -98,7 +100,9 @@ class NoteMarkdownEngine {
         insertedLength: insertedLength,
       );
       planningWatch.stop();
-      if (metrics != null) metrics.planningMicros += planningWatch.elapsedMicroseconds;
+      if (metrics != null) {
+        metrics.planningMicros += planningWatch.elapsedMicroseconds;
+      }
       // Container continuation, multiline math/HTML, tables and fenced code
       // need parser state that this line scanner cannot serialize safely.
       // Keep those documents on the authoritative full-parse path.
