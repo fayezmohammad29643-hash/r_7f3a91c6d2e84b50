@@ -61,7 +61,8 @@ class NoteMarkdownPositionMap {
     this.displayText,
     this._removedBefore,
     this._displayStarts,
-  );
+  ) : _sourceGraphemeBoundaries = _graphemeBoundaries(source),
+      _displayGraphemeBoundaries = _graphemeBoundaries(displayText);
 
   factory NoteMarkdownPositionMap.fromDocument(
     NoteMarkdownDocument document,
@@ -79,12 +80,14 @@ class NoteMarkdownPositionMap {
   final String displayText;
   final List<int> _removedBefore;
   final List<int> _displayStarts;
+  final List<int> _sourceGraphemeBoundaries;
+  final List<int> _displayGraphemeBoundaries;
 
   int sourceToDisplay(
     int sourceOffset, {
     NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
   }) {
-    final safeOffset = snapToGraphemeBoundary(source, sourceOffset, bias: bias);
+    final safeOffset = _snap(source, _sourceGraphemeBoundaries, sourceOffset, bias);
     var low = 0;
     var high = hiddenRanges.length;
     while (low < high) {
@@ -133,19 +136,21 @@ class NoteMarkdownPositionMap {
     }
     if (low < _displayStarts.length && _displayStarts[low] == safeOffset) {
       final hidden = hiddenRanges[low];
-      return snapToGraphemeBoundary(
+      return _snap(
         source,
+        _sourceGraphemeBoundaries,
         bias == NoteMarkdownPositionBias.backward ? hidden.start : hidden.end,
-        bias: bias,
+        bias,
       );
     }
     final removed = low == 0
         ? 0
         : _removedBefore[low - 1] + hiddenRanges[low - 1].length;
-    return snapToGraphemeBoundary(
+    return _snap(
       source,
+      _sourceGraphemeBoundaries,
       (safeOffset + removed).clamp(0, source.length).toInt(),
-      bias: bias,
+      bias,
     );
   }
 
@@ -235,6 +240,41 @@ class NoteMarkdownPositionMap {
       start: displayToSource(range.start, bias: startBias),
       end: displayToSource(range.end, bias: endBias),
     );
+  }
+
+  static int _snap(
+    String text,
+    List<int> boundaries,
+    int requestedOffset,
+    NoteMarkdownPositionBias bias,
+  ) {
+    final offset = requestedOffset.clamp(0, text.length).toInt();
+    var low = 0;
+    var high = boundaries.length;
+    while (low < high) {
+      final middle = (low + high) >> 1;
+      if (boundaries[middle] < offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    if (low < boundaries.length && boundaries[low] == offset) return offset;
+    if (low == 0) return 0;
+    if (low >= boundaries.length) return text.length;
+    return bias == NoteMarkdownPositionBias.backward
+        ? boundaries[low - 1]
+        : boundaries[low];
+  }
+
+  static List<int> _graphemeBoundaries(String text) {
+    final boundaries = <int>[0];
+    var offset = 0;
+    for (final cluster in text.characters) {
+      offset += cluster.length;
+      boundaries.add(offset);
+    }
+    return List<int>.unmodifiable(boundaries);
   }
 
   static int snapToGraphemeBoundary(
