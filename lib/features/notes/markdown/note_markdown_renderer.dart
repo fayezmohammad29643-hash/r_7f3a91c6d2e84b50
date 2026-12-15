@@ -707,13 +707,15 @@ class NoteMarkdownView extends StatelessWidget {
         return _imageSpan(context, node, stack);
       case NoteMarkdownNodeType.wikiLink:
         final label = node.label.isEmpty ? node.referenceId : node.label;
-        final reference = document.references.cast<NoteMarkdownReference?>().firstWhere(
-          (item) =>
-              item?.type == NoteMarkdownReferenceType.legacyWikiLink &&
-              item?.targetId == node.referenceId &&
-              item?.range.start == node.range.start,
-          orElse: () => null,
-        );
+        final reference = document.references
+            .cast<NoteMarkdownReference?>()
+            .firstWhere(
+              (item) =>
+                  item?.type == NoteMarkdownReferenceType.legacyWikiLink &&
+                  item?.targetId == node.referenceId &&
+                  item?.range.start == node.range.start,
+              orElse: () => null,
+            );
         final openReference = onOpenReference;
         final canOpen =
             reference != null &&
