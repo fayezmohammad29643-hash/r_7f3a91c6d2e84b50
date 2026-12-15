@@ -164,6 +164,8 @@ class NoteMarkdownEngine {
       } else if (metrics != null) {
         metrics.fallbackReason = previousDocument.diagnostics.isNotEmpty
             ? 'previous_document_has_diagnostics'
+            : before.requiresFullParse || after.requiresFullParse
+            ? 'structural_context_requires_full_parse'
             : !plan.boundariesVerified
             ? 'unverified_parse_boundaries'
             : 'incremental_window_ineligible';
@@ -324,12 +326,17 @@ class NoteMarkdownEngine {
         encodeHtml: false,
       );
       final semanticWatch = Stopwatch()..start();
-      parsed = document.parse(prepared.text);
-      semanticWatch.stop();
       if (metrics != null) {
         metrics.semanticParserInvocations++;
         metrics.semanticParserInputUtf16Units += prepared.text.length;
-        metrics.semanticParserMicros += semanticWatch.elapsedMicroseconds;
+      }
+      try {
+        parsed = document.parse(prepared.text);
+      } finally {
+        semanticWatch.stop();
+        if (metrics != null) {
+          metrics.semanticParserMicros += semanticWatch.elapsedMicroseconds;
+        }
       }
       final sourceDocument = source_md.Markdown(
         enableFencedBlockquote: false,
@@ -341,12 +348,17 @@ class NoteMarkdownEngine {
         enableTaskList: true,
       );
       final sourceSpanWatch = Stopwatch()..start();
-      sourceParsed = sourceDocument.parse(prepared.text);
-      sourceSpanWatch.stop();
       if (metrics != null) {
         metrics.sourceSpanParserInvocations++;
         metrics.sourceSpanParserInputUtf16Units += prepared.text.length;
-        metrics.sourceSpanParserMicros += sourceSpanWatch.elapsedMicroseconds;
+      }
+      try {
+        sourceParsed = sourceDocument.parse(prepared.text);
+      } finally {
+        sourceSpanWatch.stop();
+        if (metrics != null) {
+          metrics.sourceSpanParserMicros += sourceSpanWatch.elapsedMicroseconds;
+        }
       }
     } catch (_) {
       diagnostics.add(
