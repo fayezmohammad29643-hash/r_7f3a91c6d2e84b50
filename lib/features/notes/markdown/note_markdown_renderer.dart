@@ -58,13 +58,15 @@ class NoteMarkdownView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final block in document.blocks)
-          KeyedSubtree(
-            key: ValueKey<String>(block.stableId),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _buildBlock(context, block, stack),
-            ),
+        for (var index = 0; index < document.blocks.length; index++)
+          Padding(
+            key: document.blocks[index].type == NoteMarkdownNodeType.toggle
+                ? ValueKey<String>(
+                    _toggleWidgetKey(document.blocks, index),
+                  )
+                : null,
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _buildBlock(context, document.blocks[index], stack),
           ),
       ],
     );
@@ -213,13 +215,31 @@ class NoteMarkdownView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final child in nodes)
+        for (var index = 0; index < nodes.length; index++)
           KeyedSubtree(
-            key: ValueKey<String>(child.stableId),
-            child: _buildBlock(context, child, stack),
+            key: nodes[index].type == NoteMarkdownNodeType.toggle
+                ? ValueKey<String>(_toggleWidgetKey(nodes, index))
+                : null,
+            child: _buildBlock(context, nodes[index], stack),
           ),
       ],
     );
+  }
+
+  /// Keeps ExpansionTile state attached to its Toggle across document
+  /// reparses and body edits. The sibling occurrence disambiguates repeated
+  /// summary titles without coupling identity to mutable body source.
+  String _toggleWidgetKey(List<NoteMarkdownNode> siblings, int index) {
+    final node = siblings[index];
+    var occurrence = 0;
+    for (var previous = 0; previous < index; previous++) {
+      final sibling = siblings[previous];
+      if (sibling.type == NoteMarkdownNodeType.toggle &&
+          sibling.title == node.title) {
+        occurrence++;
+      }
+    }
+    return 'toggle:${node.title}:$occurrence';
   }
 
   Widget _buildCallout(
