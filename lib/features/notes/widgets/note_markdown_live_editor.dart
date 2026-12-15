@@ -239,14 +239,13 @@ class _LivePreviewTextEditingController extends TextEditingController {
     var order = 0;
     for (final decoration in current.decorations.values) {
       if (decoration.isSyntax ||
-          !NoteMarkdownLivePreviewProjectionStyle.isPreviewStyle(decoration.kind)) {
+          !NoteMarkdownLivePreviewProjectionStyle.isPreviewStyle(
+            decoration.kind,
+          )) {
         continue;
       }
       final mapped = current.positionMap.sourceRangeToDisplay(
-        TextRange(
-          start: decoration.range.start,
-          end: decoration.range.end,
-        ),
+        TextRange(start: decoration.range.start, end: decoration.range.end),
         startBias: NoteMarkdownPositionBias.backward,
         endBias: NoteMarkdownPositionBias.forward,
       );
