@@ -57,7 +57,9 @@ void main() {
       );
       expect(serializer.serializeCellContent('`inside|code`'), '`inside|code`');
       expect(
-        serializer.serializeCellContent('two slashes ${slash}${slash}| delimiter'),
+        serializer.serializeCellContent(
+          'two slashes ${slash}${slash}| delimiter',
+        ),
         'two slashes ${slash}${slash}${slash}| delimiter',
       );
       expect(
@@ -65,26 +67,27 @@ void main() {
         'unmatched `tick ${slash}| divider',
       );
     });
-    test('converts editor newlines to supported hard breaks inside one row', () {
-      const input = 'line one\r\nline two\nمرحبا `code\nspan`';
-      const expected = 'line one<br>line two<br>مرحبا `code span`';
+    test(
+      'converts editor newlines to supported hard breaks inside one row',
+      () {
+        const input = 'line one\r\nline two\nمرحبا `code\nspan`';
+        const expected = 'line one<br>line two<br>مرحبا `code span`';
 
-      final serialized = serializer.serializeCellContent(input);
-      expect(serialized, expected);
+        final serialized = serializer.serializeCellContent(input);
+        expect(serialized, expected);
 
-      final model = modelFrom(
-        '| Header |\n| --- |\n| $serialized |',
-      );
-      expect(model.rowCount, 2);
-      expect(model.columnCount, 1);
-      expect(model.rows.last.cells.single.source, expected);
-      expect(
-        model.rows.last.cells.single.node.children.any(
-          (node) => node.type == NoteMarkdownNodeType.hardBreak,
-        ),
-        isTrue,
-      );
-    });
+        final model = modelFrom('| Header |\n| --- |\n| $serialized |');
+        expect(model.rowCount, 2);
+        expect(model.columnCount, 1);
+        expect(model.rows.last.cells.single.source, expected);
+        expect(
+          model.rows.last.cells.single.node.children.any(
+            (node) => node.type == NoteMarkdownNodeType.hardBreak,
+          ),
+          isTrue,
+        );
+      },
+    );
 
     test('uses CRLF when replacing a CRLF table', () {
       const source =
