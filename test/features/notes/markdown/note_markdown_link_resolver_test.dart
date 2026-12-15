@@ -88,6 +88,13 @@ void main() {
         '[Jump](#getting-started) and [Block](#^section-1)\\n\\n'
         '^section-1',
       );
+      expect(
+        NoteMarkdownLinkResolver.findHeadingBySlug(
+          document,
+          'getting-started',
+        ),
+        'Getting Started',
+      );
       final headingReference = document.references.firstWhere(
         (reference) =>
             reference.type == NoteMarkdownReferenceType.anchor &&
