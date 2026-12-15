@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
-import 'package:observant/features/notes/markdown/interactive/core/note_markdown_interactive_edit_result.dart';
 import 'package:observant/features/notes/markdown/interactive/core/note_markdown_interactive_error.dart';
 import 'package:observant/features/notes/markdown/interactive/core/note_markdown_interactive_helpers.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
+import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 
 void main() {
   group('NoteMarkdownInteractiveHelpers', () {
@@ -213,6 +213,46 @@ void main() {
       expect(controller.state.source, '👩🏽‍💻');
     });
 
+    test('keeps controller state and history unchanged when parsing fails', () {
+      final engine = _FailingMarkdownEngine();
+      final failingController = NoteMarkdownDocumentController(
+        source: 'A **bold** word.',
+        engine: engine,
+      );
+      addTearDown(failingController.dispose);
+      NoteMarkdownNode? findStrong(List<NoteMarkdownNode> nodes) {
+        for (final node in nodes) {
+          if (node.type == NoteMarkdownNodeType.strong) return node;
+          final child = findStrong(node.children);
+          if (child != null) return child;
+        }
+        return null;
+      }
+
+      final session = NoteMarkdownInteractiveHelpers.beginSession(
+        state: failingController.state,
+        node: findStrong(failingController.state.document.blocks)!,
+      );
+      final before = failingController.state;
+      engine.failNextParse = true;
+
+      final result = NoteMarkdownInteractiveHelpers.commit(
+        controller: failingController,
+        session: session,
+        replacement: '**changed**',
+      );
+
+      expect(
+        result.error?.code,
+        NoteMarkdownInteractiveErrorCode.transactionFailed,
+      );
+      expect(failingController.state, same(before));
+      expect(failingController.state.source, before.source);
+      expect(failingController.state.revision, before.revision);
+      expect(failingController.undoDepth, 0);
+      expect(failingController.redoDepth, 0);
+    });
+
     test('preserves a valid reversed source selection after replacement', () {
       final node = findNode(NoteMarkdownNodeType.strong);
       final session = NoteMarkdownInteractiveHelpers.beginSession(
@@ -240,4 +280,28 @@ void main() {
       expect(controller.state.selection.affinity, TextAffinity.upstream);
     });
   });
+}
+
+
+class _FailingMarkdownEngine extends NoteMarkdownEngine {
+  bool failNextParse = false;
+
+  @override
+  NoteMarkdownDocument parse(
+    String contentMd, {
+    NoteMarkdownDocument? previousDocument,
+    NoteMarkdownSourceRange? previousEditRange,
+    int? insertedLength,
+  }) {
+    if (failNextParse) {
+      failNextParse = false;
+      throw StateError('Synthetic parser failure.');
+    }
+    return super.parse(
+      contentMd,
+      previousDocument: previousDocument,
+      previousEditRange: previousEditRange,
+      insertedLength: insertedLength,
+    );
+  }
 }
