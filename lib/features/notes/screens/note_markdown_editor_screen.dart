@@ -1005,6 +1005,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         onChanged: (value) =>
             _applyBodyValue(value, origin: NoteEditOrigin.typing),
         attachmentBuilder: _attachmentPlaceholder,
+        documentController: _document,
       ),
     );
   }

@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../markdown/note_markdown_renderer.dart';
+import '../markdown/editor/note_markdown_document_controller.dart';
+import '../markdown/interactive/tables/note_markdown_editable_table.dart';
+import '../markdown/interactive/tables/note_markdown_table_controller.dart';
+import '../markdown/interactive/tables/note_markdown_table_parser.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../utils/note_text_direction.dart';
 import '../markdown/editor/note_markdown_decorations.dart';
@@ -26,6 +30,7 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
     this.document,
     this.decorations,
     this.attachmentBuilder,
+    this.documentController,
   });
 
   final String source;
@@ -39,6 +44,7 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
   final NoteMarkdownDocument? document;
   final NoteMarkdownDecorations? decorations;
   final NoteMarkdownAttachmentBuilder? attachmentBuilder;
+  final NoteMarkdownDocumentController? documentController;
 
   @override
   State<NoteMarkdownLiveEditor> createState() => _NoteMarkdownLiveEditorState();
@@ -49,12 +55,19 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   late NoteMarkdownLivePreviewProjection? _projection;
   late TextEditingValue _sourceValue;
   bool _synchronizing = false;
+  NoteMarkdownTableController? _tableController;
 
   @override
   void initState() {
     super.initState();
     _sourceValue = _documentValue();
     _projection = _buildProjection();
+    final documentController = widget.documentController;
+    if (documentController != null) {
+      _tableController = NoteMarkdownTableController(
+        documentController: documentController,
+      );
+    }
     _controller = _LivePreviewTextEditingController(
       value: _displayValue(),
       projection: _projection,
@@ -105,6 +118,12 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   @override
   void didUpdateWidget(covariant NoteMarkdownLiveEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.documentController != widget.documentController) {
+      final documentController = widget.documentController;
+      _tableController = documentController == null
+          ? null
+          : NoteMarkdownTableController(documentController: documentController);
+    }
     final projectionInputsChanged =
         oldWidget.document != widget.document ||
         oldWidget.decorations != widget.decorations ||
@@ -200,10 +219,54 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     );
   }
 
+  List<Widget> _interactiveTables() {
+    final document = widget.document;
+    final tableController = _tableController;
+    if (document == null ||
+        tableController == null ||
+        document.source != widget.source) {
+      return const [];
+    }
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.table) {
+          nodes.add(node);
+        } else {
+          collect(node.children);
+        }
+      }
+    }
+
+    collect(document.blocks);
+    const parser = NoteMarkdownTableParser();
+    final widgets = <Widget>[];
+    for (final node in nodes) {
+      final parsed = parser.parse(document, node);
+      if (!parsed.isSuccess) continue;
+      widgets.add(
+        NoteMarkdownEditableTable(
+          key: ValueKey<String>(
+            'interactive-table-${node.stableId}-${node.range.start}',
+          ),
+          table: node,
+          model: parsed.model!,
+          tableController: tableController,
+          documentController: widget.documentController!,
+          documentFocusNode: widget.focusNode,
+        ),
+      );
+    }
+    return widgets;
+  }
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.only(top: 10, bottom: 24),
-    child: _editor(context),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [..._interactiveTables(), _editor(context)],
+    ),
   );
 
   @override
