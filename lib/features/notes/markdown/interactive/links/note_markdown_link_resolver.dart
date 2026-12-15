@@ -1,8 +1,7 @@
 import 'package:flutter/foundation.dart';
 
-import '../data/notes_repository.dart';
-import '../markdown/note_markdown_ast.dart';
-import '../models/note_page.dart';
+import '../../../data/notes_repository.dart';
+import '../../note_markdown_ast.dart';
 
 /// The normalized destination produced before any UI navigation is attempted.
 enum NoteMarkdownLinkTargetKind {
