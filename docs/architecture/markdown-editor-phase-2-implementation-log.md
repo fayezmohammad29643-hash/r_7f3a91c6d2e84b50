@@ -410,7 +410,7 @@ original AST metadata and checks the full-parse differential fingerprint.
 
 - Added opt-in `NoteMarkdownParseMetrics` to the existing engine parse call. It does not retain source text or publish telemetry; callers explicitly provide a metrics object.
 - UTF-16 input counters are incremented immediately at each concrete semantic Markdown parser and source-span parser invocation, including nested Observant blocks. Calls that throw are still counted, and parser durations are recorded in `finally` blocks.
-- Reports the actual selected path (`partial` or `full`), a content-free fallback reason, planner/index timing, per-parser invocation counts and elapsed time, total parser input, and derived/reconciliation time.
+- Reports the actual selected path (`partial` or `full`), a content-free fallback reason, structural-index timing, reparse-planning timing, per-parser invocation counts and elapsed time, total parser input, and derived/reconciliation time.
 - The benchmark no longer derives parser input from its scenario's `forcedFallback` flag or planned window. Scenario intent remains separate from observed engine behavior.
 
 ### Recursive AST identity evidence
@@ -422,7 +422,7 @@ original AST metadata and checks the full-parse differential fingerprint.
 ### Verification coverage
 
 - Added direct assertions that a convergent edit reports the actual partial parser input and that a structurally ineligible HTML edit reports full-parse fallback with full-source parser input.
-- The deterministic 25-scenario matrix now records observed engine path, fallback reason, actual parser inputs, parser calls/timings, planning time, derived/reconciliation time, and recursive AST identity reuse. It retains differential comparison against fresh full parses and has no wall-clock CI threshold.
+- The deterministic 25-scenario matrix now records observed engine path, fallback reason, actual parser inputs, parser calls/timings, indexing and planning time, derived/reconciliation time, recursive AST identity reuse, and aggregate partial/fallback counts and ratio. It retains differential comparison against fresh full parses and has no wall-clock CI threshold.
 - The existing expanded deterministic differential and seeded fuzz suites remain the correctness corpus. They cover nested structures, malformed transitions, Unicode, LF/CRLF, repeated edits, and undo/redo; this closure does not broaden partial-parse eligibility.
 
 ### Evidence boundary
