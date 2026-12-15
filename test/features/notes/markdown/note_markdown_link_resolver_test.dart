@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/data/notes_repository.dart';
 import 'package:observant/features/notes/markdown/interactive/links/note_markdown_link_resolver.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
-import 'package:observant/features/notes/data/notes_repository.dart';
 
 void main() {
   group('NoteMarkdownLinkResolver URI policy', () {
@@ -72,16 +72,6 @@ void main() {
         '# Repeat\n\n# Repeat',
       );
 
-      void dumpNode(NoteMarkdownNode node, [String indent = '']) {
-        // Temporary AST diagnostics for heading projection.
-        print('$indent${node.type} text=${node.text} label=${node.label} children=${node.children.length}');
-        for (final child in node.children) {
-          dumpNode(child, '$indent  ');
-        }
-      }
-      for (final block in document.blocks) {
-        dumpNode(block);
-      }
       expect(
         NoteMarkdownLinkResolver.findHeadingBySlug(document, 'repeat'),
         'Repeat',
@@ -93,18 +83,19 @@ void main() {
     });
 
     test('resolves heading and block targets against the current AST', () async {
-      final document = const NoteMarkdownEngine().parse(
-        '# Getting Started\\n\\n'
-        '[Jump](#getting-started) and [Block](#^section-1)\\n\\n'
-        '^section-1',
+      final document = const NoteMarkdownEngine().parse('''
+# Getting Started
+
+[Jump](#getting-started) and [Block](#^section-1)
+
+^section-1
+''');
+      final heading = NoteMarkdownLinkResolver.findHeadingBySlug(
+        document,
+        'getting-started',
       );
-      expect(
-        NoteMarkdownLinkResolver.findHeadingBySlug(
-          document,
-          'getting-started',
-        ),
-        'Getting Started',
-      );
+      expect(heading, 'Getting Started');
+
       final headingReference = document.references.firstWhere(
         (reference) =>
             reference.type == NoteMarkdownReferenceType.anchor &&
@@ -141,11 +132,13 @@ void main() {
     });
 
     test('parser recognizes local heading and block fragments', () {
-      final document = const NoteMarkdownEngine().parse(
-        '# Getting Started\n\n'
-        '[Jump](#getting-started) and [Block](#^section-1)\n\n'
-        '^section-1',
-      );
+      final document = const NoteMarkdownEngine().parse('''
+# Getting Started
+
+[Jump](#getting-started) and [Block](#^section-1)
+
+^section-1
+''');
       final links = document.references
           .where(
             (reference) =>
