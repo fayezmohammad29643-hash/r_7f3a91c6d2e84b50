@@ -613,6 +613,7 @@ The focused test file covers:
 - Out-of-target range rejection.
 - Exact subrange source-precondition mismatch.
 - Active IME composition rejection.
+- Parser/transaction failure leaves the controller state and history unchanged.
 - Grapheme expansion for a partial emoji range.
 - Preservation of reversed, directional selection and affinity.
 
