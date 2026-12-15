@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
@@ -207,7 +206,7 @@ void main() {
       expect(document.state.source, withEmoji);
       expect(
         document.state.composingRange,
-        TextRange(emojiStart, emojiStart + 2),
+        TextRange(start: emojiStart, end: emojiStart + 2),
       );
       expect(tester.widget<TextField>(field).controller, same(controller));
 
