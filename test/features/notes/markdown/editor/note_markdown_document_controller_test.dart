@@ -1071,6 +1071,7 @@ class _ReentrantMarkdownEngine extends NoteMarkdownEngine {
     NoteMarkdownDocument? previousDocument,
     NoteMarkdownSourceRange? previousEditRange,
     int? insertedLength,
+    NoteMarkdownParseMetrics? metrics,
   }) {
     if (armed) {
       armed = false;
@@ -1081,6 +1082,7 @@ class _ReentrantMarkdownEngine extends NoteMarkdownEngine {
       previousDocument: previousDocument,
       previousEditRange: previousEditRange,
       insertedLength: insertedLength,
+      metrics: metrics,
     );
   }
 }
