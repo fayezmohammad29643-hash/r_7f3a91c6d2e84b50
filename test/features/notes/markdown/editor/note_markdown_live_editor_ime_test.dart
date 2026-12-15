@@ -77,8 +77,14 @@ void main() {
 
       expect(document.state.source, firstText);
       expect(document.state.composingRange, firstComposition);
-      expect(tester.widget<TextField>(field).controller, same(editingController));
-      expect(tester.widget<TextField>(field).focusNode, same(originalFocusNode));
+      expect(
+        tester.widget<TextField>(field).controller,
+        same(editingController),
+      );
+      expect(
+        tester.widget<TextField>(field).focusNode,
+        same(originalFocusNode),
+      );
 
       final secondText = source.replaceRange(boldCaret, boldCaret, ' بكم');
       final secondComposition = TextRange(
@@ -199,7 +205,10 @@ void main() {
       await tester.pump();
 
       expect(document.state.source, withEmoji);
-      expect(document.state.composingRange, TextRange(emojiStart, emojiStart + 2));
+      expect(
+        document.state.composingRange,
+        TextRange(emojiStart, emojiStart + 2),
+      );
       expect(tester.widget<TextField>(field).controller, same(controller));
 
       tester.testTextInput.updateEditingValue(
