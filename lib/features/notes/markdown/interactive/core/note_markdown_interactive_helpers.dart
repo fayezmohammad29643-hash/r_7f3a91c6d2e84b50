@@ -136,12 +136,15 @@ abstract final class NoteMarkdownInteractiveHelpers {
       );
     }
 
-    final nextSourceLength =
-        state.source.length - safeRange.length + replacement.length;
+    final nextSource = state.source.replaceRange(
+      safeRange.start,
+      safeRange.end,
+      replacement,
+    );
     final cursor = safeRange.start + replacement.length;
     final nextSelection = _normalizeSelection(
       selectionAfter ?? TextSelection.collapsed(offset: cursor),
-      nextSourceLength,
+      nextSource,
     );
     if (nextSelection == null) {
       return _reject(
@@ -201,25 +204,25 @@ abstract final class NoteMarkdownInteractiveHelpers {
 
   static TextSelection? _normalizeSelection(
     TextSelection selection,
-    int sourceLength,
+    String source,
   ) {
     if (!selection.isValid ||
         selection.baseOffset < 0 ||
         selection.extentOffset < 0 ||
-        selection.baseOffset > sourceLength ||
-        selection.extentOffset > sourceLength) {
+        selection.baseOffset > source.length ||
+        selection.extentOffset > source.length) {
       return null;
     }
     final isForward = selection.baseOffset <= selection.extentOffset;
     final base = NoteMarkdownPositionMap.snapToGraphemeBoundary(
-      _selectionSource!,
+      source,
       selection.baseOffset,
       bias: isForward
           ? NoteMarkdownPositionBias.backward
           : NoteMarkdownPositionBias.forward,
     );
     final extent = NoteMarkdownPositionMap.snapToGraphemeBoundary(
-      _selectionSource!,
+      source,
       selection.extentOffset,
       bias: isForward
           ? NoteMarkdownPositionBias.forward
@@ -232,8 +235,6 @@ abstract final class NoteMarkdownInteractiveHelpers {
       isDirectional: selection.isDirectional,
     );
   }
-
-  static String? _selectionSource;
 
   static void _collectCurrentMatches(
     List<NoteMarkdownNode> nodes,
