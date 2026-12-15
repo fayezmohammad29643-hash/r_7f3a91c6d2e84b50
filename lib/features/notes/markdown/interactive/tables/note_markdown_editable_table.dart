@@ -37,6 +37,7 @@ class NoteMarkdownEditableTable extends StatefulWidget {
 class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
   int? _editingRow;
   int? _editingColumn;
+  bool _expanded = false;
   late String _baselineSource;
   NoteMarkdownDocumentCheckpoint? _checkpoint;
 
@@ -106,6 +107,7 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
     setState(() {
       _editingRow = row;
       _editingColumn = column;
+      _expanded = true;
     });
     widget.documentFocusNode.requestFocus();
   }
@@ -189,143 +191,155 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
                     icon: const Icon(Icons.check_rounded),
                   ),
                 ],
+                IconButton(
+                  tooltip: _expanded ? 'Collapse table editor' : 'Edit table',
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  icon: Icon(
+                    _expanded ? Icons.expand_less : Icons.edit_outlined,
+                  ),
+                ),
               ],
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Table(
-                defaultColumnWidth: const IntrinsicColumnWidth(),
-                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                children: [
-                  for (var row = 0; row < model.rowCount; row++)
-                    TableRow(
-                      children: [
-                        for (
-                          var column = 0;
-                          column < model.columnCount;
-                          column++
-                        )
-                          NoteMarkdownTableCellEditor(
-                            cell: model.rows[row].cells[column],
-                            isSelected: _selected(row, column),
-                            onSelect: () => _beginEditing(row, column),
-                          ),
-                      ],
-                    ),
-                ],
-              ),
-            ),
-            if (_isEditing)
-              Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: Text(
-                  'Edit the selected cell in the Markdown field. '
-                  'Changes are recorded in document history.',
-                  style: theme.textTheme.bodySmall,
+            if (_expanded) ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Table(
+                  defaultColumnWidth: const IntrinsicColumnWidth(),
+                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                  children: [
+                    for (var row = 0; row < model.rowCount; row++)
+                      TableRow(
+                        children: [
+                          for (
+                            var column = 0;
+                            column < model.columnCount;
+                            column++
+                          )
+                            NoteMarkdownTableCellEditor(
+                              key: ValueKey<String>(
+                                'interactive-table-cell-$row-$column',
+                              ),
+                              cell: model.rows[row].cells[column],
+                              isSelected: _selected(row, column),
+                              onSelect: () => _beginEditing(row, column),
+                            ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
-            if (_canChangeStructure) ...[
-              const Divider(height: 18),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  _action(
-                    icon: Icons.vertical_align_top,
-                    label: 'Add row above',
-                    onPressed: _activeRow == 0
-                        ? null
-                        : () => _apply(
-                            widget.tableController.addRowBefore(
-                              widget.table,
-                              model,
-                              beforeRow: _activeRow,
+              if (_isEditing)
+                Padding(
+                  padding: const EdgeInsets.only(top: 7),
+                  child: Text(
+                    'Edit the selected cell in the Markdown field. '
+                    'Changes are recorded in document history.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              if (_canChangeStructure) ...[
+                const Divider(height: 18),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    _action(
+                      icon: Icons.vertical_align_top,
+                      label: 'Add row above',
+                      onPressed: _activeRow == 0
+                          ? null
+                          : () => _apply(
+                              widget.tableController.addRowBefore(
+                                widget.table,
+                                model,
+                                beforeRow: _activeRow,
+                              ),
                             ),
-                          ),
-                  ),
-                  _action(
-                    icon: Icons.vertical_align_bottom,
-                    label: 'Add row below',
-                    onPressed: () => _apply(
-                      widget.tableController.addRow(
-                        widget.table,
-                        model,
-                        afterRow: _activeRow,
+                    ),
+                    _action(
+                      icon: Icons.vertical_align_bottom,
+                      label: 'Add row below',
+                      onPressed: () => _apply(
+                        widget.tableController.addRow(
+                          widget.table,
+                          model,
+                          afterRow: _activeRow,
+                        ),
                       ),
                     ),
-                  ),
-                  _action(
-                    icon: Icons.remove_circle_outline,
-                    label: 'Delete row',
-                    onPressed: model.rowCount <= 1 || _activeRow == 0
-                        ? null
-                        : () => _apply(
-                            widget.tableController.deleteRow(
-                              widget.table,
-                              model,
-                              row: _activeRow,
+                    _action(
+                      icon: Icons.remove_circle_outline,
+                      label: 'Delete row',
+                      onPressed: model.rowCount <= 1 || _activeRow == 0
+                          ? null
+                          : () => _apply(
+                              widget.tableController.deleteRow(
+                                widget.table,
+                                model,
+                                row: _activeRow,
+                              ),
                             ),
-                          ),
-                  ),
-                  _action(
-                    icon: Icons.view_column_outlined,
-                    label: 'Add column',
-                    onPressed: () => _apply(
-                      widget.tableController.addColumn(
-                        widget.table,
-                        model,
-                        afterColumn: _activeColumn,
+                    ),
+                    _action(
+                      icon: Icons.view_column_outlined,
+                      label: 'Add column',
+                      onPressed: () => _apply(
+                        widget.tableController.addColumn(
+                          widget.table,
+                          model,
+                          afterColumn: _activeColumn,
+                        ),
                       ),
                     ),
-                  ),
-                  _action(
-                    icon: Icons.delete_outline,
-                    label: 'Delete column',
-                    onPressed: model.columnCount <= 1
-                        ? null
-                        : () => _apply(
-                            widget.tableController.deleteColumn(
-                              widget.table,
-                              model,
-                              column: _activeColumn,
+                    _action(
+                      icon: Icons.delete_outline,
+                      label: 'Delete column',
+                      onPressed: model.columnCount <= 1
+                          ? null
+                          : () => _apply(
+                              widget.tableController.deleteColumn(
+                                widget.table,
+                                model,
+                                column: _activeColumn,
+                              ),
                             ),
-                          ),
-                  ),
-                  PopupMenuButton<NoteMarkdownTableAlignment>(
-                    tooltip: 'Column alignment',
-                    onSelected: (alignment) => _apply(
-                      widget.tableController.setColumnAlignment(
-                        widget.table,
-                        model,
-                        column: _activeColumn,
-                        alignment: alignment,
+                    ),
+                    PopupMenuButton<NoteMarkdownTableAlignment>(
+                      tooltip: 'Column alignment',
+                      onSelected: (alignment) => _apply(
+                        widget.tableController.setColumnAlignment(
+                          widget.table,
+                          model,
+                          column: _activeColumn,
+                          alignment: alignment,
+                        ),
+                      ),
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(
+                          value: NoteMarkdownTableAlignment.defaultAlignment,
+                          child: Text('Default alignment'),
+                        ),
+                        PopupMenuItem(
+                          value: NoteMarkdownTableAlignment.left,
+                          child: Text('Align left'),
+                        ),
+                        PopupMenuItem(
+                          value: NoteMarkdownTableAlignment.center,
+                          child: Text('Align center'),
+                        ),
+                        PopupMenuItem(
+                          value: NoteMarkdownTableAlignment.right,
+                          child: Text('Align right'),
+                        ),
+                      ],
+                      child: const Chip(
+                        avatar: Icon(Icons.align_horizontal_left, size: 17),
+                        label: Text('Alignment'),
                       ),
                     ),
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(
-                        value: NoteMarkdownTableAlignment.defaultAlignment,
-                        child: Text('Default alignment'),
-                      ),
-                      PopupMenuItem(
-                        value: NoteMarkdownTableAlignment.left,
-                        child: Text('Align left'),
-                      ),
-                      PopupMenuItem(
-                        value: NoteMarkdownTableAlignment.center,
-                        child: Text('Align center'),
-                      ),
-                      PopupMenuItem(
-                        value: NoteMarkdownTableAlignment.right,
-                        child: Text('Align right'),
-                      ),
-                    ],
-                    child: const Chip(
-                      avatar: Icon(Icons.align_horizontal_left, size: 17),
-                      label: Text('Alignment'),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ],
         ),

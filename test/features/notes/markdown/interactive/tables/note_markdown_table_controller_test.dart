@@ -6,7 +6,7 @@ import 'package:observant/features/notes/markdown/interactive/tables/note_markdo
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 
 void main() {
-  const source = 'before\n| Name | Value |\n| --- | ---: |\n| A | 1 |\nafter';
+  const source = 'before\n| Name | Value |\n| --- | ---: |\n| A | 1 |\n\nafter';
   late NoteMarkdownDocumentController document;
   late NoteMarkdownTableController tables;
 
@@ -127,10 +127,7 @@ void main() {
 
   test('undo and redo restore structural operations exactly', () {
     final original = document.state.source;
-    expect(
-      tables.addRow(currentTable(), currentModel(), afterRow: 1).isApplied,
-      isTrue,
-    );
+    expect(tables.addRow(currentTable(), currentModel(), afterRow: 1).isApplied, isTrue);
     final edited = document.state.source;
 
     expect(document.undo(), isTrue);
