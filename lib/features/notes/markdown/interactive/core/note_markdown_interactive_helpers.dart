@@ -246,10 +246,10 @@ abstract final class NoteMarkdownInteractiveHelpers {
     for (final node in nodes) {
       final sameIdentity = element.nodeStableId.isNotEmpty
           ? node.stableId == element.nodeStableId
-          : node.type == element.nodeType && node.range == element.sourceRange;
+          : node.type == element.nodeType && node.range == element.nodeRange;
       if (sameIdentity &&
           node.type == element.nodeType &&
-          node.range == element.sourceRange) {
+          node.range == element.nodeRange) {
         matches.add(node);
       }
       _collectCurrentMatches(node.children, element, matches);
