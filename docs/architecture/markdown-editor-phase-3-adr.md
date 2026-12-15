@@ -1,106 +1,169 @@
-# ADR-003: Unified Markdown Editing Surface Prototype
+# ADR-003: Unified Markdown Editing Surface and Live Preview
 
-- **Status:** Prototype accepted for Phase 3, Batch 1; production surface not yet selected.
-- **Date:** 2026-12-14
-- **Scope:** Architecture spike and correctness contract for a single, document-wide editable surface.
-- **Related records:** `markdown-editor-phase-1-baseline.md`, `markdown-editor-phase-2-adr.md`.
+- **Status:** Production implementation accepted by automated validation; physical Android IME gate remains pending.
+- **Original decision date:** 2026-12-14
+- **Implementation record updated:** 2026-12-15
+- **Scope:** One document-wide editing surface, source/display projection, editing transactions, performance evidence, and platform-validation boundaries.
+- **Related records:** `markdown-editor-phase-1-baseline.md`, `markdown-editor-phase-2-adr.md`, `markdown-editor-phase-1-implementation-audit.md`.
 
-## Context
+## 1. Context and invariants
 
-The current `NoteMarkdownLiveEditor` is explicitly block-oriented. It parses the source, renders blocks outside the active range, and replaces the active block with a dedicated `TextField`. The active field owns a block-local controller; edits are translated back into complete-source coordinates before reaching the screen. This preserves the canonical source but does not provide one continuous editing surface. It also reparses the full source in the widget's activation and build paths, independently of the already-existing document state.
+The Markdown editor rebuild uses one canonical in-memory document state and one durable body:
 
-Phase 1 already supplies the required source-centric foundation:
-- `NoteMarkdownDocumentController` owns the canonical in-memory source, revision, selection, composing range, history, AST, decorations, and position map.
-- `NoteEditTransaction` is the only supported source mutation path.
-- `NoteMarkdownPositionMap` maps UTF-16 source/display offsets and selections, with grapheme-boundary snapping.
-- `NoteMarkdownEngine` remains the semantic parser and Phase 2 incremental wrapper.
-- `NoteMarkdownRenderer` remains a read-only renderer for non-editing views and advanced embedded content.
+- `NoteMarkdownDocumentController` owns the current source, revision, source-space selection and composing range, history, AST, decorations, position map, parse status, and dirty state.
+- `NoteEditTransaction` is the source mutation contract. Each transaction carries a mandatory expected revision; stale revisions are rejected.
+- `NoteMarkdownEngine` owns semantic Markdown parsing and the Phase 2 incremental parsing path.
+- `NoteMarkdownDecorations` derives syntax and preview-style ranges from the parsed document.
+- `NoteMarkdownPositionMap` maps UTF-16 source/display offsets and selections, snapping public boundaries to extended grapheme clusters.
+- `NoteMarkdownRenderer` remains the read-only renderer for non-editing views and richer embedded content.
+- `note_pages.content_md` remains the only durable body. AST, decorations, position maps, selection, composition, and editor history are transient.
 
-This batch must not replace the renderer, create one field per paragraph, add a second document model, or alter persistence. `note_pages.content_md` remains the only durable body.
+No editor implementation may introduce a second durable body, serialize transient editor state, mutate Markdown outside the controller's transaction path, or weaken the existing persistence/concurrency boundary.
 
-## Alternatives
+## 2. Alternatives considered
 
 ### A. One source-backed EditableText
 
-A single Flutter `EditableText`/ `TextField` receives the canonical Markdown source directly. Its selection and composing range therefore remain in source UTF-16 coordinates, and the platform text-input client edits the same string that the document controller owns.
+A single Flutter `EditableText` / `TextField` receives the canonical Markdown source directly.
 
 **Strengths**
-- Lowest-risk path for native selection, clipboard, keyboard navigation, autocorrect, and IME composition.
-- No source/display translation is needed for ordinary editing.
-- Every input update can be applied directly as one `NoteEditTransaction`.
+- Flutter selection, replacement ranges, clipboard, keyboard navigation, autocorrect, and IME composition use the same UTF-16 coordinate space as the canonical source.
+- Ordinary edits need no source/display translation.
+- Input can be reduced to one grapheme-safe source edit and applied through the document controller.
 
 **Limitations**
-- Markdown delimiters remain part of the editable text. A normal `TextSpan` style cannot safely remove characters from the editable projection while pretending the offsets still refer to the unchanged source.
-- Hiding delimiters by changing span text risks a mismatch between the rendered span and Flutter's editing value/selection model.
-- It does not by itself deliver the required Live Preview appearance.
+- Markdown delimiters remain visible while editing.
+- Styling a `TextSpan` cannot safely hide source characters while pretending display offsets still refer to the unchanged source.
+- It does not alone provide the intended Live Preview presentation.
 
 ### B. One display-projection-backed EditableText
 
-A single Flutter `EditableText` receives a display projection generated from the current document's decorations and `NoteMarkdownPositionMap`. Each edit is diffed in display space, translated back to a source range, and applied to the canonical controller through one transaction. The renderer is not used as the editable surface.
+A single Flutter editing field displays a transient projection derived from the current document's decorations and position map. Display edits, selections, and composing ranges are translated to canonical source coordinates.
 
 **Strengths**
-- Can show formatted text and omit syntax delimiters while keeping one continuous editable field.
-- Reuses the existing source/display mapping contract rather than inventing a second AST or content model.
-- Can preserve untouched Markdown delimiters by mapping only the changed display range back into the original source.
-- A single field avoids the current per-block focus/controller hand-off.
+- Formatted text can be shown while inactive Markdown syntax is hidden.
+- The existing AST/decorations and source/display mapping contract are reused; no second AST or content model is needed.
+- Untouched Markdown delimiters can be preserved while edits are translated back to the source.
+- One field avoids per-block focus and controller hand-offs.
 
 **Risks**
-- Selection, composing ranges, replacement ranges, and post-edit caret positions all require explicit mapping.
-- Mapping can become stale as soon as the source changes.
-- IME composition must not be disrupted by rebuilding or changing the display projection mid-composition.
-- Parser/decorations updates and Flutter text-input updates must be coordinated against one document revision.
+- Selection, composing ranges, replacement ranges, and post-edit caret positions require explicit mapping.
+- Projection and position map must correspond to the same document revision.
+- IME composition must not be disrupted by changing the projection while the platform is composing text.
+- A mapping error can corrupt source syntax or move the caret; ambiguous mappings must fail safely.
 
-## Prototype implemented in this batch
+## 3. Historical prototype decisions
 
-A test-only projection adapter exercises the highest-risk mapping boundary without making it the production editor:
-1. Start with a `NoteMarkdownDocumentController` and its revision-matched position map.
-2. Diff the previous and incoming display values on extended-grapheme boundaries.
-3. Translate the changed display range to a source range. A collapsed insertion uses forward bias; a non-empty replacement uses forward start/backward end bias so opening and closing syntax remain outside the replacement.
-4. Translate the resulting caret/selection back into source coordinates.
-5. Apply the edit using the controller's existing `NoteEditTransaction` contract and expected revision.
-6. If the incoming value has an active composing range, defer committing the projection edit. Keep the projection/map stable until composition ends, then commit the completed display edit against the same source baseline.
+### Batch 1 — mapping prototype
 
-The prototype tests cover preserving bold delimiters, nested inline syntax, Arabic and joined-emoji offsets, and deferring an IME-composing edit until commit. These are deterministic adapter tests; they are not a claim that a real Android keyboard/IME has been validated.
+The first batch implemented a deterministic, test-only projection adapter to exercise the highest-risk mapping boundary. It covered:
+1. A revision-matched document and position map.
+2. Display diffing on extended-grapheme boundaries.
+3. Translation of changed display ranges into source ranges with explicit boundary bias.
+4. Mapping selection/caret positions back into source coordinates.
+5. Application through the existing transaction contract and expected revision.
+6. Deferral of composing edits until composition ends, against a stable source/projection baseline.
 
-## Batch 1 decision
+The prototype covered preserving bold delimiters, nested inline syntax, Arabic and joined-emoji offsets, and deferred IME composition. It did not establish real-device IME compatibility.
 
-**Advance the display-projection-backed single-field approach as the leading prototype, but do not wire it into the production screen yet.** The source-backed approach remains the native-input reference and fallback. The prototype establishes that the existing map can translate a constrained display edit back into source without deleting the Markdown syntax around the edited text.
+### Batch 2 — unified editing surface
 
-No production architecture is considered accepted until the next batch proves the widget-level surface can maintain one focus node and one editing controller across the entire document, applies every source change through `NoteMarkdownDocumentController`, and passes Flutter widget tests. Real-device IME, Arabic/RTL, autocorrect, and keyboard validation remain explicit later gates.
+The next decision selected one long-lived, source-backed Flutter text field as the safe production editing foundation:
+- One editing controller and one focus node span the complete document.
+- Parent echoes and document restores update the existing controller.
+- Edits are routed through `NoteMarkdownDocumentController.applyTextEditingValue`, then through `NoteEditTransaction`.
+- The widget does not parse the document or create block-local fields.
+- Native Markdown delimiters were initially retained while the widget-level input lifecycle was proven.
 
-## Non-goals and invariants
+This was a deliberate intermediate safety boundary. It did not mean the final editor would permanently expose syntax delimiters.
 
-- No production editor replacement in this batch.
-- No change to `NoteMarkdownRenderer` or existing block-oriented fallback.
-- No new persistence model, database column, or serialized editor state.
-- No per-paragraph/per-block `TextField`.
+## 4. Current production decision
+
+**The production editor now uses one document-wide TextField with a transient Live Preview projection.** This supersedes the earlier intermediate source-backed-only presentation while preserving its single-field and canonical-source invariants.
+
+The implementation is in:
+- `lib/features/notes/widgets/note_markdown_live_editor.dart`
+- `lib/features/notes/markdown/editor/note_markdown_live_preview_projection.dart`
+- `lib/features/notes/markdown/editor/note_markdown_position_map.dart`
+- `lib/features/notes/markdown/editor/note_markdown_document_controller.dart`
+
+The production behavior is:
+
+1. `NoteMarkdownLiveEditor` owns one long-lived `_LivePreviewTextEditingController` and uses the caller's single `FocusNode` for the whole document.
+2. The projection is built only when the supplied document source matches the widget source and the document/decorations are available. Otherwise, the field safely falls back to the source value.
+3. Decorations for the selected/active formatted node keep its syntax visible for editing. Inactive inline syntax is hidden; structural list and blockquote markers may be replaced with same-length display markers. Ordered-list numbers are retained, and `)` is normalized to `.` without changing UTF-16 length.
+4. `NoteMarkdownPositionMap` translates source/display offsets, selections, and composing ranges. Its immutable mapping uses UTF-16 offsets at the Flutter boundary and extended-grapheme snapping for safe boundaries.
+5. The editing controller builds styled spans from mapped decorations; the renderer is not repurposed as the editable surface.
+6. A display edit is diffed, mapped to a source edit, and emitted as a source-space `TextEditingValue`. The owning screen/controller remains responsible for applying that value through the document controller and transaction pipeline.
+7. Document updates refresh the existing editing controller rather than replacing the field/controller/focus node.
+
+The projection is transient presentation state. It does not rewrite or persist a rendered copy of the note. The canonical source remains exact Markdown.
+
+### Editing and composition constraints
+
+- Source, selection, composing range, and transactions use Flutter-compatible UTF-16 offsets.
+- Grapheme snapping protects surrogate pairs, combining marks, and joined emoji.
+- The document controller computes a grapheme-safe minimal edit and rejects stale transaction revisions.
+- Composition is tracked as a document-controller baseline so intermediate IME updates do not create separate undo entries; composition completion closes the grouped history entry.
+- Projection updates must remain synchronized with the source/document revision. No code may treat a display offset as a source offset without using the position map.
+- Automated widget tests exercise simulated text-input updates, Arabic/mixed text, composition, commit, and history. These are not a substitute for a physical device and real keyboard.
+
+## 5. Performance evidence and limits
+
+The render-pipeline benchmark is maintained at `test/performance/note_markdown_render_pipeline_benchmark_test.dart`.
+
+It records observational timings for small (about 2.5k UTF-16 units), medium (about 15k), large (about 60k), and dense Markdown inputs. It measures:
+- Full parse and AST reuse.
+- Decoration construction.
+- Position-map construction and 64 offset round-trips.
+- Projection construction.
+- Document update including parse and derived state.
+- `buildTextSpan` and unchanged widget updates for non-large cases.
+
+The benchmark uses two warmups and six measured samples, reports p50/p95, and deliberately has no brittle CI timing thresholds. It runs in the Flutter test VM; results are runner/runtime-specific and must not be presented as device frame-time guarantees. The large case does not measure `buildTextSpan` or widget updates. Decoration instances are rebuilt per revision; the benchmark explicitly records zero reused decoration instances. The AST reuse measurement does not imply incremental decoration reuse or viewport virtualization.
+
+The position map now caches source and display grapheme-boundary lists lazily per immutable map instance. This avoids rebuilding grapheme boundaries for every lookup. The benchmark is measurement infrastructure, not proof that every stage is faster under every workload.
+
+## 6. Android IME validation gate
+
+The physical-device checklist is maintained at `docs/testing/markdown-editor-android-ime-device-checklist.md`.
+
+It requires validation on a physical Android device with the named keyboard for:
+- Arabic typing inside Bold while composition/suggestions are active.
+- Mixed Arabic/English direction changes, selection, replacement, and deletion.
+- IME composition and commit lifecycle without lost or duplicated text.
+- Autocorrect in Bold and Italic.
+- Emoji, diacritics/tashkeel, and multiline clipboard paste.
+- Keyboard/focus lifecycle and Undo/Redo.
+
+The tested commit, device model, Android/API version, keyboard/version, and scenario outcomes must be recorded. Each scenario must be checked against both the visible editor and the saved/reopened Markdown source.
+
+**Status at this ADR update: NOT YET VERIFIED ON A PHYSICAL DEVICE.** Widget tests and GitHub Actions do not satisfy this gate. Therefore the production projection is implemented and automated-test validated, but full platform IME acceptance remains conditional on the checklist being completed on a real device.
+
+## 7. Automated acceptance evidence as of 2026-12-15
+
+At commit `0c099c33080a979277e7554191e1ba4bbc2cf388`:
+- The complete Flutter test suite passed: 422 tests.
+- The push workflow run `49506816443` completed successfully.
+- The pull-request workflow run `49506822757` completed successfully.
+- Both workflows completed formatting verification, full application analysis, and the complete Flutter test suite successfully.
+- PR #3 remains open, Draft, and unmerged, as required.
+
+These results establish automated repository validation for the recorded commit. They do not establish the outstanding physical-device IME gate, nor do they convert observational benchmark measurements into performance budgets.
+
+## 8. Non-goals and preserved invariants
+
+- No second durable Markdown body, database column, or serialized AST/decorations/position map/editor history.
 - No direct source mutation outside `NoteEditTransaction`.
+- No per-paragraph or per-block editing fields.
+- No use of the read-only renderer as the editable surface.
 - No claim of viewport virtualization or complete incremental rendering.
-- Keep PR #3 open as Draft.
+- No claim of real-device IME acceptance until the physical-device checklist is completed.
+- No change to the `note_pages.content_md` persistence boundary or existing save/concurrency behavior.
+- Keep PR #3 open as Draft; do not mark it ready or merge it as part of this package.
 
-## Acceptance evidence
+## 9. Package 5 decision and closure criteria
 
-- The source-backed and projection-backed approaches are compared with explicit trade-offs.
-- Projection edit mapping is tested against exact source preservation and source-space selection.
-- Nested syntax and Unicode grapheme boundaries are covered.
-- IME composition is deferred rather than committed against a changing projection.
-- Existing Phase 1/2 contracts and the production editor remain unchanged.
-- Flutter CI must pass formatting, analysis, and the new focused tests before Batch 1 is marked complete.
+This package updates the architecture decision record to match the implemented production behavior and the evidence actually available. It records the progression from the test-only prototype, through the source-backed single-field foundation, to the current single-field Live Preview projection. It also distinguishes automated validation, observational performance measurements, and the still-pending physical Android validation.
 
-
-## Batch 2 production-surface decision
-
-The production widget-level spike uses **one source-backed TextField** rather than wiring the display-projection adapter into Flutter's platform text-input client. The display-projection adapter remains a deterministic, test-only experiment.
-
-This is a deliberate safety choice, not a change to the canonical document model:
-- Flutter's editing value, selection, replacement ranges, and IME composing range remain in the same UTF-16 coordinate space as the canonical Markdown source.
-- One long-lived `TextEditingController` and one `FocusNode` span the entire document. Parent echoes and document restores update the existing controller instead of replacing it.
-- Every edit is handed to `NoteMarkdownDocumentController.applyTextEditingValue`, which computes a grapheme-safe minimal edit and commits it through `NoteEditTransaction`. Phase 2's incremental engine remains behind the document controller.
-- The widget no longer parses the document or creates block-local fields. It rebuilds only its document-listenable subtree; the screen does not rebuild its entire scaffold on every source keystroke.
-- Native Markdown delimiters remain visible in this batch. Hiding them is a later decoration/projection concern and must not be introduced until selection and IME behavior can be proven end-to-end.
-
-The projection adapter is not yet a production-safe IME implementation: its composing updates are deferred against a stable baseline, but the Flutter widget/platform lifecycle and selection replacement semantics have not been proven on a real device. It will remain isolated until the later decoration batch can validate those conditions without sacrificing text-input correctness.
-
-### Batch 2 acceptance boundary
-
-This batch accepts the unified source-backed editing surface as the production editing foundation. It does not claim Live Preview syntax hiding, per-decoration rendering, Android device IME validation, or viewport virtualization. The single-field widget tests and full Flutter CI are required before the batch is accepted.
+Package 5 is complete when this ADR is committed, the repository's full validation workflow passes on the new commit, and PR #3 remains open as Draft. This documentation update does not waive the separate physical-device acceptance gate described in Section 6.
