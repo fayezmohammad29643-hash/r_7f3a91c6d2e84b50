@@ -166,6 +166,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
   final int historyLimit;
   final List<_DocumentHistoryEntry> _undoStack = [];
   final List<_DocumentHistoryEntry> _redoStack = [];
+  _DocumentHistoryEntry? _compositionBaseline;
   late NoteMarkdownDocumentState _state;
   String _savedSource;
 
@@ -177,6 +178,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
 
   /// Applies a source edit and rebuilds all derived Phase 1 state atomically.
   NoteMarkdownDocumentState apply(NoteEditTransaction transaction) {
+    _finishComposition();
     return _apply(
       transaction,
       recordHistory: transaction.addToHistory,
@@ -193,6 +195,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     String label = '',
   }) {
     final current = _state.source;
+    final isComposing = _hasComposition(value.composing);
+    if (isComposing) _compositionBaseline ??= _snapshot();
     if (value.text == current) {
       updateSelection(value.selection, composingRange: value.composing);
       return _state;
@@ -221,18 +225,27 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     final newTo = _clusterOffset(newClusters, newClusters.length - suffixCount);
     final inserted = value.text.substring(newFrom, newTo);
 
-    return apply(
-      NoteEditTransaction(
-        from: from,
-        to: oldTo,
-        insert: inserted,
-        selectionAfter: value.selection,
-        composingRangeAfter: value.composing,
-        origin: origin,
-        expectedRevision: _state.revision,
-        label: label,
-      ),
+    final transaction = NoteEditTransaction(
+      from: from,
+      to: oldTo,
+      insert: inserted,
+      selectionAfter: value.selection,
+      composingRangeAfter: value.composing,
+      origin: origin,
+      expectedRevision: _state.revision,
+      addToHistory: !isComposing && _compositionBaseline == null,
+      label: label,
     );
+    if (isComposing || _compositionBaseline != null) {
+      final nextState = _apply(
+        transaction,
+        recordHistory: false,
+        clearRedo: false,
+      );
+      if (!isComposing) _finishComposition();
+      return nextState;
+    }
+    return apply(transaction);
   }
 
   /// Updates caret, selection, and IME composition without changing source or
@@ -241,6 +254,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     TextSelection selection, {
     TextRange composingRange = TextRange.empty,
   }) {
+    final hasComposition = _hasComposition(composingRange);
+    if (hasComposition) _compositionBaseline ??= _snapshot();
     final normalizedSelection = _normalizeSelection(_state.source, selection);
     final normalizedComposing = _normalizeRange(_state.source, composingRange);
     if (normalizedSelection == _state.selection &&
@@ -254,6 +269,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       clearLastTransaction: true,
     );
     notifyListeners();
+    if (!hasComposition) _finishComposition();
   }
 
   /// Resets the model after loading or restoring a canonical saved document.
@@ -287,6 +303,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     }
     _undoStack.clear();
     _redoStack.clear();
+    _compositionBaseline = null;
     _savedSource = nextSavedSource;
     _state = nextState;
     notifyListeners();
@@ -302,6 +319,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
   }
 
   bool undo() {
+    _finishComposition();
     if (_undoStack.isEmpty) return false;
     final previous = _undoStack.removeLast();
     _redoStack.add(_snapshot());
@@ -317,6 +335,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
   }
 
   bool redo() {
+    _finishComposition();
     if (_redoStack.isEmpty) return false;
     final next = _redoStack.removeLast();
     _undoStack.add(_snapshot());
@@ -334,7 +353,27 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
   void clearHistory() {
     _undoStack.clear();
     _redoStack.clear();
+    _compositionBaseline = null;
     _state = _state.copyWith(undoDepth: 0, redoDepth: 0);
+    notifyListeners();
+  }
+
+  static bool _hasComposition(TextRange range) =>
+      range.isValid && !range.isCollapsed;
+
+  void _finishComposition() {
+    final baseline = _compositionBaseline;
+    if (baseline == null) return;
+    _compositionBaseline = null;
+    if (baseline.source == _state.source) return;
+
+    _undoStack.add(baseline);
+    _trim(_undoStack);
+    _redoStack.clear();
+    _state = _state.copyWith(
+      undoDepth: _undoStack.length,
+      redoDepth: 0,
+    );
     notifyListeners();
   }
 
