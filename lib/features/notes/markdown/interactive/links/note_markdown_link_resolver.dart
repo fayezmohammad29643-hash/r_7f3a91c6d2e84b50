@@ -89,6 +89,13 @@ class NoteMarkdownLinkResolver {
             'note-not-found',
           );
         }
+        final category = await _repository.getCategoryById(page.categoryId);
+        if (category == null || category.isArchived) {
+          return _unresolved(
+            NoteMarkdownLinkTargetKind.note,
+            'note-category-unavailable',
+          );
+        }
         return NoteMarkdownLinkTarget(
           kind: NoteMarkdownLinkTargetKind.note,
           status: NoteMarkdownLinkResolutionStatus.resolved,
