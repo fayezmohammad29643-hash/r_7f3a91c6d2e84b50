@@ -118,10 +118,7 @@ void main() {
       final result = parser.parse(newDocument, staleTable);
 
       expect(result.isSuccess, isFalse);
-      expect(
-        result.failure,
-        NoteMarkdownTableParseFailure.invalidTableRange,
-      );
+      expect(result.failure, NoteMarkdownTableParseFailure.invalidTableRange);
       expect(newDocument.source, changed);
     });
   });
