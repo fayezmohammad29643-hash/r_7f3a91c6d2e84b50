@@ -159,6 +159,31 @@ void main() {
     expect(document.state.source, startsWith('prior '));
   });
 
+  test('checkpoint restores history even when source was manually reverted', () {
+    final original = document.state.source;
+    final undoDepth = document.undoDepth;
+    final redoDepth = document.redoDepth;
+    final checkpoint = document.createCheckpoint();
+
+    document.apply(
+      NoteEditTransaction(
+        from: 0,
+        to: 0,
+        insert: 'temporary ',
+        expectedRevision: document.state.revision,
+      ),
+    );
+    expect(document.undo(), isTrue);
+    expect(document.state.source, original);
+    expect(document.redoDepth, redoDepth + 1);
+
+    document.rollbackToCheckpoint(checkpoint);
+
+    expect(document.state.source, original);
+    expect(document.undoDepth, undoDepth);
+    expect(document.redoDepth, redoDepth);
+  });
+
   test('stale table models cannot overwrite a newer document revision', () {
     final oldNode = currentTable();
     final oldModel = currentModel();

@@ -347,10 +347,22 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     }
     final before = _state;
     if (before.source == checkpoint.source) {
-      updateSelection(
-        checkpoint.selection,
+      _undoStack
+        ..clear()
+        ..addAll(checkpoint._undoStack);
+      _redoStack
+        ..clear()
+        ..addAll(checkpoint._redoStack);
+      _compositionBaseline = null;
+      _state = before.copyWith(
+        selection: checkpoint.selection,
         composingRange: checkpoint.composingRange,
+        invalidatedRanges: const [],
+        undoDepth: checkpoint._undoStack.length,
+        redoDepth: checkpoint._redoStack.length,
+        clearLastTransaction: true,
       );
+      notifyListeners();
       return;
     }
     final nextState = _buildState(
