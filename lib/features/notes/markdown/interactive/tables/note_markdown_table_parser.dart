@@ -13,17 +13,25 @@ enum NoteMarkdownTableParseFailure {
 }
 
 class NoteMarkdownTableParseResult {
-  const NoteMarkdownTableParseResult._({this.model, this.sourceMap, this.failure});
+  const NoteMarkdownTableParseResult._({
+    this.model,
+    this.sourceMap,
+    this.failure,
+  });
+
   const NoteMarkdownTableParseResult.success(
     NoteMarkdownTableModel model,
     NoteMarkdownTableSourceMap sourceMap,
   ) : this._(model: model, sourceMap: sourceMap);
-  const NoteMarkdownTableParseResult.failure(NoteMarkdownTableParseFailure failure)
-      : this._(failure: failure);
+
+  const NoteMarkdownTableParseResult.failure(
+    NoteMarkdownTableParseFailure failure,
+  ) : this._(failure: failure);
 
   final NoteMarkdownTableModel? model;
   final NoteMarkdownTableSourceMap? sourceMap;
   final NoteMarkdownTableParseFailure? failure;
+
   bool get isSuccess => model != null && sourceMap != null;
 }
 
@@ -46,14 +54,18 @@ class NoteMarkdownTableParser {
     if (!_inBounds(tableRange, source.length) ||
         tableRange.length == 0 ||
         (table.rawSource.isNotEmpty &&
-            table.rawSource != source.substring(tableRange.start, tableRange.end))) {
+            table.rawSource !=
+                source.substring(tableRange.start, tableRange.end))) {
       return const NoteMarkdownTableParseResult.failure(
         NoteMarkdownTableParseFailure.invalidTableRange,
       );
     }
 
-    final isHtml = source.substring(tableRange.start, tableRange.end)
-        .trimLeft().toLowerCase().startsWith('<table');
+    final isHtml = source
+        .substring(tableRange.start, tableRange.end)
+        .trimLeft()
+        .toLowerCase()
+        .startsWith('<table');
     final astRows = <NoteMarkdownNode>[];
     _collectRows(table, astRows);
     if (astRows.isEmpty) {
@@ -77,7 +89,9 @@ class NoteMarkdownTableParser {
       );
     }
 
-    final columns = isHtml ? astRows.first.children.length : separatorCells.length;
+    final columns = isHtml
+        ? astRows.first.children.length
+        : separatorCells.length;
     if (columns == 0) {
       return const NoteMarkdownTableParseResult.failure(
         NoteMarkdownTableParseFailure.invalidRowStructure,
@@ -128,32 +142,43 @@ class NoteMarkdownTableParser {
           );
         }
         final cellSource = source.substring(cellRange.start, cellRange.end);
-        if (!isHtml && cell.rawSource.isNotEmpty &&
-            cell.rawSource != source.substring(cell.range.start, cell.range.end)) {
+        if (!isHtml &&
+            cell.rawSource.isNotEmpty &&
+            cell.rawSource !=
+                source.substring(cell.range.start, cell.range.end)) {
           return const NoteMarkdownTableParseResult.failure(
             NoteMarkdownTableParseFailure.invalidCellRange,
           );
         }
-        cells.add(NoteMarkdownTableCellModel(
-          node: cell,
-          sourceRange: cellRange,
-          source: cellSource,
-          alignment: isHtml ? _alignmentFromName(cell.alignment) : alignments[column],
-          isHeader: cell.attributes['header'] == 'true' || (!isHtml && rowIndex == 0),
-        ));
+        cells.add(
+          NoteMarkdownTableCellModel(
+            node: cell,
+            sourceRange: cellRange,
+            source: cellSource,
+            alignment: isHtml
+                ? _alignmentFromName(cell.alignment)
+                : alignments[column],
+            isHeader:
+                cell.attributes['header'] == 'true' ||
+                (!isHtml && rowIndex == 0),
+          ),
+        );
       }
-      rows.add(NoteMarkdownTableRowModel(
-        node: row,
-        sourceRange: row.range,
-        cells: cells,
-        isHeader: cells.any((cell) => cell.isHeader),
-      ));
+      rows.add(
+        NoteMarkdownTableRowModel(
+          node: row,
+          sourceRange: row.range,
+          cells: cells,
+          isHeader: cells.any((cell) => cell.isHeader),
+        ),
+      );
     }
 
     if (!isHtml) {
-      final physicalRows = _lines(source, tableRange)
-          .where((line) => line.range != separator)
-          .toList(growable: false);
+      final physicalRows = _lines(
+        source,
+        tableRange,
+      ).where((line) => line.range != separator).toList(growable: false);
       if (physicalRows.length != astRows.length) {
         return const NoteMarkdownTableParseResult.failure(
           NoteMarkdownTableParseFailure.unsupportedMultilineRow,
@@ -186,10 +211,15 @@ class NoteMarkdownTableParser {
   }
 
   NoteMarkdownSourceRange _htmlCellContentRange(NoteMarkdownNode cell) {
-    final syntax = cell.syntaxRanges
-        .where((range) => range.start >= cell.range.start && range.end <= cell.range.end)
-        .toList(growable: false)
-      ..sort((a, b) => a.start.compareTo(b.start));
+    final syntax =
+        cell.syntaxRanges
+            .where(
+              (range) =>
+                  range.start >= cell.range.start &&
+                  range.end <= cell.range.end,
+            )
+            .toList(growable: false)
+          ..sort((a, b) => a.start.compareTo(b.start));
     if (syntax.length < 2 ||
         syntax.first.start != cell.range.start ||
         syntax.last.end != cell.range.end) {
@@ -215,7 +245,9 @@ class NoteMarkdownTableParser {
     for (final line in _lines(source, tableRange)) {
       final cells = _splitRow(source, line.range);
       if (cells.isNotEmpty &&
-          cells.every((cell) => RegExp(r'^:?-{3,}:?$').hasMatch(cell.text))) {
+          cells.every(
+            (cell) => RegExp(r'^:?-{3,}:?$').hasMatch(cell.text),
+          )) {
         return line.range;
       }
     }
@@ -245,10 +277,18 @@ class NoteMarkdownTableParser {
   List<_CellSpan> _splitRow(String source, NoteMarkdownSourceRange line) {
     var start = line.start;
     var end = line.end;
-    while (start < end && _space(source.codeUnitAt(start))) { start++; }
-    while (end > start && _space(source.codeUnitAt(end - 1))) { end--; }
-    if (start < end && source.codeUnitAt(start) == 124) { start++; }
-    if (end > start && source.codeUnitAt(end - 1) == 124 && !_escaped(source, end - 1)) {
+    while (start < end && _space(source.codeUnitAt(start))) {
+      start++;
+    }
+    while (end > start && _space(source.codeUnitAt(end - 1))) {
+      end--;
+    }
+    if (start < end && source.codeUnitAt(start) == 124) {
+      start++;
+    }
+    if (end > start &&
+        source.codeUnitAt(end - 1) == 124 &&
+        !_escaped(source, end - 1)) {
       end--;
     }
 
@@ -260,7 +300,9 @@ class NoteMarkdownTableParser {
       final unit = source.codeUnitAt(cursor);
       if (unit == 96 && !_escaped(source, cursor)) {
         var tickEnd = cursor + 1;
-        while (tickEnd < end && source.codeUnitAt(tickEnd) == 96) { tickEnd++; }
+        while (tickEnd < end && source.codeUnitAt(tickEnd) == 96) {
+          tickEnd++;
+        }
         final run = tickEnd - cursor;
         if (codeTicks == 0) {
           codeTicks = run;
@@ -281,9 +323,16 @@ class NoteMarkdownTableParser {
   }
 
   _CellSpan _trim(String source, int start, int end) {
-    while (start < end && _space(source.codeUnitAt(start))) { start++; }
-    while (end > start && _space(source.codeUnitAt(end - 1))) { end--; }
-    return _CellSpan(NoteMarkdownSourceRange(start, end), source.substring(start, end));
+    while (start < end && _space(source.codeUnitAt(start))) {
+      start++;
+    }
+    while (end > start && _space(source.codeUnitAt(end - 1))) {
+      end--;
+    }
+    return _CellSpan(
+      NoteMarkdownSourceRange(start, end),
+      source.substring(start, end),
+    );
   }
 
   bool _escaped(String source, int offset) {
@@ -295,6 +344,7 @@ class NoteMarkdownTableParser {
   }
 
   bool _space(int unit) => unit == 32 || unit == 9 || unit == 13;
+
   bool _inBounds(NoteMarkdownSourceRange range, int length) =>
       range.start >= 0 && range.end >= range.start && range.end <= length;
 
@@ -309,10 +359,14 @@ class NoteMarkdownTableParser {
 
   NoteMarkdownTableAlignment _alignmentFromName(String value) {
     switch (value) {
-      case 'left': return NoteMarkdownTableAlignment.left;
-      case 'center': return NoteMarkdownTableAlignment.center;
-      case 'right': return NoteMarkdownTableAlignment.right;
-      default: return NoteMarkdownTableAlignment.defaultAlignment;
+      case 'left':
+        return NoteMarkdownTableAlignment.left;
+      case 'center':
+        return NoteMarkdownTableAlignment.center;
+      case 'right':
+        return NoteMarkdownTableAlignment.right;
+      default:
+        return NoteMarkdownTableAlignment.defaultAlignment;
     }
   }
 }
