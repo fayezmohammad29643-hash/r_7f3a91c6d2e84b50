@@ -206,7 +206,7 @@ void main() {
         'ast_top_level_nodes': document.blocks.length,
         'decoration_count': decorations.values.length,
         'hidden_syntax_count': decorations.hiddenSyntaxRanges.length,
-        'reused_ast_nodes_after_local_edit': reusedNodes.length,
+        'reused_ast_nodes_after_local_edit': reusedNodes,
         'parse': stats(parse),
         'decorations': stats(decorationBuild),
         'position_map_build': stats(positionMapBuild),
