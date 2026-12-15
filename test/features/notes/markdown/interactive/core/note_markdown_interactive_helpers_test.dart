@@ -294,6 +294,7 @@ class _FailingMarkdownEngine extends NoteMarkdownEngine {
     NoteMarkdownDocument? previousDocument,
     NoteMarkdownSourceRange? previousEditRange,
     int? insertedLength,
+    NoteMarkdownParseMetrics? metrics,
   }) {
     if (failNextParse) {
       failNextParse = false;
@@ -304,6 +305,7 @@ class _FailingMarkdownEngine extends NoteMarkdownEngine {
       previousDocument: previousDocument,
       previousEditRange: previousEditRange,
       insertedLength: insertedLength,
+      metrics: metrics,
     );
   }
 }
