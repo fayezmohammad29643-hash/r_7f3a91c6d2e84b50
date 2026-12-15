@@ -105,13 +105,20 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   @override
   void didUpdateWidget(covariant NoteMarkdownLiveEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final projectionInputsChanged =
+        oldWidget.document != widget.document ||
+        oldWidget.decorations != widget.decorations ||
+        oldWidget.source != widget.source ||
+        oldWidget.selection != widget.selection;
     _sourceValue = _documentValue();
-    _projection = _buildProjection();
+    if (projectionInputsChanged) _projection = _buildProjection();
+    final nextDisplayValue = _displayValue();
     _synchronizing = true;
     try {
-      _controller
-        ..projection = _projection
-        ..value = _displayValue();
+      _controller.projection = _projection;
+      if (_controller.value != nextDisplayValue) {
+        _controller.value = nextDisplayValue;
+      }
     } finally {
       _synchronizing = false;
     }
@@ -227,12 +234,12 @@ class _LivePreviewTextEditingController extends TextEditingController {
       return TextSpan(style: style, text: text);
     }
 
+    final mappedDecorations = <_MappedPreviewDecoration>[];
     final boundaries = <int>{0, text.length};
+    var order = 0;
     for (final decoration in current.decorations.values) {
       if (decoration.isSyntax ||
-          !NoteMarkdownLivePreviewProjectionStyle.isPreviewStyle(
-            decoration.kind,
-          )) {
+          !NoteMarkdownLivePreviewProjectionStyle.isPreviewStyle(decoration.kind)) {
         continue;
       }
       final mapped = current.positionMap.sourceRangeToDisplay(
@@ -240,30 +247,33 @@ class _LivePreviewTextEditingController extends TextEditingController {
         startBias: NoteMarkdownPositionBias.backward,
         endBias: NoteMarkdownPositionBias.forward,
       );
-      boundaries
-        ..add(mapped.start.clamp(0, text.length).toInt())
-        ..add(mapped.end.clamp(0, text.length).toInt());
+      final start = mapped.start.clamp(0, text.length).toInt();
+      final end = mapped.end.clamp(0, text.length).toInt();
+      if (end <= start) continue;
+      mappedDecorations.add(_MappedPreviewDecoration(decoration, start, end, order++));
+      boundaries..add(start)..add(end);
     }
-
+    mappedDecorations.sort((a, b) {
+      final byStart = a.start.compareTo(b.start);
+      return byStart != 0 ? byStart : a.order.compareTo(b.order);
+    });
     final sorted = boundaries.toList()..sort();
     final spans = <InlineSpan>[];
+    final active = <_MappedPreviewDecoration>[];
+    var nextDecoration = 0;
     for (var index = 0; index < sorted.length - 1; index++) {
       final start = sorted[index];
       final end = sorted[index + 1];
       if (end <= start) continue;
-      final sourceOffset = current.positionMap.displayToSource(
-        start,
-        bias: NoteMarkdownPositionBias.forward,
-      );
-      final active = current.decorations.values.where(
-        (item) =>
-            !item.isSyntax &&
-            NoteMarkdownLivePreviewProjectionStyle.isPreviewStyle(item.kind) &&
-            item.range.start <= sourceOffset &&
-            sourceOffset < item.range.end,
-      );
+      while (nextDecoration < mappedDecorations.length && mappedDecorations[nextDecoration].start <= start) {
+        active.add(mappedDecorations[nextDecoration++]);
+      }
+      active.removeWhere((item) => item.end <= start);
+      final sourceOffset = current.positionMap.displayToSource(start, bias: NoteMarkdownPositionBias.forward);
       var segmentStyle = style ?? const TextStyle();
-      for (final item in active) {
+      for (final mappedDecoration in active) {
+        final item = mappedDecoration.decoration;
+        if (item.range.start > sourceOffset || item.range.end <= sourceOffset) continue;
         segmentStyle = segmentStyle.merge(switch (item.kind) {
           NoteMarkdownDecorationKind.strong => const TextStyle(
             fontWeight: FontWeight.bold,
@@ -312,6 +322,14 @@ class _LivePreviewTextEditingController extends TextEditingController {
     }
     return TextSpan(style: style, children: spans);
   }
+}
+
+class _MappedPreviewDecoration {
+  const _MappedPreviewDecoration(this.decoration, this.start, this.end, this.order);
+  final NoteMarkdownDecoration decoration;
+  final int start;
+  final int end;
+  final int order;
 }
 
 class NoteMarkdownLivePreviewProjectionStyle {

@@ -36,11 +36,22 @@ class NoteMarkdownPositionMap {
               !normalized.any((range) => range.overlaps(item.range)),
         )
         .toList(growable: false);
+    var removed = 0;
+    final removedBefore = <int>[];
+    final displayStarts = <int>[];
+    for (final range in normalized) {
+      removedBefore.add(removed);
+      displayStarts.add(range.start - removed);
+      removed += range.length;
+    }
     return NoteMarkdownPositionMap._(
       source,
       normalized,
       List<NoteMarkdownDisplayReplacement>.unmodifiable(replacements),
       _buildDisplayText(source, normalized, replacements),
+      List<int>.unmodifiable(removedBefore),
+      List<int>.unmodifiable(displayStarts),
+      removed,
     );
   }
 
@@ -49,6 +60,9 @@ class NoteMarkdownPositionMap {
     this.hiddenRanges,
     this.displayReplacements,
     this.displayText,
+    this._removedBefore,
+    this._displayStarts,
+    this._totalRemoved,
   );
 
   factory NoteMarkdownPositionMap.fromDocument(
@@ -65,24 +79,29 @@ class NoteMarkdownPositionMap {
   final List<NoteMarkdownSourceRange> hiddenRanges;
   final List<NoteMarkdownDisplayReplacement> displayReplacements;
   final String displayText;
+  final List<int> _removedBefore;
+  final List<int> _displayStarts;
+  final int _totalRemoved;
 
   int sourceToDisplay(
     int sourceOffset, {
     NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
   }) {
     final safeOffset = snapToGraphemeBoundary(source, sourceOffset, bias: bias);
-    var removed = 0;
-    for (final range in hiddenRanges) {
-      if (safeOffset < range.start) break;
-      if (safeOffset < range.end) {
-        return snapToGraphemeBoundary(
-          displayText,
-          range.start - removed,
-          bias: bias,
-        );
+    var low = 0;
+    var high = hiddenRanges.length;
+    while (low < high) {
+      final middle = (low + high) >> 1;
+      if (hiddenRanges[middle].end <= safeOffset) {
+        low = middle + 1;
+      } else {
+        high = middle;
       }
-      removed += range.length;
     }
+    if (low < hiddenRanges.length && safeOffset >= hiddenRanges[low].start) {
+      return snapToGraphemeBoundary(displayText, _displayStarts[low], bias: bias);
+    }
+    final removed = low == 0 ? 0 : _removedBefore[low - 1] + hiddenRanges[low - 1].length;
     return snapToGraphemeBoundary(
       displayText,
       (safeOffset - removed).clamp(0, displayText.length).toInt(),
@@ -94,39 +113,29 @@ class NoteMarkdownPositionMap {
     int displayOffset, {
     NoteMarkdownPositionBias bias = NoteMarkdownPositionBias.forward,
   }) {
-    final safeOffset = snapToGraphemeBoundary(
-      displayText,
-      displayOffset,
-      bias: bias,
-    );
-    var sourceCursor = 0;
-    var displayCursor = 0;
-
-    for (final hidden in hiddenRanges) {
-      final visibleLength = hidden.start - sourceCursor;
-      final visibleEnd = displayCursor + visibleLength;
-      if (safeOffset < visibleEnd) {
-        return snapToGraphemeBoundary(
-          source,
-          sourceCursor + safeOffset - displayCursor,
-          bias: bias,
-        );
+    final safeOffset = snapToGraphemeBoundary(displayText, displayOffset, bias: bias);
+    var low = 0;
+    var high = _displayStarts.length;
+    while (low < high) {
+      final middle = (low + high) >> 1;
+      if (_displayStarts[middle] < safeOffset) {
+        low = middle + 1;
+      } else {
+        high = middle;
       }
-      if (safeOffset == visibleEnd) {
-        final boundary = bias == NoteMarkdownPositionBias.backward
-            ? hidden.start
-            : hidden.end;
-        return snapToGraphemeBoundary(source, boundary, bias: bias);
-      }
-      displayCursor = visibleEnd;
-      sourceCursor = hidden.end;
     }
-
+    if (low < _displayStarts.length && _displayStarts[low] == safeOffset) {
+      final hidden = hiddenRanges[low];
+      return snapToGraphemeBoundary(
+        source,
+        bias == NoteMarkdownPositionBias.backward ? hidden.start : hidden.end,
+        bias: bias,
+      );
+    }
+    final removed = low == 0 ? 0 : _removedBefore[low - 1] + hiddenRanges[low - 1].length;
     return snapToGraphemeBoundary(
       source,
-      (sourceCursor + safeOffset - displayCursor)
-          .clamp(0, source.length)
-          .toInt(),
+      (safeOffset + removed).clamp(0, source.length).toInt(),
       bias: bias,
     );
   }

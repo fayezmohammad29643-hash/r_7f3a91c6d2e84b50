@@ -43,7 +43,11 @@ class NoteMarkdownDecoration {
 
 class NoteMarkdownDecorations {
   NoteMarkdownDecorations._(List<NoteMarkdownDecoration> values)
-    : values = List<NoteMarkdownDecoration>.unmodifiable(values);
+    : values = List<NoteMarkdownDecoration>.unmodifiable(values),
+      hiddenSyntaxRanges = List<NoteMarkdownSourceRange>.unmodifiable([
+        for (final decoration in values)
+          if (decoration.isSyntax) decoration.range,
+      ]);
 
   factory NoteMarkdownDecorations.fromDocument(NoteMarkdownDocument document) {
     final values = <NoteMarkdownDecoration>[];
@@ -91,10 +95,7 @@ class NoteMarkdownDecorations {
 
   final List<NoteMarkdownDecoration> values;
 
-  List<NoteMarkdownSourceRange> get hiddenSyntaxRanges => [
-    for (final decoration in values)
-      if (decoration.isSyntax) decoration.range,
-  ];
+  final List<NoteMarkdownSourceRange> hiddenSyntaxRanges;
 
   List<NoteMarkdownDecoration> intersecting(
     NoteMarkdownSourceRange range, {

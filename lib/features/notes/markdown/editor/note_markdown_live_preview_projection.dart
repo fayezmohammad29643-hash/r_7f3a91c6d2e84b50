@@ -16,6 +16,12 @@ class NoteMarkdownLivePreviewProjection {
     required TextSelection selection,
   }) {
     final activeNodeIds = <String>{};
+    final syntaxByNode = <String, List<NoteMarkdownDecoration>>{};
+    for (final decoration in decorations.values) {
+      if (decoration.isSyntax) {
+        (syntaxByNode[decoration.nodeStableId] ??= []).add(decoration);
+      }
+    }
     final previewNodes = decorations.values.where(
       (item) =>
           !item.isSyntax &&
@@ -25,10 +31,8 @@ class NoteMarkdownLivePreviewProjection {
     for (final item in previewNodes) {
       var activeStart = item.range.start;
       var activeEnd = item.range.end;
-      for (final syntax in decorations.values) {
-        if (!syntax.isSyntax || syntax.nodeStableId != item.nodeStableId) {
-          continue;
-        }
+      for (final syntax in syntaxByNode[item.nodeStableId] ??
+          const <NoteMarkdownDecoration>[]) {
         if (syntax.range.start < activeStart) activeStart = syntax.range.start;
         if (syntax.range.end > activeEnd) activeEnd = syntax.range.end;
       }
@@ -100,15 +104,17 @@ class NoteMarkdownLivePreviewProjection {
       }
     }
 
+    final replacementKeys = <String>{
+      for (final replacement in replacements)
+        _rangeKey(replacement.range),
+    };
     final hidden = decorations.values
         .where(
           (item) =>
               item.isSyntax &&
               (_isInlineKind(item.kind) || _isStructuralKind(item.kind)) &&
               !activeNodeIds.contains(item.nodeStableId) &&
-              !replacements.any(
-                (replacement) => replacement.range == item.range,
-              ),
+              !replacementKeys.contains(_rangeKey(item.range)),
         )
         .map((item) => item.range);
 
@@ -241,6 +247,9 @@ class NoteMarkdownLivePreviewProjection {
       composing: nextMap.displayRangeToSource(nextDisplayValue.composing),
     );
   }
+
+  static String _rangeKey(NoteMarkdownSourceRange range) =>
+      range.start.toString() + ':' + range.end.toString();
 
   static bool _isStructuralKind(NoteMarkdownDecorationKind kind) =>
       switch (kind) {
