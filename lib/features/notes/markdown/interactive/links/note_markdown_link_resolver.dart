@@ -141,13 +141,21 @@ class NoteMarkdownLinkResolver {
       case NoteMarkdownReferenceType.legacyWikiLink:
         final title = reference.targetId.trim();
         if (title.isEmpty) return _invalid('empty-wiki-link');
-        final page = await _repository.findPageByExactTitle(title);
-        if (page == null) {
+        final matches = await _repository.findPagesByExactTitle(title);
+        if (matches.isEmpty) {
           return _unresolved(
             NoteMarkdownLinkTargetKind.wikiNote,
-            'wiki-note-not-found-or-ambiguous',
+            'wiki-note-not-found',
           );
         }
+        if (matches.length > 1) {
+          return NoteMarkdownLinkTarget(
+            kind: NoteMarkdownLinkTargetKind.wikiNote,
+            status: NoteMarkdownLinkResolutionStatus.ambiguous,
+            reason: 'wiki-note-title-is-ambiguous',
+          );
+        }
+        final page = matches.single;
         return NoteMarkdownLinkTarget(
           kind: NoteMarkdownLinkTargetKind.wikiNote,
           status: NoteMarkdownLinkResolutionStatus.resolved,
@@ -207,7 +215,7 @@ class NoteMarkdownLinkResolver {
   static String headingSlug(String heading) => heading
       .trim()
       .toLowerCase()
-      .replaceAll(RegExp(r'[^\p{L}\p{N}\s-]', unicode: true), '')
+      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}\s-]', unicode: true), '')
       .replaceAll(RegExp(r'[\s-]+'), '-')
       .replaceAll(RegExp(r'^-+|-+$'), '');
 
