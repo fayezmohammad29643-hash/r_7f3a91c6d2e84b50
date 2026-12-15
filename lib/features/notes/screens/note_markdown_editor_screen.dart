@@ -1021,14 +1021,23 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           }
         }
       } else {
+        final occurrences = <String, int>{};
         void findHeading(List<NoteMarkdownNode> nodes) {
           for (final node in nodes) {
-            if (sourceOffset == null &&
-                node.type == NoteMarkdownNodeType.heading &&
-                NoteMarkdownLinkResolver.headingSlug(_markdownPlainText(node)) ==
-                    target.anchorId) {
-              sourceOffset = node.range.start;
-              return;
+            if (node.type == NoteMarkdownNodeType.heading) {
+              final base = NoteMarkdownLinkResolver.headingSlug(
+                _markdownPlainText(node),
+              );
+              final occurrence = occurrences.update(
+                base,
+                (value) => value + 1,
+                ifAbsent: () => 0,
+              );
+              final slug = occurrence == 0 ? base : '$base-$occurrence';
+              if (sourceOffset == null && slug == target.anchorId) {
+                sourceOffset = node.range.start;
+                return;
+              }
             }
             findHeading(node.children);
           }
