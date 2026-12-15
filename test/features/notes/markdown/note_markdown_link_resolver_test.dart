@@ -52,6 +52,21 @@ void main() {
       );
     });
 
+    test('duplicate heading slugs are disambiguated in document order', () {
+      final document = const NoteMarkdownEngine().parse(
+        '# Repeat\n\n# Repeat',
+      );
+
+      expect(
+        NoteMarkdownLinkResolver.findHeadingBySlug(document, 'repeat'),
+        'Repeat',
+      );
+      expect(
+        NoteMarkdownLinkResolver.findHeadingBySlug(document, 'repeat-1'),
+        'Repeat',
+      );
+    });
+
     test('parser recognizes local heading and block fragments', () {
       final document = const NoteMarkdownEngine().parse(
         '# Getting Started\n\n[Jump](#getting-started) and [Block](#^section-1)\n\n^section-1',
