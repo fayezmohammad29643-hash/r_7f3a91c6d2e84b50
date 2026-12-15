@@ -114,6 +114,56 @@ class NoteMarkdownTableController {
     'change table column alignment',
   );
 
+  bool get hasSelectedCell => _activeCell() != null;
+
+  bool moveSelection({required bool backwards}) {
+    final active = _activeCell();
+    if (active == null) return false;
+    final count = active.model.rowCount * active.model.columnCount;
+    final current = active.row * active.model.columnCount + active.column;
+    final next = current + (backwards ? -1 : 1);
+    if (next < 0 || next >= count) return false;
+    return selectCell(
+      active.model,
+      row: next ~/ active.model.columnCount,
+      column: next % active.model.columnCount,
+    );
+  }
+
+  ({NoteMarkdownTableModel model, int row, int column})? _activeCell() {
+    final state = documentController.state;
+    final selection = state.selection;
+    ({NoteMarkdownTableModel model, int row, int column})? found;
+    void visit(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        if (found != null) return;
+        if (node.type == NoteMarkdownNodeType.table) {
+          final model = resolve(node);
+          if (model != null) {
+            for (var row = 0; row < model.rowCount; row++) {
+              for (var column = 0; column < model.columnCount; column++) {
+                final range = model.rows[row].cells[column].sourceRange;
+                final matches = selection.isCollapsed
+                    ? selection.extentOffset >= range.start &&
+                        selection.extentOffset <= range.end
+                    : selection.start < range.end &&
+                        selection.end > range.start;
+                if (matches) {
+                  found = (model: model, row: row, column: column);
+                  return;
+                }
+              }
+            }
+          }
+        }
+        visit(node.children);
+      }
+    }
+
+    visit(state.document.blocks);
+    return found;
+  }
+
   NoteMarkdownInteractiveSession _begin(NoteMarkdownNode table) =>
       NoteMarkdownInteractiveHelpers.beginSession(
         state: documentController.state,

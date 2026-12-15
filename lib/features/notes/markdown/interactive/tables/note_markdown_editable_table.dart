@@ -179,9 +179,11 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
                   for (var row = 0; row < model.rowCount; row++)
                     TableRow(
                       children: [
-                        for (var column = 0;
-                            column < model.columnCount;
-                            column++)
+                        for (
+                          var column = 0;
+                          column < model.columnCount;
+                          column++
+                        )
                           NoteMarkdownTableCellEditor(
                             cell: model.rows[row].cells[column],
                             isSelected: _selected(row, column),

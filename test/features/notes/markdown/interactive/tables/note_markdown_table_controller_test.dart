@@ -58,6 +58,19 @@ void main() {
     expect(document.state.source, contains('| --- | --- | ---: |'));
   });
 
+  test('Tab and Shift+Tab move selection between source-mapped cells', () {
+    final current = currentModel();
+    expect(tables.selectCell(current, row: 1, column: 0), isTrue);
+    expect(tables.moveSelection(backwards: false), isTrue);
+    final secondCell = currentModel().rows[1].cells[1].sourceRange;
+    expect(document.state.selection.start, secondCell.start);
+    expect(document.state.selection.end, secondCell.end);
+    expect(tables.moveSelection(backwards: true), isTrue);
+    final firstCell = currentModel().rows[1].cells[0].sourceRange;
+    expect(document.state.selection.start, firstCell.start);
+    expect(document.state.selection.end, firstCell.end);
+  });
+
   test('column alignment updates the selected separator column', () {
     final result = tables.setColumnAlignment(
       currentTable(),

@@ -157,9 +157,10 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   }
 
   Widget _editor(BuildContext context) {
+    final tableNavigationActive = _tableController?.hasSelectedCell ?? false;
     final fallback = Directionality.maybeOf(context) ?? TextDirection.ltr;
     return Shortcuts(
-      shortcuts: const <ShortcutActivator, Intent>{
+      shortcuts: <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.keyZ, control: true):
             _UndoMarkdownIntent(),
         SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
@@ -170,6 +171,11 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             _RedoMarkdownIntent(),
         SingleActivator(LogicalKeyboardKey.keyY, control: true):
             _RedoMarkdownIntent(),
+        if (tableNavigationActive)
+          const SingleActivator(LogicalKeyboardKey.tab): _NextTableCellIntent(),
+        if (tableNavigationActive)
+          const SingleActivator(LogicalKeyboardKey.tab, shift: true):
+              _PreviousTableCellIntent(),
       },
       child: Actions(
         actions: <Type, Action<Intent>>{
@@ -182,6 +188,18 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
           _RedoMarkdownIntent: CallbackAction<_RedoMarkdownIntent>(
             onInvoke: (_) {
               widget.onRedo();
+              return null;
+            },
+          ),
+          _NextTableCellIntent: CallbackAction<_NextTableCellIntent>(
+            onInvoke: (_) {
+              _tableController?.moveSelection(backwards: false);
+              return null;
+            },
+          ),
+          _PreviousTableCellIntent: CallbackAction<_PreviousTableCellIntent>(
+            onInvoke: (_) {
+              _tableController?.moveSelection(backwards: true);
               return null;
             },
           ),
@@ -439,4 +457,12 @@ class _UndoMarkdownIntent extends Intent {
 
 class _RedoMarkdownIntent extends Intent {
   const _RedoMarkdownIntent();
+}
+
+class _NextTableCellIntent extends Intent {
+  const _NextTableCellIntent();
+}
+
+class _PreviousTableCellIntent extends Intent {
+  const _PreviousTableCellIntent();
 }
