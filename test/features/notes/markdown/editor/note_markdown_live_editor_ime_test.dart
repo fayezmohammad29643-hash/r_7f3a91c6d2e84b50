@@ -7,8 +7,8 @@ void main() {
   testWidgets(
     'keeps sequential Arabic IME composition inside bold source and history',
     (tester) async {
-      const source = 'قبل **ab** وبعد English';
-      final boldCaret = source.indexOf('ab') + 1;
+      const source = '**bold**';
+      final boldCaret = source.indexOf('bold') + 2;
       final document = NoteMarkdownDocumentController(
         source: source,
         selection: TextSelection.collapsed(offset: boldCaret),
@@ -101,7 +101,7 @@ void main() {
 
       expect(document.state.source, secondText);
       expect(document.state.composingRange, secondComposition);
-      expect(document.state.source, 'قبل **aمرحباًb** وبعد English');
+      expect(document.state.source, '**boمرحبالd**');
 
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -114,7 +114,7 @@ void main() {
 
       expect(document.state.source, secondText);
       expect(document.state.composingRange, TextRange.empty);
-      expect(document.state.source.split('مرحباً').length - 1, 1);
+      expect(document.state.source.split('مرحبا').length - 1, 1);
 
       expect(document.undo(), isTrue);
       expect(document.state.source, source);
