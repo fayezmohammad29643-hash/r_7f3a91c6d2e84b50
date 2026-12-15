@@ -40,4 +40,5 @@ jobs:
         run: >-
           flutter test
           test/features/notes/markdown/note_markdown_link_resolver_test.dart
+          test/features/notes/markdown/note_markdown_engine_test.dart
           test/features/notes/widgets/note_markdown_live_editor_link_test.dart
