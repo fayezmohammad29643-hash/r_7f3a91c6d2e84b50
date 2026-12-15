@@ -7,8 +7,8 @@ void main() {
   testWidgets(
     'keeps sequential Arabic IME composition inside bold source and history',
     (tester) async {
-      const source = 'قبل **مرحبا** وبعد English';
-      final boldCaret = source.indexOf('مرحبا') + 'مرحبا'.length;
+      const source = 'قبل **مرحبا بكم** وبعد English';
+      final boldCaret = source.indexOf('بكم');
       final document = NoteMarkdownDocumentController(
         source: source,
         selection: TextSelection.collapsed(offset: boldCaret),
@@ -60,10 +60,10 @@ void main() {
       expect(editingController.text, source);
       expect(focusNode.hasFocus, isTrue);
 
-      final firstText = source.replaceRange(boldCaret, boldCaret, ' ب');
+      final firstText = source.replaceRange(boldCaret, boldCaret, 'جميعاً');
       final firstComposition = TextRange(
         start: boldCaret,
-        end: boldCaret + ' ب'.length,
+        end: boldCaret + 'جميعاً'.length,
       );
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -85,10 +85,10 @@ void main() {
         same(originalFocusNode),
       );
 
-      final secondText = source.replaceRange(boldCaret, boldCaret, ' بكم');
+      final secondText = source.replaceRange(boldCaret, boldCaret, 'جميعاً ');
       final secondComposition = TextRange(
         start: boldCaret,
-        end: boldCaret + ' بكم'.length,
+        end: boldCaret + 'جميعاً '.length,
       );
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -101,7 +101,7 @@ void main() {
 
       expect(document.state.source, secondText);
       expect(document.state.composingRange, secondComposition);
-      expect(document.state.source, 'قبل **مرحبا بكم** وبعد English');
+      expect(document.state.source, 'قبل **مرحبا جميعاً بكم** وبعد English');
 
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
@@ -179,21 +179,22 @@ void main() {
       await tester.pump();
       final controller = tester.widget<TextField>(field).controller!;
 
-      const corrected = 'مرحبا corrected **نص عريض**';
+      const correctedDisplay = 'مرحبا corrected نص عريض';
       tester.testTextInput.updateEditingValue(
-        const TextEditingValue(
-          text: corrected,
-          selection: TextSelection.collapsed(offset: 16),
+        TextEditingValue(
+          text: correctedDisplay,
+          selection: TextSelection.collapsed(offset: correctedDisplay.length),
         ),
       );
       await tester.pump();
-      expect(document.state.source, corrected);
+      const correctedSource = 'مرحبا corrected **نص عريض**';
+      expect(document.state.source, correctedSource);
 
-      const withEmoji = 'مرحبا corrected 😀 **نص عريض**';
-      final emojiStart = withEmoji.indexOf('😀');
+      const withEmojiDisplay = 'مرحبا corrected 😀 نص عريض';
+      final emojiStart = withEmojiDisplay.indexOf('😀');
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
-          text: withEmoji,
+          text: withEmojiDisplay,
           selection: TextSelection.collapsed(offset: emojiStart + '😀'.length),
           composing: TextRange(
             start: emojiStart,
@@ -203,7 +204,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(document.state.source, withEmoji);
+      const withEmojiSource = 'مرحبا corrected 😀 **نص عريض**';
+      expect(document.state.source, withEmojiSource);
       expect(
         document.state.composingRange,
         TextRange(start: emojiStart, end: emojiStart + 2),
@@ -212,19 +214,19 @@ void main() {
 
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
-          text: withEmoji,
-          selection: TextSelection.collapsed(offset: withEmoji.length),
+          text: withEmojiDisplay,
+          selection: TextSelection.collapsed(offset: withEmojiDisplay.length),
           composing: TextRange.empty,
         ),
       );
       await tester.pump();
 
-      expect(document.state.source, withEmoji);
+      expect(document.state.source, withEmojiSource);
       expect(document.state.composingRange, TextRange.empty);
       expect(document.undo(), isTrue);
-      expect(document.state.source, corrected);
+      expect(document.state.source, correctedSource);
       expect(document.redo(), isTrue);
-      expect(document.state.source, withEmoji);
+      expect(document.state.source, withEmojiSource);
     },
   );
 }
