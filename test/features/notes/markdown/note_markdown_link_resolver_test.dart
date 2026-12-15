@@ -92,7 +92,7 @@ void main() {
         (reference) =>
             reference.type == NoteMarkdownReferenceType.anchor &&
             reference.targetId == 'getting-started' &&
-            reference.uri.isNotEmpty,
+            reference.anchorId.isEmpty,
       );
       final blockReference = document.references.firstWhere(
         (reference) =>
