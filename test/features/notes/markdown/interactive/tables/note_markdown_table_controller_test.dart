@@ -148,6 +148,45 @@ void main() {
     expect(document.state.selection.end, firstCell.end);
   });
 
+  test('deleting body rows and columns preserves the remaining table', () {
+    final deletionDocument = NoteMarkdownDocumentController(
+      source:
+          'before\n| Name | Value |\n| --- | ---: |\n| A | 1 |\n| B | 2 |\n\nafter',
+    );
+    addTearDown(deletionDocument.dispose);
+    final controller = NoteMarkdownTableController(
+      documentController: deletionDocument,
+    );
+    NoteMarkdownNode tableNode() =>
+        deletionDocument.state.document.blocks.singleWhere(
+          (node) => node.type == NoteMarkdownNodeType.table,
+        );
+
+    expect(
+      controller.deleteRow(
+        tableNode(),
+        controller.resolve(tableNode())!,
+        row: 1,
+      ).isApplied,
+      isTrue,
+    );
+    expect(deletionDocument.state.source, isNot(contains('| A | 1 |')));
+    expect(deletionDocument.state.source, contains('| B | 2 |'));
+
+    final currentTable = tableNode();
+    final currentModel = controller.resolve(currentTable)!;
+    expect(
+      controller.deleteColumn(currentTable, currentModel, column: 1).isApplied,
+      isTrue,
+    );
+    expect(
+      deletionDocument.state.source,
+      contains('| Name |\n| --- |\n| B |'),
+    );
+    expect(deletionDocument.state.source, startsWith('before\n'));
+    expect(deletionDocument.state.source, endsWith('\n\nafter'));
+  });
+
   test('column alignment updates the selected separator column', () {
     final result = tables.setColumnAlignment(
       currentTable(),
