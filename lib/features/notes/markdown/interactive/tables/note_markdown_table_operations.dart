@@ -9,6 +9,19 @@ abstract final class NoteMarkdownTableOperations {
     return _serialize(rows, model.columnAlignments);
   }
 
+  static String addRowBefore(
+    NoteMarkdownTableModel model, {
+    required int beforeRow,
+  }) {
+    _requirePipeTable(model);
+    final rows = _matrix(model);
+    // Keep the existing header at index zero; "above header" means the first
+    // body row, immediately after the required header/separator pair.
+    final index = beforeRow.clamp(1, rows.length).toInt();
+    rows.insert(index, List<String>.filled(model.columnCount, ''));
+    return _serialize(rows, model.columnAlignments);
+  }
+
   static String deleteRow(NoteMarkdownTableModel model, {required int row}) {
     _requirePipeTable(model);
     if (row <= 0 || row >= model.rowCount) {

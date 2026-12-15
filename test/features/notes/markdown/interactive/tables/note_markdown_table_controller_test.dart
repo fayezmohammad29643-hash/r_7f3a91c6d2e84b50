@@ -62,6 +62,21 @@ void main() {
     expect(document.state.source, contains('| --- | --- | ---: |'));
   });
 
+  test('rows can be inserted before and after the active body row', () {
+    expect(
+      tables
+          .addRowBefore(currentTable(), currentModel(), beforeRow: 1)
+          .isApplied,
+      isTrue,
+    );
+    expect(document.state.source, contains('|  |  |\n| A | 1 |'));
+    expect(
+      tables.addRow(currentTable(), currentModel(), afterRow: 2).isApplied,
+      isTrue,
+    );
+    expect(document.state.source, contains('|  |  |\n| A | 1 |\n|  |  |'));
+  });
+
   test('Tab and Shift+Tab move selection between source-mapped cells', () {
     final current = currentModel();
     expect(tables.selectCell(current, row: 1, column: 0), isTrue);

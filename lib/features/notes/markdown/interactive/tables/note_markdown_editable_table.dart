@@ -232,8 +232,21 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
                 runSpacing: 4,
                 children: [
                   _action(
-                    icon: Icons.add_box_outlined,
-                    label: 'Add row',
+                    icon: Icons.vertical_align_top,
+                    label: 'Add row above',
+                    onPressed: _activeRow == 0
+                        ? null
+                        : () => _apply(
+                            widget.tableController.addRowBefore(
+                              widget.table,
+                              model,
+                              beforeRow: _activeRow,
+                            ),
+                          ),
+                  ),
+                  _action(
+                    icon: Icons.vertical_align_bottom,
+                    label: 'Add row below',
                     onPressed: () => _apply(
                       widget.tableController.addRow(
                         widget.table,
