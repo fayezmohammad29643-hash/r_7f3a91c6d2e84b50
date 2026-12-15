@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_decorations.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_live_preview_projection.dart';
@@ -83,7 +84,7 @@ void main() {
       final selection = TextSelection.collapsed(offset: 0);
       final offsets = List<int>.generate(
         32,
-        (index) => (source.length * index ~/ 32).clamp(0, source.length),
+        (index) => (source.length * index ~/ 32).clamp(0, source.length).toInt(),
       );
 
       final parse = measure(() => engine.parse(source));
@@ -134,17 +135,25 @@ void main() {
         ),
         insertedLength: 1,
       );
-      final reusedNodes = <String>{};
-      void collect(NoteMarkdownNode node) {
-        if (previous.blocks.any((old) => identical(old, node))) {
-          reusedNodes.add(node.stableId);
-        }
+      final previousNodeIdentities = <NoteMarkdownNode>{};
+      void collectPrevious(NoteMarkdownNode node) {
+        previousNodeIdentities.add(node);
         for (final child in node.children) {
-          collect(child);
+          collectPrevious(child);
+        }
+      }
+      for (final block in previous.blocks) {
+        collectPrevious(block);
+      }
+      var reusedNodes = 0;
+      void countReused(NoteMarkdownNode node) {
+        if (previousNodeIdentities.contains(node)) reusedNodes++;
+        for (final child in node.children) {
+          countReused(child);
         }
       }
       for (final block in incremental.blocks) {
-        collect(block);
+        countReused(block);
       }
 
       Map<String, Object?> textSpanStats = {'status': 'not_measured'};
