@@ -1042,6 +1042,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             findHeading(node.children);
           }
         }
+
         findHeading(document.blocks);
       }
       if (sourceOffset != null) {
