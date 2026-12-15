@@ -127,8 +127,8 @@ void main() {
           'محتوى طويل متعدد الكلمات يحافظ على المصدر الأصلي دون اقتطاع '
           'ومع نص إضافي لاختبار الخلايا الطويلة في الجداول التفاعلية.';
       const source =
-          '| المحتوى |\\n'
-          '| --- |\\n'
+          '| المحتوى |\n'
+          '| --- |\n'
           '|   [رابط](https://example.com/path?a=1&b=2) — $longValue   |';
       final document = engine.parse(source);
       final table = tableFrom(source);
@@ -147,7 +147,7 @@ void main() {
     });
 
     test('rejects rows whose AST cell count differs from the separator', () {
-      const source = '| A | B |\\n| --- | --- |\\n| 1 | 2 |';
+      const source = '| A | B |\n| --- | --- |\n| 1 | 2 |';
       final document = engine.parse(source);
       final table = tableFrom(source);
 
