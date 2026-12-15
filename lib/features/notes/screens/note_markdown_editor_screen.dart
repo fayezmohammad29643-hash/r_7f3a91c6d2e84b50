@@ -1006,6 +1006,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             _applyBodyValue(value, origin: NoteEditOrigin.typing),
         attachmentBuilder: _attachmentPlaceholder,
         documentController: _document,
+        onDocumentChanged: _syncBodyFromDocument,
       ),
     );
   }

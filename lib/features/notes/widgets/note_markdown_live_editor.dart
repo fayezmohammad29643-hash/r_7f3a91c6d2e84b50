@@ -31,6 +31,7 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
     this.decorations,
     this.attachmentBuilder,
     this.documentController,
+    this.onDocumentChanged,
   });
 
   final String source;
@@ -45,6 +46,7 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
   final NoteMarkdownDecorations? decorations;
   final NoteMarkdownAttachmentBuilder? attachmentBuilder;
   final NoteMarkdownDocumentController? documentController;
+  final VoidCallback? onDocumentChanged;
 
   @override
   State<NoteMarkdownLiveEditor> createState() => _NoteMarkdownLiveEditorState();
@@ -272,6 +274,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
           tableController: tableController,
           documentController: widget.documentController!,
           documentFocusNode: widget.focusNode,
+          onDocumentChanged: widget.onDocumentChanged ?? () {},
         ),
       );
     }

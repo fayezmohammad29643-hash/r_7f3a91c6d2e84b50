@@ -20,6 +20,7 @@ class NoteMarkdownEditableTable extends StatefulWidget {
     required this.tableController,
     required this.documentController,
     required this.documentFocusNode,
+    required this.onDocumentChanged,
   });
 
   final NoteMarkdownNode table;
@@ -27,6 +28,7 @@ class NoteMarkdownEditableTable extends StatefulWidget {
   final NoteMarkdownTableController tableController;
   final NoteMarkdownDocumentController documentController;
   final FocusNode documentFocusNode;
+  final VoidCallback onDocumentChanged;
 
   @override
   State<NoteMarkdownEditableTable> createState() =>
@@ -37,8 +39,7 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
   int? _editingRow;
   int? _editingColumn;
   late String _baselineSource;
-  late int _baselineUndoDepth;
-  late TextSelection _baselineSelection;
+  NoteMarkdownDocumentCheckpoint? _checkpoint;
 
   bool get _isEditing => _editingRow != null && _editingColumn != null;
 
@@ -46,8 +47,6 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
   void initState() {
     super.initState();
     _baselineSource = widget.documentController.state.source;
-    _baselineUndoDepth = widget.documentController.undoDepth;
-    _baselineSelection = widget.documentController.state.selection;
   }
 
   @override
@@ -55,16 +54,30 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
     super.didUpdateWidget(oldWidget);
     if (_isEditing) {
       final selection = widget.documentController.state.selection;
-      final range = widget.model.rows[_editingRow!]
-          .cells[_editingColumn!]
-          .sourceRange;
-      final stillSelected = selection.isCollapsed
-          ? selection.extentOffset >= range.start &&
-                selection.extentOffset <= range.end
-          : selection.start < range.end && selection.end > range.start;
-      if (!stillSelected) {
+      var nextRow = -1;
+      var nextColumn = -1;
+      for (var row = 0; row < widget.model.rowCount; row++) {
+        for (var column = 0; column < widget.model.columnCount; column++) {
+          final range = widget.model.rows[row].cells[column].sourceRange;
+          final matches = selection.isCollapsed
+              ? selection.extentOffset >= range.start &&
+                    selection.extentOffset <= range.end
+              : selection.start < range.end && selection.end > range.start;
+          if (matches) {
+            nextRow = row;
+            nextColumn = column;
+            break;
+          }
+        }
+        if (nextRow >= 0) break;
+      }
+      if (nextRow >= 0) {
+        _editingRow = nextRow;
+        _editingColumn = nextColumn;
+      } else {
         _editingRow = null;
         _editingColumn = null;
+        _checkpoint = null;
       }
     }
   }
@@ -82,8 +95,7 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
   void _beginEditing(int row, int column) {
     if (!_isEditing) {
       _baselineSource = widget.documentController.state.source;
-      _baselineUndoDepth = widget.documentController.undoDepth;
-      _baselineSelection = widget.documentController.state.selection;
+      _checkpoint = widget.documentController.createCheckpoint();
     }
     if (!widget.tableController.selectCell(
       widget.model,
@@ -101,6 +113,7 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
 
   void _finishEditing() {
     if (!_isEditing) return;
+    _checkpoint = null;
     setState(() {
       _editingRow = null;
       _editingColumn = null;
@@ -109,12 +122,14 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
 
   void _cancelEditing() {
     final controller = widget.documentController;
-    while (controller.undoDepth > _baselineUndoDepth &&
-        controller.state.source != _baselineSource) {
-      if (!controller.undo()) break;
+    final changed = controller.state.source != _baselineSource;
+    final checkpoint = _checkpoint;
+    if (checkpoint != null) {
+      controller.rollbackToCheckpoint(checkpoint);
     }
-    controller.updateSelection(_baselineSelection);
+    _checkpoint = null;
     _finishEditing();
+    if (changed) widget.onDocumentChanged();
   }
 
   void _apply(NoteMarkdownInteractiveEditResult result) {
@@ -129,9 +144,8 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
     }
     if (result.isApplied) {
       _baselineSource = widget.documentController.state.source;
-      _baselineUndoDepth = widget.documentController.undoDepth;
-      _baselineSelection = widget.documentController.state.selection;
       _finishEditing();
+      widget.onDocumentChanged();
     }
   }
 

@@ -135,6 +135,25 @@ class _DocumentHistoryEntry {
   final TextRange composingRange;
 }
 
+class NoteMarkdownDocumentCheckpoint {
+  NoteMarkdownDocumentCheckpoint._({
+    required this.owner,
+    required this.source,
+    required this.selection,
+    required this.composingRange,
+    required List<_DocumentHistoryEntry> undoStack,
+    required List<_DocumentHistoryEntry> redoStack,
+  }) : _undoStack = List.unmodifiable(undoStack),
+       _redoStack = List.unmodifiable(redoStack);
+
+  final NoteMarkdownDocumentController owner;
+  final String source;
+  final TextSelection selection;
+  final TextRange composingRange;
+  final List<_DocumentHistoryEntry> _undoStack;
+  final List<_DocumentHistoryEntry> _redoStack;
+}
+
 /// The single source-centric editing state for a Markdown document.
 ///
 /// Parsing is intentionally full and synchronous in Phase 1. Phase 2 may
@@ -305,6 +324,60 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     _redoStack.clear();
     _compositionBaseline = null;
     _savedSource = nextSavedSource;
+    _state = nextState;
+    notifyListeners();
+  }
+
+  /// Captures source and history so a transient interactive edit can cancel
+  /// without consuming or corrupting the user's existing undo/redo history.
+  NoteMarkdownDocumentCheckpoint createCheckpoint() =>
+      NoteMarkdownDocumentCheckpoint._(
+        owner: this,
+        source: _state.source,
+        selection: _state.selection,
+        composingRange: _state.composingRange,
+        undoStack: _undoStack,
+        redoStack: _redoStack,
+      );
+
+  /// Restores a checkpoint while keeping revisions monotonic.
+  void rollbackToCheckpoint(NoteMarkdownDocumentCheckpoint checkpoint) {
+    if (!identical(checkpoint.owner, this)) {
+      throw ArgumentError.value(checkpoint, 'checkpoint');
+    }
+    final before = _state;
+    if (before.source == checkpoint.source) {
+      updateSelection(
+        checkpoint.selection,
+        composingRange: checkpoint.composingRange,
+      );
+      return;
+    }
+    final nextState = _buildState(
+      source: checkpoint.source,
+      revision: before.revision + 1,
+      selection: checkpoint.selection,
+      composingRange: checkpoint.composingRange,
+      invalidatedRanges: [
+        if (checkpoint.source.isNotEmpty)
+          NoteMarkdownSourceRange(0, checkpoint.source.length),
+      ],
+      isDirty: checkpoint.source != _savedSource,
+      undoDepth: checkpoint._undoStack.length,
+      redoDepth: checkpoint._redoStack.length,
+    );
+    if (!identical(_state, before)) {
+      throw StateError(
+        'Markdown document changed while an interactive checkpoint was restored.',
+      );
+    }
+    _undoStack
+      ..clear()
+      ..addAll(checkpoint._undoStack);
+    _redoStack
+      ..clear()
+      ..addAll(checkpoint._redoStack);
+    _compositionBaseline = null;
     _state = nextState;
     notifyListeners();
   }

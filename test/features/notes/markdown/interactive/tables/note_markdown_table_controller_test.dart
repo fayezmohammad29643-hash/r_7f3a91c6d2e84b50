@@ -117,6 +117,48 @@ void main() {
     expect(document.state.source, edited);
   });
 
+  test('interactive cancellation restores source and preserves prior history', () {
+    document.apply(
+      NoteEditTransaction(
+        from: 0,
+        to: 0,
+        insert: 'prior ',
+        expectedRevision: document.state.revision,
+      ),
+    );
+    expect(document.undo(), isTrue);
+    final original = document.state.source;
+    final undoDepth = document.undoDepth;
+    final redoDepth = document.redoDepth;
+    final checkpoint = document.createCheckpoint();
+
+    document.apply(
+      NoteEditTransaction(
+        from: 0,
+        to: 0,
+        insert: 'temporary ',
+        expectedRevision: document.state.revision,
+      ),
+    );
+    document.apply(
+      NoteEditTransaction(
+        from: 0,
+        to: 0,
+        insert: 'draft ',
+        expectedRevision: document.state.revision,
+      ),
+    );
+    expect(document.state.source, isNot(original));
+
+    document.rollbackToCheckpoint(checkpoint);
+
+    expect(document.state.source, original);
+    expect(document.undoDepth, undoDepth);
+    expect(document.redoDepth, redoDepth);
+    expect(document.redo(), isTrue);
+    expect(document.state.source, startsWith('prior '));
+  });
+
   test('stale table models cannot overwrite a newer document revision', () {
     final oldNode = currentTable();
     final oldModel = currentModel();
