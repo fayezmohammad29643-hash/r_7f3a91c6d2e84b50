@@ -412,6 +412,8 @@ final answer = 42;
       metrics: partialMetrics,
     );
     expect(partialMetrics.path, 'partial');
+    expect(partialMetrics.indexingMicros, greaterThan(0));
+    expect(partialMetrics.planningMicros, greaterThan(0));
     expect(partialMetrics.semanticParserInvocations, greaterThan(0));
     expect(partialMetrics.sourceSpanParserInvocations, greaterThan(0));
     final fullMetrics = NoteMarkdownParseMetrics();
