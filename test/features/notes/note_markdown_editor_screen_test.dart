@@ -186,7 +186,9 @@ void main() {
         final fieldFinder = find.byKey(
           const ValueKey<String>('note-markdown-content-field'),
         );
-        final fieldController = tester.widget<TextField>(fieldFinder).controller!;
+        final fieldController = tester
+            .widget<TextField>(fieldFinder)
+            .controller!;
         final selection = fieldController.selection;
         expect(selection.isCollapsed, isFalse);
         final replaced = fieldController.text.replaceRange(
@@ -196,9 +198,7 @@ void main() {
         );
         fieldController.value = TextEditingValue(
           text: replaced,
-          selection: TextSelection.collapsed(
-            offset: selection.start + 1,
-          ),
+          selection: TextSelection.collapsed(offset: selection.start + 1),
         );
         await tester.pump();
         expect(fieldController.text, contains('| A | 9 |'));
