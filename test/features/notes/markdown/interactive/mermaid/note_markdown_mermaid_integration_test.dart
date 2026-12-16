@@ -46,7 +46,10 @@ void main() {
       addTearDown(focusNode.dispose);
 
       await tester.pumpWidget(editorHost(controller, focusNode));
-      expect(find.byKey(const ValueKey('note-markdown-content-field')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('note-markdown-content-field')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('mermaid-source-field')), findsNothing);
       expect(find.byType(TextField), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('edit-mermaid')));
@@ -66,7 +69,10 @@ void main() {
         controller.state.source,
         contains('~~~mermaid title=demo\nflowchart TD\n  A --> C\n~~~'),
       );
-      expect(controller.state.lastTransaction?.origin, NoteEditOrigin.interactive);
+      expect(
+        controller.state.lastTransaction?.origin,
+        NoteEditOrigin.interactive,
+      );
       expect(controller.state.lastTransaction?.label, 'edit-mermaid');
       expect(controller.undoDepth, 1);
       expect(find.byKey(const ValueKey('mermaid-source-field')), findsNothing);
