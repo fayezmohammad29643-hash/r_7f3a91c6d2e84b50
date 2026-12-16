@@ -264,17 +264,17 @@ class _NoteMarkdownEditableMermaidState
       alignment: AlignmentDirectional.centerStart,
       child: Container(
         padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: .35),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: SelectableText(
-          source,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest.withValues(alpha: .35),
+          borderRadius: BorderRadius.circular(8),
         ),
-      ),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SelectableText(
+            source,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+          ),
+        ),
       ),
     );
   }
