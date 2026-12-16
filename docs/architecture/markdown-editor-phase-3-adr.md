@@ -164,6 +164,6 @@ These results establish automated repository validation for the recorded commit.
 
 ## 9. Package 5 decision and closure criteria
 
-This package updates the architecture decision record to match the implemented production behavior and the evidence actually available. It records the progression from the test-only prototype, through the source-backed single-field foundation, to the current single-field Live Preview projection. It also distinguishes automated validation, observational performance measurements, and the still-pending physical Android validation.
+This package updates the architecture decision record to match the implemented production behavior and the evidence available at the time of the ADR. It records the progression from the test-only prototype, through the source-backed single-field foundation, to the current single-field Live Preview projection. It also distinguishes automated validation, observational performance measurements, and the physical Android validation status as it stood at that time.
 
 Package 5 is complete when this ADR is committed, the repository's full validation workflow passes on the new commit, and PR #3 remains open as Draft. This documentation update does not waive the separate physical-device acceptance gate described in Section 6.
