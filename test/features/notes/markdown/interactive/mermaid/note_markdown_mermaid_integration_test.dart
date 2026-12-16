@@ -86,7 +86,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.state.source, contains('A --> C'));
       expect(controller.undoDepth, 1);
-      controller.dispose();
     },
   );
 
@@ -127,7 +126,6 @@ void main() {
       expect(find.byKey(const ValueKey('mermaid-source-field')), findsNothing);
       expect(find.byKey(const ValueKey('edit-mermaid')), findsOneWidget);
       expect(controller.undoDepth, 1);
-      controller.dispose();
     },
   );
 }
