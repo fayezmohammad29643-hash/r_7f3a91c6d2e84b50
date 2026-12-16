@@ -102,6 +102,57 @@ void main() {
       expect(repository.savedBodies, isEmpty);
     });
 
+    testWidgets(
+      'edits a callout through its UI and autosaves the source across reopen',
+      (tester) async {
+        const original =
+            'Before\n\n> [!NOTE] Original\n> Existing body\n\nAfter';
+        const expected =
+            'Before\n\n> [!NOTE] Original\n'
+            '> Saved **callout** content\n\nAfter';
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-interactive-callout-persistence',
+          categoryId: category.id,
+          title: 'Interactive callout persistence',
+          contentMd: original,
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+
+        await openEditor(tester, page: page);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('callout-edit-menu')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit content'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('callout-content-field')),
+          'Saved **callout** content',
+        );
+        await tester.tap(find.byKey(const ValueKey<String>('callout-save')));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == expected) break;
+        }
+
+        expect(repository.page?.contentMd, expected);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await openEditor(tester, page: repository.page);
+
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        );
+        expect(field.controller?.text, expected);
+        expect(repository.page?.contentMd, expected);
+      },
+    );
+
     testWidgets('edits source Markdown and autosaves to the repository', (
       tester,
     ) async {
