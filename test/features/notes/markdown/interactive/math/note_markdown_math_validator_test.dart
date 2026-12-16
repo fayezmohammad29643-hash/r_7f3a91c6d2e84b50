@@ -19,14 +19,20 @@ void main() {
 
       expect(result.status, NoteMarkdownMathValidationStatus.empty);
       expect(result.diagnostic!.kind, NoteMarkdownMathDiagnosticKind.empty);
-      expect(result.diagnostic!.severity, NoteMarkdownMathDiagnosticSeverity.info);
+      expect(
+        result.diagnostic!.severity,
+        NoteMarkdownMathDiagnosticSeverity.info,
+      );
     });
 
     test('reports parser errors without inventing source coordinates', () {
       final result = validator.validate(r'\frac{');
 
       expect(result.status, NoteMarkdownMathValidationStatus.invalid);
-      expect(result.diagnostic!.kind, NoteMarkdownMathDiagnosticKind.invalidTex);
+      expect(
+        result.diagnostic!.kind,
+        NoteMarkdownMathDiagnosticKind.invalidTex,
+      );
       expect(result.diagnostic!.code, 'math-invalid-tex');
       expect(result.diagnostic!.message, isNotEmpty);
       expect(result.diagnostic!.range, isNull);
