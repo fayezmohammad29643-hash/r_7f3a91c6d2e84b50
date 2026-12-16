@@ -38,7 +38,10 @@ void main() {
       expect(model, isNotNull);
       expect(model!.latexSource, 'x^2');
       expect(model.delimiterType, NoteMarkdownMathDelimiterType.inlineDollar);
-      expect(model.replaceLatex(source, 'x^3', revision: 7), r'Before $x^3$ after');
+      expect(
+        model.replaceLatex(source, 'x^3', revision: 7),
+        r'Before $x^3$ after',
+      );
       expect(model.delimiterRanges, hasLength(2));
     });
 
@@ -92,6 +95,10 @@ void main() {
       )!;
 
       expect(model.isCurrent(source: source, revision: 4), isTrue);
+      expect(
+        () => model.replaceLatex(source, 'x^3', revision: 5),
+        throwsStateError,
+      );
       expect(model.isCurrent(source: source, revision: 5), isFalse);
       expect(model.isCurrent(source: r'$x^3$', revision: 4), isFalse);
     });
