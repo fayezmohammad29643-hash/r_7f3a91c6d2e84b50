@@ -77,10 +77,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('callout-save')));
     await tester.pumpAndSettle();
 
-    expect(
-      documentController.state.source,
-      contains('> [!TIP] عنوان مهم'),
-    );
+    expect(documentController.state.source, contains('> [!TIP] عنوان مهم'));
     expect(documentController.state.source, contains('> Existing body'));
     expect(documentController.state.source, endsWith('\n\nAfter'));
     expect(documentController.undoDepth, 1);
@@ -88,10 +85,7 @@ void main() {
     expect(documentController.undo(), isTrue);
     expect(documentController.state.source, initialSource);
     expect(documentController.redo(), isTrue);
-    expect(
-      documentController.state.source,
-      contains('> [!TIP] عنوان مهم'),
-    );
+    expect(documentController.state.source, contains('> [!TIP] عنوان مهم'));
 
     final reopened = NoteMarkdownDocumentController(
       source: documentController.state.source,
