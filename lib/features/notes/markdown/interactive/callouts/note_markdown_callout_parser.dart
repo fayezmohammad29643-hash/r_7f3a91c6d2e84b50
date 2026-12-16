@@ -47,9 +47,11 @@ abstract final class NoteMarkdownCalloutParser {
     final title = (match.group(7) ?? '').trim();
     final typeStart = header.start + match.start(3);
     final typeEnd = header.start + match.end(3);
-    final titleStart = header.start +
+    final titleStart =
+        header.start +
         (match.group(7) == null ? header.text.length : match.start(7));
-    final titleEnd = header.start +
+    final titleEnd =
+        header.start +
         (match.group(7) == null ? header.text.length : match.end(7));
 
     final lines = physicalLines.skip(1).toList();
@@ -117,10 +119,7 @@ abstract final class NoteMarkdownCalloutParser {
     );
   }
 
-  static List<_PhysicalLine> _splitPhysicalLines(
-    String source,
-    int offset,
-  ) {
+  static List<_PhysicalLine> _splitPhysicalLines(String source, int offset) {
     if (source.isEmpty) return const [];
     final result = <_PhysicalLine>[];
     var start = 0;
@@ -132,9 +131,7 @@ abstract final class NoteMarkdownCalloutParser {
         result.add(
           _PhysicalLine(
             start: offset + start,
-            text: hasCarriageReturn
-                ? text.substring(0, text.length - 1)
-                : text,
+            text: hasCarriageReturn ? text.substring(0, text.length - 1) : text,
             lineEnding: hasCarriageReturn ? '\r' : '',
           ),
         );
@@ -142,8 +139,7 @@ abstract final class NoteMarkdownCalloutParser {
       } else {
         var contentEnd = newline;
         var ending = '\n';
-        if (contentEnd > start &&
-            source.codeUnitAt(contentEnd - 1) == 13) {
+        if (contentEnd > start && source.codeUnitAt(contentEnd - 1) == 13) {
           contentEnd--;
           ending = '\r\n';
         }
@@ -157,11 +153,7 @@ abstract final class NoteMarkdownCalloutParser {
         start = newline + 1;
         if (start == source.length) {
           result.add(
-            _PhysicalLine(
-              start: offset + start,
-              text: '',
-              lineEnding: '',
-            ),
+            _PhysicalLine(start: offset + start, text: '', lineEnding: ''),
           );
         }
       }
