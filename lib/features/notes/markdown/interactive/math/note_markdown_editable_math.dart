@@ -3,6 +3,7 @@ import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../../editor/note_markdown_document_controller.dart';
 import '../../note_markdown_ast.dart';
+import 'note_markdown_math_diagnostic.dart';
 import 'note_markdown_math_model.dart';
 import 'note_markdown_math_validator.dart';
 
