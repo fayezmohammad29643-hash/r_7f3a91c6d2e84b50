@@ -1,0 +1,43 @@
+name: Temporary Mermaid formatting pass
+
+on:
+  push:
+    branches:
+      - work/phase-1-markdown-editor-foundation-20261212
+    paths:
+      - 'lib/features/notes/markdown/interactive/mermaid/**'
+      - 'lib/features/notes/widgets/note_markdown_live_editor.dart'
+      - 'test/features/notes/markdown/interactive/mermaid/**'
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+      - name: Format changed Dart files and push formatting
+        shell: bash
+        env:
+          BASE_REF: ci/phase-8-validation-20261211
+        run: |
+          set -euo pipefail
+          git fetch origin "$BASE_REF"
+          files="$(git diff --name-only --diff-filter=ACMRT "origin/$BASE_REF...HEAD" -- '*.dart')"
+          if [[ -z "$files" ]]; then exit 0; fi
+          while IFS= read -r file; do
+            [[ -z "$file" ]] || dart format "$file"
+          done <<< "$files"
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $files
+          git commit -m "style(notes): format Mermaid 5.2 editor"
+          git push origin HEAD
