@@ -370,7 +370,10 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   List<Widget> _interactiveMermaid() {
     final document = widget.document;
     final controller = widget.documentController;
-    if (document == null || controller == null || document.source != widget.source) return const [];
+    if (document == null ||
+        controller == null ||
+        document.source != widget.source)
+      return const [];
     final nodes = <NoteMarkdownNode>[];
     void collect(List<NoteMarkdownNode> current) {
       for (final node in current) {
@@ -378,19 +381,32 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
         collect(node.children);
       }
     }
+
     collect(document.blocks);
     final revision = controller.state.revision;
     final widgets = <Widget>[];
     for (final node in nodes) {
-      final model = NoteMarkdownMermaidModel.tryFromNode(source: document.source, revision: revision, node: node);
+      final model = NoteMarkdownMermaidModel.tryFromNode(
+        source: document.source,
+        revision: revision,
+        node: node,
+      );
       if (model == null) continue;
-      widgets.add(NoteMarkdownEditableMermaid(
-        key: ValueKey<String>('interactive-mermaid-${node.stableId}-$revision'),
-        model: model, documentController: controller, validator: _mermaidValidator,
-        onDocumentChanged: widget.onDocumentChanged));
+      widgets.add(
+        NoteMarkdownEditableMermaid(
+          key: ValueKey<String>(
+            'interactive-mermaid-${node.stableId}-$revision',
+          ),
+          model: model,
+          documentController: controller,
+          validator: _mermaidValidator,
+          onDocumentChanged: widget.onDocumentChanged,
+        ),
+      );
     }
     return widgets;
   }
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.only(top: 10, bottom: 24),

@@ -59,9 +59,7 @@ class NoteMarkdownMermaidModel {
 
     final tick = String.fromCharCode(96);
     final opening = RegExp(
-      '^ {0,3}(' +
-          tick +
-          r'{3,}|~{3,})[ \t]*([A-Za-z0-9_-]+)\b[^\r\n]*$',
+      '^ {0,3}(' + tick + r'{3,}|~{3,})[ \t]*([A-Za-z0-9_-]+)\b[^\r\n]*$',
       caseSensitive: false,
     ).firstMatch(lines.first.text);
     if (opening == null) return null;
@@ -88,14 +86,12 @@ class NoteMarkdownMermaidModel {
     if (contentEnd < contentStart) return null;
 
     final body = source.substring(contentStart, contentEnd);
-    final normalizedBody = body.replaceAll('\r\n', '\n').replaceFirst(
-      RegExp(r'\n$'),
-      '',
-    );
-    final normalizedText = node.text.replaceAll('\r\n', '\n').replaceFirst(
-      RegExp(r'\n$'),
-      '',
-    );
+    final normalizedBody = body
+        .replaceAll('\r\n', '\n')
+        .replaceFirst(RegExp(r'\n$'), '');
+    final normalizedText = node.text
+        .replaceAll('\r\n', '\n')
+        .replaceFirst(RegExp(r'\n$'), '');
     if (normalizedBody != normalizedText) return null;
 
     return NoteMarkdownMermaidModel(
@@ -147,7 +143,11 @@ class NoteMarkdownMermaidModel {
     if (!isCurrent(source: source, revision: revision)) {
       throw StateError('The Mermaid source range is stale or no longer valid.');
     }
-    return source.replaceRange(contentRange.start, contentRange.end, replacement);
+    return source.replaceRange(
+      contentRange.start,
+      contentRange.end,
+      replacement,
+    );
   }
 }
 
