@@ -44,15 +44,16 @@ abstract final class NoteMarkdownCalloutParser {
     final type = match.group(3)!;
     final fold = match.group(5) ?? '';
     final separator = match.group(6) ?? '';
-    final title = (match.group(7) ?? '').trim();
-    final typeStart = header.start + match.start(3);
-    final typeEnd = header.start + match.end(3);
-    final titleStart =
-        header.start +
-        (match.group(7) == null ? header.text.length : match.start(7));
-    final titleEnd =
-        header.start +
-        (match.group(7) == null ? header.text.length : match.end(7));
+    final rawTitle = match.group(7) ?? '';
+    final title = rawTitle.trim();
+    final typeStart =
+        header.start + match.group(1)!.length + match.group(2)!.length;
+    final typeEnd = typeStart + type.length;
+    final titleStart = typeEnd +
+        match.group(4)!.length +
+        fold.length +
+        separator.length;
+    final titleEnd = titleStart + rawTitle.length;
 
     final lines = physicalLines.skip(1).toList();
     // A terminal empty parser record represents the final line ending, not a
