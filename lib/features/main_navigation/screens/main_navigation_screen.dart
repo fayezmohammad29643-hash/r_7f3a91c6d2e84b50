@@ -41,13 +41,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   static const String _keyLastMushafPage = 'last_mushaf_page';
   static const String _keyLastMushafAyah = 'last_mushaf_ayah';
   static const String _keyLibraryTabMigration = 'main_nav_two_tab_migration_v1';
-  static const String _keyScheduleTabMigration = 'main_nav_schedule_tab_migration_v1';
-  static const String _keyScheduleOnlyTabMigration = 'main_nav_schedule_only_tab_migration_v1';
-  static const String _keyNavigationOrderMigration = 'main_nav_top_order_migration_v1';
+  static const String _keyScheduleTabMigration =
+      'main_nav_schedule_tab_migration_v1';
+  static const String _keyScheduleOnlyTabMigration =
+      'main_nav_schedule_only_tab_migration_v1';
+  static const String _keyNavigationOrderMigration =
+      'main_nav_top_order_migration_v1';
 
   int _currentIndex = 0;
   bool _isTaskEditorVisible = false;
-
 
   final GlobalKey<ScheduleScreenState> _scheduleKey =
       GlobalKey<ScheduleScreenState>();
@@ -119,7 +121,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
       // 2. فحص واسترجاع الشاشة الفرعية النشطة أياً كانت
       final lastScreen = prefs.getString(_keyLastActiveScreen);
-      if (lastScreen != null && lastScreen.isNotEmpty && lastScreen != 'home' && lastScreen != '/') {
+      if (lastScreen != null &&
+          lastScreen.isNotEmpty &&
+          lastScreen != 'home' &&
+          lastScreen != '/') {
         // أ. إذا كانت الشاشة هي المصحف الشريف
         if (lastScreen == 'mushaf' || lastScreen == '/mushaf') {
           final lastSurah = prefs.getInt(_keyLastMushafSurah) ?? 1;
@@ -145,7 +150,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           }
         }
         // ب. استعادة مركز الإعدادات الذي يُفتح من مكتبة الملاحظات
-        else if (lastScreen == 'settings_hub' || lastScreen == '/settings_hub') {
+        else if (lastScreen == 'settings_hub' ||
+            lastScreen == '/settings_hub') {
           if (mounted) {
             Navigator.push(
               context,
@@ -157,7 +163,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           }
         }
         // ج. استعادة صفحة المظهر (وتتضمن إعدادات تجربة الاستخدام)
-        else if (lastScreen == 'appearance_settings' || lastScreen == '/appearance_settings') {
+        else if (lastScreen == 'appearance_settings' ||
+            lastScreen == '/appearance_settings') {
           if (mounted) {
             Navigator.push(
               context,
@@ -455,4 +462,3 @@ class _MoreSectionScreen extends StatelessWidget {
     );
   }
 }
-
