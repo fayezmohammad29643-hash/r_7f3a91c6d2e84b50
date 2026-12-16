@@ -47,11 +47,12 @@ class _NoteMarkdownEditableMermaidState
       _draft.text,
       range: widget.model.sourceRange,
     );
-    if (mounted)
+    if (mounted) {
       setState(() {
         _validation = v;
         _message = null;
       });
+    }
   }
 
   void _begin() {
@@ -106,11 +107,15 @@ class _NoteMarkdownEditableMermaidState
       });
       widget.onDocumentChanged?.call();
     } on StateError {
-      if (mounted)
-        setState(() => _message = 'تغير المستند؛ لم تُطبّق المسودة ولم تُفقد.');
+      if (mounted) {
+        setState(
+          () => _message = 'تغير المستند؛ لم تُطبّق المسودة ولم تُفقد.',
+        );
+      }
     } on RangeError {
-      if (mounted)
+      if (mounted) {
         setState(() => _message = 'نطاق المخطط غير صالح؛ لم يتغير المستند.');
+      }
     }
   }
 
@@ -184,7 +189,7 @@ class _NoteMarkdownEditableMermaidState
                   ),
                 ],
               ),
-            ] else if (widget.validator.validate(widget.model).isValid)
+            ] else if (_validation.isValid)
               _preview(context, widget.model.mermaidSource)
             else
               _source(context, widget.model.mermaidSource),
@@ -246,7 +251,9 @@ class _NoteMarkdownEditableMermaidState
         child: MermaidView(
           source: source,
           theme: MaterialMermaidTheme.fromTheme(Theme.of(context)),
-          keepLastGoodSceneOnError: true,
+          // A stale successful scene is misleading after the current source
+          // fails during layout/painting. Always fall back to the exact source.
+          keepLastGoodSceneOnError: false,
           errorBuilder: (context, error) => _source(context, source),
         ),
       ),

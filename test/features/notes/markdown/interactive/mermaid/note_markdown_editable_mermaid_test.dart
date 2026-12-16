@@ -25,12 +25,14 @@ void main() {
     NoteMarkdownDocumentController c,
     NoteMarkdownMermaidModel m, {
     VoidCallback? changed,
+    NoteMarkdownMermaidValidator? validator,
   }) => MaterialApp(
     home: Scaffold(
       body: NoteMarkdownEditableMermaid(
         model: m,
         documentController: c,
-        validator: NoteMarkdownMermaidValidator.forInstalledRenderer(),
+        validator:
+            validator ?? NoteMarkdownMermaidValidator.forInstalledRenderer(),
         onDocumentChanged: changed,
       ),
     ),
@@ -66,6 +68,41 @@ void main() {
       expect(changed, 1);
       expect(c.undo(), isTrue);
       expect(c.state.source, initial);
+      c.dispose();
+    },
+  );
+
+  testWidgets(
+    'preserves CRLF, four-character fences and surrounding source on commit',
+    (tester) async {
+      const crlfSource =
+          'before\r\n\r\n~~~~mermaid title=demo\r\nflowchart TD\r\n'
+          '  A --> B\r\n~~~~\r\n\r\nafter';
+      final c = NoteMarkdownDocumentController(source: crlfSource);
+      final model = modelFor(c);
+      await tester.pumpWidget(host(c, model));
+      await tester.tap(find.byKey(const ValueKey('edit-mermaid')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('mermaid-source-field')),
+        'flowchart TD\n  A --> C',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('commit-mermaid')));
+      await tester.pumpAndSettle();
+
+      expect(c.state.source, contains('~~~~mermaid title=demo\r\n'));
+      expect(
+        c.state.source,
+        contains('flowchart TD\r\n  A --> C\r\n~~~~'),
+      );
+      expect(c.state.source, endsWith('\r\n\r\nafter'));
+      expect(RegExp(r'(?<!\r)\n').hasMatch(c.state.source), isFalse);
+      expect(c.undoDepth, 1);
+      expect(c.undo(), isTrue);
+      expect(c.state.source, crlfSource);
+      expect(c.redo(), isTrue);
+      expect(c.state.source, contains('A --> C\r\n~~~~'));
       c.dispose();
     },
   );
@@ -127,6 +164,61 @@ void main() {
     );
     expect(button.onPressed, isNull);
     expect(c.state.source, startsWith('new\n'));
+    c.dispose();
+  });
+
+  testWidgets('renderer failures reveal source instead of retaining old scene', (
+    tester,
+  ) async {
+    final c = NoteMarkdownDocumentController(source: initial);
+    final model = modelFor(c);
+    final permissiveValidator = NoteMarkdownMermaidValidator(
+      supportedDiagramTypes:
+          NoteMarkdownMermaidValidator.installedSupportedDiagramTypes,
+      syntaxValidator: (_) => true,
+    );
+    await tester.pumpWidget(
+      host(c, model, validator: permissiveValidator),
+    );
+    await tester.tap(find.byKey(const ValueKey('edit-mermaid')));
+    await tester.pumpAndSettle();
+    const invalidRendererSource = 'flowchart TD\nA -->';
+    await tester.enterText(
+      find.byKey(const ValueKey('mermaid-source-field')),
+      invalidRendererSource,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText && widget.data == invalidRendererSource,
+      ),
+      findsOneWidget,
+    );
+    expect(c.state.source, initial);
+    expect(c.undoDepth, 0);
+    c.dispose();
+  });
+
+  testWidgets('reuses initial validation across unrelated widget rebuilds', (
+    tester,
+  ) async {
+    final c = NoteMarkdownDocumentController(source: initial);
+    final model = modelFor(c);
+    var parserCalls = 0;
+    final validator = NoteMarkdownMermaidValidator(
+      supportedDiagramTypes:
+          NoteMarkdownMermaidValidator.installedSupportedDiagramTypes,
+      syntaxValidator: (_) {
+        parserCalls++;
+        return true;
+      },
+    );
+    await tester.pumpWidget(host(c, model, validator: validator));
+    expect(parserCalls, 1);
+    await tester.pumpWidget(host(c, model, validator: validator));
+    expect(parserCalls, 1);
     c.dispose();
   });
 }
