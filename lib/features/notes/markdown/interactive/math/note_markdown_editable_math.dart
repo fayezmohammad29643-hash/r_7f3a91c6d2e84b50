@@ -62,8 +62,10 @@ class _NoteMarkdownEditableMathState extends State<NoteMarkdownEditableMath> {
 
   void _beginEditing() {
     if (!_isCurrent) {
-      setState(() => _sessionMessage =
-          'تغير مصدر المعادلة؛ أعد فتحها من المستند قبل التعديل.');
+      setState(
+        () => _sessionMessage =
+            'تغير مصدر المعادلة؛ أعد فتحها من المستند قبل التعديل.',
+      );
       return;
     }
     setState(() {
@@ -91,19 +93,17 @@ class _NoteMarkdownEditableMathState extends State<NoteMarkdownEditableMath> {
       source: state.source,
       revision: state.revision,
     )) {
-      setState(() => _sessionMessage =
-          'تغير المستند أثناء التحرير. لم تُطبّق المسودة؛ أعد فتح المعادلة.');
+      setState(
+        () => _sessionMessage =
+            'تغير المستند أثناء التحرير. لم تُطبّق المسودة؛ أعد فتح المعادلة.',
+      );
       return;
     }
 
     final draft = _draftController.text;
     try {
       // Validate the exact source slice before constructing the transaction.
-      widget.model.replaceLatex(
-        state.source,
-        draft,
-        revision: state.revision,
-      );
+      widget.model.replaceLatex(state.source, draft, revision: state.revision);
       _committed = true;
       controller.apply(
         NoteEditTransaction(
@@ -128,13 +128,17 @@ class _NoteMarkdownEditableMathState extends State<NoteMarkdownEditableMath> {
     } on StateError {
       _committed = false;
       if (!mounted) return;
-      setState(() => _sessionMessage =
-          'تعذر تطبيق التعديل لأن مصدر المستند تغيّر. لم تُفقد المسودة.');
+      setState(
+        () => _sessionMessage =
+            'تعذر تطبيق التعديل لأن مصدر المستند تغيّر. لم تُفقد المسودة.',
+      );
     } on RangeError {
       _committed = false;
       if (!mounted) return;
-      setState(() => _sessionMessage =
-          'نطاق المعادلة لم يعد صالحاً. لم يُغيّر المستند.');
+      setState(
+        () =>
+            _sessionMessage = 'نطاق المعادلة لم يعد صالحاً. لم يُغيّر المستند.',
+      );
     }
   }
 
@@ -234,7 +238,8 @@ class _NoteMarkdownEditableMathState extends State<NoteMarkdownEditableMath> {
                   child: Text(
                     diagnostic.message,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: diagnostic.severity ==
+                      color:
+                          diagnostic.severity ==
                               NoteMarkdownMathDiagnosticSeverity.error
                           ? colors.error
                           : colors.onSurfaceVariant,
@@ -284,10 +289,7 @@ class _NoteMarkdownEditableMathState extends State<NoteMarkdownEditableMath> {
     return Text(
       widget.model.latexSource,
       textDirection: TextDirection.ltr,
-      style: TextStyle(
-        fontFamily: 'monospace',
-        color: colors.onSurfaceVariant,
-      ),
+      style: TextStyle(fontFamily: 'monospace', color: colors.onSurfaceVariant),
     );
   }
 
