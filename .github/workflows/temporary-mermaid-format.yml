@@ -8,6 +8,7 @@ on:
       - 'lib/features/notes/markdown/interactive/mermaid/**'
       - 'lib/features/notes/widgets/note_markdown_live_editor.dart'
       - 'test/features/notes/markdown/interactive/mermaid/**'
+      - '.github/workflows/temporary-mermaid-format.yml'
 
 permissions:
   contents: write
