@@ -1,0 +1,211 @@
+import '../../note_markdown_ast.dart';
+
+enum NoteMarkdownMathDelimiterType {
+  inlineDollar,
+  displayDollar,
+  fenced,
+}
+
+/// Source-backed description of one parsed Math node.
+///
+/// All offsets are UTF-16 offsets into the canonical Markdown source. The
+/// model is ephemeral and must be rebuilt after the document revision changes.
+class NoteMarkdownMathModel {
+  const NoteMarkdownMathModel({
+    required this.nodeStableId,
+    required this.revision,
+    required this.sourceRange,
+    required this.contentRange,
+    required this.delimiterRanges,
+    required this.delimiterType,
+    required this.originalSource,
+    required this.latexSource,
+    required this.language,
+  });
+
+  final String nodeStableId;
+  final int revision;
+  final NoteMarkdownSourceRange sourceRange;
+  final NoteMarkdownSourceRange contentRange;
+  final List<NoteMarkdownSourceRange> delimiterRanges;
+  final NoteMarkdownMathDelimiterType delimiterType;
+  final String originalSource;
+  final String latexSource;
+  final String language;
+
+  /// Returns null when the AST node cannot be mapped to an exact source form.
+  ///
+  /// This deliberately refuses to guess delimiter positions. In particular,
+  /// a renderer-ready [NoteMarkdownNode.text] is never used to reconstruct
+  /// Markdown delimiters.
+  static NoteMarkdownMathModel? tryFromNode({
+    required String source,
+    required int revision,
+    required NoteMarkdownNode node,
+  }) {
+    if (revision < 0 ||
+        node.stableId.isEmpty ||
+        node.range.end > source.length ||
+        node.range.start < 0 ||
+        node.range.end <= node.range.start) {
+      return null;
+    }
+
+    final original = source.substring(node.range.start, node.range.end);
+    if (node.rawSource.isNotEmpty && node.rawSource != original) return null;
+
+    if (node.type == NoteMarkdownNodeType.inlineMath) {
+      if (original.length < 3 ||
+          !original.startsWith(r'$') ||
+          !original.endsWith(r'$') ||
+          original.startsWith(r'$$') ||
+          original.endsWith(r'$$')) {
+        return null;
+      }
+      return NoteMarkdownMathModel(
+        nodeStableId: node.stableId,
+        revision: revision,
+        sourceRange: node.range,
+        contentRange: NoteMarkdownSourceRange(
+          node.range.start + 1,
+          node.range.end - 1,
+        ),
+        delimiterRanges: [
+          NoteMarkdownSourceRange(node.range.start, node.range.start + 1),
+          NoteMarkdownSourceRange(node.range.end - 1, node.range.end),
+        ],
+        delimiterType: NoteMarkdownMathDelimiterType.inlineDollar,
+        originalSource: original,
+        latexSource: original.substring(1, original.length - 1),
+        language: '',
+      );
+    }
+
+    if (node.type != NoteMarkdownNodeType.mathBlock) return null;
+    final lines = _sourceLines(original, node.range.start);
+    if (lines.length < 3) return null;
+
+    if (lines.first.text.trim() == r'$$' &&
+        lines.last.text.trim() == r'$$') {
+      final contentStart = lines.first.endIncludingNewline;
+      final contentEnd = lines.last.start;
+      if (contentEnd < contentStart) return null;
+      final contentRange = NoteMarkdownSourceRange(contentStart, contentEnd);
+      return NoteMarkdownMathModel(
+        nodeStableId: node.stableId,
+        revision: revision,
+        sourceRange: node.range,
+        contentRange: contentRange,
+        delimiterRanges: [
+          NoteMarkdownSourceRange(lines.first.start, lines.first.end),
+          NoteMarkdownSourceRange(lines.last.start, lines.last.end),
+        ],
+        delimiterType: NoteMarkdownMathDelimiterType.displayDollar,
+        originalSource: original,
+        latexSource: source.substring(contentRange.start, contentRange.end),
+        language: '',
+      );
+    }
+
+    final opening = RegExp(
+      r'^ {0,3}([\x60]{3,}|~{3,})[ \t]*(math|latex|tex|katex)\b[^\r\n]*$',
+      caseSensitive: false,
+    ).firstMatch(lines.first.text);
+    if (opening == null) return null;
+    final marker = opening.group(1)!;
+    final language = opening.group(2)!.toLowerCase();
+    final closing = lines.last.text.trim();
+    final expectedFence = List.filled(marker.length, marker[0]).join();
+    if (closing.length < marker.length ||
+        !closing.startsWith(expectedFence) ||
+        closing.substring(marker.length).trim().isNotEmpty) {
+      return null;
+    }
+    final contentStart = lines.first.endIncludingNewline;
+    final contentEnd = lines.last.start;
+    if (contentEnd < contentStart) return null;
+    final contentRange = NoteMarkdownSourceRange(contentStart, contentEnd);
+    return NoteMarkdownMathModel(
+      nodeStableId: node.stableId,
+      revision: revision,
+      sourceRange: node.range,
+      contentRange: contentRange,
+      delimiterRanges: [
+        NoteMarkdownSourceRange(lines.first.start, lines.first.end),
+        NoteMarkdownSourceRange(lines.last.start, lines.last.end),
+      ],
+      delimiterType: NoteMarkdownMathDelimiterType.fenced,
+      originalSource: original,
+      latexSource: source.substring(contentRange.start, contentRange.end),
+      language: language,
+    );
+  }
+
+  /// Checks both the document revision and the exact source slice.
+  bool isCurrent({
+    required String source,
+    required int revision,
+  }) {
+    if (revision != this.revision ||
+        sourceRange.end > source.length ||
+        sourceRange.start < 0) {
+      return false;
+    }
+    return source.substring(sourceRange.start, sourceRange.end) ==
+        originalSource;
+  }
+
+  /// Replaces only the TeX body, leaving the original delimiters untouched.
+  String replaceLatex(String source, String replacement) {
+    if (sourceRange.end > source.length ||
+        source.substring(sourceRange.start, sourceRange.end) !=
+            originalSource ||
+        contentRange.start < sourceRange.start ||
+        contentRange.end > sourceRange.end) {
+      throw StateError('The Math source range is stale or no longer valid.');
+    }
+    return source.replaceRange(
+      contentRange.start,
+      contentRange.end,
+      replacement,
+    );
+  }
+}
+
+class _MathSourceLine {
+  const _MathSourceLine({
+    required this.start,
+    required this.end,
+    required this.endIncludingNewline,
+    required this.text,
+  });
+
+  final int start;
+  final int end;
+  final int endIncludingNewline;
+  final String text;
+}
+
+List<_MathSourceLine> _sourceLines(String source, int absoluteStart) {
+  final result = <_MathSourceLine>[];
+  var lineStart = 0;
+  while (lineStart <= source.length) {
+    final newline = source.indexOf('\n', lineStart);
+    final lineEnd = newline < 0 ? source.length : newline;
+    final textEnd = lineEnd > lineStart && source.codeUnitAt(lineEnd - 1) == 13
+        ? lineEnd - 1
+        : lineEnd;
+    result.add(
+      _MathSourceLine(
+        start: absoluteStart + lineStart,
+        end: absoluteStart + textEnd,
+        endIncludingNewline: absoluteStart +
+            (newline < 0 ? source.length : newline + 1),
+        text: source.substring(lineStart, textEnd),
+      ),
+    );
+    if (newline < 0) break;
+    lineStart = newline + 1;
+  }
+  return result;
+}
