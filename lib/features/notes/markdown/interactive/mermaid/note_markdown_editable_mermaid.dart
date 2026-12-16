@@ -260,9 +260,10 @@ class _NoteMarkdownEditableMermaidState
 
   Widget _source(BuildContext context, String source) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(10),
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest.withValues(alpha: .35),
         borderRadius: BorderRadius.circular(8),
@@ -273,6 +274,7 @@ class _NoteMarkdownEditableMermaidState
           source,
           style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
         ),
+      ),
       ),
     );
   }
