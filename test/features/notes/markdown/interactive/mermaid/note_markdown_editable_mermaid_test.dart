@@ -175,14 +175,14 @@ void main() {
         syntaxValidator: (_) => true,
       );
       await tester.pumpWidget(host(c, model, validator: permissiveValidator));
-    await tester.tap(find.byKey(const ValueKey('edit-mermaid')));
-    await tester.pumpAndSettle();
-    const invalidRendererSource = 'flowchart TD\nA -->';
-    await tester.enterText(
-      find.byKey(const ValueKey('mermaid-source-field')),
-      invalidRendererSource,
-    );
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('edit-mermaid')));
+      await tester.pumpAndSettle();
+      const invalidRendererSource = 'flowchart TD\nA -->';
+      await tester.enterText(
+        find.byKey(const ValueKey('mermaid-source-field')),
+        invalidRendererSource,
+      );
+      await tester.pumpAndSettle();
 
       expect(
         find.byWidgetPredicate(
