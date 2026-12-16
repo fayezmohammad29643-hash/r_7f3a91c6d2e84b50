@@ -53,7 +53,8 @@ class NoteMarkdownMermaidModel {
     }
 
     final original = source.substring(range.start, range.end);
-    if (node.rawSource.isNotEmpty && node.rawSource != original) return null;
+    // The parser may normalize line endings in rawSource; the exact source
+    // slice is validated below against its fences and body before acceptance.
     final lines = _sourceLines(original);
     if (lines.length < 2) return null;
 
