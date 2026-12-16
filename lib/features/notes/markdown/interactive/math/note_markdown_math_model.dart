@@ -11,17 +11,19 @@ enum NoteMarkdownMathDelimiterType {
 /// All offsets are UTF-16 offsets into the canonical Markdown source. The
 /// model is ephemeral and must be rebuilt after the document revision changes.
 class NoteMarkdownMathModel {
-  const NoteMarkdownMathModel({
+  NoteMarkdownMathModel({
     required this.nodeStableId,
     required this.revision,
     required this.sourceRange,
     required this.contentRange,
-    required this.delimiterRanges,
+    required List<NoteMarkdownSourceRange> delimiterRanges,
     required this.delimiterType,
     required this.originalSource,
     required this.latexSource,
     required this.language,
-  });
+  }) : delimiterRanges = List<NoteMarkdownSourceRange>.unmodifiable(
+         delimiterRanges,
+       );
 
   final String nodeStableId;
   final int revision;
@@ -84,13 +86,18 @@ class NoteMarkdownMathModel {
     if (node.type != NoteMarkdownNodeType.mathBlock) return null;
     final lines = _sourceLines(original, node.range.start);
     if (lines.length < 3) return null;
+    var closingIndex = lines.length - 1;
+    while (closingIndex > 0 && lines[closingIndex].text.isEmpty) {
+      closingIndex--;
+    }
+    final closingLine = lines[closingIndex];
 
-    if (lines.first.text.trim() == r'$$' &&
-        lines.last.text.trim() == r'$$') {
+    if (lines.first.text.trim() == r'$' &&
+        closingLine.text.trim() == r'$') {
       final contentStart = lines.first.endIncludingNewline;
       final contentEnd = _contentEndBeforeClosingLine(
         source,
-        lines.last.start,
+        closingLine.start,
         contentStart,
       );
       if (contentEnd < contentStart) return null;
@@ -102,7 +109,7 @@ class NoteMarkdownMathModel {
         contentRange: contentRange,
         delimiterRanges: [
           NoteMarkdownSourceRange(lines.first.start, lines.first.end),
-          NoteMarkdownSourceRange(lines.last.start, lines.last.end),
+          NoteMarkdownSourceRange(closingLine.start, closingLine.end),
         ],
         delimiterType: NoteMarkdownMathDelimiterType.displayDollar,
         originalSource: original,
@@ -118,7 +125,7 @@ class NoteMarkdownMathModel {
     if (opening == null) return null;
     final marker = opening.group(1)!;
     final language = opening.group(2)!.toLowerCase();
-    final closing = lines.last.text.trim();
+    final closing = closingLine.text.trim();
     final expectedFence = List.filled(marker.length, marker[0]).join();
     if (closing.length < marker.length ||
         !closing.startsWith(expectedFence) ||
@@ -128,7 +135,7 @@ class NoteMarkdownMathModel {
     final contentStart = lines.first.endIncludingNewline;
     final contentEnd = _contentEndBeforeClosingLine(
       source,
-      lines.last.start,
+      closingLine.start,
       contentStart,
     );
     if (contentEnd < contentStart) return null;
@@ -140,7 +147,7 @@ class NoteMarkdownMathModel {
       contentRange: contentRange,
       delimiterRanges: [
         NoteMarkdownSourceRange(lines.first.start, lines.first.end),
-        NoteMarkdownSourceRange(lines.last.start, lines.last.end),
+        NoteMarkdownSourceRange(closingLine.start, closingLine.end),
       ],
       delimiterType: NoteMarkdownMathDelimiterType.fenced,
       originalSource: original,
