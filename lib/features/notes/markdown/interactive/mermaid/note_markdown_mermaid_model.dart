@@ -35,12 +35,12 @@ class NoteMarkdownMermaidModel {
     final lines = _sourceLines(original);
     if (lines.length < 2) return null;
     final tick = String.fromCharCode(96);
-    final opening = RegExp('^ {0,3}(' + tick + r'{3,}|~{3,})[ \\t]*([A-Za-z0-9_-]+)\\b[^\\r\\n]*$', caseSensitive: false).firstMatch(lines.first.text);
+    final opening = RegExp('^ {0,3}(' + tick + r'{3,}|~{3,})[ \t]*([A-Za-z0-9_-]+)\b[^\r\n]*$', caseSensitive: false).firstMatch(lines.first.text);
     if (opening == null) return null;
     final marker = opening.group(1)!;
     final language = opening.group(2)!.toLowerCase();
     if (!_languages.contains(language)) return null;
-    final close = RegExp('^ {0,3}' + RegExp.escape(marker[0]) + '{' + marker.length.toString() + r'}[ \\t]*$');
+    final close = RegExp('^ {0,3}' + RegExp.escape(marker[0]) + '{' + marker.length.toString() + r'}[ \t]*$');
     var closingIndex = lines.length - 1;
     while (closingIndex > 0 && lines[closingIndex].text.trim().isEmpty) closingIndex--;
     if (!close.hasMatch(lines[closingIndex].text)) return null;
@@ -48,8 +48,8 @@ class NoteMarkdownMermaidModel {
     final end = range.start + lines[closingIndex].start;
     if (end < start) return null;
     final body = source.substring(start, end);
-    final normalizedBody = body.replaceFirst(RegExp(r'(?:\\r?\\n)$'), '');
-    final normalizedText = node.text.replaceFirst(RegExp(r'(?:\\r?\\n)$'), '');
+    final normalizedBody = body.replaceFirst(RegExp(r'(?:\r?\n)$'), '');
+    final normalizedText = node.text.replaceFirst(RegExp(r'(?:\r?\n)$'), '');
     if (normalizedBody != normalizedText) return null;
     return NoteMarkdownMermaidModel(nodeStableId: node.stableId, revision: revision,
       sourceRange: range, contentRange: NoteMarkdownSourceRange(start, end),
@@ -81,7 +81,7 @@ class _SourceLine {
 List<_SourceLine> _sourceLines(String source) {
   final result = <_SourceLine>[]; var start = 0;
   while (start <= source.length) {
-    final newline = source.indexOf('\\n', start);
+    final newline = source.indexOf('\n', start);
     final end = newline < 0 ? source.length : newline;
     final textEnd = end > start && source.codeUnitAt(end - 1) == 13 ? end - 1 : end;
     result.add(_SourceLine(start, newline < 0 ? source.length : newline + 1, source.substring(start, textEnd)));
