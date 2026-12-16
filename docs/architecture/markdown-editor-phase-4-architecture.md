@@ -2,7 +2,7 @@
 
 - **Status:** Package 0.1 architecture audit; implementation contract for Phase 4.
 - **Audited branch:** `work/phase-1-markdown-editor-foundation-20261212`
-- **Audited code revision:** `0c099c33080a979277e7554191e1ba4bbc2cf388` (the code revision recorded by the Phase 3 ADR's automated-validation record and confirmed as the code baseline for this documentation change).
+- **Audited code revision:** `cb69d152b81ee168bd6c5f1ea93813c610ab8497` (the branch head inspected for this Package 0.1 completion; the two documentation commits in this update are descendants of that code baseline).
 - **Historical Phase 1 audit revision:** `1045f43a9c00964ef057931d6b7481eb07f48bc1` (retained here as the reference used by the Phase 1 implementation-audit document; it is not presented as the current Phase 4 code baseline).
 - **Scope:** Read-only inspection of the existing Markdown editor architecture and definition of contracts required before interactive Markdown feature work.
 - **Related records:** `markdown-editor-phase-1-baseline.md`, `markdown-editor-phase-1-implementation-audit.md`, `markdown-editor-phase-2-adr.md`, `markdown-editor-phase-3-adr.md`, `markdown-editor-android-ime-device-checklist.md`, and `markdown-editor-phase-4-code-block-audit.md`.
