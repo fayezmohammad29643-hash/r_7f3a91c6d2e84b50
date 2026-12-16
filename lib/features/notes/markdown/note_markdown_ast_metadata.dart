@@ -770,8 +770,8 @@ class NoteMarkdownAstMetadata {
     final raw = source.substring(range.start, range.end);
     final lines = raw.split('\n');
     if (lines.length < 3 ||
-        lines.first.trim() != r'$' ||
-        lines.last.trim() != r'$') {
+        lines.first.trim() != r'$$' ||
+        lines.last.trim() != r'$$') {
       return;
     }
     add(range.start, range.start + lines.first.length);
