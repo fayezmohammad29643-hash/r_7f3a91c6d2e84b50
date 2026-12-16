@@ -9,6 +9,9 @@ import '../markdown/interactive/tables/note_markdown_table_parser.dart';
 import '../markdown/interactive/callouts/note_markdown_editable_callout.dart';
 import '../markdown/interactive/math/note_markdown_math_model.dart';
 import '../markdown/interactive/math/note_markdown_editable_math.dart';
+import '../markdown/interactive/mermaid/note_markdown_mermaid_model.dart';
+import '../markdown/interactive/mermaid/note_markdown_mermaid_validator.dart';
+import '../markdown/interactive/mermaid/note_markdown_editable_mermaid.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../utils/note_text_direction.dart';
 import '../markdown/editor/note_markdown_decorations.dart';
@@ -61,6 +64,8 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   late TextEditingValue _sourceValue;
   bool _synchronizing = false;
   NoteMarkdownTableController? _tableController;
+  late final NoteMarkdownMermaidValidator _mermaidValidator =
+      NoteMarkdownMermaidValidator.forInstalledRenderer();
 
   @override
   void initState() {
@@ -362,6 +367,30 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     return widgets;
   }
 
+  List<Widget> _interactiveMermaid() {
+    final document = widget.document;
+    final controller = widget.documentController;
+    if (document == null || controller == null || document.source != widget.source) return const [];
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.mermaidBlock) nodes.add(node);
+        collect(node.children);
+      }
+    }
+    collect(document.blocks);
+    final revision = controller.state.revision;
+    final widgets = <Widget>[];
+    for (final node in nodes) {
+      final model = NoteMarkdownMermaidModel.tryFromNode(source: document.source, revision: revision, node: node);
+      if (model == null) continue;
+      widgets.add(NoteMarkdownEditableMermaid(
+        key: ValueKey<String>('interactive-mermaid-${node.stableId}-$revision'),
+        model: model, documentController: controller, validator: _mermaidValidator,
+        onDocumentChanged: widget.onDocumentChanged));
+    }
+    return widgets;
+  }
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.only(top: 10, bottom: 24),
@@ -371,6 +400,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
         ..._interactiveCallouts(),
         ..._interactiveTables(),
         ..._interactiveMath(),
+        ..._interactiveMermaid(),
         _editor(context),
       ],
     ),

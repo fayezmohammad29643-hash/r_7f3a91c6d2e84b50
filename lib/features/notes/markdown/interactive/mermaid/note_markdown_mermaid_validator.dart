@@ -103,9 +103,14 @@ class NoteMarkdownMermaidValidator {
     return true;
   }
 
-  NoteMarkdownMermaidValidationResult validate(NoteMarkdownMermaidModel model) {
-    final range = model.sourceRange;
-    final source = model.mermaidSource;
+  NoteMarkdownMermaidValidationResult validate(NoteMarkdownMermaidModel model) =>
+      validateSource(model.mermaidSource, range: model.sourceRange);
+
+  /// Validates a transient editor draft through the same fail-closed pipeline.
+  NoteMarkdownMermaidValidationResult validateSource(
+    String source, {
+    required NoteMarkdownSourceRange range,
+  }) {
 
     if (source.trim().isEmpty) {
       return _result(
