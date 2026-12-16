@@ -239,7 +239,6 @@ class _NoteMarkdownEditableMermaidState
 
   Widget _preview(BuildContext context, String source) {
     if (!_validation.isValid && _editing) return _source(context, source);
-    final colors = Theme.of(context).colorScheme;
     return SizedBox(
       height: 320,
       child: Directionality(
