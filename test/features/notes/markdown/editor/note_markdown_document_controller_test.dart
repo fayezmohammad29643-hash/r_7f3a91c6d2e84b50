@@ -1041,7 +1041,10 @@ void main() {
             .map((range) => source.substring(range.start, range.end))
             .toList(growable: false);
         expect(markers, hasLength(2));
-        expect(markers.first, contains(source.startsWith(fence) ? 'latex' : r'$$'));
+        expect(
+          markers.first,
+          contains(source.startsWith(fence) ? 'latex' : r'$$'),
+        );
         expect(markers.last, source.startsWith(fence) ? fence : r'$$');
 
         final decorations = NoteMarkdownDecorations.fromDocument(document);
