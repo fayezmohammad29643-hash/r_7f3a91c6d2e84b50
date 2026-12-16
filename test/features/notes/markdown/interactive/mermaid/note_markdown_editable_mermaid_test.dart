@@ -92,10 +92,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(c.state.source, contains('~~~~mermaid title=demo\r\n'));
-      expect(
-        c.state.source,
-        contains('flowchart TD\r\n  A --> C\r\n~~~~'),
-      );
+      expect(c.state.source, contains('flowchart TD\r\n  A --> C\r\n~~~~'));
       expect(c.state.source, endsWith('\r\n\r\nafter'));
       expect(RegExp(r'(?<!\r)\n').hasMatch(c.state.source), isFalse);
       expect(c.undoDepth, 1);
@@ -167,19 +164,17 @@ void main() {
     c.dispose();
   });
 
-  testWidgets('renderer failures reveal source instead of retaining old scene', (
-    tester,
-  ) async {
-    final c = NoteMarkdownDocumentController(source: initial);
-    final model = modelFor(c);
-    final permissiveValidator = NoteMarkdownMermaidValidator(
-      supportedDiagramTypes:
-          NoteMarkdownMermaidValidator.installedSupportedDiagramTypes,
-      syntaxValidator: (_) => true,
-    );
-    await tester.pumpWidget(
-      host(c, model, validator: permissiveValidator),
-    );
+  testWidgets(
+    'renderer failures reveal source instead of retaining old scene',
+    (tester) async {
+      final c = NoteMarkdownDocumentController(source: initial);
+      final model = modelFor(c);
+      final permissiveValidator = NoteMarkdownMermaidValidator(
+        supportedDiagramTypes:
+            NoteMarkdownMermaidValidator.installedSupportedDiagramTypes,
+        syntaxValidator: (_) => true,
+      );
+      await tester.pumpWidget(host(c, model, validator: permissiveValidator));
     await tester.tap(find.byKey(const ValueKey('edit-mermaid')));
     await tester.pumpAndSettle();
     const invalidRendererSource = 'flowchart TD\nA -->';
@@ -189,17 +184,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is SelectableText && widget.data == invalidRendererSource,
-      ),
-      findsOneWidget,
-    );
-    expect(c.state.source, initial);
-    expect(c.undoDepth, 0);
-    c.dispose();
-  });
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SelectableText && widget.data == invalidRendererSource,
+        ),
+        findsOneWidget,
+      );
+      expect(c.state.source, initial);
+      expect(c.undoDepth, 0);
+      c.dispose();
+    },
+  );
 
   testWidgets('reuses initial validation across unrelated widget rebuilds', (
     tester,
