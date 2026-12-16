@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: markdown-editor-phase1-${{ github.ref }}
@@ -55,28 +55,6 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
-
-      - name: Apply Dart formatting to the phase branch
-        if: github.event_name == 'push'
-        env:
-          BASE_REF: ci/phase-8-validation-20261211
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch origin "$BASE_REF"
-          changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "origin/$BASE_REF...HEAD" -- '*.dart')"
-          if [[ -z "$changed_dart_files" ]]; then exit 0; fi
-          while IFS= read -r file; do
-            [[ -z "$file" ]] || dart format "$file"
-          done <<< "$changed_dart_files"
-          if git diff --quiet; then exit 0; fi
-          while IFS= read -r file; do
-            [[ -z "$file" ]] || git add "$file"
-          done <<< "$changed_dart_files"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "style(notes): format Mermaid 5.2 editor"
-          git push origin HEAD
 
       - name: Verify formatting of changed Dart files
         env:
