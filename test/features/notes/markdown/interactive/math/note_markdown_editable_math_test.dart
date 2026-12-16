@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_editable_math.dart';
@@ -93,7 +92,10 @@ void main() {
 
       expect(controller.state.source, r'Value: $x^3$');
       expect(controller.undoDepth, 1);
-      expect(controller.state.lastTransaction?.origin, NoteEditOrigin.interactive);
+      expect(
+        controller.state.lastTransaction?.origin,
+        NoteEditOrigin.interactive,
+      );
       expect(controller.undo(), isTrue);
       expect(controller.state.source, r'Value: $x^2$');
     });
