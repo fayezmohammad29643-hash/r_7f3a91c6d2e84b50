@@ -25,10 +25,7 @@ void main() {
     test('maps inline TeX and replaces only its body', () {
       const source = r'Before $x^2$ after';
       final document = engine.parse(source);
-      final node = _findNode(
-        document.blocks,
-        NoteMarkdownNodeType.inlineMath,
-      );
+      final node = _findNode(document.blocks, NoteMarkdownNodeType.inlineMath);
       final model = NoteMarkdownMathModel.tryFromNode(
         source: source,
         revision: 7,
