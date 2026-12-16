@@ -129,8 +129,15 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Edit content'));
         await tester.pumpAndSettle();
+        final calloutContentField = find.byKey(
+          const ValueKey<String>('callout-content-field'),
+        );
         await tester.enterText(
-          find.byKey(const ValueKey<String>('callout-content-field')),
+          calloutContentField,
+          'Saved **callout** content',
+        );
+        expect(
+          tester.widget<TextField>(calloutContentField).controller!.text,
           'Saved **callout** content',
         );
         await tester.tap(find.byKey(const ValueKey<String>('callout-save')));
