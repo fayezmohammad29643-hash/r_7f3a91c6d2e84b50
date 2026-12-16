@@ -108,9 +108,7 @@ class _NoteMarkdownEditableMermaidState
       widget.onDocumentChanged?.call();
     } on StateError {
       if (mounted) {
-        setState(
-          () => _message = 'تغير المستند؛ لم تُطبّق المسودة ولم تُفقد.',
-        );
+        setState(() => _message = 'تغير المستند؛ لم تُطبّق المسودة ولم تُفقد.');
       }
     } on RangeError {
       if (mounted) {
