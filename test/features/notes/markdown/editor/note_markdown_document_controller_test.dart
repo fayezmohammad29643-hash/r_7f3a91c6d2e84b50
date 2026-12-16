@@ -1026,15 +1026,13 @@ void main() {
       final fence = String.fromCharCode(96) * 3;
       final samples = [
         'Before\n\n\$\$\nx^2\n\$\$\n\nAfter',
-        '$fence' 'latex\nx^2\n$fence',
+        '$fence'
+            'latex\nx^2\n$fence',
       ];
 
       for (final source in samples) {
         final document = engine.parse(source);
-        final math = _findNode(
-          document.blocks,
-          NoteMarkdownNodeType.mathBlock,
-        );
+        final math = _findNode(document.blocks, NoteMarkdownNodeType.mathBlock);
 
         expect(math, isNotNull);
         final markers = math!.syntaxRanges
