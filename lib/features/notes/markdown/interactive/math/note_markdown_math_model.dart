@@ -198,13 +198,11 @@ class NoteMarkdownMathModel {
 class _MathSourceLine {
   const _MathSourceLine({
     required this.start,
-    required this.end,
     required this.endIncludingNewline,
     required this.text,
   });
 
   final int start;
-  final int end;
   final int endIncludingNewline;
   final String text;
 }
@@ -221,7 +219,6 @@ List<_MathSourceLine> _sourceLines(String source, int absoluteStart) {
     result.add(
       _MathSourceLine(
         start: absoluteStart + lineStart,
-        end: absoluteStart + textEnd,
         endIncludingNewline: absoluteStart +
             (newline < 0 ? source.length : newline + 1),
         text: source.substring(lineStart, textEnd),
@@ -232,7 +229,6 @@ List<_MathSourceLine> _sourceLines(String source, int absoluteStart) {
   }
   return result;
 }
-
 
 int _contentEndBeforeClosingLine(
   String source,
