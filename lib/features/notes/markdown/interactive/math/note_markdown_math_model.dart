@@ -125,7 +125,8 @@ class NoteMarkdownMathModel {
     final language = opening.group(2)!.toLowerCase();
     final closing = closingLine.text.trim();
     final closingPattern = RegExp(
-      '^' + RegExp.escape(marker[0]) + '{' + marker.length.toString() + r',}
+      '^' + RegExp.escape(marker[0]) + '{' + marker.length.toString() + r',}$',
+    );
     if (!closingPattern.hasMatch(closing)) return null;
     final contentStart = lines.first.endIncludingNewline;
     final contentEnd = _contentEndBeforeClosingLine(
