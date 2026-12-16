@@ -363,6 +363,13 @@ class NoteMarkdownAstMetadata {
       case NoteMarkdownNodeType.codeBlock:
         _addCodeFenceSyntax(source, range, add);
         break;
+      case NoteMarkdownNodeType.mathBlock:
+        if (node.language.isNotEmpty) {
+          _addCodeFenceSyntax(source, range, add);
+        } else {
+          _addDisplayMathSyntax(source, range, add);
+        }
+        break;
       case NoteMarkdownNodeType.table:
         _addTableSyntax(source, range, add);
         _addHtmlTableTags(source, range, add);
@@ -753,6 +760,26 @@ class NoteMarkdownAstMetadata {
         break;
       }
     }
+  }
+
+  static void _addDisplayMathSyntax(
+    String source,
+    NoteMarkdownSourceRange range,
+    void Function(int start, int end) add,
+  ) {
+    final raw = source.substring(range.start, range.end);
+    final lines = raw.split('\n');
+    if (lines.length < 3 ||
+        lines.first.trim() != r'$' ||
+        lines.last.trim() != r'$') {
+      return;
+    }
+    add(range.start, range.start + lines.first.length);
+    final closingOffset = _lineStartOffset(raw, lines.length - 1);
+    add(
+      range.start + closingOffset,
+      range.start + closingOffset + lines.last.length,
+    );
   }
 
   static void _addTableSyntax(
