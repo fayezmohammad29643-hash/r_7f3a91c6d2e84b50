@@ -144,9 +144,7 @@ void main() {
         await tester.pumpAndSettle();
         final dynamic liveEditorController = tester
             .widget<TextField>(
-              find.byKey(
-                const ValueKey<String>('note-markdown-content-field'),
-              ),
+              find.byKey(const ValueKey<String>('note-markdown-content-field')),
             )
             .controller;
         expect(liveEditorController.projection.source, expected);
