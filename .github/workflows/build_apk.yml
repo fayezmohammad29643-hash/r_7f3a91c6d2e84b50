@@ -99,8 +99,7 @@ jobs:
           KEYSTORE_FILE="$RUNNER_TEMP/observant-release.p12"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
           chmod 600 "$KEYSTORE_FILE"
-          keytool -list -keystore "$KEYSTORE_FILE" -storetype PKCS12 \\
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          keytool -list -keystore "$KEYSTORE_FILE" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "ANDROID_RELEASE_KEYSTORE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
           echo "Release keystore decoded and alias verified."
 
