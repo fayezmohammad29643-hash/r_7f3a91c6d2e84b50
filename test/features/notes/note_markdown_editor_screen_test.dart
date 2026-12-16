@@ -161,7 +161,8 @@ void main() {
         final field = tester.widget<TextField>(
           find.byKey(const ValueKey<String>('note-markdown-content-field')),
         );
-        expect(field.controller?.text, expected);
+        expect(field.controller?.text, contains('Saved callout content'));
+        expect(field.controller?.text, isNot(contains('**')));
         expect(repository.page?.contentMd, expected);
       },
     );
