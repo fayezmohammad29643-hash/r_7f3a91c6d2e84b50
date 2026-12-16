@@ -88,7 +88,7 @@ class NoteMarkdownMathModel {
     }
     final closingLine = lines[closingIndex];
 
-    if (lines.first.text.trim() == r'$' && closingLine.text.trim() == r'$') {
+    if (lines.first.text.trim() == r'$$' && closingLine.text.trim() == r'$$') {
       final contentStart = lines.first.endIncludingNewline;
       final contentEnd = _contentEndBeforeClosingLine(
         source,
