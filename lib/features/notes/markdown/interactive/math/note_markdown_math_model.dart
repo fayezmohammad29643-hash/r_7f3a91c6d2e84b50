@@ -88,7 +88,11 @@ class NoteMarkdownMathModel {
     if (lines.first.text.trim() == r'$$' &&
         lines.last.text.trim() == r'$$') {
       final contentStart = lines.first.endIncludingNewline;
-      final contentEnd = lines.last.start;
+      final contentEnd = _contentEndBeforeClosingLine(
+        source,
+        lines.last.start,
+        contentStart,
+      );
       if (contentEnd < contentStart) return null;
       final contentRange = NoteMarkdownSourceRange(contentStart, contentEnd);
       return NoteMarkdownMathModel(
@@ -122,7 +126,11 @@ class NoteMarkdownMathModel {
       return null;
     }
     final contentStart = lines.first.endIncludingNewline;
-    final contentEnd = lines.last.start;
+    final contentEnd = _contentEndBeforeClosingLine(
+      source,
+      lines.last.start,
+      contentStart,
+    );
     if (contentEnd < contentStart) return null;
     final contentRange = NoteMarkdownSourceRange(contentStart, contentEnd);
     return NoteMarkdownMathModel(
@@ -208,4 +216,20 @@ List<_MathSourceLine> _sourceLines(String source, int absoluteStart) {
     lineStart = newline + 1;
   }
   return result;
+}
+
+
+int _contentEndBeforeClosingLine(
+  String source,
+  int closingLineStart,
+  int contentStart,
+) {
+  var end = closingLineStart;
+  if (end > contentStart && source.codeUnitAt(end - 1) == 10) {
+    end--;
+    if (end > contentStart && source.codeUnitAt(end - 1) == 13) end--;
+  } else if (end > contentStart && source.codeUnitAt(end - 1) == 13) {
+    end--;
+  }
+  return end;
 }
