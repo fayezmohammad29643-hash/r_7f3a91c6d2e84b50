@@ -4,7 +4,6 @@ import 'package:observant/features/notes/markdown/editor/note_markdown_document_
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_editable_math.dart';
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_math_model.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
-import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 
 NoteMarkdownNode _findMathNode(List<NoteMarkdownNode> nodes) {
   for (final node in nodes) {
