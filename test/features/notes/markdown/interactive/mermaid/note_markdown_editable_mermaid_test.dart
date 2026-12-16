@@ -5,7 +5,6 @@ import 'package:observant/features/notes/markdown/interactive/mermaid/note_markd
 import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_mermaid_model.dart';
 import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_mermaid_validator.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
-import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 
 void main() {
   const initial =
