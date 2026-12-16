@@ -323,7 +323,11 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     padding: const EdgeInsets.only(top: 10, bottom: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [..._interactiveCallouts(), ..._interactiveTables(), _editor(context)],
+      children: [
+        ..._interactiveCallouts(),
+        ..._interactiveTables(),
+        _editor(context),
+      ],
     ),
   );
 
