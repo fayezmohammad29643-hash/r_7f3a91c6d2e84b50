@@ -116,8 +116,7 @@ class _NoteMarkdownEditableCalloutState
   }
 
   void _save() {
-    if (_stale ||
-        widget.documentController.state.revision != _openedRevision) {
+    if (_stale || widget.documentController.state.revision != _openedRevision) {
       setState(() {
         _stale = true;
         _errorMessage =
@@ -243,15 +242,12 @@ class _NoteMarkdownEditableCalloutState
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
-                  items: <String>{
-                    ..._supportedTypes,
-                    _selectedType,
-                  }.map(
-                    (value) => DropdownMenuItem(
-                      value: value,
-                      child: Text(value),
-                    ),
-                  ).toList(),
+                  items: <String>{..._supportedTypes, _selectedType}
+                      .map(
+                        (value) =>
+                            DropdownMenuItem(value: value, child: Text(value)),
+                      )
+                      .toList(),
                   onChanged: (value) {
                     if (value != null) {
                       setState(() => _selectedType = value);
@@ -287,7 +283,8 @@ class _NoteMarkdownEditableCalloutState
               if (_stale || _errorMessage != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  _errorMessage ?? 'This callout has changed. Cancel to reload.',
+                  _errorMessage ??
+                      'This callout has changed. Cancel to reload.',
                   key: const ValueKey<String>('callout-edit-error'),
                   style: TextStyle(color: colors.error),
                 ),
