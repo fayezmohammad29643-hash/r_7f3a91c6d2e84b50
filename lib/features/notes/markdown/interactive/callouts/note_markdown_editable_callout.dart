@@ -215,14 +215,26 @@ class _NoteMarkdownEditableCalloutState
             ),
             if (_mode == _CalloutEditMode.preview) ...[
               const SizedBox(height: 8),
-              NoteMarkdownView(
-                document: const NoteMarkdownEngine().parse(model.body),
-              ),
+              if (model.isCollapsible)
+                ExpansionTile(
+                  initiallyExpanded: model.initiallyExpanded,
+                  title: const Text('Content'),
+                  children: [
+                    NoteMarkdownView(
+                      document: const NoteMarkdownEngine().parse(model.body),
+                    ),
+                  ],
+                )
+              else
+                NoteMarkdownView(
+                  document: const NoteMarkdownEngine().parse(model.body),
+                ),
             ] else ...[
               if (_mode == _CalloutEditMode.title) ...[
                 TextField(
                   key: const ValueKey<String>('callout-title-field'),
                   controller: _titleController,
+                  onChanged: (_) => setState(() {}),
                   textDirection: resolveNoteTextDirection(
                     _titleController.text,
                     fallback: Directionality.of(context),
@@ -262,6 +274,7 @@ class _NoteMarkdownEditableCalloutState
                         : 'callout-content-field',
                   ),
                   controller: _bodyController,
+                  onChanged: (_) => setState(() {}),
                   minLines: 3,
                   maxLines: 12,
                   keyboardType: TextInputType.multiline,

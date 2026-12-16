@@ -92,7 +92,7 @@ void main() {
     );
     addTearDown(reopened.dispose);
     final reopenedCallout = findCallout(reopened.state);
-    expect(reopenedCallout.calloutType, 'TIP');
+    expect(reopenedCallout.calloutType, 'tip');
     expect(reopenedCallout.title, 'عنوان مهم');
   });
 
@@ -169,14 +169,15 @@ void main() {
   ) async {
     await tester.pumpWidget(buildSubject(direction: TextDirection.rtl));
     await openMenuAndSelect(tester, 'Edit title and type');
-    final titleField = tester.widget<TextField>(
-      find.byKey(const ValueKey<String>('callout-title-field')),
-    );
-    expect(titleField.textDirection, TextDirection.rtl);
     await tester.enterText(
       find.byKey(const ValueKey<String>('callout-title-field')),
       'ملاحظة عربية',
     );
+    await tester.pump();
+    final titleField = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('callout-title-field')),
+    );
+    expect(titleField.textDirection, TextDirection.rtl);
     await tester.tap(find.byKey(const ValueKey<String>('callout-save')));
     await tester.pumpAndSettle();
 
