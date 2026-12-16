@@ -4,7 +4,7 @@ import '../../editor/note_markdown_document_controller.dart';
 import '../../note_markdown_engine.dart';
 import '../../note_markdown_renderer.dart';
 import '../../note_markdown_ast.dart';
-import '../../utils/note_text_direction.dart';
+import '../../../utils/note_text_direction.dart';
 import 'note_markdown_callout_controller.dart';
 import 'note_markdown_callout_model.dart';
 import 'note_markdown_callout_parser.dart';
@@ -236,7 +236,7 @@ class _NoteMarkdownEditableCalloutState
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   key: const ValueKey<String>('callout-type-field'),
-                  value: _selectedType,
+                  initialValue: _selectedType,
                   decoration: const InputDecoration(
                     labelText: 'Callout type',
                     border: OutlineInputBorder(),
