@@ -111,6 +111,34 @@ void main() {
       );
     });
 
+    test('preserves unedited title whitespace during body and type edits', () {
+      documentController.reset(
+        '> [!WARNING]   Review this  \n'
+        '> Existing body',
+      );
+      final model = NoteMarkdownCalloutParser.parse(
+        state: documentController.state,
+        node: findCallout(),
+      );
+
+      expect(
+        NoteMarkdownCalloutSerializer.serialize(
+          model,
+          body: 'Updated body',
+        ),
+        '> [!WARNING]   Review this  \n'
+        '> Updated body',
+      );
+      expect(
+        NoteMarkdownCalloutSerializer.serialize(
+          model,
+          calloutType: 'TIP',
+        ),
+        '> [!TIP]   Review this  \n'
+        '> Existing body',
+      );
+    });
+
     test('handles empty body and a previously title-less callout', () {
       documentController.reset('> [!NOTE]\n> Existing body');
       var model = NoteMarkdownCalloutParser.parse(
