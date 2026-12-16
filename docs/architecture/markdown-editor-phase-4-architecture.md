@@ -5,7 +5,7 @@
 - **Audited code revision:** `0c099c33080a979277e7554191e1ba4bbc2cf388` (the code revision recorded by the Phase 3 ADR's automated-validation record and confirmed as the code baseline for this documentation change).
 - **Historical Phase 1 audit revision:** `1045f43a9c00964ef057931d6b7481eb07f48bc1` (retained here as the reference used by the Phase 1 implementation-audit document; it is not presented as the current Phase 4 code baseline).
 - **Scope:** Read-only inspection of the existing Markdown editor architecture and definition of contracts required before interactive Markdown feature work.
-- **Related records:** `markdown-editor-phase-1-baseline.md`, `markdown-editor-phase-1-implementation-audit.md`, `markdown-editor-phase-2-adr.md`, `markdown-editor-phase-3-adr.md`, and `markdown-editor-android-ime-device-checklist.md`.
+- **Related records:** `markdown-editor-phase-1-baseline.md`, `markdown-editor-phase-1-implementation-audit.md`, `markdown-editor-phase-2-adr.md`, `markdown-editor-phase-3-adr.md`, `markdown-editor-android-ime-device-checklist.md`, and `markdown-editor-phase-4-code-block-audit.md`.
 - **Change boundary:** This package documents the current system and future contracts. It does not change application behavior, create an editor, or implement Package 0.2.
 
 > This document distinguishes **implemented and inspected behavior**, **documented decisions**, and **not-yet-established behavior**. A widget that renders a Markdown construct is not evidence that the construct has an interactive source-editing implementation.
@@ -173,7 +173,7 @@ The following are gaps between the current foundation and the Phase 4 goal; they
 | Callouts | Callout AST and read-only styled/collapsible renderer exist | Source-backed editing of callout type/title/body and structural delimiters; safe handling of malformed/unknown callout forms |
 | Math / LaTeX | Math block/inline AST and read-only rendering with fallback exist | Source-range-backed math editing, delimiter preservation, parse/render error handling, and source-based history |
 | Mermaid | Mermaid AST, conservative safety predicate, diagnostic, and safe-preview fallback exist | Dedicated source editor and explicit policy for preview/renderer lifecycle, unsafe input, parse failures, and dependency/renderer isolation |
-| Code blocks | Code-block AST and selectable read-only rendering exist | Language/fence/source mapping, editable code interaction, fence-preserving serialization, and selection behavior |
+| Code blocks | Code-block AST and selectable read-only rendering exist | Language/fence/source mapping, editable code interaction, fence-preserving serialization, and selection behavior. See the focused [Code Block architecture audit](markdown-editor-phase-4-code-block-audit.md). |
 | Cross-element behavior | One document and one transaction/history path exist | Integration tests for overlapping selections, nested structures, adjacent elements, multi-element edits, stale sessions, undo/redo, and save/reopen fidelity |
 
 ## 4. Data Flow Contract
@@ -518,7 +518,7 @@ Parser/engine/controller changes are shared critical paths. Parallel work must n
 - No broadening of external URI schemes or Mermaid execution capabilities without security review.
 - No automatic heading-slug behavior assumed until explicitly specified and tested.
 - No viewport virtualization, lazy rendering, cache redesign, or performance architecture from Phase 5 unless a measured Phase 4 blocker makes it a prerequisite.
-- The physical Android IME gate remains separate: the Phase 3 ADR states it is not yet verified on a physical device. Automated/widget validation does not close it.
+- The Phase 3 ADR's statement that physical-device verification was pending is historical and is superseded by the user's confirmation that Phase 3 was tested on a physical phone. This is user-reported verification, not a claim derived from CI. Do not reopen Phase 3 solely because the ADR has not yet been updated. Keep the device checklist as repeatable regression guidance; record device/OS details only when supplied.
 
 ## 14. Package 0.1 Acceptance Checklist
 
@@ -532,6 +532,7 @@ Package 0.1 is complete when all of the following are true:
 - [x] Link/navigation and Mermaid security constraints are documented, including known gaps.
 - [x] Testing requirements are defined for the shared core, each feature, and cross-element integration.
 - [x] Expected change areas are listed without claiming proposed paths already exist.
+- [x] Code Block AST/parser/renderer/live-editor/test coverage has a focused audit and 6.1/6.2 source-preserving contracts.
 - [x] Package dependencies and implementation order are recorded.
 - [x] No application behavior or implementation code is changed by Package 0.1.
 
