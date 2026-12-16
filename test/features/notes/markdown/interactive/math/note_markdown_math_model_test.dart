@@ -38,7 +38,7 @@ void main() {
       expect(model, isNotNull);
       expect(model!.latexSource, 'x^2');
       expect(model.delimiterType, NoteMarkdownMathDelimiterType.inlineDollar);
-      expect(model.replaceLatex(source, 'x^3'), r'Before $x^3$ after');
+      expect(model.replaceLatex(source, 'x^3', revision: 7), r'Before $x^3$ after');
       expect(model.delimiterRanges, hasLength(2));
     });
 
@@ -56,7 +56,7 @@ void main() {
       expect(model!.delimiterType, NoteMarkdownMathDelimiterType.displayDollar);
       expect(model.latexSource, '\\frac{a}{b}');
       expect(
-        model.replaceLatex(source, 'x+y'),
+        model.replaceLatex(source, 'x+y', revision: 2),
         'Top\n\n\$\$\nx+y\n\$\$\n\nBottom',
       );
     });
@@ -76,7 +76,7 @@ void main() {
       expect(model!.delimiterType, NoteMarkdownMathDelimiterType.fenced);
       expect(model.language, 'latex');
       expect(
-        model.replaceLatex(source, 'x^3'),
+        model.replaceLatex(source, 'x^3', revision: 1),
         '$fence' 'latex\nx^3\n$fence',
       );
     });
