@@ -801,6 +801,8 @@ Validation
 
 # 10. المسؤولية السادسة — Interactive Code Blocks
 
+مرجع التدقيق والعقود المعمارية للحزمة 0.1: [Markdown Editor Phase 4 Code Block Audit](docs/architecture/markdown-editor-phase-4-code-block-audit.md). يحدد المرجع حدود AST وSource Mapping وSerializer والتكامل مع Live Editor، ولا ينفذ المسؤوليتين 6.1 أو 6.2.
+
 ## 6.1 — Code Block Source Mapping & Editor
 
 ### الهدف
@@ -973,7 +975,7 @@ interactive/code/
 - الكتابة داخل الخلايا وCallouts وCode Blocks.
 - Composing Range والمحافظة على المؤشر.
 
-يجب تنفيذ اختبار Android IME فعليًا على جهاز أو محاكي، وليس الاكتفاء باختبارات Widget. هذا الاختبار مهم أيضًا لإغلاق فجوة التحقق المتبقية من المرحلة الثالثة.
+يجب تنفيذ اختبارات Android IME الفعلية على جهاز أو محاكي ضمن تحقق المرحلة الرابعة، وليس الاكتفاء باختبارات Widget. المرحلة الثالثة لا تُعد مفتوحة بسبب هذه العبارة؛ فقد أكد المستخدم أنه اختبرها على هاتف فعلي. يجب توثيق نتائج اختبارات المرحلة الرابعة الجديدة بصورة مستقلة.
 
 ### شروط القبول النهائية
 
