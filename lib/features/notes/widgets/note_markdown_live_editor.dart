@@ -6,6 +6,7 @@ import '../markdown/editor/note_markdown_document_controller.dart';
 import '../markdown/interactive/tables/note_markdown_editable_table.dart';
 import '../markdown/interactive/tables/note_markdown_table_controller.dart';
 import '../markdown/interactive/tables/note_markdown_table_parser.dart';
+import '../markdown/interactive/callouts/note_markdown_editable_callout.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../utils/note_text_direction.dart';
 import '../markdown/editor/note_markdown_decorations.dart';
@@ -245,6 +246,38 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     );
   }
 
+  List<Widget> _interactiveCallouts() {
+    final document = widget.document;
+    final documentController = widget.documentController;
+    if (document == null ||
+        documentController == null ||
+        document.source != widget.source) {
+      return const [];
+    }
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.callout) {
+          nodes.add(node);
+          collect(node.children);
+        } else {
+          collect(node.children);
+        }
+      }
+    }
+
+    collect(document.blocks);
+    return [
+      for (final node in nodes)
+        NoteMarkdownEditableCallout(
+          key: ValueKey<String>('interactive-callout-${node.range.start}'),
+          node: node,
+          documentController: documentController,
+          onDocumentChanged: widget.onDocumentChanged,
+        ),
+    ];
+  }
+
   List<Widget> _interactiveTables() {
     final document = widget.document;
     final tableController = _tableController;
@@ -290,7 +323,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     padding: const EdgeInsets.only(top: 10, bottom: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [..._interactiveTables(), _editor(context)],
+      children: [..._interactiveCallouts(), ..._interactiveTables(), _editor(context)],
     ),
   );
 
