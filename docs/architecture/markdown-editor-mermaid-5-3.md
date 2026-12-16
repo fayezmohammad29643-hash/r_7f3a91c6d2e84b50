@@ -24,6 +24,20 @@ Implementation scope for hardening the Mermaid editor/preview path after Package
 - Parser diagnostics remain content-free; unsafe input is not passed to the Mermaid parser or renderer.
 - No database schema, Supabase policy, or persistence behavior is changed.
 
+## CRLF source-map hardening
+
+The semantic Markdown parser and the source-span parser must consume the same
+newline-normalized input. The prepared-source adapter now normalizes CRLF and
+lone CR to LF once, while composing a UTF-16 boundary map back to the untouched
+canonical source. Source ranges therefore continue to slice the exact original
+Markdown, including CRLF pairs, and are not estimated from normalized text.
+This fixes fenced Mermaid block discovery with CRLF documents without changing
+the persisted source or its line-ending convention.
+
+The CRLF/four-character-fence widget regression is an acceptance test for the
+full path: AST discovery, revision-bound model creation, transient edit,
+validated commit, and shared undo/redo.
+
 ## Renderer recovery
 
 MermaidView is configured not to retain a last-good scene after a render failure. This is intentional for source editing: showing an old diagram beside a changed source can misrepresent the current draft. The renderer errorBuilder therefore presents the exact source as selectable text. Successful rendering continues to use the installed Mermaid dependency and the existing fail-closed validator.

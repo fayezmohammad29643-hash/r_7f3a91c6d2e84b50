@@ -3051,7 +3051,48 @@ class NoteMarkdownEngine {
 }
 
 class _PreparedMarkdown {
-  _PreparedMarkdown({
+  factory _PreparedMarkdown({
+    required String text,
+    required List<int> offsetMap,
+    required Map<String, _SpecialBlock> specialBlocks,
+    int baseOffset = 0,
+  }) {
+    if (offsetMap.length != text.length + 1) {
+      throw StateError('Markdown parser source map has an invalid length.');
+    }
+
+    // Both Markdown parsers report offsets against LF-normalized input.
+    // Normalize CRLF (and lone CR) before parsing while retaining a boundary
+    // map back to the exact original source. Otherwise every source span
+    // after a CRLF pair drifts by one UTF-16 unit and fenced block mapping can
+    // fail closed even though the Markdown itself is valid.
+    final normalizedText = StringBuffer();
+    final normalizedOffsets = <int>[];
+    var index = 0;
+    while (index < text.length) {
+      normalizedOffsets.add(offsetMap[index]);
+      final unit = text.codeUnitAt(index);
+      if (unit == 13) {
+        normalizedText.write('\n');
+        index += index + 1 < text.length && text.codeUnitAt(index + 1) == 10
+            ? 2
+            : 1;
+      } else {
+        normalizedText.write(text[index]);
+        index++;
+      }
+    }
+    normalizedOffsets.add(offsetMap[text.length]);
+
+    return _PreparedMarkdown._(
+      text: normalizedText.toString(),
+      offsetMap: normalizedOffsets,
+      specialBlocks: specialBlocks,
+      baseOffset: baseOffset,
+    );
+  }
+
+  const _PreparedMarkdown._({
     required this.text,
     required this.offsetMap,
     required this.specialBlocks,
