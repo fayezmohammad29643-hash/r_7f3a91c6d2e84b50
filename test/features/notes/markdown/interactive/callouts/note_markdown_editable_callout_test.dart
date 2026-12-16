@@ -32,25 +32,24 @@ void main() {
     return node;
   }
 
-  Widget buildSubject({
-    TextDirection direction = TextDirection.ltr,
-  }) => MaterialApp(
-    home: Directionality(
-      textDirection: direction,
-      child: Scaffold(
-        body: ListenableBuilder(
-          listenable: documentController,
-          builder: (context, _) => SingleChildScrollView(
-            child: NoteMarkdownEditableCallout(
-              key: const ValueKey<String>('callout-editor'),
-              node: findCallout(documentController.state),
-              documentController: documentController,
+  Widget buildSubject({TextDirection direction = TextDirection.ltr}) =>
+      MaterialApp(
+        home: Directionality(
+          textDirection: direction,
+          child: Scaffold(
+            body: ListenableBuilder(
+              listenable: documentController,
+              builder: (context, _) => SingleChildScrollView(
+                child: NoteMarkdownEditableCallout(
+                  key: const ValueKey<String>('callout-editor'),
+                  node: findCallout(documentController.state),
+                  documentController: documentController,
+                ),
+              ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 
   Future<void> openMenuAndSelect(WidgetTester tester, String item) async {
     await tester.tap(find.byKey(const ValueKey<String>('callout-edit-menu')));
