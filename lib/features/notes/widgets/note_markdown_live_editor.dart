@@ -147,7 +147,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   }
 
   void _editingValueChanged() {
-    if (_synchronizing) return;
+    if (_synchronizing || _controller.value == _displayValue()) return;
     final projection = _projection;
     final nextSourceValue = projection == null
         ? _controller.value
