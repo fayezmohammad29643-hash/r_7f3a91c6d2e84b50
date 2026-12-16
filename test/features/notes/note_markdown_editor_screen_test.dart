@@ -142,6 +142,14 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey<String>('callout-save')));
         await tester.pumpAndSettle();
+        final dynamic liveEditorController = tester
+            .widget<TextField>(
+              find.byKey(
+                const ValueKey<String>('note-markdown-content-field'),
+              ),
+            )
+            .controller;
+        expect(liveEditorController.projection.source, expected);
         await tester.pump(const Duration(milliseconds: 700));
         for (var attempt = 0; attempt < 8; attempt++) {
           await tester.pump();
