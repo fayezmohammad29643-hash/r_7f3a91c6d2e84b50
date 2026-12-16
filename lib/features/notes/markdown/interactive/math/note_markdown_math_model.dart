@@ -118,8 +118,11 @@ class NoteMarkdownMathModel {
       );
     }
 
+    final tick = String.fromCharCode(96);
     final opening = RegExp(
-      r'^ {0,3}([\x60]{3,}|~{3,})[ \t]*(math|latex|tex|katex)\b[^\r\n]*$',
+      r'^ {0,3}(' +
+          RegExp.escape(tick) +
+          r'{3,}|~{3,})[ \t]*(math|latex|tex|katex)\b[^\r\n]*$',
       caseSensitive: false,
     ).firstMatch(lines.first.text);
     if (opening == null) return null;
@@ -171,8 +174,13 @@ class NoteMarkdownMathModel {
   }
 
   /// Replaces only the TeX body, leaving the original delimiters untouched.
-  String replaceLatex(String source, String replacement) {
-    if (sourceRange.end > source.length ||
+  String replaceLatex(
+    String source,
+    String replacement, {
+    required int revision,
+  }) {
+    if (revision != this.revision ||
+        sourceRange.end > source.length ||
         source.substring(sourceRange.start, sourceRange.end) !=
             originalSource ||
         contentRange.start < sourceRange.start ||
