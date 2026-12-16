@@ -167,3 +167,14 @@ These results establish automated repository validation for the recorded commit.
 This package updates the architecture decision record to match the implemented production behavior and the evidence available at the time of the ADR. It records the progression from the test-only prototype, through the source-backed single-field foundation, to the current single-field Live Preview projection. It also distinguishes automated validation, observational performance measurements, and the physical Android validation status as it stood at that time.
 
 Package 5 is complete when this ADR is committed, the repository's full validation workflow passes on the new commit, and PR #3 remains open as Draft. This documentation update does not waive the separate physical-device acceptance gate described in Section 6.
+
+## 8. Post-ADR physical-device status update
+
+**Current project status: user-reported complete.**
+
+On 2026-12-16, the project owner explicitly confirmed that Phase 3 was tested on a physical phone. This supersedes the earlier “NOT YET VERIFIED ON A PHYSICAL DEVICE” status as the current project status; that statement remains a historical record of the evidence available when this ADR was written.
+
+This documentation update does not claim that the assistant independently repeated the phone test. The device model, Android/API version, keyboard/version, tested build, and individual checklist outcomes were not supplied in this conversation. They should be added to the device checklist if the owner wants a reproducible device record.
+
+Phase 3 must not be reopened solely because the original ADR contains its historical pending status. The Android IME checklist remains useful as regression guidance for later phases, and any new Phase 4 device validation must be recorded separately.
+
