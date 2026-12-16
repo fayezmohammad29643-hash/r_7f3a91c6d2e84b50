@@ -31,7 +31,17 @@ abstract final class NoteMarkdownCalloutSerializer {
     final separator = nextTitle.isEmpty
         ? ''
         : (model.titleSeparator.isEmpty ? ' ' : model.titleSeparator);
-    final header = '${model.headerPrefix}[!$nextType]$fold$separator$nextTitle';
+    // The parsed display title is trimmed, but the original source may contain
+    // intentional leading/trailing title whitespace. Preserve it whenever the
+    // title itself was not edited (for example, during a body-only update).
+    final titleSource = title == null || nextTitle == model.title
+        ? model.rawSource.substring(
+            model.titleRange.start - model.sourceRange.start,
+            model.titleRange.end - model.sourceRange.start,
+          )
+        : nextTitle;
+    final header =
+        '${model.headerPrefix}[!$nextType]$fold$separator$titleSource';
     final bodySource = body == null || nextBody == model.body
         ? model.bodyRaw
         : _serializeBody(model, nextBody);
