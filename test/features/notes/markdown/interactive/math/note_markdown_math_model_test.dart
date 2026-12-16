@@ -67,7 +67,9 @@ void main() {
     test('maps fenced LaTeX and preserves its original language marker', () {
       final fence = String.fromCharCode(96) * 3;
       final closingFence = fence + String.fromCharCode(96);
-      final source = '$fence' 'latex\nx^2 + y^2\n$closingFence';
+      final source =
+          '$fence'
+          'latex\nx^2 + y^2\n$closingFence';
       final document = engine.parse(source);
       final node = _findNode(document.blocks, NoteMarkdownNodeType.mathBlock);
       final model = NoteMarkdownMathModel.tryFromNode(
@@ -81,7 +83,8 @@ void main() {
       expect(model.language, 'latex');
       expect(
         model.replaceLatex(source, 'x^3', revision: 1),
-        '$fence' 'latex\nx^3\n$closingFence',
+        '$fence'
+        'latex\nx^3\n$closingFence',
       );
     });
 
