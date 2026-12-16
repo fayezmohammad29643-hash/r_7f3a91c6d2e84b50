@@ -122,18 +122,12 @@ void main() {
       );
 
       expect(
-        NoteMarkdownCalloutSerializer.serialize(
-          model,
-          body: 'Updated body',
-        ),
+        NoteMarkdownCalloutSerializer.serialize(model, body: 'Updated body'),
         '> [!WARNING]   Review this  \n'
         '> Updated body',
       );
       expect(
-        NoteMarkdownCalloutSerializer.serialize(
-          model,
-          calloutType: 'TIP',
-        ),
+        NoteMarkdownCalloutSerializer.serialize(model, calloutType: 'TIP'),
         '> [!TIP]   Review this  \n'
         '> Existing body',
       );
