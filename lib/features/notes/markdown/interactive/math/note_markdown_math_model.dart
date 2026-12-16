@@ -1,10 +1,6 @@
 import '../../note_markdown_ast.dart';
 
-enum NoteMarkdownMathDelimiterType {
-  inlineDollar,
-  displayDollar,
-  fenced,
-}
+enum NoteMarkdownMathDelimiterType { inlineDollar, displayDollar, fenced }
 
 /// Source-backed description of one parsed Math node.
 ///
@@ -92,8 +88,7 @@ class NoteMarkdownMathModel {
     }
     final closingLine = lines[closingIndex];
 
-    if (lines.first.text.trim() == r'$$' &&
-        closingLine.text.trim() == r'$$') {
+    if (lines.first.text.trim() == r'$' && closingLine.text.trim() == r'$') {
       final contentStart = lines.first.endIncludingNewline;
       final contentEnd = _contentEndBeforeClosingLine(
         source,
@@ -130,11 +125,115 @@ class NoteMarkdownMathModel {
     final language = opening.group(2)!.toLowerCase();
     final closing = closingLine.text.trim();
     final closingPattern = RegExp(
-      '^' +
-          RegExp.escape(marker[0]) +
-          '{' +
-          marker.length.toString() +
-          r',}$',
+      '^' + RegExp.escape(marker[0]) + '{' + marker.length.toString() + r',}
+    if (!closingPattern.hasMatch(closing)) return null;
+    final contentStart = lines.first.endIncludingNewline;
+    final contentEnd = _contentEndBeforeClosingLine(
+      source,
+      closingLine.start,
+      contentStart,
+    );
+    if (contentEnd < contentStart) return null;
+    final contentRange = NoteMarkdownSourceRange(contentStart, contentEnd);
+    return NoteMarkdownMathModel(
+      nodeStableId: node.stableId,
+      revision: revision,
+      sourceRange: node.range,
+      contentRange: contentRange,
+      delimiterRanges: [
+        NoteMarkdownSourceRange(lines.first.start, lines.first.end),
+        NoteMarkdownSourceRange(closingLine.start, closingLine.end),
+      ],
+      delimiterType: NoteMarkdownMathDelimiterType.fenced,
+      originalSource: original,
+      latexSource: source.substring(contentRange.start, contentRange.end),
+      language: language,
+    );
+  }
+
+  /// Checks both the document revision and the exact source slice.
+  bool isCurrent({required String source, required int revision}) {
+    if (revision != this.revision ||
+        sourceRange.end > source.length ||
+        sourceRange.start < 0) {
+      return false;
+    }
+    return source.substring(sourceRange.start, sourceRange.end) ==
+        originalSource;
+  }
+
+  /// Replaces only the TeX body, leaving the original delimiters untouched.
+  String replaceLatex(
+    String source,
+    String replacement, {
+    required int revision,
+  }) {
+    if (revision != this.revision ||
+        sourceRange.end > source.length ||
+        source.substring(sourceRange.start, sourceRange.end) !=
+            originalSource ||
+        contentRange.start < sourceRange.start ||
+        contentRange.end > sourceRange.end) {
+      throw StateError('The Math source range is stale or no longer valid.');
+    }
+    return source.replaceRange(
+      contentRange.start,
+      contentRange.end,
+      replacement,
+    );
+  }
+}
+
+class _MathSourceLine {
+  const _MathSourceLine({
+    required this.start,
+    required this.endIncludingNewline,
+    required this.text,
+  });
+
+  final int start;
+  final int endIncludingNewline;
+  final String text;
+}
+
+List<_MathSourceLine> _sourceLines(String source, int absoluteStart) {
+  final result = <_MathSourceLine>[];
+  var lineStart = 0;
+  while (lineStart <= source.length) {
+    final newline = source.indexOf('\n', lineStart);
+    final lineEnd = newline < 0 ? source.length : newline;
+    final textEnd = lineEnd > lineStart && source.codeUnitAt(lineEnd - 1) == 13
+        ? lineEnd - 1
+        : lineEnd;
+    result.add(
+      _MathSourceLine(
+        start: absoluteStart + lineStart,
+        endIncludingNewline:
+            absoluteStart + (newline < 0 ? source.length : newline + 1),
+        text: source.substring(lineStart, textEnd),
+      ),
+    );
+    if (newline < 0) break;
+    lineStart = newline + 1;
+  }
+  return result;
+}
+
+int _contentEndBeforeClosingLine(
+  String source,
+  int closingLineStart,
+  int contentStart,
+) {
+  var end = closingLineStart;
+  if (end > contentStart && source.codeUnitAt(end - 1) == 10) {
+    end--;
+    if (end > contentStart && source.codeUnitAt(end - 1) == 13) end--;
+  } else if (end > contentStart && source.codeUnitAt(end - 1) == 13) {
+    end--;
+  }
+  return end;
+}
+,
     );
     if (!closingPattern.hasMatch(closing)) return null;
     final contentStart = lines.first.endIncludingNewline;
