@@ -195,6 +195,8 @@ class _MathSourceLine {
   final int start;
   final int endIncludingNewline;
   final String text;
+
+  int get end => start + text.length;
 }
 
 List<_MathSourceLine> _sourceLines(String source, int absoluteStart) {
