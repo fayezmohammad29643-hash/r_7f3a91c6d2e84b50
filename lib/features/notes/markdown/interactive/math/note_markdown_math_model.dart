@@ -129,12 +129,14 @@ class NoteMarkdownMathModel {
     final marker = opening.group(1)!;
     final language = opening.group(2)!.toLowerCase();
     final closing = closingLine.text.trim();
-    final expectedFence = List.filled(marker.length, marker[0]).join();
-    if (closing.length < marker.length ||
-        !closing.startsWith(expectedFence) ||
-        closing.substring(marker.length).trim().isNotEmpty) {
-      return null;
-    }
+    final closingPattern = RegExp(
+      '^' +
+          RegExp.escape(marker[0]) +
+          '{' +
+          marker.length.toString() +
+          r',}$',
+    );
+    if (!closingPattern.hasMatch(closing)) return null;
     final contentStart = lines.first.endIncludingNewline;
     final contentEnd = _contentEndBeforeClosingLine(
       source,
