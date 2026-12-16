@@ -1,4 +1,5 @@
-import 'package:flutter_math_fork/flutter_math.dart' show ParseException, TexParserSettings;
+import 'package:flutter_math_fork/flutter_math.dart'
+    show ParseException, TexParserSettings;
 import 'package:flutter_math_fork/tex.dart' show TexParser;
 
 import 'note_markdown_math_diagnostic.dart';
