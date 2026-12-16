@@ -50,25 +50,26 @@ void main() {
     testWidgets(
       'cancel discards the draft without changing source or history',
       (tester) async {
-      final controller = NoteMarkdownDocumentController(
-        source: r'Value: $x^2$',
-      );
-      addTearDown(controller.dispose);
-      final model = _modelFor(controller);
-      await tester.pumpWidget(_host(controller, model));
+        final controller = NoteMarkdownDocumentController(
+          source: r'Value: $x^2$',
+        );
+        addTearDown(controller.dispose);
+        final model = _modelFor(controller);
+        await tester.pumpWidget(_host(controller, model));
 
-      await tester.tap(find.text('تحرير'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'x^3');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('إلغاء'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('تحرير'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'x^3');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('إلغاء'));
+        await tester.pumpAndSettle();
 
-      expect(controller.state.source, r'Value: $x^2$');
-      expect(controller.undoDepth, 0);
-      expect(controller.redoDepth, 0);
-      expect(find.text('تحرير'), findsOneWidget);
-    });
+        expect(controller.state.source, r'Value: $x^2$');
+        expect(controller.undoDepth, 0);
+        expect(controller.redoDepth, 0);
+        expect(find.text('تحرير'), findsOneWidget);
+      },
+    );
 
     testWidgets('commit applies one revision-checked interactive transaction', (
       tester,
