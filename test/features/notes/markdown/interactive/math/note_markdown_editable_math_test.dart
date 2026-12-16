@@ -47,9 +47,9 @@ Widget _host(
 
 void main() {
   group('NoteMarkdownEditableMath', () {
-    testWidgets('cancel discards the draft without changing source or history', (
-      tester,
-    ) async {
+    testWidgets(
+      'cancel discards the draft without changing source or history',
+      (tester) async {
       final controller = NoteMarkdownDocumentController(
         source: r'Value: $x^2$',
       );
@@ -128,10 +128,7 @@ void main() {
 
       expect(controller.state.source, r'Value: $x^2$!');
       expect(controller.undoDepth, 1);
-      expect(
-        find.textContaining('تغير المستند أثناء التحرير'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('تغير المستند أثناء التحرير'), findsOneWidget);
     });
   });
 }
