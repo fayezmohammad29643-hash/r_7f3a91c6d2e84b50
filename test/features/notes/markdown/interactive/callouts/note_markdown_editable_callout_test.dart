@@ -81,9 +81,17 @@ void main() {
     expect(documentController.state.source, contains('> Existing body'));
     expect(documentController.state.source, endsWith('\n\nAfter'));
     expect(documentController.undoDepth, 1);
+    expect(
+      documentController.state.selection,
+      TextSelection.collapsed(offset: documentController.state.source.length),
+    );
 
     expect(documentController.undo(), isTrue);
     expect(documentController.state.source, initialSource);
+    expect(
+      documentController.state.selection,
+      TextSelection.collapsed(offset: initialSource.length),
+    );
     expect(documentController.redo(), isTrue);
     expect(documentController.state.source, contains('> [!TIP] عنوان مهم'));
 

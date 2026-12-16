@@ -54,12 +54,41 @@ class NoteMarkdownCalloutController {
       title: title,
       body: body,
     );
+    final targetRange = session.element.sourceRange;
+    final nextSelection =
+        selectionAfter ??
+        _mapSelection(
+          documentController.state.selection,
+          targetRange,
+          replacement.length,
+        );
     return NoteMarkdownInteractiveHelpers.commit(
       controller: documentController,
       session: session,
       replacement: replacement,
-      selectionAfter: selectionAfter,
+      selectionAfter: nextSelection,
       label: 'edit markdown callout',
+    );
+  }
+
+  static TextSelection _mapSelection(
+    TextSelection selection,
+    NoteMarkdownSourceRange range,
+    int replacementLength,
+  ) {
+    final delta = replacementLength - (range.end - range.start);
+
+    int mapOffset(int offset) {
+      if (offset <= range.start) return offset;
+      if (offset >= range.end) return offset + delta;
+      return range.start + replacementLength;
+    }
+
+    return TextSelection(
+      baseOffset: mapOffset(selection.baseOffset),
+      extentOffset: mapOffset(selection.extentOffset),
+      affinity: selection.affinity,
+      isDirectional: selection.isDirectional,
     );
   }
 
