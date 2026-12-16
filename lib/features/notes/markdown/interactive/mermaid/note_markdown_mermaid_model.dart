@@ -40,7 +40,7 @@ class NoteMarkdownMermaidModel {
     final marker = opening.group(1)!;
     final language = opening.group(2)!.toLowerCase();
     if (!_languages.contains(language)) return null;
-    final close = RegExp('^ {0,3}' + RegExp.escape(marker[0]) + '{' + marker.length.toString() + r',}[ \\t]*$');
+    final close = RegExp('^ {0,3}' + RegExp.escape(marker[0]) + '{' + marker.length.toString() + r',}[ \t]*$');
     var closingIndex = lines.length - 1;
     while (closingIndex > 0 && lines[closingIndex].text.trim().isEmpty) closingIndex--;
     if (!close.hasMatch(lines[closingIndex].text)) return null;
