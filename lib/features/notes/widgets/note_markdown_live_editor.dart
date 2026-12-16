@@ -7,6 +7,8 @@ import '../markdown/interactive/tables/note_markdown_editable_table.dart';
 import '../markdown/interactive/tables/note_markdown_table_controller.dart';
 import '../markdown/interactive/tables/note_markdown_table_parser.dart';
 import '../markdown/interactive/callouts/note_markdown_editable_callout.dart';
+import '../markdown/interactive/math/note_markdown_math_model.dart';
+import '../markdown/interactive/math/note_markdown_editable_math.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../utils/note_text_direction.dart';
 import '../markdown/editor/note_markdown_decorations.dart';
@@ -318,6 +320,48 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     return widgets;
   }
 
+  List<Widget> _interactiveMath() {
+    final document = widget.document;
+    final documentController = widget.documentController;
+    if (document == null ||
+        documentController == null ||
+        document.source != widget.source) {
+      return const [];
+    }
+
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.inlineMath ||
+            node.type == NoteMarkdownNodeType.mathBlock) {
+          nodes.add(node);
+        }
+        collect(node.children);
+      }
+    }
+
+    collect(document.blocks);
+    final revision = documentController.state.revision;
+    final widgets = <Widget>[];
+    for (final node in nodes) {
+      final model = NoteMarkdownMathModel.tryFromNode(
+        source: document.source,
+        revision: revision,
+        node: node,
+      );
+      if (model == null) continue;
+      widgets.add(
+        NoteMarkdownEditableMath(
+          key: ValueKey<String>('interactive-math-${node.stableId}-$revision'),
+          model: model,
+          documentController: documentController,
+          onDocumentChanged: widget.onDocumentChanged,
+        ),
+      );
+    }
+    return widgets;
+  }
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.only(top: 10, bottom: 24),
@@ -326,6 +370,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       children: [
         ..._interactiveCallouts(),
         ..._interactiveTables(),
+        ..._interactiveMath(),
         _editor(context),
       ],
     ),
