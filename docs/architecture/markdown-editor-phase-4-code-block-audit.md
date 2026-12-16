@@ -2,6 +2,7 @@
 
 - **Package:** 0.1 — Architecture Audit & Contracts (Code Blocks addendum).
 - **Audited branch:** work/phase-1-markdown-editor-foundation-20261212.
+- **Audited code revision:** cb69d152b81ee168bd6c5f1ea93813c610ab8497 (the branch head before the documentation-only Package 0.1 commits).
 - **Scope:** Read-only audit of the existing Code Block AST, source metadata, renderer, unified live-editing surface, shared interactive transaction core, and current tests. This document defines the implementation contract for Responsibilities 6.1 and 6.2; it does not implement either responsibility.
 - **Canonical source:** The Markdown string owned by NoteMarkdownDocumentController. No code-specific source store, AST, history, or persistence model is permitted.
 - **Parent document:** markdown-editor-phase-4-architecture.md.
