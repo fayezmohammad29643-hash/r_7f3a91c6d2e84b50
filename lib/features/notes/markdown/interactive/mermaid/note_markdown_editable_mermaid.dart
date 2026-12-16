@@ -37,10 +37,12 @@ class _NoteMarkdownEditableMermaidState extends State<NoteMarkdownEditableMermai
   void _commit() {
     if (!_validation.isValid || !_current || _committed) return;
     final c = widget.documentController; final s = c.state; final draft = _draft.text;
+    final originalBody = s.source.substring(widget.model.contentRange.start, widget.model.contentRange.end);
+    final replacement = originalBody.endsWith('\n') && !draft.endsWith('\n') ? '$draft\n' : draft;
     try {
-      widget.model.replaceSource(s.source, draft, revision: s.revision);
-      c.apply(NoteEditTransaction(from: widget.model.contentRange.start, to: widget.model.contentRange.end, insert: draft,
-        selectionAfter: TextSelection.collapsed(offset: widget.model.contentRange.start + draft.length),
+      widget.model.replaceSource(s.source, replacement, revision: s.revision);
+      c.apply(NoteEditTransaction(from: widget.model.contentRange.start, to: widget.model.contentRange.end, insert: replacement,
+        selectionAfter: TextSelection.collapsed(offset: widget.model.contentRange.start + replacement.length),
         composingRangeAfter: TextRange.empty, origin: NoteEditOrigin.interactive,
         expectedRevision: widget.model.revision, label: 'edit-mermaid'));
       _committed = true;
