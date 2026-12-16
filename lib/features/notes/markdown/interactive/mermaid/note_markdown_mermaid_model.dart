@@ -48,7 +48,9 @@ class NoteMarkdownMermaidModel {
     final end = range.start + lines[closingIndex].start;
     if (end < start) return null;
     final body = source.substring(start, end);
-    final normalizedBody = body.replaceAll('\\r\\n', '\\n').replaceFirst(RegExp(r'\\n
+    final normalizedBody = body.replaceAll('\r\n', '\n').replaceFirst(RegExp(r'\n$'), '');
+    final normalizedText = node.text.replaceAll('\r\n', '\n').replaceFirst(RegExp(r'\n$'), '');
+    if (normalizedBody != normalizedText) return null;
     return NoteMarkdownMermaidModel(nodeStableId: node.stableId, revision: revision,
       sourceRange: range, contentRange: NoteMarkdownSourceRange(start, end),
       sourceSnapshot: original, originalSource: original,
@@ -64,19 +66,21 @@ class NoteMarkdownMermaidModel {
   }
 
   /// Keeps the original block's line-ending convention and closing-fence line.
+  /// Retains the source block's line-ending convention and closing-fence line.
   String normalizeReplacement(String replacement) {
     final originalBody = originalSource.substring(
       contentRange.start - sourceRange.start,
       contentRange.end - sourceRange.start,
     );
-    final lineEnding = originalBody.contains('\\r\\n') ? '\\r\\n' : '\\n';
-    var result = replacement.replaceAll('\\r\\n', '\\n').replaceAll('\\r', '\\n');
-    if (lineEnding == '\\r\\n') result = result.replaceAll('\\n', '\\r\\n');
+    final lineEnding = originalBody.contains('\r\n') ? '\r\n' : '\n';
+    var result = replacement.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    if (lineEnding == '\r\n') result = result.replaceAll('\n', '\r\n');
     if (originalBody.endsWith(lineEnding) && !result.endsWith(lineEnding)) {
       result += lineEnding;
     }
     return result;
   }
+
 
   String replaceSource(String source, String replacement, {required int revision}) {
     if (!isCurrent(source: source, revision: revision)) {
