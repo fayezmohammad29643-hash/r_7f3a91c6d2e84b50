@@ -49,10 +49,8 @@ abstract final class NoteMarkdownCalloutParser {
     final typeStart =
         header.start + match.group(1)!.length + match.group(2)!.length;
     final typeEnd = typeStart + type.length;
-    final titleStart = typeEnd +
-        match.group(4)!.length +
-        fold.length +
-        separator.length;
+    final titleStart =
+        typeEnd + match.group(4)!.length + fold.length + separator.length;
     final titleEnd = titleStart + rawTitle.length;
 
     final lines = physicalLines.skip(1).toList();
