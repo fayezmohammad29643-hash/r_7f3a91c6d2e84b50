@@ -12,7 +12,8 @@ void main() {
 
     setUp(() {
       documentController = NoteMarkdownDocumentController(
-        source: 'Before\n\n> [!WARNING]- Review this\n'
+        source:
+            'Before\n\n> [!WARNING]- Review this\n'
             '> First **bold** line\n'
             '> Second line with inline code\n\n'
             'After',
@@ -72,22 +73,25 @@ void main() {
       );
     });
 
-    test('preserves original syntax and Markdown body when only title changes', () {
-      final model = NoteMarkdownCalloutParser.parse(
-        state: documentController.state,
-        node: findCallout(),
-      );
+    test(
+      'preserves original syntax and Markdown body when only title changes',
+      () {
+        final model = NoteMarkdownCalloutParser.parse(
+          state: documentController.state,
+          node: findCallout(),
+        );
 
-      expect(
-        NoteMarkdownCalloutSerializer.serialize(
-          model,
-          title: 'Updated title',
-        ),
-        '> [!WARNING]- Updated title\n'
-        '> First **bold** line\n'
-        '> Second line with inline code',
-      );
-    });
+        expect(
+          NoteMarkdownCalloutSerializer.serialize(
+            model,
+            title: 'Updated title',
+          ),
+          '> [!WARNING]- Updated title\n'
+          '> First **bold** line\n'
+          '> Second line with inline code',
+        );
+      },
+    );
 
     test('preserves callout type and fold marker when only body changes', () {
       final model = NoteMarkdownCalloutParser.parse(
@@ -126,10 +130,7 @@ void main() {
       );
 
       expect(
-        NoteMarkdownCalloutSerializer.serialize(
-          model,
-          title: 'New title',
-        ),
+        NoteMarkdownCalloutSerializer.serialize(model, title: 'New title'),
         '> [!TIP] New title\n> Body',
       );
     });
@@ -149,10 +150,7 @@ void main() {
       );
 
       expect(model.calloutType, 'FUTURE_KIND');
-      expect(
-        NoteMarkdownCalloutSerializer.serialize(model),
-        model.rawSource,
-      );
+      expect(NoteMarkdownCalloutSerializer.serialize(model), model.rawSource);
     });
 
     test('commits updates through shared transactions and undo/redo', () {
@@ -172,10 +170,7 @@ void main() {
       expect(documentController.undo(), isTrue);
       expect(documentController.state.source, contains('Review this'));
       expect(documentController.redo(), isTrue);
-      expect(
-        documentController.state.source,
-        contains('Transactional title'),
-      );
+      expect(documentController.state.source, contains('Transactional title'));
     });
 
     test('rejects a stale callout session without changing history', () {
