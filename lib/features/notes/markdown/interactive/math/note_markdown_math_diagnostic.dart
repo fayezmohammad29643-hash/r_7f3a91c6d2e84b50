@@ -34,6 +34,5 @@ class NoteMarkdownMathDiagnostic {
   final int? line;
   final int? column;
 
-  bool get hasSourceLocation =>
-      range != null || line != null || column != null;
+  bool get hasSourceLocation => range != null || line != null || column != null;
 }
