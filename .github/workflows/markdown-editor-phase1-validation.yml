@@ -23,6 +23,8 @@ on:
       - 'test/features/notes/note_markdown_live_editor_integration_test.dart'
       - 'test/features/notes/note_transfer_service_test.dart'
       - 'pubspec.yaml'
+      - 'lib/features/main_navigation/screens/main_navigation_screen.dart'
+      - 'assets/icons/**'
       - 'docs/architecture/markdown-editor-phase-1-baseline.md'
       - 'docs/architecture/markdown-editor-phase-1-implementation-audit.md'
       - '.github/workflows/markdown-editor-phase1-validation.yml'
