@@ -31,8 +31,7 @@ abstract final class NoteMarkdownCalloutSerializer {
     final separator = nextTitle.isEmpty
         ? ''
         : (model.titleSeparator.isEmpty ? ' ' : model.titleSeparator);
-    final header =
-        '${model.headerPrefix}[!$nextType]$fold$separator$nextTitle';
+    final header = '${model.headerPrefix}[!$nextType]$fold$separator$nextTitle';
     final bodySource = body == null || nextBody == model.body
         ? model.bodyRaw
         : _serializeBody(model, nextBody);
@@ -44,10 +43,7 @@ abstract final class NoteMarkdownCalloutSerializer {
         bodySource;
   }
 
-  static String _serializeBody(
-    NoteMarkdownCalloutModel model,
-    String body,
-  ) {
+  static String _serializeBody(NoteMarkdownCalloutModel model, String body) {
     if (body.isEmpty) return '';
     final endsWithNewline = body.endsWith('\n');
     final lines = body.split('\n');
