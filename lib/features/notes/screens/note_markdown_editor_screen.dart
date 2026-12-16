@@ -422,10 +422,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _syncBodyFromDocument() {
-    if (mounted) {
-      setState(() => _saveError = null);
-      _scheduleSave();
-    }
+    if (!mounted) return;
+    if (_saveError != null) setState(() => _saveError = null);
+    _scheduleSave();
   }
 
   void _wrapSelection(String prefix, String suffix, {String placeholder = ''}) {
