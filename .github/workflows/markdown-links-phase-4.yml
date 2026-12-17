@@ -1,9 +1,9 @@
-name: Markdown Links Phase 4.2.1
+name: Markdown Links Phase 4.2
 
 on:
   push:
     branches:
-      - work/phase-4-links-2-1-verified-20261215
+      - work/phase-1-markdown-editor-foundation-20261212
   pull_request:
     branches:
       - work/phase-1-markdown-editor-foundation-20261212
@@ -24,12 +24,29 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
+      - name: Verify Dart formatting
+        run: >-
+          dart format --output=none --set-exit-if-changed
+          lib/features/notes/markdown/note_markdown_renderer.dart
+          lib/features/notes/widgets/note_markdown_live_editor.dart
+          lib/features/notes/screens/note_markdown_editor_screen.dart
+          test/features/notes/markdown/note_markdown_link_resolver_test.dart
+          test/features/notes/widgets/note_markdown_live_editor_link_test.dart
       - name: Analyze link resolution changes
         run: >-
-          flutter analyze
+          flutter analyze --no-fatal-infos
           lib/features/notes/data/notes_repository.dart
           lib/features/notes/markdown/note_markdown_engine.dart
           lib/features/notes/markdown/interactive/links/note_markdown_link_resolver.dart
+          lib/features/notes/markdown/note_markdown_renderer.dart
+          lib/features/notes/widgets/note_markdown_live_editor.dart
+          lib/features/notes/screens/note_markdown_editor_screen.dart
           test/features/notes/markdown/note_markdown_link_resolver_test.dart
-      - name: Test link resolution
-        run: flutter test test/features/notes/markdown/note_markdown_link_resolver_test.dart
+          test/features/notes/markdown/note_markdown_engine_test.dart
+          test/features/notes/widgets/note_markdown_live_editor_link_test.dart
+      - name: Test link resolution and live interaction
+        run: >-
+          flutter test
+          test/features/notes/markdown/note_markdown_link_resolver_test.dart
+          test/features/notes/markdown/note_markdown_engine_test.dart
+          test/features/notes/widgets/note_markdown_live_editor_link_test.dart

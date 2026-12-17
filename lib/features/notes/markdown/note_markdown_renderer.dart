@@ -686,14 +686,19 @@ class NoteMarkdownView extends StatelessWidget {
             openReference != null;
         return WidgetSpan(
           alignment: PlaceholderAlignment.middle,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
+          child: Semantics(
+            link: true,
+            label: node.label,
             onTap: canOpen ? () => openReference(reference) : null,
-            child: Text.rich(
-              TextSpan(children: _inlineSpans(context, node.children, stack)),
-              style: TextStyle(
-                color: canOpen ? colors.primary : colors.onSurface,
-                decoration: canOpen ? TextDecoration.underline : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: canOpen ? () => openReference(reference) : null,
+              child: Text.rich(
+                TextSpan(children: _inlineSpans(context, node.children, stack)),
+                style: TextStyle(
+                  color: canOpen ? colors.primary : colors.onSurface,
+                  decoration: canOpen ? TextDecoration.underline : null,
+                ),
               ),
             ),
           ),
@@ -702,11 +707,37 @@ class NoteMarkdownView extends StatelessWidget {
         return _imageSpan(context, node, stack);
       case NoteMarkdownNodeType.wikiLink:
         final label = node.label.isEmpty ? node.referenceId : node.label;
-        return TextSpan(
-          text: label,
-          style: TextStyle(
-            color: colors.primary,
-            decoration: TextDecoration.underline,
+        final reference = document.references
+            .cast<NoteMarkdownReference?>()
+            .firstWhere(
+              (item) =>
+                  item?.type == NoteMarkdownReferenceType.legacyWikiLink &&
+                  item?.targetId == node.referenceId &&
+                  item?.range.start == node.range.start,
+              orElse: () => null,
+            );
+        final openReference = onOpenReference;
+        final canOpen =
+            reference != null &&
+            _isOpenableReference(reference) &&
+            openReference != null;
+        return WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Semantics(
+            link: true,
+            label: label,
+            onTap: canOpen ? () => openReference(reference) : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: canOpen ? () => openReference(reference) : null,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: colors.primary,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
           ),
         );
       case NoteMarkdownNodeType.tag:

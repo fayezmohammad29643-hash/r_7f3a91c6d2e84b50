@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../markdown/note_markdown_renderer.dart';
@@ -42,6 +43,8 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
     this.attachmentBuilder,
     this.documentController,
     this.onDocumentChanged,
+    this.onOpenReference,
+    this.openLinkSemanticsLabel = 'Open Markdown link',
   });
 
   final String source;
@@ -57,6 +60,8 @@ class NoteMarkdownLiveEditor extends StatefulWidget {
   final NoteMarkdownAttachmentBuilder? attachmentBuilder;
   final NoteMarkdownDocumentController? documentController;
   final VoidCallback? onDocumentChanged;
+  final NoteMarkdownReferenceAction? onOpenReference;
+  final String openLinkSemanticsLabel;
 
   @override
   State<NoteMarkdownLiveEditor> createState() => _NoteMarkdownLiveEditorState();
@@ -213,6 +218,76 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     }
   }
 
+  NoteMarkdownReference? _referenceAtCurrentSelection() {
+    final document = widget.document;
+    if (document == null) return null;
+    final displaySelection = _controller.selection;
+    final sourceSelection =
+        _projection?.positionMap.displaySelectionToSource(displaySelection) ??
+        displaySelection;
+    if (!sourceSelection.isValid) return null;
+    final offset = sourceSelection.extentOffset;
+    NoteMarkdownReference? tappedReference;
+    var tappedNodeLength = 1 << 30;
+
+    void visit(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        NoteMarkdownReference? candidate;
+        if (node.type == NoteMarkdownNodeType.link ||
+            node.type == NoteMarkdownNodeType.image) {
+          final referenceStart = int.tryParse(
+            node.attributes['referenceRangeStart'] ?? '',
+          );
+          for (final reference in document.references) {
+            if (reference.type != NoteMarkdownReferenceType.tag &&
+                reference.range.start == referenceStart &&
+                reference.uri == node.destination) {
+              candidate = reference;
+              break;
+            }
+          }
+        } else if (node.type == NoteMarkdownNodeType.wikiLink) {
+          for (final reference in document.references) {
+            if (reference.type == NoteMarkdownReferenceType.legacyWikiLink &&
+                reference.targetId == node.referenceId &&
+                reference.range.start == node.range.start) {
+              candidate = reference;
+              break;
+            }
+          }
+        }
+
+        // Reference.range points at the destination token in source. Hit
+        // testing must use the complete AST node range so visible link labels
+        // remain actionable after Markdown syntax has been projected away.
+        if (candidate != null &&
+            candidate.type != NoteMarkdownReferenceType.attachment &&
+            offset >= node.range.start &&
+            offset <= node.range.end &&
+            node.range.length < tappedNodeLength) {
+          tappedReference = candidate;
+          tappedNodeLength = node.range.length;
+        }
+        visit(node.children);
+      }
+    }
+
+    visit(document.blocks);
+    return tappedReference;
+  }
+
+  void _activateSelectedReference() {
+    final reference = _referenceAtCurrentSelection();
+    if (reference != null) widget.onOpenReference?.call(reference);
+  }
+
+  void _handleReferenceTap() {
+    if (widget.onOpenReference == null || widget.document == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _activateSelectedReference();
+    });
+  }
+
   void _editingValueChanged() {
     if (_synchronizing || _controller.value == _displayValue()) return;
     final projection = _projection;
@@ -247,6 +322,10 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             _RedoMarkdownIntent(),
         SingleActivator(LogicalKeyboardKey.keyY, control: true):
             _RedoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.enter, control: true):
+            _OpenMarkdownReferenceIntent(),
+        SingleActivator(LogicalKeyboardKey.enter, meta: true):
+            _OpenMarkdownReferenceIntent(),
         if (tableNavigationActive)
           const SingleActivator(LogicalKeyboardKey.tab): _NextTableCellIntent(),
         if (tableNavigationActive)
@@ -267,6 +346,13 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
               return null;
             },
           ),
+          _OpenMarkdownReferenceIntent:
+              CallbackAction<_OpenMarkdownReferenceIntent>(
+                onInvoke: (_) {
+                  _activateSelectedReference();
+                  return null;
+                },
+              ),
           _NextTableCellIntent: CallbackAction<_NextTableCellIntent>(
             onInvoke: (_) {
               _tableController?.moveSelection(backwards: false);
@@ -283,36 +369,42 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
         child: Padding(
           key: const ValueKey<String>('note-markdown-unified-editing-surface'),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-          child: TextField(
-            key: const ValueKey<String>('note-markdown-content-field'),
-            controller: _controller,
-            focusNode: widget.focusNode,
-            keyboardType: TextInputType.multiline,
-            textInputAction: TextInputAction.newline,
-            textCapitalization: TextCapitalization.sentences,
-            autocorrect: true,
-            enableSuggestions: true,
-            inputFormatters: widget.inputFormatters,
-            // The unified field temporarily uses LTR paragraph direction
-            // while the caret/selection is inside a code body. Bidi handling
-            // still applies to Unicode text within that body and the source
-            // document returns to its normal direction outside the selection.
-            textDirection: _selectionIsInsideCodeBlock()
-                ? TextDirection.ltr
-                : resolveNoteTextDirection(
-                    _controller.text,
-                    fallback: fallback,
-                  ),
-            textAlign: TextAlign.start,
-            minLines: 1,
-            maxLines: null,
-            scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
-            style: const TextStyle(fontSize: 16, height: 1.65),
-            decoration: const InputDecoration(
-              border: InputBorder.none,
-              isDense: true,
-              contentPadding: EdgeInsets.zero,
-            ),
+          child: Semantics(
+            customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+              CustomSemanticsAction(label: widget.openLinkSemanticsLabel):
+                  _activateSelectedReference,
+            },
+            child: TextField(
+              key: const ValueKey<String>('note-markdown-content-field'),
+              controller: _controller,
+              focusNode: widget.focusNode,
+              onTap: _handleReferenceTap,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+              textCapitalization: TextCapitalization.sentences,
+              autocorrect: true,
+              enableSuggestions: true,
+              inputFormatters: widget.inputFormatters,
+              // The unified field temporarily uses LTR paragraph direction
+              // while the caret/selection is inside a code body. Bidi handling
+              // still applies to Unicode text within that body and the source
+              // document returns to its normal direction outside the selection.
+              textDirection: _selectionIsInsideCodeBlock()
+                  ? TextDirection.ltr
+                  : resolveNoteTextDirection(
+                      _controller.text,
+                      fallback: fallback,
+                    ),
+              textAlign: TextAlign.start,
+              minLines: 1,
+              maxLines: null,
+              scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
+              style: const TextStyle(fontSize: 16, height: 1.65),
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
           ),
         ),
       ),
@@ -737,6 +829,10 @@ class NoteMarkdownLivePreviewProjectionStyle {
 
   static bool isPreviewStyle(NoteMarkdownDecorationKind kind) =>
       isInline(kind) || isStructural(kind);
+}
+
+class _OpenMarkdownReferenceIntent extends Intent {
+  const _OpenMarkdownReferenceIntent();
 }
 
 class _UndoMarkdownIntent extends Intent {

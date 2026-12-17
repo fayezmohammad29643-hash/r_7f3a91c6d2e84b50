@@ -18,13 +18,17 @@ import '../data/notes_repository.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../markdown/note_markdown_engine.dart';
 import '../markdown/note_markdown_renderer.dart';
+import '../markdown/interactive/links/note_markdown_link_resolver.dart';
 import '../markdown/editor/note_markdown_document_controller.dart';
 import '../models/note_attachment.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
 import '../models/note_revision.dart';
+import '../models/note_link.dart';
 import '../models/note_template.dart';
 import '../services/note_log_service.dart';
+import '../services/note_link_navigation.dart';
+import '../services/note_link_reference_codec.dart';
 import '../widgets/note_markdown_live_editor.dart';
 import '../utils/note_text_direction.dart';
 
@@ -100,6 +104,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   final _picker = ImagePicker();
 
   late final NotesRepository _repository;
+  late final NoteMarkdownLinkResolver _linkResolver;
   late final NoteFileStore _fileStore;
   late final NoteAttachmentResolver _attachmentResolver;
   final Map<String, Future<NoteAttachmentResolution>>
@@ -149,6 +154,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   void initState() {
     super.initState();
     _repository = widget.repository ?? NotesRepository();
+    _linkResolver = NoteMarkdownLinkResolver(repository: _repository);
     _fileStore = widget.fileStore ?? NoteFileStore();
     _attachmentResolver = NoteAttachmentResolver(
       repository: _repository,
@@ -988,6 +994,111 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
   }
 
+  Future<void> _openMarkdownReference(NoteMarkdownReference reference) async {
+    if (reference.type == NoteMarkdownReferenceType.attachment ||
+        reference.type == NoteMarkdownReferenceType.tag) {
+      return;
+    }
+    final document = _document.state.document;
+    final target = await _linkResolver.resolve(
+      reference,
+      currentDocument: document,
+      currentNoteId: _pageId,
+    );
+    if (!mounted) return;
+
+    if (target.kind == NoteMarkdownLinkTargetKind.heading ||
+        target.kind == NoteMarkdownLinkTargetKind.blockAnchor) {
+      int? sourceOffset;
+      if (target.kind == NoteMarkdownLinkTargetKind.blockAnchor) {
+        for (final item in document.references) {
+          if (item.type == NoteMarkdownReferenceType.anchor &&
+              item.uri.isEmpty &&
+              item.targetId == target.anchorId) {
+            sourceOffset = item.range.end;
+            break;
+          }
+        }
+      } else {
+        final occurrences = <String, int>{};
+        void findHeading(List<NoteMarkdownNode> nodes) {
+          for (final node in nodes) {
+            if (node.type == NoteMarkdownNodeType.heading) {
+              final base = NoteMarkdownLinkResolver.headingSlug(
+                _markdownPlainText(node),
+              );
+              final occurrence = occurrences.update(
+                base,
+                (value) => value + 1,
+                ifAbsent: () => 0,
+              );
+              final slug = occurrence == 0 ? base : '$base-$occurrence';
+              if (sourceOffset == null && slug == target.anchorId) {
+                sourceOffset = node.range.start;
+                return;
+              }
+            }
+            findHeading(node.children);
+          }
+        }
+
+        findHeading(document.blocks);
+      }
+      if (sourceOffset != null) {
+        _document.updateSelection(
+          TextSelection.collapsed(
+            offset: sourceOffset!.clamp(0, document.source.length).toInt(),
+          ),
+        );
+        _bodyFocus.requestFocus();
+        return;
+      }
+    }
+
+    final targetType = switch (target.kind) {
+      NoteMarkdownLinkTargetKind.external => 'external_link',
+      NoteMarkdownLinkTargetKind.note ||
+      NoteMarkdownLinkTargetKind.wikiNote => 'obsidian_page',
+      NoteMarkdownLinkTargetKind.quranAyah => NoteLinkReferenceCodec.quranAyah,
+      NoteMarkdownLinkTargetKind.dhikr => NoteLinkReferenceCodec.dhikr,
+      NoteMarkdownLinkTargetKind.scheduleTask =>
+        NoteLinkReferenceCodec.scheduleTask,
+      NoteMarkdownLinkTargetKind.reserved => 'project',
+      NoteMarkdownLinkTargetKind.attachment => 'attachment',
+      _ => 'invalid',
+    };
+    final status = switch (target.status) {
+      NoteMarkdownLinkResolutionStatus.resolved => null,
+      NoteMarkdownLinkResolutionStatus.ambiguous => 'ambiguous',
+      NoteMarkdownLinkResolutionStatus.inert => 'inert',
+      NoteMarkdownLinkResolutionStatus.unresolved ||
+      NoteMarkdownLinkResolutionStatus.invalid => 'broken',
+    };
+    final metadata = <String, dynamic>{
+      if (status != null) 'status': status,
+      if (target.uri != null) 'uri': target.uri.toString(),
+      if (target.title != null) 'label': target.title,
+      if (target.anchorId != null) 'anchor_id': target.anchorId,
+    };
+    final link = NoteLink(
+      id: 'markdown:${_pageId ?? 'unsaved'}:${reference.range.start}',
+      pageId: _pageId ?? '',
+      targetType: targetType,
+      targetId: target.pageId ?? target.targetId ?? reference.targetId,
+      metadata: metadata,
+      createdAt: DateTime.now(),
+    );
+    await NoteLinkNavigation.open(context, link, isArabic: _rtl);
+  }
+
+  String _markdownPlainText(NoteMarkdownNode node) {
+    if (node.type == NoteMarkdownNodeType.text ||
+        node.type == NoteMarkdownNodeType.inlineCode) {
+      return node.text;
+    }
+    return node.children.map(_markdownPlainText).join();
+  }
+
   Widget _bodyView() {
     return ListenableBuilder(
       listenable: _document,
@@ -1006,6 +1117,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         attachmentBuilder: _attachmentPlaceholder,
         documentController: _document,
         onDocumentChanged: _syncBodyFromDocument,
+        onOpenReference: _openMarkdownReference,
+        openLinkSemanticsLabel: _rtl
+            ? 'فتح رابط Markdown'
+            : 'Open Markdown link',
       ),
     );
   }
