@@ -72,7 +72,7 @@ void main() {
     );
 
     test('maps tilde fences and longer closing fences', () {
-      const source = '~~~python\nprint(1)\n~~~~';
+      const source = '~~~python\nprint(1)\n~~~~  ';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = NoteMarkdownCodeBlockController(document)

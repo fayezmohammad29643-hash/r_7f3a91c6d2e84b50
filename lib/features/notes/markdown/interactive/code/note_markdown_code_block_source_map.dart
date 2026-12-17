@@ -122,11 +122,11 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
     }
 
     final closePattern = RegExp(
-      r'^([ \t]{0,3})' +
+      r'^([ \\t]{0,3})(' +
           RegExp.escape(char) +
           '{' +
           fence.length.toString() +
-          r',}([ \t]*)$',
+          r',})([ \\t]*)$',
     );
     final candidates = <int>[];
     for (var index = 1; index < lines.length; index++) {
