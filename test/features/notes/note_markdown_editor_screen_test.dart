@@ -454,12 +454,27 @@ void main() {
           updatedAt: now,
         );
 
+        repository.failMarkdownSave = true;
         await openEditor(tester, page: repository.page);
         final fieldFinder = find.byKey(
           const ValueKey<String>('note-markdown-content-field'),
         );
         await tester.enterText(fieldFinder, composite);
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 4; attempt++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(repository.page?.contentMd, isEmpty);
+        expect(repository.savedBodies, isEmpty);
+        final failedSaveController = tester
+            .widget<TextField>(fieldFinder)
+            .controller as dynamic;
+        expect(failedSaveController.projection.source, composite);
+
+        // A transient persistence failure must retry the exact canonical source.
+        repository.failMarkdownSave = false;
         await tester.pump(const Duration(milliseconds: 700));
         for (var attempt = 0; attempt < 12; attempt++) {
           await tester.pump(const Duration(milliseconds: 50));
