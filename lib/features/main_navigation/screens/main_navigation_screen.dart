@@ -266,7 +266,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      // The active tab owns IME resizing; the navigation shell stays fixed.
+      // Keep the navigation shell fixed while the active child handles IME insets.
       resizeToAvoidBottomInset: false,
       body: Stack(
         fit: StackFit.expand,
