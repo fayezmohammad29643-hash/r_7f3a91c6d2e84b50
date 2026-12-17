@@ -304,15 +304,24 @@ void main() {
     await tester.pumpWidget(_editorHost(document, focusNode));
 
     expect(
-      tester.getSemantics(find.byTooltip('Edit table')).getSemanticsData().tooltip,
+      tester
+          .getSemantics(find.byTooltip('Edit table'))
+          .getSemanticsData()
+          .tooltip,
       'Edit table',
     );
     expect(
-      tester.getSemantics(find.byTooltip('Edit callout')).getSemanticsData().tooltip,
+      tester
+          .getSemantics(find.byTooltip('Edit callout'))
+          .getSemanticsData()
+          .tooltip,
       'Edit callout',
     );
     expect(
-      tester.getSemantics(find.byTooltip('نسخ الشيفرة')).getSemanticsData().tooltip,
+      tester
+          .getSemantics(find.byTooltip('نسخ الشيفرة'))
+          .getSemanticsData()
+          .tooltip,
       'نسخ الشيفرة',
     );
     expect(
