@@ -484,7 +484,7 @@ Tail sentinel.''';
     );
 
     const mathValidator = NoteMarkdownMathValidator();
-    final invalidMath = mathValidator.validate(r'\\frac{');
+    final invalidMath = mathValidator.validate(r'\frac{');
     expect(invalidMath.status, NoteMarkdownMathValidationStatus.invalid);
 
     final mermaidNode = before.document.blocks.singleWhere(
@@ -505,7 +505,7 @@ Tail sentinel.''';
       NoteMarkdownMermaidValidationStatus.invalid,
     );
     final unsafeMermaid = mermaidValidator.validateSource(
-      'flowchart TD\\n  A --> B\\n  click A "javascript:alert(1)"',
+      'flowchart TD\n  A --> B\n  click A "javascript:alert(1)"',
       range: mermaidModel.sourceRange,
     );
     expect(
