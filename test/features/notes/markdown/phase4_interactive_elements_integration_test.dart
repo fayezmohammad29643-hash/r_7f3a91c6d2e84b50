@@ -289,6 +289,16 @@ void main() {
       _expectDocumentIntegrity(document);
 
       final completedSource = document.state.source;
+      final expectedSource = _source
+          .replaceFirst('| القديم | ١ |', '| القديم | ٢ |')
+          .replaceFirst(
+            '> محتوى قديم\n> سطر إضافي\n',
+            '> تم تحديث التنبيه **بنجاح**\n',
+          )
+          .replaceFirst(r'$x^2$', r'$x^3$')
+          .replaceFirst('A --> B', 'A --> C')
+          .replaceFirst("print('old');", "print('new');");
+      expect(completedSource, expectedSource);
       expect(document.state.document.source, completedSource);
       _expectDocumentIntegrity(document);
       expect(
