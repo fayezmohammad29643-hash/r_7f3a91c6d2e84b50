@@ -447,6 +447,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     }
     return widgets;
   }
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.only(top: 10, bottom: 24),
