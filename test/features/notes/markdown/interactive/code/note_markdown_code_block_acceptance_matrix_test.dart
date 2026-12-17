@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/code/note_markdown_code_block_controller.dart';
+import 'package:observant/features/notes/markdown/interactive/code/note_markdown_code_block_model.dart';
 import 'package:observant/features/notes/markdown/interactive/code/note_markdown_code_block_serializer.dart';
 import 'package:observant/features/notes/markdown/interactive/code/note_markdown_code_block_source_map.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
