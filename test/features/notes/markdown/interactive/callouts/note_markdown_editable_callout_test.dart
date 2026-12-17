@@ -252,9 +252,9 @@ void main() {
     'keeps nested callouts in the parent preview without duplicate editors',
     (tester) async {
       documentController.reset(
-        '> [!NOTE] Parent\\n'
-        '> Parent text\\n'
-        '> > [!WARNING] Nested\\n'
+        '> [!NOTE] Parent\n'
+        '> Parent text\n'
+        '> > [!WARNING] Nested\n'
         '> > Nested body',
       );
       final focusNode = FocusNode();
