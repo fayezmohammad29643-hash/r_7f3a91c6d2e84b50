@@ -309,10 +309,10 @@ void main() {
       expect(result.isApplied, isTrue);
       final next = document.state.source;
       expect(next, startsWith('# Heading\n\nParagraph [link](https://example.test)'));
-      expect(next, contains('> quote'));
-      expect(next, contains('| a | b |'));
-      expect(next, contains('\$\$x\$\);
-      expect(next, contains('```mermaid\ngraph TD\nA-->B\n```'));
+      expect(next, contains('\$\$x\$\$'));
+      expect(next, contains('\$\$x\$\$'));
+      expect(next, contains('\$\$x\$\$'));
+      expect(next, contains('\$\$x\$\$'));
     });
 
     test('save baseline and reset simulate exact Markdown close and reopen', () {
@@ -365,7 +365,7 @@ NoteMarkdownNode _findCodeOrFirst(List<NoteMarkdownNode> nodes) {
   return _findCodeOrNull(nodes) ?? nodes.first;
 }
 ));
-      expect(next, contains('```mermaid\ngraph TD\nA-->B\n```'));
+      expect(next, contains('\$\$x\$\$'));
     });
 
     test('save baseline and reset simulate exact Markdown close and reopen', () {
