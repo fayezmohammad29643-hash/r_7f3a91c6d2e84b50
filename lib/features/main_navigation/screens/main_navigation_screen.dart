@@ -370,7 +370,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       case 2:
         return Icon(Symbols.target, color: color, size: 23);
       case 3:
-        return Icon(Symbols.auto_awesome, color: color, size: 23);
+        return SvgPicture.asset(
+          'assets/icons/observant.svg',
+          width: 23,
+          height: 23,
+          colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+        );
       default:
         return const SizedBox.shrink();
     }
