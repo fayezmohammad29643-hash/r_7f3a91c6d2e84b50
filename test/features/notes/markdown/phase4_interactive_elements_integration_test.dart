@@ -509,7 +509,7 @@ Tail sentinel.''';
     expect(controller.state.source, before.source);
     expect(controller.state.document.source, before.source);
     expect(controller.state.revision, before.revision);
-      expect(controller.undoDepth, before.undoDepth);
+    expect(controller.undoDepth, before.undoDepth);
   });
 
   test('active IME composition blocks an interactive edit atomically', () {
