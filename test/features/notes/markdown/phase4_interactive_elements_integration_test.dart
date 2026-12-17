@@ -9,8 +9,10 @@ import 'package:observant/features/notes/markdown/interactive/callouts/note_mark
 import 'package:observant/features/notes/markdown/interactive/code/note_markdown_editable_code_block.dart';
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_editable_math.dart';
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_math_model.dart';
+import 'package:observant/features/notes/markdown/interactive/math/note_markdown_math_validator.dart';
 import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_editable_mermaid.dart';
 import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_mermaid_model.dart';
+import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_mermaid_validator.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_parser.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
@@ -462,6 +464,60 @@ Tail sentinel.''';
       expect(deleteController.state.document.source, afterDelete);
     },
   );
+
+
+  test('invalid structured drafts fail closed without mutating the composite document', () {
+    final controller = NoteMarkdownDocumentController(source: _source);
+    addTearDown(controller.dispose);
+    final before = controller.state;
+
+    final calloutNode = before.document.blocks.singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.callout,
+    );
+    final calloutController = NoteMarkdownCalloutController.fromCurrentNode(
+      documentController: controller,
+      node: calloutNode,
+    );
+    expect(
+      () => calloutController.update(calloutType: 'invalid type'),
+      throwsFormatException,
+    );
+
+    const mathValidator = NoteMarkdownMathValidator();
+    final invalidMath = mathValidator.validate(r'\\frac{');
+    expect(invalidMath.status, NoteMarkdownMathValidationStatus.invalid);
+
+    final mermaidNode = before.document.blocks.singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.mermaidBlock,
+    );
+    final mermaidModel = NoteMarkdownMermaidModel.tryFromNode(
+      source: before.source,
+      revision: before.revision,
+      node: mermaidNode,
+    )!;
+    final mermaidValidator = NoteMarkdownMermaidValidator(
+      supportedDiagramTypes: const {'flowchart'},
+      syntaxValidator: (_) => false,
+    );
+    final invalidMermaid = mermaidValidator.validate(mermaidModel);
+    expect(
+      invalidMermaid.status,
+      NoteMarkdownMermaidValidationStatus.invalid,
+    );
+    final unsafeMermaid = mermaidValidator.validateSource(
+      'flowchart TD\\n  A --> B\\n  click A "javascript:alert(1)"',
+      range: mermaidModel.sourceRange,
+    );
+    expect(
+      unsafeMermaid.status,
+      NoteMarkdownMermaidValidationStatus.unsafe,
+    );
+
+    expect(controller.state.source, before.source);
+    expect(controller.state.document.source, before.source);
+    expect(controller.state.revision, before.revision);
+    expect(controller.undoDepth, before.undoDepth);
+  });
 
   test('active IME composition blocks an interactive edit atomically', () {
     final controller = NoteMarkdownDocumentController(
