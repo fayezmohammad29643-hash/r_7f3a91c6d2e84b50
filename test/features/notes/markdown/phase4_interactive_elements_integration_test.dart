@@ -248,8 +248,7 @@ void main() {
           to: blockMathModel.contentRange.end,
           insert: updatedBlockMath,
           selectionAfter: TextSelection.collapsed(
-            offset:
-                blockMathModel.contentRange.start + updatedBlockMath.length,
+            offset: blockMathModel.contentRange.start + updatedBlockMath.length,
           ),
           origin: NoteEditOrigin.interactive,
           expectedRevision: blockMathModel.revision,
