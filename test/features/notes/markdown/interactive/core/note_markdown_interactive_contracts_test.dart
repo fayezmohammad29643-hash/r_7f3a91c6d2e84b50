@@ -49,22 +49,22 @@ void main() {
     test(
       'a valid session captures the exact expanded source snapshot',
       () {
-      final node = currentStrong();
-      final session = NoteMarkdownInteractiveHelpers.beginSession(
-        state: controller.state,
-        node: node,
-      );
+        final node = currentStrong();
+        final session = NoteMarkdownInteractiveHelpers.beginSession(
+          state: controller.state,
+          node: node,
+        );
 
-      expect(session.revision, controller.state.revision);
-      expect(session.element.nodeType, NoteMarkdownNodeType.strong);
-      expect(
-        controller.state.source.substring(
-          session.element.sourceRange.start,
-          session.element.sourceRange.end,
-        ),
-        '**bold**',
-      );
-      expect(session.selectionAtStart, controller.state.selection);
+        expect(session.revision, controller.state.revision);
+        expect(session.element.nodeType, NoteMarkdownNodeType.strong);
+        expect(
+          controller.state.source.substring(
+            session.element.sourceRange.start,
+            session.element.sourceRange.end,
+          ),
+          '**bold**',
+        );
+        expect(session.selectionAtStart, controller.state.selection);
         expect(session.composingRangeAtStart, controller.state.composingRange);
       },
     );
