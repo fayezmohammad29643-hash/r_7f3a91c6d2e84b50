@@ -254,6 +254,7 @@ void main() {
       documentController.reset(
         '> [!NOTE] Parent\n'
         '> Parent text\n'
+        '> \n'
         '> > [!WARNING] Nested\n'
         '> > Nested body',
       );
