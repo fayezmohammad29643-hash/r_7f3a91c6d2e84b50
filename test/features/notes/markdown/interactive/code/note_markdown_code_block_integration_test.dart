@@ -122,38 +122,42 @@ void main() {
     expect(controller.state.source, contains('```python title=demo'));
   });
 
-  testWidgets('code body uses LTR direction and monospace in the shared field', (
-    tester,
-  ) async {
-    const rtlSource = 'مقدمة\n\n```dart\nprint(1);\n```\n\nنهاية';
-    final controller = NoteMarkdownDocumentController(source: rtlSource);
-    final focusNode = FocusNode();
-    addTearDown(controller.dispose);
-    addTearDown(focusNode.dispose);
+  testWidgets(
+    'code body uses LTR direction and monospace in the shared field',
+    (tester) async {
+      const rtlSource = 'مقدمة\n\n```dart\nprint(1);\n```\n\nنهاية';
+      final controller = NoteMarkdownDocumentController(source: rtlSource);
+      final focusNode = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focusNode.dispose);
 
-    await tester.pumpWidget(editorHost(controller, focusNode));
-    final fieldFinder = find.byKey(
-      const ValueKey('note-markdown-content-field'),
-    );
-    expect(tester.widget<TextField>(fieldFinder).textDirection, TextDirection.rtl);
+      await tester.pumpWidget(editorHost(controller, focusNode));
+      final fieldFinder = find.byKey(
+        const ValueKey('note-markdown-content-field'),
+      );
+      expect(
+        tester.widget<TextField>(fieldFinder).textDirection,
+        TextDirection.rtl,
+      );
 
-    await tester.tap(find.byKey(const ValueKey('edit-code-block')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('edit-code-block')));
+      await tester.pumpAndSettle();
 
-    final field = tester.widget<TextField>(fieldFinder);
-    expect(field.textDirection, TextDirection.ltr);
-    expect(field.focusNode, same(focusNode));
-    final editable = tester.widget<EditableText>(find.byType(EditableText));
-    final span = editable.controller.buildTextSpan(
-      context: tester.element(fieldFinder),
-      style: editable.style,
-      withComposing: false,
-    );
-    final codeSpan = _findTextSpan(span, 'print(1);');
-    expect(codeSpan, isNotNull);
-    expect(codeSpan!.style?.fontFamily, 'monospace');
-    expect(find.byType(TextField), findsOneWidget);
-  });
+      final field = tester.widget<TextField>(fieldFinder);
+      expect(field.textDirection, TextDirection.ltr);
+      expect(field.focusNode, same(focusNode));
+      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      final span = editable.controller.buildTextSpan(
+        context: tester.element(fieldFinder),
+        style: editable.style,
+        withComposing: false,
+      );
+      final codeSpan = _findTextSpan(span, 'print(1);');
+      expect(codeSpan, isNotNull);
+      expect(codeSpan!.style?.fontFamily, 'monospace');
+      expect(find.byType(TextField), findsOneWidget);
+    },
+  );
 
   testWidgets('multiple code blocks share one field and select the chosen body', (
     tester,
