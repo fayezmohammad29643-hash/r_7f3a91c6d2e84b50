@@ -40,9 +40,10 @@ abstract final class NoteMarkdownCodeBlockSerializer {
       RegExp(r'\r\n|\r|\n'),
       model.lineEnding,
     );
-    final replacement = normalized.isEmpty || normalized.endsWith(model.lineEnding)
-        ? normalized
-        : normalized + model.lineEnding;
+    final replacement =
+        normalized.isEmpty || normalized.endsWith(model.lineEnding)
+            ? normalized
+            : normalized + model.lineEnding;
     final pattern = RegExp(
       r'^[ \t]{0,3}' +
           RegExp.escape(model.fenceCharacter) +
@@ -72,20 +73,14 @@ abstract final class NoteMarkdownCodeBlockSerializer {
   }) {
     _validate(model, currentSource, currentRevision);
     final value = newLanguage.trim();
-    if (model.languageTokenRange == null && model.languageInsertionOffset < 0) {
-      throw const NoteMarkdownCodeBlockSerializationException(
-        NoteMarkdownCodeBlockSerializationErrorCode.invalidLanguage,
-        'The existing info string is metadata, not a proven language slot.',
-      );
-    }
-    if (value.isNotEmpty &&
-        !RegExp(r'^[A-Za-z0-9_+.-]+$').hasMatch(value)) {
+    if (value.isNotEmpty && !RegExp(r'^[A-Za-z0-9_+.-]+$').hasMatch(value)) {
       throw const NoteMarkdownCodeBlockSerializationException(
         NoteMarkdownCodeBlockSerializationErrorCode.invalidLanguage,
         'The language identifier contains unsupported characters.',
       );
     }
-    final range = model.languageTokenRange ??
+    final range =
+        model.languageTokenRange ??
         NoteMarkdownSourceRange(
           model.languageInsertionOffset,
           model.languageInsertionOffset,
