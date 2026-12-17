@@ -13,8 +13,8 @@ void main() {
       'maps backtick and tilde fences with minimum and longer delimiters',
       () {
         for (final fixture in [
-          ('\`\`\`dart\nprint(1);\n\`\`\`', '\`', 3),
-          ('\`\`\`\`\`python\nprint(1);\n\`\`\`\`\`', '\`', 5),
+          ('```dart\nprint(1);\n```', '`', 3),
+          ('`````python\nprint(1);\n`````', '`', 5),
           ('~~~dart\nprint(1);\n~~~', '~', 3),
           ('~~~~~python\nprint(1);\n~~~~~~', '~', 5),
         ]) {
@@ -42,7 +42,7 @@ void main() {
     );
 
     test('preserves opening indentation and raw info-string metadata', () {
-      const source = '  \`\`\`Dart   title=demo linenos\nprint(1);\n  \`\`\`';
+      const source = '  ```Dart   title=demo linenos\nprint(1);\n  ```';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = _model(document);
@@ -132,12 +132,12 @@ void main() {
     test(
       'does not confuse non-closing backticks or tildes inside the body',
       () {
-        const source = '~~~text\n\`\`\`\n~~~~ not a close\n~~~x\n~~~';
+        const source = '~~~text\n```\n~~~~ not a close\n~~~x\n~~~';
         final document = NoteMarkdownDocumentController(source: source);
         addTearDown(document.dispose);
         expect(
           _model(document).contentSnapshot,
-          '\`\`\`\n~~~~ not a close\n~~~x\n',
+          '```\n~~~~ not a close\n~~~x\n',
         );
       },
     );
@@ -145,8 +145,8 @@ void main() {
     test('rejects unclosed and container-prefixed fenced blocks', () {
       for (final source in [
         '~~~dart\nprint(1);\n',
-        '> \`\`\`dart\n> print(1);\n> \`\`\`',
-        '- item\n  \`\`\`dart\n  print(1);\n  \`\`\`',
+        '> ```dart\n> print(1);\n> ```',
+        '- item\n  ```dart\n  print(1);\n  ```',
       ]) {
         final document = NoteMarkdownDocumentController(source: source);
         addTearDown(document.dispose);
@@ -176,7 +176,7 @@ void main() {
 
     test('body serialization preserves exact source outside the body', () {
       const source =
-          '# قبل\n\n  \`\`\`Dart title=x\nprint(1);\n  \`\`\`\n\nبعد';
+          '# قبل\n\n  ```Dart title=x\nprint(1);\n  ```\n\nبعد';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = _model(document);
@@ -191,9 +191,9 @@ void main() {
         replacement.range.end,
         replacement.replacement,
       );
-      expect(next, '# قبل\n\n  \`\`\`Dart title=x\nprint(2);\n  \`\`\`\n\nبعد');
-      expect(next, startsWith('# قبل\n\n  \`\`\`Dart title=x\n'));
-      expect(next, endsWith('  \`\`\`\n\nبعد'));
+      expect(next, '# قبل\n\n  ```Dart title=x\nprint(2);\n  ```\n\nبعد');
+      expect(next, startsWith('# قبل\n\n  ```Dart title=x\n'));
+      expect(next, endsWith('  ```\n\nبعد'));
     });
 
     test('language serialization changes only the language token', () {
@@ -334,7 +334,7 @@ void main() {
       const source =
           '# Heading\n\nParagraph [link](https://example.test)\n\n~~~dart\nold\n~~~\n\n> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n' +
           r'$$x$$' +
-          '\n\n\`\`\`mermaid\ngraph TD\nA-->B\n\`\`\`';
+          '\n\n```mermaid\ngraph TD\nA-->B\n```';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final adapter = NoteMarkdownCodeBlockController(document);
