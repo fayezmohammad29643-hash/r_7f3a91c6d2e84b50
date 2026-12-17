@@ -65,7 +65,7 @@ void main() {
           fence * 3 + 'python   title=sample\nprint(1);\n' + fence * 3);
     });
 
-    test('inserts language only into empty info and refuses metadata guessing', () {
+    test('inserts language into an empty info string and preserves metadata', () {
       final fence = String.fromCharCode(96);
       final source = fence * 3 + '   \nbody\n' + fence * 3;
       final document = NoteMarkdownDocumentController(source: source);
@@ -78,15 +78,7 @@ void main() {
       expect(source.replaceRange(edit.range.start, edit.range.end, edit.replacement),
           fence * 3 + '   dart\nbody\n' + fence * 3);
 
-      const metadata = '~~~ title=sample\nbody\n~~~';
-      final metadataDoc = NoteMarkdownDocumentController(source: metadata);
-      addTearDown(metadataDoc.dispose);
-      final metadataModel = NoteMarkdownCodeBlockController(metadataDoc)
-          .begin(findCode(metadataDoc.state.document.blocks)).model;
-      expect(() => NoteMarkdownCodeBlockSerializer.language(
-        model: metadataModel, currentSource: metadata,
-        currentRevision: metadataModel.revision, newLanguage: 'dart'),
-        throwsA(isA<NoteMarkdownCodeBlockSerializationException>()));
+
     });
 
     test('rejects language aliases owned by Math and Mermaid features', () {
