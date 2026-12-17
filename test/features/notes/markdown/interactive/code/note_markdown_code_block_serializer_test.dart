@@ -8,7 +8,8 @@ void main() {
   group('Code Block serializer', () {
     test('body replacement preserves fence, info string, and surroundings', () {
       final fence = String.fromCharCode(96);
-      final source = fence * 3 + 'Dart   title=sample\nprint(1);\n' + fence * 3;
+      final source =
+          'before\n' +
           fence * 3 +
           'Dart extra=1\nprint(1);\n' +
           fence * 3 +
@@ -79,8 +80,7 @@ void main() {
 
     test('language edit changes only token and preserves metadata spacing', () {
       final fence = String.fromCharCode(96);
-      final source =
-          fence * 3 + 'Dart   title=sample\nprint(1);\n' + fence * 3;
+      final source = fence * 3 + 'Dart   title=sample\nprint(1);\n' + fence * 3;
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = NoteMarkdownCodeBlockController(document)
@@ -93,11 +93,7 @@ void main() {
         newLanguage: 'python',
       );
       expect(
-          source.replaceRange(
-            edit.range.start,
-            edit.range.end,
-            edit.replacement,
-          ),
+        source.replaceRange(edit.range.start, edit.range.end, edit.replacement),
         fence * 3 + 'python   title=sample\nprint(1);\n' + fence * 3,
       );
     });
@@ -119,7 +115,11 @@ void main() {
           newLanguage: 'dart',
         );
         expect(
-          source.replaceRange(edit.range.start, edit.range.end, edit.replacement),
+          source.replaceRange(
+            edit.range.start,
+            edit.range.end,
+            edit.replacement,
+          ),
           fence * 3 + '   dart\nbody\n' + fence * 3,
         );
       },
