@@ -30,36 +30,46 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
-          groovy = Path("android/app/build.gradle")
-          kotlin = Path("android/app/build.gradle.kts")
-          if kotlin.exists():
-              path = kotlin
-              text = path.read_text()
-              text = text.replace(
-                  "targetCompatibility = JavaVersion.VERSION_11",
-                  "targetCompatibility = JavaVersion.VERSION_11\n        isCoreLibraryDesugaringEnabled = true",
-              )
-              text = text.replace(
-                  "dependencies {",
-                  'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
-                  1,
-              )
-          elif groovy.exists():
-              path = groovy
-              text = path.read_text()
-              text = text.replace(
-                  "targetCompatibility JavaVersion.VERSION_11",
-                  "targetCompatibility JavaVersion.VERSION_11\n        coreLibraryDesugaringEnabled true",
-              )
-              text = text.replace(
-                  "dependencies {",
-                  "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'",
-                  1,
-              )
-          else:
+          candidates = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle"),
+          ]
+          path = next((candidate for candidate in candidates if candidate.exists()), None)
+          if path is None:
               raise SystemExit("Generated Android app Gradle file was not found")
+
+          text = path.read_text()
+          if path.suffix == ".kts":
+              text, compile_count = re.subn(
+                  r"(compileOptions\\s*\\{)",
+                  r"\\1\\n        isCoreLibraryDesugaringEnabled = true",
+                  text,
+                  count=1,
+              )
+              dependency = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          else:
+              text, compile_count = re.subn(
+                  r"(compileOptions\\s*\\{)",
+                  r"\\1\\n        coreLibraryDesugaringEnabled true",
+                  text,
+                  count=1,
+              )
+              dependency = "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+
+          if compile_count != 1:
+              raise SystemExit("Could not locate Android compileOptions block")
+          text, dependency_count = re.subn(
+              r"(dependencies\\s*\\{)",
+              lambda match: match.group(1) + "\\n" + dependency,
+              text,
+              count=1,
+          )
+          if dependency_count != 1:
+              raise SystemExit("Could not locate Android dependencies block")
           path.write_text(text)
+          print(f"Enabled core library desugaring in {path}")
           PY
       - name: Resolve Dart and Flutter packages
         run: flutter pub get
