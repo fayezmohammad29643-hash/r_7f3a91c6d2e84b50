@@ -126,7 +126,7 @@ void main() {
     );
 
     test('accepts common language identifiers containing hash', () {
-      const source = '~~~dart\\nold\\n~~~';
+      const source = '~~~dart\nold\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = NoteMarkdownCodeBlockController(document)
@@ -140,7 +140,7 @@ void main() {
       );
       expect(
         source.replaceRange(edit.range.start, edit.range.end, edit.replacement),
-        '~~~C#\\nold\\n~~~',
+        '~~~C#\nold\n~~~',
       );
     });
 
