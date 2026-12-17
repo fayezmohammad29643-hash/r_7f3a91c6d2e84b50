@@ -23,7 +23,10 @@ import '../../notes/services/note_link_reference_codec.dart';
 import '../widgets/swipe_action_card.dart';
 
 class ScheduleScreen extends StatefulWidget {
-  const ScheduleScreen({super.key, this.onEditorVisibilityChanged});
+  const ScheduleScreen({
+    super.key,
+    this.onEditorVisibilityChanged,
+  });
 
   final ValueChanged<bool>? onEditorVisibilityChanged;
 
@@ -102,23 +105,16 @@ class ScheduleScreenState extends State<ScheduleScreen>
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
-      final decoded = raw == null
-          ? <dynamic>[]
-          : jsonDecode(raw) as List<dynamic>;
-      final tasks =
-          decoded
-              .map(
-                (item) => ScheduleTask.fromMap(
-                  Map<String, dynamic>.from(item as Map),
-                ),
-              )
-              .toList()
-            ..sort((a, b) {
-              final dateComparison = a.dateKey.compareTo(b.dateKey);
-              return dateComparison != 0
-                  ? dateComparison
-                  : a.startMinutes.compareTo(b.startMinutes);
-            });
+      final decoded = raw == null ? <dynamic>[] : jsonDecode(raw) as List<dynamic>;
+      final tasks = decoded
+          .map((item) => ScheduleTask.fromMap(Map<String, dynamic>.from(item as Map)))
+          .toList()
+        ..sort((a, b) {
+          final dateComparison = a.dateKey.compareTo(b.dateKey);
+          return dateComparison != 0
+              ? dateComparison
+              : a.startMinutes.compareTo(b.startMinutes);
+        });
       if (!mounted) return;
       setState(() {
         _tasks = tasks;
@@ -156,11 +152,9 @@ class ScheduleScreenState extends State<ScheduleScreen>
     } catch (_) {
       if (mounted) {
         setState(() => _isSaving = false);
-        _showMessage(
-          _isArabic
-              ? 'لم يتم حفظ التغييرات. حاول مرة أخرى.'
-              : 'Changes were not saved. Please try again.',
-        );
+        _showMessage(_isArabic
+            ? 'لم يتم حفظ التغييرات. حاول مرة أخرى.'
+            : 'Changes were not saved. Please try again.');
       }
       return false;
     }
@@ -173,18 +167,18 @@ class ScheduleScreenState extends State<ScheduleScreen>
   }
 
   String _priorityLabel(int priority, bool isArabic) => switch (priority) {
-    0 => isArabic ? 'مهم وعاجل' : 'Urgent + important',
-    1 => isArabic ? 'مهم وغير عاجل' : 'Important, not urgent',
-    2 => isArabic ? 'عاجل وغير مهم' : 'Urgent, not important',
-    _ => isArabic ? 'غير عاجل وغير مهم' : 'Neither urgent nor important',
-  };
+        0 => isArabic ? 'مهم وعاجل' : 'Urgent + important',
+        1 => isArabic ? 'مهم وغير عاجل' : 'Important, not urgent',
+        2 => isArabic ? 'عاجل وغير مهم' : 'Urgent, not important',
+        _ => isArabic ? 'غير عاجل وغير مهم' : 'Neither urgent nor important',
+      };
 
   Color _priorityColor(int priority) => switch (priority) {
-    0 => AppColors.errorRed,
-    1 => const Color(0xFF2B6F59),
-    2 => const Color(0xFF7651B5),
-    _ => const Color(0xFF52677D),
-  };
+        0 => AppColors.errorRed,
+        1 => const Color(0xFF2B6F59),
+        2 => const Color(0xFF7651B5),
+        _ => const Color(0xFF52677D),
+      };
 
   String _dateKey(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
@@ -193,11 +187,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
 
   DateTime get _weekStart {
     final day = DateUtils.dateOnly(_selectedDate);
-    return DateTime(
-      day.year,
-      day.month,
-      day.day - (day.weekday - DateTime.monday),
-    );
+    return DateTime(day.year, day.month, day.day - (day.weekday - DateTime.monday));
   }
 
   List<DateTime> get _weekDays {
@@ -269,9 +259,10 @@ class ScheduleScreenState extends State<ScheduleScreen>
     });
   }
 
-  List<ScheduleTask> get _selectedTasks =>
-      _tasks.where((task) => _taskOccursOnDate(task, _selectedDate)).toList()
-        ..sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
+  List<ScheduleTask> get _selectedTasks => _tasks
+      .where((task) => _taskOccursOnDate(task, _selectedDate))
+      .toList()
+    ..sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
 
   bool _taskOccursOnDate(ScheduleTask task, DateTime date) {
     final start = DateTime.tryParse(task.dateKey);
@@ -327,10 +318,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
           _selectedDate.month + offset,
           1,
         );
-        final lastDay = DateUtils.getDaysInMonth(
-          nextMonth.year,
-          nextMonth.month,
-        );
+        final lastDay = DateUtils.getDaysInMonth(nextMonth.year, nextMonth.month);
         _selectedDate = DateTime(
           nextMonth.year,
           nextMonth.month,
@@ -352,12 +340,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
 
   /// يستدعيه زر الإضافة الأوسط في شريط التنقل السفلي.
   void createTask() {
-    if (_isEditorVisible ||
-        _isSaving ||
-        _isSavingEditor ||
-        _isLoading ||
-        _loadError != null)
-      return;
+    if (_isEditorVisible || _isSaving || _isSavingEditor || _isLoading || _loadError != null) return;
     setState(() {
       _editingTask = null;
       _isEditorVisible = true;
@@ -378,8 +361,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
   }
 
   void _editTask(ScheduleTask task) {
-    if (_isSaving || _isSavingEditor || _isLoading || _loadError != null)
-      return;
+    if (_isSaving || _isSavingEditor || _isLoading || _loadError != null) return;
     setState(() {
       _editingTask = task;
       _isEditorVisible = true;
@@ -401,32 +383,19 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final names = <String>[];
     for (var i = 0; i < draft.attachmentPaths.length; i++) {
       final sourcePath = draft.attachmentPaths[i];
-      final existingIndex =
-          existingTask?.attachmentPaths.indexOf(sourcePath) ?? -1;
+      final existingIndex = existingTask?.attachmentPaths.indexOf(sourcePath) ?? -1;
       if (existingIndex >= 0) {
         paths.add(sourcePath);
-        names.add(
-          i < draft.attachmentNames.length
-              ? draft.attachmentNames[i]
-              : p.basename(sourcePath),
-        );
+        names.add(i < draft.attachmentNames.length ? draft.attachmentNames[i] : p.basename(sourcePath));
         continue;
       }
       final source = File(sourcePath);
-      if (!await source.exists())
-        throw const FileSystemException('Attachment source is unavailable.');
+      if (!await source.exists()) throw const FileSystemException('Attachment source is unavailable.');
       final extension = p.extension(sourcePath);
-      final target = p.join(
-        directory.path,
-        'task_${taskId}_${DateTime.now().microsecondsSinceEpoch}_$i$extension',
-      );
+      final target = p.join(directory.path, 'task_${taskId}_${DateTime.now().microsecondsSinceEpoch}_$i$extension');
       await source.copy(target);
       paths.add(target);
-      names.add(
-        i < draft.attachmentNames.length
-            ? draft.attachmentNames[i]
-            : p.basename(sourcePath),
-      );
+      names.add(i < draft.attachmentNames.length ? draft.attachmentNames[i] : p.basename(sourcePath));
     }
     return (paths, names);
   }
@@ -478,9 +447,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
       taskId: task.id,
       title: task.title,
       body: task.details.isEmpty
-          ? (_isArabic
-                ? 'حان وقت المهمة التي حددتها.'
-                : 'Your scheduled task is due.')
+          ? (_isArabic ? 'حان وقت المهمة التي حددتها.' : 'Your scheduled task is due.')
           : task.details,
       scheduledDate: _taskReminderTime(task),
       repeat: task.repeat,
@@ -492,8 +459,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
     if (_isSaving || _isSavingEditor) return;
     setState(() => _isSavingEditor = true);
     final existingTask = _editingTask;
-    final taskId =
-        existingTask?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
+    final taskId = existingTask?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
     try {
       final attachments = await _storeAttachments(
         draft,
@@ -519,11 +485,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
       );
       final nextTasks = existingTask == null
           ? [..._tasks, task]
-          : _tasks
-                .map(
-                  (current) => current.id == existingTask.id ? task : current,
-                )
-                .toList();
+          : _tasks.map((current) => current.id == existingTask.id ? task : current).toList();
       if (!await _persistTasks(nextTasks) || !mounted) return;
       await _syncTaskReminder(task);
       if (!mounted) return;
@@ -535,23 +497,20 @@ class ScheduleScreenState extends State<ScheduleScreen>
         _editingTask = null;
       });
       widget.onEditorVisibilityChanged?.call(false);
-      _showMessage(
-        _isArabic
-            ? (existingTask == null ? 'تمت إضافة المهمة.' : 'تم تحديث المهمة.')
-            : (existingTask == null ? 'Task added.' : 'Task updated.'),
-      );
+      _showMessage(_isArabic
+          ? (existingTask == null ? 'تمت إضافة المهمة.' : 'تم تحديث المهمة.')
+          : (existingTask == null ? 'Task added.' : 'Task updated.'));
     } catch (_) {
       if (mounted) {
-        _showMessage(
-          _isArabic
-              ? 'تعذّر إرفاق الملف أو حفظ المهمة. تحقق من الملف وحاول مجددًا.'
-              : 'Could not attach the file or save the task. Check the file and try again.',
-        );
+        _showMessage(_isArabic
+            ? 'تعذّر إرفاق الملف أو حفظ المهمة. تحقق من الملف وحاول مجددًا.'
+            : 'Could not attach the file or save the task. Check the file and try again.');
       }
     } finally {
       if (mounted) setState(() => _isSavingEditor = false);
     }
   }
+
 
   String _dateCornerLabel(bool isArabic, SettingsProvider settings) {
     final locale = isArabic ? 'ar' : 'en';
@@ -574,15 +533,11 @@ class ScheduleScreenState extends State<ScheduleScreen>
         : '$weekday, ${hijriDate.longMonthName}';
   }
 
-  String _formatTime(int minutes) => MaterialLocalizations.of(context)
-      .formatTimeOfDay(
+  String _formatTime(int minutes) => MaterialLocalizations.of(context).formatTimeOfDay(
         TimeOfDay(hour: (minutes ~/ 60) % 24, minute: minutes % 60),
       );
 
-  List<_ScheduleEntry> _selectedEntries(
-    SettingsProvider settings,
-    bool isArabic,
-  ) {
+  List<_ScheduleEntry> _selectedEntries(SettingsProvider settings, bool isArabic) {
     final entries = _selectedTasks
         .map(
           (task) => _ScheduleEntry(
@@ -635,6 +590,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
     return entries;
   }
 
+
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
@@ -651,159 +607,127 @@ class ScheduleScreenState extends State<ScheduleScreen>
         await _closeEditor();
       },
       child: Scaffold(
-        resizeToAvoidBottomInset: false,
-        backgroundColor: Colors.transparent,
-        body: Container(
-          color: Colors.transparent,
-          child: Stack(
-            children: [
-              SafeArea(
-                child: Stack(
-                  clipBehavior: Clip.none,
+      resizeToAvoidBottomInset: false,
+      backgroundColor: Colors.transparent,
+      body: Container(
+        color: Colors.transparent,
+        child: Stack(
+          children: [
+            SafeArea(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                children: [
+            // ٢) اسم اليوم والشهر مع أيقونة تبديل أقرب إلى النص.
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 10, 0),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      child: Column(
-                        children: [
-                          // ٢) اسم اليوم والشهر مع أيقونة تبديل أقرب إلى النص.
-                          Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              16,
-                              0,
-                              10,
-                              0,
-                            ),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      _dateCornerLabel(isArabic, settings),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: settings
-                                            .appBackgroundSecondaryTextColor,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w400,
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    constraints: const BoxConstraints.tightFor(
-                                      width: 23,
-                                      height: 24,
-                                    ),
-                                    padding: EdgeInsets.zero,
-                                    visualDensity: VisualDensity.compact,
-                                    tooltip: isArabic
-                                        ? 'التبديل بين الهجري والميلادي'
-                                        : 'Switch Hijri/Gregorian date',
-                                    onPressed: () => setState(
-                                      () => _showHijriDate = !_showHijriDate,
-                                    ),
-                                    icon: CustomPaint(
-                                      size: const Size(16, 16),
-                                      painter: _DateSystemTogglePainter(
-                                        settings
-                                            .appBackgroundSecondaryTextColor,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          // ٣) أرقام أيام الأسبوع (أو الشهر عند التوسيع)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              10,
-                              0,
-                              10,
-                              0,
-                            ),
-                            child: _buildCalendar(settings, isArabic, palette),
-                          ),
-                          // ٤) المهام والساعات
-                          _buildTimeline(settings, isArabic, palette),
-                        ],
-                      ),
-                    ),
-                    if (_isEditorVisible)
-                      PositionedDirectional(
-                        start: 0,
-                        end: 0,
-                        top: 0,
-                        bottom: keyboardVisible ? keyboardInset : 0,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.translucent,
-                          onHorizontalDragStart: (_) => _editorDragDistance = 0,
-                          onHorizontalDragUpdate: (details) =>
-                              _editorDragDistance += details.delta.dx,
-                          onHorizontalDragEnd: (details) {
-                            final velocity = details.primaryVelocity ?? 0;
-                            if (velocity < -500 || _editorDragDistance < -100)
-                              _closeEditor();
-                            _editorDragDistance = 0;
-                          },
-                          child: SlideTransition(
-                            position:
-                                Tween<Offset>(
-                                  begin: Offset(isArabic ? 1 : -1, 0),
-                                  end: Offset.zero,
-                                ).animate(
-                                  CurvedAnimation(
-                                    parent: _editorSlideController,
-                                    curve: Curves.easeOutCubic,
-                                  ),
-                                ),
-                            child: _TaskEditor(
-                              key: ValueKey(_editingTask?.id ?? 'new-task'),
-                              isArabic: isArabic,
-                              palette: palette,
-                              initialTask: _editingTask,
-                              initialDate: _editingTask == null
-                                  ? DateUtils.dateOnly(DateTime.now())
-                                  : DateTime.parse(_editingTask!.dateKey),
-                              isSaving: _isSavingEditor || _isSaving,
-                              backgroundImagePath:
-                                  settings.hasScheduleBackgroundImage
-                                  ? settings.scheduleBackgroundImagePath
-                                  : null,
-                              backgroundColor: settings.appBackgroundColor,
-                              taskTextScale: settings.taskTextScale,
-                              onSave: _saveTaskDraft,
-                            ),
-                          ),
+                    Flexible(
+                      child: Text(
+                        _dateCornerLabel(isArabic, settings),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: settings.appBackgroundSecondaryTextColor,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(width: 23, height: 24),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      tooltip: isArabic
+                          ? 'التبديل بين الهجري والميلادي'
+                          : 'Switch Hijri/Gregorian date',
+                      onPressed: () => setState(
+                        () => _showHijriDate = !_showHijriDate,
+                      ),
+                      icon: CustomPaint(
+                        size: const Size(16, 16),
+                        painter: _DateSystemTogglePainter(settings.appBackgroundSecondaryTextColor),
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            // ٣) أرقام أيام الأسبوع (أو الشهر عند التوسيع)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 10, 0),
+              child: _buildCalendar(settings, isArabic, palette),
+            ),
+            // ٤) المهام والساعات
+                _buildTimeline(settings, isArabic, palette),
+                ],
+              ),
+            ),
+            if (_isEditorVisible)
+              PositionedDirectional(
+                start: 0,
+                end: 0,
+                top: 0,
+                bottom: keyboardVisible ? keyboardInset : 0,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (_) => _editorDragDistance = 0,
+                  onHorizontalDragUpdate: (details) => _editorDragDistance += details.delta.dx,
+                  onHorizontalDragEnd: (details) {
+                    final velocity = details.primaryVelocity ?? 0;
+                    if (velocity < -500 || _editorDragDistance < -100) _closeEditor();
+                    _editorDragDistance = 0;
+                  },
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: Offset(isArabic ? 1 : -1, 0),
+                      end: Offset.zero,
+                    ).animate(CurvedAnimation(parent: _editorSlideController, curve: Curves.easeOutCubic)),
+                    child: _TaskEditor(
+                  key: ValueKey(_editingTask?.id ?? 'new-task'),
+                  isArabic: isArabic,
+                  palette: palette,
+                  initialTask: _editingTask,
+                  initialDate: _editingTask == null
+                      ? DateUtils.dateOnly(DateTime.now())
+                      : DateTime.parse(_editingTask!.dateKey),
+                  isSaving: _isSavingEditor || _isSaving,
+                  backgroundImagePath: settings.hasScheduleBackgroundImage ? settings.scheduleBackgroundImagePath : null,
+                  backgroundColor: settings.appBackgroundColor,
+                  taskTextScale: settings.taskTextScale,
+                  onSave: _saveTaskDraft,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
+      ),
+      ],
+      ),
+      ),
       ),
     );
   }
 
-  Widget _buildCalendar(
-    SettingsProvider settings,
-    bool isArabic,
-    AppPalette palette,
-  ) {
-    final monthDays = _isCalendarExpanded
-        ? _monthDays(settings)
-        : const <DateTime?>[];
+  Widget _buildCalendar(SettingsProvider settings, bool isArabic, AppPalette palette) {
+    final monthDays = _isCalendarExpanded ? _monthDays(settings) : const <DateTime?>[];
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onHorizontalDragEnd: (details) {
         final velocity = details.primaryVelocity ?? 0;
         if (velocity.abs() < 180) return;
         final isRtl = isArabic;
-        final offset = velocity > 0 ? (isRtl ? 1 : -1) : (isRtl ? -1 : 1);
+        final offset = velocity > 0
+            ? (isRtl ? 1 : -1)
+            : (isRtl ? -1 : 1);
         _changeCalendarPeriod(offset, settings);
       },
       onVerticalDragStart: (_) => _calendarDragDistance = 0,
@@ -879,19 +803,12 @@ class ScheduleScreenState extends State<ScheduleScreen>
               height: 20,
               child: Center(
                 child: InkWell(
-                  onTap: () => setState(
-                    () => _isCalendarExpanded = !_isCalendarExpanded,
-                  ),
+                  onTap: () => setState(() => _isCalendarExpanded = !_isCalendarExpanded),
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 1,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
                     child: Icon(
-                      _isCalendarExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
+                      _isCalendarExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                       size: 16,
                       color: AppColors.textMuted,
                     ),
@@ -927,9 +844,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final isSelected = DateUtils.isSameDay(day, _selectedDate);
     // دائرة اليوم المحدد تظهر فقط إذا كان مختلفاً عن اليوم الحالي
     final isPickedOther = isSelected && !isToday;
-    final dayNumber = _showHijriDate
-        ? _hijriDateFor(day, settings).hDay
-        : day.day;
+    final dayNumber = _showHijriDate ? _hijriDateFor(day, settings).hDay : day.day;
     final side = expanded ? 31.0 : 36.0;
     final seed = isToday ? _todaySeed : _selectedSeed;
 
@@ -937,8 +852,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final textColor = isToday
         ? palette.primary
         : isPickedOther
-        ? selectedPenColor
-        : settings.appBackgroundTextColor;
+            ? selectedPenColor
+            : settings.appBackgroundTextColor;
 
     return Expanded(
       child: SizedBox(
@@ -973,18 +888,13 @@ class ScheduleScreenState extends State<ScheduleScreen>
                     Positioned.fill(
                       child: IgnorePointer(
                         child: AnimatedBuilder(
-                          animation: isToday
-                              ? _todayPenController
-                              : _penController,
+                          animation: isToday ? _todayPenController : _penController,
                           builder: (context, _) => CustomPaint(
                             painter: _HandDrawnCirclePainter(
-                              color: isToday
-                                  ? palette.primary
-                                  : selectedPenColor,
+                              color: isToday ? palette.primary : selectedPenColor,
                               seed: seed,
                               progress: Curves.easeOutCubic.transform(
-                                (isToday ? _todayPenController : _penController)
-                                    .value,
+                                (isToday ? _todayPenController : _penController).value,
                               ),
                             ),
                           ),
@@ -1020,9 +930,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
         SizedBox(
           width: double.infinity,
           height: 220,
-          child: Center(
-            child: CircularProgressIndicator(color: palette.primary),
-          ),
+          child: Center(child: CircularProgressIndicator(color: palette.primary)),
         ),
       );
     }
@@ -1037,9 +945,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                isArabic
-                    ? 'لا توجد مهام لهذا اليوم'
-                    : 'Nothing planned for this day',
+                isArabic ? 'لا توجد مهام لهذا اليوم' : 'Nothing planned for this day',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: AppColors.textSecondary,
@@ -1097,19 +1003,16 @@ class ScheduleScreenState extends State<ScheduleScreen>
               for (var hour = firstHour; hour <= lastHour; hour++)
                 Builder(
                   builder: (context) {
-                    final hourEntries =
-                        tasksByHour[hour] ?? const <_ScheduleEntry>[];
-                    final label = MaterialLocalizations.of(context)
-                        .formatTimeOfDay(TimeOfDay(hour: hour % 24, minute: 0));
+                    final hourEntries = tasksByHour[hour] ?? const <_ScheduleEntry>[];
+                    final label = MaterialLocalizations.of(context).formatTimeOfDay(
+                      TimeOfDay(hour: hour % 24, minute: 0),
+                    );
                     return Stack(
                       clipBehavior: Clip.none,
                       children: [
                         Padding(
                           padding: EdgeInsetsDirectional.fromSTEB(
-                            (settings.showScheduleHours
-                                    ? _hourLabelColumnWidth
-                                    : 0) +
-                                14,
+                            (settings.showScheduleHours ? _hourLabelColumnWidth : 0) + 14,
                             0,
                             14,
                             0,
@@ -1120,15 +1023,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
                                   children: hourEntries
                                       .map(
                                         (entry) => Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 5,
-                                            bottom: 5,
-                                          ),
-                                          child: _taskCard(
-                                            entry,
-                                            isArabic,
-                                            palette,
-                                          ),
+                                          padding: const EdgeInsets.only(top: 5, bottom: 5),
+                                          child: _taskCard(entry, isArabic, palette),
                                         ),
                                       )
                                       .toList(),
@@ -1145,13 +1041,11 @@ class ScheduleScreenState extends State<ScheduleScreen>
                                 label,
                                 maxLines: 1,
                                 softWrap: false,
-                                textScaler: MediaQuery.textScalerOf(context)
-                                    .clamp(maxScaleFactor: 1.1),
+                                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.1),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w400,
-                                  color:
-                                      settings.appBackgroundSecondaryTextColor,
+                                  color: settings.appBackgroundSecondaryTextColor,
                                 ),
                               ),
                             ),
@@ -1175,14 +1069,11 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final nowMinutes = TimeOfDay.now().hour * 60 + TimeOfDay.now().minute;
     final isPastDate = DateUtils.dateOnly(_selectedDate)
         .isBefore(DateUtils.dateOnly(DateTime.now()));
-    final status =
-        today &&
-            nowMinutes >= entry.startMinutes &&
-            nowMinutes < entry.endMinutes
+    final status = today && nowMinutes >= entry.startMinutes && nowMinutes < entry.endMinutes
         ? (isArabic ? 'جارٍ الآن' : 'In progress')
         : (isPastDate || (today && nowMinutes >= entry.endMinutes)
-              ? (isArabic ? 'منتهية' : 'Completed')
-              : (isArabic ? 'قادمة' : 'Upcoming'));
+            ? (isArabic ? 'منتهية' : 'Completed')
+            : (isArabic ? 'قادمة' : 'Upcoming'));
 
     final task = entry.task;
     final settings = context.read<SettingsProvider>();
@@ -1193,9 +1084,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
       borderRadius: BorderRadius.circular(radius),
       child: Container(
         decoration: BoxDecoration(
-          color: hasBackgroundImage
-              ? Colors.white.withValues(alpha: .80)
-              : Colors.white,
+          color: hasBackgroundImage ? Colors.white.withValues(alpha: .80) : Colors.white,
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: AppColors.borderLight),
         ),
@@ -1289,9 +1178,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                               Icons.repeat_rounded,
                               size: 13,
                               color: AppColors.textMuted,
-                              semanticLabel: isArabic
-                                  ? 'مهمة متكررة'
-                                  : 'Repeating task',
+                              semanticLabel: isArabic ? 'مهمة متكررة' : 'Repeating task',
                             ),
                           if (task?.hasAttachments == true)
                             Icon(
@@ -1300,15 +1187,12 @@ class ScheduleScreenState extends State<ScheduleScreen>
                               color: AppColors.textMuted,
                               semanticLabel: isArabic ? 'مرفق' : 'Attachment',
                             ),
-                          if (task?.reminderMinutesBefore != null ||
-                              task?.reminderAtMinutes != null)
+                          if (task?.reminderMinutesBefore != null || task?.reminderAtMinutes != null)
                             Icon(
                               Icons.notifications_active_outlined,
                               size: 13,
                               color: AppColors.textMuted,
-                              semanticLabel: isArabic
-                                  ? 'تذكير مفعّل'
-                                  : 'Reminder enabled',
+                              semanticLabel: isArabic ? 'تذكير مفعّل' : 'Reminder enabled',
                             ),
                         ],
                       ),
@@ -1319,65 +1203,44 @@ class ScheduleScreenState extends State<ScheduleScreen>
                           runSpacing: 0,
                           children: [
                             TextButton.icon(
-                              onPressed: () =>
-                                  NoteContextLauncher.createLinkedNote(
-                                    context,
-                                    targetType:
-                                        NoteLinkReferenceCodec.scheduleTask,
-                                    targetId: task.id,
-                                    metadata: {
-                                      'title': task.title,
-                                      'date_key': task.dateKey,
-                                      'start_minutes': task.startMinutes,
-                                      'end_minutes': task.endMinutes,
-                                      'label': task.title,
-                                    },
-                                    suggestedTitle: isArabic
-                                        ? 'ملاحظات حول: ${task.title}'
-                                        : 'Notes on: ${task.title}',
-                                    isArabic: isArabic,
-                                  ),
-                              icon: Icon(
-                                Icons.note_add_outlined,
-                                size: 14,
-                                color: palette.primary,
+                              onPressed: () => NoteContextLauncher.createLinkedNote(
+                                context,
+                                targetType: NoteLinkReferenceCodec.scheduleTask,
+                                targetId: task.id,
+                                metadata: {
+                                  'title': task.title,
+                                  'date_key': task.dateKey,
+                                  'start_minutes': task.startMinutes,
+                                  'end_minutes': task.endMinutes,
+                                  'label': task.title,
+                                },
+                                suggestedTitle: isArabic
+                                    ? 'ملاحظات حول: ${task.title}'
+                                    : 'Notes on: ${task.title}',
+                                isArabic: isArabic,
                               ),
-                              label: Text(
-                                isArabic ? 'ملاحظة مرتبطة' : 'Linked note',
-                              ),
+                              icon: Icon(Icons.note_add_outlined, size: 14, color: palette.primary),
+                              label: Text(isArabic ? 'ملاحظة مرتبطة' : 'Linked note'),
                               style: TextButton.styleFrom(
                                 foregroundColor: palette.primary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 minimumSize: const Size(0, 28),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 textStyle: const TextStyle(fontSize: 10.5),
                               ),
                             ),
                             TextButton.icon(
-                              onPressed: () =>
-                                  NoteLinkNavigation.showLinkedNotes(
-                                    context,
-                                    targetType:
-                                        NoteLinkReferenceCodec.scheduleTask,
-                                    targetId: task.id,
-                                    isArabic: isArabic,
-                                  ),
-                              icon: const Icon(
-                                Icons.sticky_note_2_outlined,
-                                size: 14,
+                              onPressed: () => NoteLinkNavigation.showLinkedNotes(
+                                context,
+                                targetType: NoteLinkReferenceCodec.scheduleTask,
+                                targetId: task.id,
+                                isArabic: isArabic,
                               ),
-                              label: Text(
-                                isArabic ? 'ملاحظاته' : 'Linked notes',
-                              ),
+                              icon: const Icon(Icons.sticky_note_2_outlined, size: 14),
+                              label: Text(isArabic ? 'ملاحظاته' : 'Linked notes'),
                               style: TextButton.styleFrom(
                                 foregroundColor: AppColors.textSecondary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 minimumSize: const Size(0, 28),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 textStyle: const TextStyle(fontSize: 10.5),
@@ -1423,8 +1286,9 @@ class ScheduleScreenState extends State<ScheduleScreen>
     // بطاقة المهمة هي الاستثناء الوحيد في واجهة الجدول؛ حجمها يظل خاضعاً
     // لإعداد taskTextScale ولمنحنى تكبير النظام، دون سقف الواجهات العام.
     return MediaQuery(
-      data: MediaQuery.of(context)
-          .copyWith(textScaler: AppTextScalerScope.platformOf(context)),
+      data: MediaQuery.of(context).copyWith(
+        textScaler: AppTextScalerScope.platformOf(context),
+      ),
       child: taskCard,
     );
   }
@@ -1452,11 +1316,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
           _tasks = previous;
           _isSaving = false;
         });
-        _showMessage(
-          _isArabic
-              ? 'تعذّر حذف المهمة. أُعيدت إلى الجدول.'
-              : 'Could not delete task. The task was restored.',
-        );
+        _showMessage(_isArabic ? 'تعذّر حذف المهمة. أُعيدت إلى الجدول.' : 'Could not delete task. The task was restored.');
       }
       return;
     }
@@ -1466,24 +1326,19 @@ class ScheduleScreenState extends State<ScheduleScreen>
     } catch (_) {}
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_isArabic ? 'تم حذف المهمة.' : 'Task deleted.'),
-        action: SnackBarAction(
-          label: _isArabic ? 'تراجع' : 'Undo',
-          onPressed: () async {
-            final restored = [..._tasks, task]
-              ..sort((a, b) {
-                final dateOrder = a.dateKey.compareTo(b.dateKey);
-                return dateOrder != 0
-                    ? dateOrder
-                    : a.startMinutes.compareTo(b.startMinutes);
-              });
-            if (await _persistTasks(restored)) await _syncTaskReminder(task);
-          },
-        ),
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(_isArabic ? 'تم حذف المهمة.' : 'Task deleted.'),
+      action: SnackBarAction(
+        label: _isArabic ? 'تراجع' : 'Undo',
+        onPressed: () async {
+          final restored = [..._tasks, task]..sort((a, b) {
+            final dateOrder = a.dateKey.compareTo(b.dateKey);
+            return dateOrder != 0 ? dateOrder : a.startMinutes.compareTo(b.startMinutes);
+          });
+          if (await _persistTasks(restored)) await _syncTaskReminder(task);
+        },
       ),
-    );
+    ));
   }
 }
 
@@ -1580,19 +1435,16 @@ class _HandDrawnCirclePainter extends CustomPainter {
     for (var i = 0; i <= pointCount; i++) {
       final t = i / pointCount;
       final angle = start + direction * sweep * t;
-      final radiusFactor =
-          0.92 +
+      final radiusFactor = 0.92 +
           0.13 * t +
           0.03 * math.sin(t * math.pi * 4 + phase) +
           randomBetween(-0.008, 0.008);
       final dx = radiusX * radiusFactor * math.cos(angle);
       final dy = radiusY * radiusFactor * math.sin(angle);
-      points.add(
-        Offset(
-          center.dx + dx * cosTilt - dy * sinTilt,
-          center.dy + dx * sinTilt + dy * cosTilt,
-        ),
-      );
+      points.add(Offset(
+        center.dx + dx * cosTilt - dy * sinTilt,
+        center.dy + dx * sinTilt + dy * cosTilt,
+      ));
     }
 
     final path = Path()..moveTo(points.first.dx, points.first.dy);
@@ -1728,22 +1580,10 @@ class _TaskEditorState extends State<_TaskEditor> {
     _reminderChoice = task?.reminderAtMinutes != null
         ? -2
         : (task?.reminderMinutesBefore ?? -1);
-    _attachmentPaths = List<String>.from(
-      task?.attachmentPaths ??
-          (task?.attachmentPath == null
-              ? const <String>[]
-              : <String>[task!.attachmentPath!]),
-    );
-    _attachmentNames = List<String>.from(
-      task?.attachmentNames ??
-          (task?.attachmentName == null
-              ? const <String>[]
-              : <String>[task!.attachmentName!]),
-    );
+    _attachmentPaths = List<String>.from(task?.attachmentPaths ?? (task?.attachmentPath == null ? const <String>[] : <String>[task!.attachmentPath!]));
+    _attachmentNames = List<String>.from(task?.attachmentNames ?? (task?.attachmentName == null ? const <String>[] : <String>[task!.attachmentName!]));
     while (_attachmentNames.length < _attachmentPaths.length) {
-      _attachmentNames.add(
-        p.basename(_attachmentPaths[_attachmentNames.length]),
-      );
+      _attachmentNames.add(p.basename(_attachmentPaths[_attachmentNames.length]));
     }
   }
 
@@ -1754,8 +1594,7 @@ class _TaskEditorState extends State<_TaskEditor> {
     super.dispose();
   }
 
-  String _formatTime(int minutes) => MaterialLocalizations.of(context)
-      .formatTimeOfDay(
+  String _formatTime(int minutes) => MaterialLocalizations.of(context).formatTimeOfDay(
         TimeOfDay(hour: (minutes ~/ 60) % 24, minute: minutes % 60),
       );
 
@@ -1777,25 +1616,9 @@ class _TaskEditorState extends State<_TaskEditor> {
   }
 
   String _weekdayLabel(int weekday, {bool short = false}) {
-    const arabic = [
-      'الاثنين',
-      'الثلاثاء',
-      'الأربعاء',
-      'الخميس',
-      'الجمعة',
-      'السبت',
-      'الأحد',
-    ];
+    const arabic = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
     const arabicShort = ['اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'];
-    const english = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
+    const english = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const englishShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     final index = weekday - 1;
     if (widget.isArabic) return (short ? arabicShort : arabic)[index];
@@ -1875,10 +1698,7 @@ class _TaskEditorState extends State<_TaskEditor> {
 
   Widget _buildInlineCalendar() {
     final firstDay = DateTime(_calendarMonth.year, _calendarMonth.month, 1);
-    final dayCount = DateUtils.getDaysInMonth(
-      _calendarMonth.year,
-      _calendarMonth.month,
-    );
+    final dayCount = DateUtils.getDaysInMonth(_calendarMonth.year, _calendarMonth.month);
     final leadingDays = firstDay.weekday - 1;
     final today = DateUtils.dateOnly(DateTime.now());
     final localizations = MaterialLocalizations.of(context);
@@ -1892,17 +1712,12 @@ class _TaskEditorState extends State<_TaskEditor> {
               IconButton(
                 tooltip: widget.isArabic ? 'الشهر السابق' : 'Previous month',
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 32,
-                ),
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                 padding: EdgeInsets.zero,
-                onPressed: () => setState(
-                  () => _calendarMonth = DateTime(
-                    _calendarMonth.year,
-                    _calendarMonth.month - 1,
-                  ),
-                ),
+                onPressed: () => setState(() => _calendarMonth = DateTime(
+                  _calendarMonth.year,
+                  _calendarMonth.month - 1,
+                )),
                 icon: const Icon(Icons.chevron_left_rounded, size: 19),
               ),
               Expanded(
@@ -1920,37 +1735,29 @@ class _TaskEditorState extends State<_TaskEditor> {
               IconButton(
                 tooltip: widget.isArabic ? 'الشهر التالي' : 'Next month',
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 32,
-                ),
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                 padding: EdgeInsets.zero,
-                onPressed: () => setState(
-                  () => _calendarMonth = DateTime(
-                    _calendarMonth.year,
-                    _calendarMonth.month + 1,
-                  ),
-                ),
+                onPressed: () => setState(() => _calendarMonth = DateTime(
+                  _calendarMonth.year,
+                  _calendarMonth.month + 1,
+                )),
                 icon: const Icon(Icons.chevron_right_rounded, size: 19),
               ),
             ],
           ),
           Row(
-            children: List.generate(
-              7,
-              (index) => Expanded(
-                child: Center(
-                  child: Text(
-                    _weekdayLabel(index + 1, short: true),
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w400,
-                    ),
+            children: List.generate(7, (index) => Expanded(
+              child: Center(
+                child: Text(
+                  _weekdayLabel(index + 1, short: true),
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ),
-            ),
+            )),
           ),
           const SizedBox(height: 3),
           GridView.builder(
@@ -1964,11 +1771,7 @@ class _TaskEditorState extends State<_TaskEditor> {
             itemBuilder: (context, index) {
               if (index < leadingDays) return const SizedBox.shrink();
               final day = index - leadingDays + 1;
-              final date = DateTime(
-                _calendarMonth.year,
-                _calendarMonth.month,
-                day,
-              );
+              final date = DateTime(_calendarMonth.year, _calendarMonth.month, day);
               final selected = DateUtils.isSameDay(date, _date);
               final isToday = DateUtils.isSameDay(date, today);
               final filled = selected && !isToday;
@@ -1979,27 +1782,20 @@ class _TaskEditorState extends State<_TaskEditor> {
                   child: Material(
                     color: filled
                         ? widget.palette.primary
-                        : (selected
-                              ? widget.palette.lightContainer
-                              : Colors.transparent),
+                        : (selected ? widget.palette.lightContainer : Colors.transparent),
                     shape: CircleBorder(
                       side: selected || isToday
-                          ? BorderSide(
-                              color: widget.palette.primary,
-                              width: 1.2,
-                            )
+                          ? BorderSide(color: widget.palette.primary, width: 1.2)
                           : BorderSide.none,
                     ),
                     child: InkWell(
                       customBorder: const CircleBorder(),
-                      onTap: widget.isSaving
-                          ? null
-                          : () => setState(() {
-                              _date = date;
-                              _calendarMonth = DateTime(date.year, date.month);
-                              _activePanel = null;
-                              _validationError = null;
-                            }),
+                      onTap: widget.isSaving ? null : () => setState(() {
+                        _date = date;
+                        _calendarMonth = DateTime(date.year, date.month);
+                        _activePanel = null;
+                        _validationError = null;
+                      }),
                       child: Center(
                         child: Text(
                           '$day',
@@ -2009,8 +1805,8 @@ class _TaskEditorState extends State<_TaskEditor> {
                             color: filled
                                 ? Colors.white
                                 : (selected || isToday
-                                      ? widget.palette.primary
-                                      : AppColors.textPrimary),
+                                    ? widget.palette.primary
+                                    : AppColors.textPrimary),
                           ),
                         ),
                       ),
@@ -2026,42 +1822,38 @@ class _TaskEditorState extends State<_TaskEditor> {
   }
 
   Widget _buildInlineRepeatDays() => _inlinePanel(
-    child: Wrap(
-      spacing: 5,
-      runSpacing: 2,
-      children: List.generate(7, (index) {
-        final weekday = index + 1;
-        final selected = _repeatWeekdays.contains(weekday);
-        return FilterChip(
-          label: Text(
-            _weekdayLabel(weekday, short: true),
-            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w400),
-          ),
-          selected: selected,
-          showCheckmark: false,
-          visualDensity: VisualDensity.compact,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          selectedColor: widget.palette.lightContainer,
-          side: BorderSide(
-            color: selected ? widget.palette.primary : AppColors.borderLight,
-          ),
-          onSelected: widget.isSaving
-              ? null
-              : (value) => setState(() {
-                  if (value) {
-                    _repeatWeekdays = [..._repeatWeekdays, weekday]..sort();
-                  } else {
-                    _repeatWeekdays = _repeatWeekdays
-                        .where((day) => day != weekday)
-                        .toList();
-                  }
-                  _validationError = null;
-                }),
-        );
-      }),
-    ),
-  );
+        child: Wrap(
+          spacing: 5,
+          runSpacing: 2,
+          children: List.generate(7, (index) {
+            final weekday = index + 1;
+            final selected = _repeatWeekdays.contains(weekday);
+            return FilterChip(
+              label: Text(
+                _weekdayLabel(weekday, short: true),
+                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w400),
+              ),
+              selected: selected,
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              selectedColor: widget.palette.lightContainer,
+              side: BorderSide(
+                color: selected ? widget.palette.primary : AppColors.borderLight,
+              ),
+              onSelected: widget.isSaving ? null : (value) => setState(() {
+                if (value) {
+                  _repeatWeekdays = [..._repeatWeekdays, weekday]..sort();
+                } else {
+                  _repeatWeekdays = _repeatWeekdays.where((day) => day != weekday).toList();
+                }
+                _validationError = null;
+              }),
+            );
+          }),
+        ),
+      );
 
   Widget _buildInlineTimePicker({
     required int minutes,
@@ -2102,16 +1894,10 @@ class _TaskEditorState extends State<_TaskEditor> {
                       isDense: true,
                       menuMaxHeight: 260,
                       style: valueStyle,
-                      items: List.generate(
-                        24,
-                        (value) => DropdownMenuItem(
-                          value: value,
-                          child: Text(
-                            value.toString().padLeft(2, '0'),
-                            style: valueStyle,
-                          ),
-                        ),
-                      ),
+                      items: List.generate(24, (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(value.toString().padLeft(2, '0'), style: valueStyle),
+                      )),
                       onChanged: widget.isSaving
                           ? null
                           : (value) {
@@ -2124,10 +1910,7 @@ class _TaskEditorState extends State<_TaskEditor> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    widget.isArabic ? 'الدقيقة' : 'Minute',
-                    style: labelStyle,
-                  ),
+                  Text(widget.isArabic ? 'الدقيقة' : 'Minute', style: labelStyle),
                   const SizedBox(width: 4),
                   DropdownButtonHideUnderline(
                     child: DropdownButton<int>(
@@ -2135,16 +1918,10 @@ class _TaskEditorState extends State<_TaskEditor> {
                       isDense: true,
                       menuMaxHeight: 260,
                       style: valueStyle,
-                      items: List.generate(
-                        60,
-                        (value) => DropdownMenuItem(
-                          value: value,
-                          child: Text(
-                            value.toString().padLeft(2, '0'),
-                            style: valueStyle,
-                          ),
-                        ),
-                      ),
+                      items: List.generate(60, (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(value.toString().padLeft(2, '0'), style: valueStyle),
+                      )),
                       onChanged: widget.isSaving
                           ? null
                           : (value) {
@@ -2162,35 +1939,26 @@ class _TaskEditorState extends State<_TaskEditor> {
   }
 
   Widget _inlinePanel({required Widget child}) => Container(
-    width: double.infinity,
-    margin: const EdgeInsets.only(top: 4, bottom: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF8FAF9),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AppColors.borderLight),
-    ),
-    child: child,
-  );
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 4, bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAF9),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.borderLight),
+        ),
+        child: child,
+      );
 
   Future<void> _pickAttachment() async {
     if (_isPickingAttachment) return;
     setState(() => _isPickingAttachment = true);
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-        allowMultiple: true,
-      );
+      final result = await FilePicker.platform.pickFiles(type: FileType.any, allowMultiple: true);
       if (!mounted || result == null || result.files.isEmpty) return;
-      final selected = result.files
-          .where((file) => file.path != null && file.path!.isNotEmpty)
-          .toList();
+      final selected = result.files.where((file) => file.path != null && file.path!.isNotEmpty).toList();
       if (selected.isEmpty) {
-        setState(
-          () => _validationError = widget.isArabic
-              ? 'تعذّر الوصول إلى الملفات المحددة.'
-              : 'The selected files could not be accessed.',
-        );
+        setState(() => _validationError = widget.isArabic ? 'تعذّر الوصول إلى الملفات المحددة.' : 'The selected files could not be accessed.');
         return;
       }
       setState(() {
@@ -2203,12 +1971,7 @@ class _TaskEditorState extends State<_TaskEditor> {
         _validationError = null;
       });
     } catch (_) {
-      if (mounted)
-        setState(
-          () => _validationError = widget.isArabic
-              ? 'تعذّر إرفاق الملفات. حاول مجددًا.'
-              : 'Could not attach files. Please try again.',
-        );
+      if (mounted) setState(() => _validationError = widget.isArabic ? 'تعذّر إرفاق الملفات. حاول مجددًا.' : 'Could not attach files. Please try again.');
     } finally {
       if (mounted) setState(() => _isPickingAttachment = false);
     }
@@ -2217,35 +1980,27 @@ class _TaskEditorState extends State<_TaskEditor> {
   void _submit() {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      setState(
-        () => _validationError = widget.isArabic
-            ? 'اكتب اسم المهمة أولًا.'
-            : 'Enter a task name first.',
-      );
+      setState(() => _validationError = widget.isArabic
+          ? 'اكتب اسم المهمة أولًا.'
+          : 'Enter a task name first.');
       return;
     }
     if (_endMinutes <= _startMinutes) {
-      setState(
-        () => _validationError = widget.isArabic
-            ? 'يجب أن يكون وقت النهاية بعد وقت البداية.'
-            : 'End time must be after start time.',
-      );
+      setState(() => _validationError = widget.isArabic
+          ? 'يجب أن يكون وقت النهاية بعد وقت البداية.'
+          : 'End time must be after start time.');
       return;
     }
     if (_repeat == 'custom' && _repeatWeekdays.isEmpty) {
-      setState(
-        () => _validationError = widget.isArabic
-            ? 'اختر يومًا واحدًا على الأقل للتكرار المخصص.'
-            : 'Choose at least one day for custom recurrence.',
-      );
+      setState(() => _validationError = widget.isArabic
+          ? 'اختر يومًا واحدًا على الأقل للتكرار المخصص.'
+          : 'Choose at least one day for custom recurrence.');
       return;
     }
     if (_reminderChoice == -2 && _customReminderMinutes == null) {
-      setState(
-        () => _validationError = widget.isArabic
-            ? 'اختر وقت التذكير من أيقونة الساعة.'
-            : 'Choose a reminder time using the clock icon.',
-      );
+      setState(() => _validationError = widget.isArabic
+          ? 'اختر وقت التذكير من أيقونة الساعة.'
+          : 'Choose a reminder time using the clock icon.');
       return;
     }
     widget.onSave(
@@ -2256,16 +2011,12 @@ class _TaskEditorState extends State<_TaskEditor> {
         startMinutes: _startMinutes,
         endMinutes: _endMinutes,
         repeat: _repeat,
-        repeatWeekdays: _repeat == 'custom'
-            ? List<int>.from(_repeatWeekdays)
-            : const <int>[],
+        repeatWeekdays: _repeat == 'custom' ? List<int>.from(_repeatWeekdays) : const <int>[],
         priority: _priority,
         attachmentPaths: List<String>.from(_attachmentPaths),
         attachmentNames: List<String>.from(_attachmentNames),
         reminderMinutesBefore: _reminderChoice < 0 ? null : _reminderChoice,
-        reminderAtMinutes: _reminderChoice == -2
-            ? _customReminderMinutes
-            : null,
+        reminderAtMinutes: _reminderChoice == -2 ? _customReminderMinutes : null,
       ),
     );
   }
@@ -2274,27 +2025,28 @@ class _TaskEditorState extends State<_TaskEditor> {
       ? Colors.white
       : AppColors.textPrimary;
 
-  Color get _editorSecondaryTextColor =>
-      widget.backgroundColor.computeLuminance() < 0.45
+  Color get _editorSecondaryTextColor => widget.backgroundColor.computeLuminance() < 0.45
       ? Colors.white70
       : AppColors.textSecondary;
 
   Widget _editorDivider() => const SizedBox.shrink();
 
   Widget _sectionLabel(String arabic, String english) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 4),
-    child: Text(
-      widget.isArabic ? arabic : english,
-      style: TextStyle(
-        color: _editorSecondaryTextColor,
-        fontSize: 11.5,
-        fontWeight: FontWeight.w500,
-      ),
-    ),
-  );
+        padding: const EdgeInsets.only(top: 12, bottom: 4),
+        child: Text(
+          widget.isArabic ? arabic : english,
+          style: TextStyle(
+            color: _editorSecondaryTextColor,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      );
 
-  Widget _buildChoiceRow({required String label, required Widget child}) =>
-      Padding(
+  Widget _buildChoiceRow({
+    required String label,
+    required Widget child,
+  }) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(
           children: [
@@ -2314,56 +2066,24 @@ class _TaskEditorState extends State<_TaskEditor> {
       );
 
   Widget _buildPriorityMatrix() => Column(
-    children: [
-      Row(
         children: [
-          Expanded(
-            child: _priorityOption(
-              0,
-              'مهم وعاجل',
-              'نفّذه الآن',
-              'Urgent + important',
-              'Do now',
-            ),
+          Row(
+            children: [
+              Expanded(child: _priorityOption(0, 'مهم وعاجل', 'نفّذه الآن', 'Urgent + important', 'Do now')),
+              const SizedBox(width: 7),
+              Expanded(child: _priorityOption(1, 'مهم وغير عاجل', 'جدوله', 'Important, not urgent', 'Schedule')),
+            ],
           ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: _priorityOption(
-              1,
-              'مهم وغير عاجل',
-              'جدوله',
-              'Important, not urgent',
-              'Schedule',
-            ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(child: _priorityOption(2, 'عاجل وغير مهم', 'فوّضه', 'Urgent, not important', 'Delegate')),
+              const SizedBox(width: 7),
+              Expanded(child: _priorityOption(3, 'غير عاجل وغير مهم', 'قلّل منه', 'Neither urgent nor important', 'Reduce')),
+            ],
           ),
         ],
-      ),
-      const SizedBox(height: 7),
-      Row(
-        children: [
-          Expanded(
-            child: _priorityOption(
-              2,
-              'عاجل وغير مهم',
-              'فوّضه',
-              'Urgent, not important',
-              'Delegate',
-            ),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: _priorityOption(
-              3,
-              'غير عاجل وغير مهم',
-              'قلّل منه',
-              'Neither urgent nor important',
-              'Reduce',
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
+      );
 
   Widget _priorityOption(
     int value,
@@ -2406,19 +2126,10 @@ class _TaskEditorState extends State<_TaskEditor> {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
                   ),
                 ),
-                if (selected)
-                  Icon(
-                    Icons.check_circle_rounded,
-                    size: 14,
-                    color: widget.palette.primary,
-                  ),
+                if (selected) Icon(Icons.check_circle_rounded, size: 14, color: widget.palette.primary),
               ],
             ),
             const SizedBox(height: 3),
@@ -2426,10 +2137,7 @@ class _TaskEditorState extends State<_TaskEditor> {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 10,
-              ),
+              style: const TextStyle(color: AppColors.textSecondary, fontSize: 10),
             ),
           ],
         ),
@@ -2475,29 +2183,17 @@ class _TaskEditorState extends State<_TaskEditor> {
                       ? SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: palette.primary,
-                          ),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary),
                         )
-                      : Icon(
-                          Icons.check_rounded,
-                          color: palette.primary,
-                          size: 25,
-                        ),
+                      : Icon(Icons.check_rounded, color: palette.primary, size: 25),
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Expanded(
               child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsetsDirectional.only(
-                  end: 3,
-                  start: 1,
-                  bottom: 10,
-                ),
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsetsDirectional.only(end: 3, start: 1, bottom: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2528,20 +2224,12 @@ class _TaskEditorState extends State<_TaskEditor> {
                       label: isArabic ? 'تاريخ المهمة' : 'Task date',
                       child: TextButton.icon(
                         onPressed: _pickDate,
-                        icon: const Icon(
-                          Icons.calendar_today_outlined,
-                          size: 15,
-                        ),
+                        icon: const Icon(Icons.calendar_today_outlined, size: 15),
                         label: Text(
                           _formatDate(_date),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w400,
-                            fontSize: 12.5,
-                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w400, fontSize: 12.5),
                         ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: palette.primary,
-                        ),
+                        style: TextButton.styleFrom(foregroundColor: palette.primary),
                       ),
                     ),
                     if (_activePanel == 'date') _buildInlineCalendar(),
@@ -2604,124 +2292,47 @@ class _TaskEditorState extends State<_TaskEditor> {
                                 color: _editorTextColor,
                               ),
                               items: [
-                                DropdownMenuItem(
-                                  value: 'none',
-                                  child: Text(
-                                    isArabic ? 'بدون تكرار' : 'None',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'daily',
-                                  child: Text(
-                                    isArabic ? 'يومي' : 'Daily',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'weekly',
-                                  child: Text(
-                                    isArabic ? 'أسبوعي' : 'Weekly',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'monthly',
-                                  child: Text(
-                                    isArabic ? 'شهري' : 'Monthly',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'custom',
-                                  child: Text(
-                                    isArabic ? 'مخصص' : 'Custom',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
+                                DropdownMenuItem(value: 'none', child: Text(isArabic ? 'بدون تكرار' : 'None', style: const TextStyle(fontWeight: FontWeight.w400))),
+                                DropdownMenuItem(value: 'daily', child: Text(isArabic ? 'يومي' : 'Daily', style: const TextStyle(fontWeight: FontWeight.w400))),
+                                DropdownMenuItem(value: 'weekly', child: Text(isArabic ? 'أسبوعي' : 'Weekly', style: const TextStyle(fontWeight: FontWeight.w400))),
+                                DropdownMenuItem(value: 'monthly', child: Text(isArabic ? 'شهري' : 'Monthly', style: const TextStyle(fontWeight: FontWeight.w400))),
+                                DropdownMenuItem(value: 'custom', child: Text(isArabic ? 'مخصص' : 'Custom', style: const TextStyle(fontWeight: FontWeight.w400))),
                               ],
-                              onChanged: widget.isSaving
-                                  ? null
-                                  : _onRepeatChanged,
+                              onChanged: widget.isSaving ? null : _onRepeatChanged,
                             ),
                           ),
                           if (_repeat == 'custom')
                             IconButton(
-                              tooltip: isArabic
-                                  ? 'اختيار أيام التكرار'
-                                  : 'Choose repeat days',
+                              tooltip: isArabic ? 'اختيار أيام التكرار' : 'Choose repeat days',
                               visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 36,
-                                height: 36,
-                              ),
+                              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                               padding: EdgeInsets.zero,
-                              onPressed: widget.isSaving
-                                  ? null
-                                  : _pickCustomRepeatDays,
-                              icon: Icon(
-                                Icons.calendar_month_outlined,
-                                size: 20,
-                                color: palette.primary,
-                              ),
+                              onPressed: widget.isSaving ? null : _pickCustomRepeatDays,
+                              icon: Icon(Icons.calendar_month_outlined, size: 20, color: palette.primary),
                             ),
                         ],
                       ),
                     ),
                     if (_repeat == 'custom')
                       Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: 2,
-                          top: 1,
-                          bottom: 4,
-                        ),
+                        padding: const EdgeInsetsDirectional.only(start: 2, top: 1, bottom: 4),
                         child: Text(
-                          _repeatWeekdays.isEmpty
-                              ? (isArabic
-                                    ? 'اختر يومًا واحدًا على الأقل'
-                                    : 'Choose at least one day')
-                              : _repeatWeekdaysSummary(),
-                          style: TextStyle(
-                            color: palette.primary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w400,
-                          ),
+                          _repeatWeekdays.isEmpty ? (isArabic ? 'اختر يومًا واحدًا على الأقل' : 'Choose at least one day') : _repeatWeekdaysSummary(),
+                          style: TextStyle(color: palette.primary, fontSize: 11.5, fontWeight: FontWeight.w400),
                         ),
                       ),
                     if (_activePanel == 'repeat') _buildInlineRepeatDays(),
-                    _sectionLabel(
-                      'الأولوية — مصفوفة إيزنهاور',
-                      'Priority — Eisenhower matrix',
-                    ),
+                    _sectionLabel('الأولوية — مصفوفة إيزنهاور', 'Priority — Eisenhower matrix'),
                     _buildPriorityMatrix(),
                     _editorDivider(),
                     _sectionLabel('المرفقات والتذكير', 'Attachment & reminder'),
                     OutlinedButton.icon(
-                      onPressed: widget.isSaving || _isPickingAttachment
-                          ? null
-                          : _pickAttachment,
+                      onPressed: widget.isSaving || _isPickingAttachment ? null : _pickAttachment,
                       icon: _isPickingAttachment
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                           : const Icon(Icons.attach_file_rounded, size: 18),
                       label: Text(isArabic ? 'إرفاق ملفات' : 'Attach files'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: palette.primary,
-                        side: const BorderSide(color: AppColors.borderLight),
-                      ),
+                      style: OutlinedButton.styleFrom(foregroundColor: palette.primary, side: const BorderSide(color: AppColors.borderLight)),
                     ),
                     if (_attachmentPaths.isNotEmpty)
                       Padding(
@@ -2729,22 +2340,13 @@ class _TaskEditorState extends State<_TaskEditor> {
                         child: Wrap(
                           spacing: 6,
                           runSpacing: 4,
-                          children: List.generate(
-                            _attachmentPaths.length,
-                            (index) => InputChip(
-                              label: Text(
-                                _attachmentNames[index],
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onDeleted: widget.isSaving
-                                  ? null
-                                  : () => setState(() {
-                                      _attachmentPaths.removeAt(index);
-                                      _attachmentNames.removeAt(index);
-                                    }),
-                            ),
-                          ),
+                          children: List.generate(_attachmentPaths.length, (index) => InputChip(
+                            label: Text(_attachmentNames[index], maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onDeleted: widget.isSaving ? null : () => setState(() {
+                              _attachmentPaths.removeAt(index);
+                              _attachmentNames.removeAt(index);
+                            }),
+                          )),
                         ),
                       ),
                     _buildChoiceRow(
@@ -2763,102 +2365,39 @@ class _TaskEditorState extends State<_TaskEditor> {
                                 color: _editorTextColor,
                               ),
                               items: [
-                                DropdownMenuItem(
-                                  value: -1,
-                                  child: Text(
-                                    isArabic ? 'بدون' : 'Off',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: 0,
-                                  child: Text(
-                                    isArabic ? 'وقت البداية' : 'At start',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: 5,
-                                  child: Text(
-                                    isArabic ? 'قبل 5 دقائق' : '5 min before',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: 15,
-                                  child: Text(
-                                    isArabic ? 'قبل 15 دقيقة' : '15 min before',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: -2,
-                                  child: Text(
-                                    isArabic ? 'مخصص' : 'Custom',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
+                                DropdownMenuItem(value: -1, child: Text(isArabic ? 'بدون' : 'Off', style: const TextStyle(fontWeight: FontWeight.w400))),
+                                DropdownMenuItem(value: 0, child: Text(isArabic ? 'وقت البداية' : 'At start', style: const TextStyle(fontWeight: FontWeight.w400))),
+                                DropdownMenuItem(value: 5, child: Text(isArabic ? 'قبل 5 دقائق' : '5 min before', style: const TextStyle(fontWeight: FontWeight.w400))),
+                                DropdownMenuItem(value: 15, child: Text(isArabic ? 'قبل 15 دقيقة' : '15 min before', style: const TextStyle(fontWeight: FontWeight.w400))),
+                                DropdownMenuItem(value: -2, child: Text(isArabic ? 'مخصص' : 'Custom', style: const TextStyle(fontWeight: FontWeight.w400))),
                               ],
-                              onChanged: widget.isSaving
-                                  ? null
-                                  : _onReminderChanged,
+                              onChanged: widget.isSaving ? null : _onReminderChanged,
                             ),
                           ),
                           if (_reminderChoice == -2)
                             IconButton(
-                              tooltip: isArabic
-                                  ? 'تحديد وقت التذكير'
-                                  : 'Choose reminder time',
+                              tooltip: isArabic ? 'تحديد وقت التذكير' : 'Choose reminder time',
                               visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 36,
-                                height: 36,
-                              ),
+                              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                               padding: EdgeInsets.zero,
-                              onPressed: widget.isSaving
-                                  ? null
-                                  : _pickCustomReminderTime,
-                              icon: Icon(
-                                Icons.access_time_rounded,
-                                size: 20,
-                                color: palette.primary,
-                              ),
+                              onPressed: widget.isSaving ? null : _pickCustomReminderTime,
+                              icon: Icon(Icons.access_time_rounded, size: 20, color: palette.primary),
                             ),
                         ],
                       ),
                     ),
                     if (_reminderChoice == -2 && _customReminderMinutes != null)
                       Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: 2,
-                          top: 1,
-                          bottom: 4,
-                        ),
+                        padding: const EdgeInsetsDirectional.only(start: 2, top: 1, bottom: 4),
                         child: Text(
                           '${isArabic ? 'وقت التذكير:' : 'Reminder time:'} ${_formatTime(_customReminderMinutes!)}',
-                          style: TextStyle(
-                            color: palette.primary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w400,
-                          ),
+                          style: TextStyle(color: palette.primary, fontSize: 11.5, fontWeight: FontWeight.w400),
                         ),
                       ),
                     if (_activePanel == 'reminder')
                       _buildInlineTimePicker(
                         minutes: _customReminderMinutes ?? _startMinutes,
-                        title: isArabic
-                            ? 'وقت التذكير المخصص'
-                            : 'Custom reminder time',
+                        title: isArabic ? 'وقت التذكير المخصص' : 'Custom reminder time',
                         onChanged: (value) => setState(() {
                           _reminderChoice = -2;
                           _customReminderMinutes = value;
@@ -2869,10 +2408,7 @@ class _TaskEditorState extends State<_TaskEditor> {
                       const SizedBox(height: 8),
                       Text(
                         _validationError!,
-                        style: const TextStyle(
-                          color: AppColors.errorRed,
-                          fontSize: 12,
-                        ),
+                        style: const TextStyle(color: AppColors.errorRed, fontSize: 12),
                       ),
                     ],
                   ],
@@ -2892,43 +2428,29 @@ class _TaskEditorState extends State<_TaskEditor> {
     required AppPalette palette,
     bool selected = false,
   }) => OutlinedButton(
-    onPressed: widget.isSaving ? null : onPressed,
-    style: OutlinedButton.styleFrom(
-      foregroundColor: palette.primary,
-      backgroundColor: selected ? palette.lightContainer : Colors.white,
-      side: BorderSide(
-        color: selected ? palette.primary : AppColors.borderLight,
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
+        onPressed: widget.isSaving ? null : onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: palette.primary,
+          backgroundColor: selected ? palette.lightContainer : Colors.white,
+          side: BorderSide(color: selected ? palette.primary : AppColors.borderLight),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         ),
-        const Icon(Icons.schedule_rounded, size: 16),
-      ],
-    ),
-  );
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
+                  const SizedBox(height: 2),
+                  Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
+                ],
+              ),
+            ),
+            const Icon(Icons.schedule_rounded, size: 16),
+          ],
+        ),
+      );
 }
 
 class _TaskTextField extends StatelessWidget {
@@ -2956,26 +2478,29 @@ class _TaskTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextField(
-    controller: controller,
-    textCapitalization: textCapitalization,
-    maxLines: null,
-    minLines: minLines,
-    maxLength: maxLength,
-    style: TextStyle(
-      fontSize: fontSize,
-      height: lineHeight,
-      fontWeight: FontWeight.w400,
-      color: textColor,
-    ),
-    decoration: InputDecoration(
-      hintText: hintText,
-      hintStyle: TextStyle(color: hintColor, fontWeight: FontWeight.w400),
-      counterText: '',
-      isDense: true,
-      contentPadding: const EdgeInsets.only(top: 4, bottom: 6),
-      border: InputBorder.none,
-      enabledBorder: InputBorder.none,
-      focusedBorder: InputBorder.none,
-    ),
-  );
+        controller: controller,
+        textCapitalization: textCapitalization,
+        maxLines: null,
+        minLines: minLines,
+        maxLength: maxLength,
+        style: TextStyle(
+          fontSize: fontSize,
+          height: lineHeight,
+          fontWeight: FontWeight.w400,
+          color: textColor,
+        ),
+        decoration: InputDecoration(
+          hintText: hintText,
+          hintStyle: TextStyle(
+            color: hintColor,
+            fontWeight: FontWeight.w400,
+          ),
+          counterText: '',
+          isDense: true,
+          contentPadding: const EdgeInsets.only(top: 4, bottom: 6),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+        ),
+      );
 }
