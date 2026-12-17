@@ -40,61 +40,62 @@ void main() {
       final semantics = tester.ensureSemantics();
       final document = NoteMarkdownDocumentController(source: _source);
       final focusNode = FocusNode();
-      addTearDown(semantics.dispose);
-      addTearDown(() async {
+
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: NoteMarkdownLiveEditor(
+                source: document.state.source,
+                document: document.state.document,
+                decorations: document.state.decorations,
+                selection: document.state.selection,
+                composingRange: document.state.composingRange,
+                focusNode: focusNode,
+                inputFormatters: const [],
+                documentController: document,
+                onUndo: () {},
+                onRedo: () {},
+                onChanged: (_) {},
+                onDocumentChanged: () {},
+              ),
+            ),
+          ),
+        );
+
+        expect(find.bySemanticsLabel('Markdown note content'), findsOneWidget);
+        expect(find.byTooltip('Edit table'), findsOneWidget);
+        expect(find.byTooltip('Edit callout'), findsOneWidget);
+        expect(find.byKey(const ValueKey('edit-code-block')), findsOneWidget);
+        expect(find.byKey(const ValueKey('edit-mermaid')), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Edit table'));
+        await tester.pump();
+
+        final cell = find.bySemanticsLabel('Row 2, column 1: القديم');
+        expect(cell, findsOneWidget);
+        final cellData = tester.getSemantics(cell).getSemanticsData();
+        expect(cellData.flagsCollection.isButton, isTrue);
+        expect(
+          cellData.flagsCollection.isSelected.toString(),
+          'Tristate.isFalse',
+        );
+
+        await tester.tap(cell);
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+
+        final selectedCellData = tester.getSemantics(cell).getSemanticsData();
+        expect(
+          selectedCellData.flagsCollection.isSelected.toString(),
+          'Tristate.isTrue',
+        );
+      } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         focusNode.dispose();
         document.dispose();
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: NoteMarkdownLiveEditor(
-              source: document.state.source,
-              document: document.state.document,
-              decorations: document.state.decorations,
-              selection: document.state.selection,
-              composingRange: document.state.composingRange,
-              focusNode: focusNode,
-              inputFormatters: const [],
-              documentController: document,
-              onUndo: () {},
-              onRedo: () {},
-              onChanged: (_) {},
-              onDocumentChanged: () {},
-            ),
-          ),
-        ),
-      );
-
-      expect(find.bySemanticsLabel('Markdown note content'), findsOneWidget);
-      expect(find.byTooltip('Edit table'), findsOneWidget);
-      expect(find.byTooltip('Edit callout'), findsOneWidget);
-      expect(find.byKey(const ValueKey('edit-code-block')), findsOneWidget);
-      expect(find.byKey(const ValueKey('edit-mermaid')), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Edit table'));
-      await tester.pump();
-
-      final cell = find.bySemanticsLabel('Row 2, column 1: القديم');
-      expect(cell, findsOneWidget);
-      final cellData = tester.getSemantics(cell).getSemanticsData();
-      expect(cellData.flagsCollection.isButton, isTrue);
-      expect(
-        cellData.flagsCollection.isSelected.toString(),
-        'Tristate.isFalse',
-      );
-
-      await tester.tap(cell);
-      await tester.pump();
-      expect(focusNode.hasFocus, isTrue);
-
-      final selectedCellData = tester.getSemantics(cell).getSemanticsData();
-      expect(
-        selectedCellData.flagsCollection.isSelected.toString(),
-        'Tristate.isTrue',
-      );
+        semantics.dispose();
+      }
     },
   );
 }
