@@ -130,10 +130,19 @@ void main() {
 
         if (index >= warmups) buildSamples.add(watch.elapsedMicroseconds);
         tableCount = find.byType(NoteMarkdownEditableTable).evaluate().length;
-        calloutCount = find.byType(NoteMarkdownEditableCallout).evaluate().length;
+        calloutCount = find
+            .byType(NoteMarkdownEditableCallout)
+            .evaluate()
+            .length;
         mathCount = find.byType(NoteMarkdownEditableMath).evaluate().length;
-        mermaidCount = find.byType(NoteMarkdownEditableMermaid).evaluate().length;
-        codeCount = find.byType(NoteMarkdownEditableCodeBlock).evaluate().length;
+        mermaidCount = find
+            .byType(NoteMarkdownEditableMermaid)
+            .evaluate()
+            .length;
+        codeCount = find
+            .byType(NoteMarkdownEditableCodeBlock)
+            .evaluate()
+            .length;
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());
@@ -155,7 +164,8 @@ void main() {
             jsonEncode({
               'warmup_iterations': warmups,
               'measured_iterations': samples,
-              'runtime': 'Flutter widget-test VM; runner-specific; observational only',
+              'runtime':
+                  'Flutter widget-test VM; runner-specific; observational only',
               'source_utf16_units': source.length,
               'parsed_top_level_nodes': engine.parse(source).blocks.length,
               'interactive_element_counts': {
