@@ -97,8 +97,9 @@ abstract final class NoteMarkdownCodeBlockSerializer {
         'Math and Mermaid language aliases belong to their dedicated editors.',
       );
     }
-    final hasControlCharacters =
-        value.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f);
+    final hasControlCharacters = value.codeUnits.any(
+      (unit) => unit < 0x20 || unit == 0x7f,
+    );
     final containsBacktick =
         model.fenceCharacter == String.fromCharCode(96) &&
         value.contains(String.fromCharCode(96));
