@@ -298,5 +298,4 @@ void main() {
       expect(find.text('Nested body'), findsOneWidget);
     },
   );
-
 }
