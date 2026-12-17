@@ -50,16 +50,14 @@ class NoteMarkdownLinkTarget {
   final String? anchorId;
   final String? reason;
 
-  bool get canNavigate =>
-      status == NoteMarkdownLinkResolutionStatus.resolved;
+  bool get canNavigate => status == NoteMarkdownLinkResolutionStatus.resolved;
 }
 
 /// Resolves parsed references into typed destinations. It never launches
 /// URLs, pushes routes, mutates Markdown, or guesses an ambiguous note target.
 class NoteMarkdownLinkResolver {
-  const NoteMarkdownLinkResolver({
-    required NotesRepository repository,
-  }) : _repository = repository;
+  const NoteMarkdownLinkResolver({required NotesRepository repository})
+    : _repository = repository;
 
   final NotesRepository _repository;
 
@@ -180,10 +178,7 @@ class NoteMarkdownLinkResolver {
         );
 
       case NoteMarkdownReferenceType.quranAyah:
-        return _typedTarget(
-          NoteMarkdownLinkTargetKind.quranAyah,
-          reference,
-        );
+        return _typedTarget(NoteMarkdownLinkTargetKind.quranAyah, reference);
       case NoteMarkdownReferenceType.dhikr:
         return _typedTarget(NoteMarkdownLinkTargetKind.dhikr, reference);
       case NoteMarkdownReferenceType.scheduleTask:
@@ -209,7 +204,10 @@ class NoteMarkdownLinkResolver {
           reason: 'tags-are-not-navigation-targets',
         );
       case NoteMarkdownReferenceType.invalid:
-        return _invalid('invalid-markdown-reference', targetId: reference.targetId);
+        return _invalid(
+          'invalid-markdown-reference',
+          targetId: reference.targetId,
+        );
     }
   }
 
