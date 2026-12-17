@@ -55,7 +55,47 @@ abstract final class NoteMarkdownCodeBlockSerializer {
   }) {
     _validate(model, currentSource, currentRevision);
     final value = newLanguage.trim();
-    if (value.isNotEmpty && !RegExp(r'^[A-Za-z0-9_+.-]+$').hasMatch(value)) {
+    if (model.languageTokenRange == null && model.languageInsertionOffset < 0) {
+      throw const NoteMarkdownCodeBlockSerializationException(
+        NoteMarkdownCodeBlockSerializationErrorCode.invalidLanguage,
+        'The existing info string is metadata, not a proven language slot.',
+      );
+    }
+    if (value.isNotEmpty && !RegExp(r'^[A-Za-z0-9_+.-]+
+      throw const NoteMarkdownCodeBlockSerializationException(
+        NoteMarkdownCodeBlockSerializationErrorCode.invalidLanguage,
+        'The language identifier contains unsupported characters.',
+      );
+    }
+    final range = model.languageTokenRange ?? NoteMarkdownSourceRange(
+      model.languageInsertionOffset, model.languageInsertionOffset);
+    return NoteMarkdownCodeBlockReplacement(
+      range: range,
+      expectedSource: model.languageTokenRange == null
+          ? '' : currentSource.substring(range.start, range.end),
+      replacement: value);
+  }
+
+  static void _validate(
+    NoteMarkdownCodeBlockModel model, String source, int revision) {
+    if (revision != model.revision) {
+      throw const NoteMarkdownCodeBlockSerializationException(
+        NoteMarkdownCodeBlockSerializationErrorCode.staleModel,
+        'The model belongs to an older document revision.');
+    }
+    final r = model.blockRange;
+    if (r.start < 0 || r.end < r.start || r.end > source.length ||
+        source.substring(r.start, r.end) != model.sourceSnapshot ||
+        model.contentRange.start < r.start ||
+        model.contentRange.end > r.end ||
+        model.contentRange.end < model.contentRange.start) {
+      throw const NoteMarkdownCodeBlockSerializationException(
+        NoteMarkdownCodeBlockSerializationErrorCode.sourceMismatch,
+        'The current source no longer matches the mapped block.');
+    }
+  }
+}
+).hasMatch(value)) {
       throw const NoteMarkdownCodeBlockSerializationException(
         NoteMarkdownCodeBlockSerializationErrorCode.invalidLanguage,
         'The language identifier contains unsupported characters.',
