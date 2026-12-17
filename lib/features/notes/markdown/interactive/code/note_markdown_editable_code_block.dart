@@ -76,7 +76,9 @@ class _NoteMarkdownEditableCodeBlockState
 
   void _beginEditing() {
     if (!_isCurrent || _session == null) {
-      setState(() => _message = 'تغير المستند؛ أعد فتح كتلة الشيفرة قبل تعديلها.');
+      setState(
+        () => _message = 'تغير المستند؛ أعد فتح كتلة الشيفرة قبل تعديلها.',
+      );
       return;
     }
     setState(() {
@@ -125,7 +127,8 @@ class _NoteMarkdownEditableCodeBlockState
     );
     if (!result.isApplied) {
       setState(
-        () => _message = result.error?.message ??
+        () => _message =
+            result.error?.message ??
             'تعذر تغيير اللغة. تحقق من المعرّف وأعد المحاولة.',
       );
       return;
