@@ -581,7 +581,6 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
         ],
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          reverse: isAr,
           physics: const BouncingScrollPhysics(),
           child: Row(
             children: [
