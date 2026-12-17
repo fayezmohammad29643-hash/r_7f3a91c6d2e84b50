@@ -8,8 +8,7 @@ void main() {
   group('Code Block serializer', () {
     test('body replacement preserves fence, info string, and surroundings', () {
       final fence = String.fromCharCode(96);
-      final source =
-          'before\n' +
+      final source = fence * 3 + 'Dart   title=sample\nprint(1);\n' + fence * 3;
           fence * 3 +
           'Dart extra=1\nprint(1);\n' +
           fence * 3 +
@@ -94,7 +93,11 @@ void main() {
         newLanguage: 'python',
       );
       expect(
-        source.replaceRange(edit.range.start, edit.range.end, edit.replacement),
+          source.replaceRange(
+            edit.range.start,
+            edit.range.end,
+            edit.replacement,
+          ),
         fence * 3 + 'python   title=sample\nprint(1);\n' + fence * 3,
       );
     });
