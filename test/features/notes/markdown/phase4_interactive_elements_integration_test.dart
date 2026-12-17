@@ -211,7 +211,7 @@ void main() {
         node: mermaidNode,
       )!;
       expect(mermaidModel.mermaidSource, contains('A --> B'));
-      const updatedMermaid = 'flowchart TD\\n  A --> C\\n';
+      const updatedMermaid = 'flowchart TD\n  A --> C\n';
       document.apply(
         NoteEditTransaction(
           from: mermaidModel.contentRange.start,
@@ -228,6 +228,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(document.state.source, contains('A --> C'));
       expect(document.state.source, isNot(contains('A --> B')));
+      expect(document.state.source, contains('~~~dart title=demo'));
+      expect(find.byType(NoteMarkdownEditableCodeBlock), findsOneWidget);
 
       // Code body editing returns to the one document-wide Live Editor field.
       await tester.tap(find.byKey(const ValueKey('edit-code-block')));
@@ -299,37 +301,22 @@ void main() {
     final focusNode = FocusNode();
     addTearDown(document.dispose);
     addTearDown(focusNode.dispose);
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-
     await tester.pumpWidget(_editorHost(document, focusNode));
 
     expect(
-      tester
-          .getSemantics(find.byTooltip('Edit table'))
-          .getSemanticsData()
-          .tooltip,
+      tester.widget<Tooltip>(find.byTooltip('Edit table')).message,
       'Edit table',
     );
     expect(
-      tester
-          .getSemantics(find.byTooltip('Edit callout'))
-          .getSemanticsData()
-          .tooltip,
+      tester.widget<Tooltip>(find.byTooltip('Edit callout')).message,
       'Edit callout',
     );
     expect(
-      tester
-          .getSemantics(find.byTooltip('نسخ الشيفرة'))
-          .getSemanticsData()
-          .tooltip,
+      tester.widget<Tooltip>(find.byTooltip('نسخ الشيفرة')).message,
       'نسخ الشيفرة',
     );
     expect(
-      tester
-          .getSemantics(find.byTooltip('تغيير لغة الشيفرة'))
-          .getSemanticsData()
-          .tooltip,
+      tester.widget<Tooltip>(find.byTooltip('تغيير لغة الشيفرة')).message,
       'تغيير لغة الشيفرة',
     );
   });
