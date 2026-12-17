@@ -485,6 +485,7 @@ jobs:
           done
 
       - name: Verify release APK signature and certificate
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
