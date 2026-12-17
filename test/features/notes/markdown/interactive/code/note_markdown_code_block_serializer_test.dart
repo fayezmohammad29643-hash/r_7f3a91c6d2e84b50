@@ -125,6 +125,25 @@ void main() {
       },
     );
 
+    test('accepts common language identifiers containing hash', () {
+      const source = '~~~dart\\nold\\n~~~';
+      final document = NoteMarkdownDocumentController(source: source);
+      addTearDown(document.dispose);
+      final model = NoteMarkdownCodeBlockController(document)
+          .begin(findCode(document.state.document.blocks))
+          .model;
+      final edit = NoteMarkdownCodeBlockSerializer.language(
+        model: model,
+        currentSource: source,
+        currentRevision: model.revision,
+        newLanguage: 'C#',
+      );
+      expect(
+        source.replaceRange(edit.range.start, edit.range.end, edit.replacement),
+        '~~~C#\\nold\\n~~~',
+      );
+    });
+
     test('rejects language aliases owned by Math and Mermaid features', () {
       const source = '~~~dart\nold\n~~~';
       final document = NoteMarkdownDocumentController(source: source);

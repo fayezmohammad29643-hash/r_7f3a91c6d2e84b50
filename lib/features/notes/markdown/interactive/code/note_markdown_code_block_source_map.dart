@@ -206,7 +206,7 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
     final languageInsertionOffset =
         languageRange?.start ??
         (infoRange.start + (RegExp(r'^[ \t]*').firstMatch(info)?.end ?? 0));
-    final language = languageMatch?.group(0).toLowerCase() ?? '';
+    final language = languageMatch?.group(0)?.toLowerCase() ?? '';
 
     return NoteMarkdownCodeBlockModel.fromSourceMap(
       revision: state.revision,
