@@ -266,7 +266,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      // Let the active nested screen handle IME resizing exactly once.
+      // The selected nested destination handles IME resizing exactly once.
       resizeToAvoidBottomInset: false,
       body: Stack(
         fit: StackFit.expand,
