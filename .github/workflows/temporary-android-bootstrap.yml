@@ -66,8 +66,8 @@ jobs:
               text,
               count=1,
           )
-          if dependency_count != 1:
-              raise SystemExit("Could not locate Android dependencies block")
+          if dependency_count == 0:
+              text += "\\n\\ndependencies {\\n" + dependency + "\\n}\\n"
           path.write_text(text)
           print(f"Enabled core library desugaring in {path}")
           PY
