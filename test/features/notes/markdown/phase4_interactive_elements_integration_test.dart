@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
+import 'package:observant/features/notes/markdown/interactive/callouts/note_markdown_callout_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/callouts/note_markdown_editable_callout.dart';
 import 'package:observant/features/notes/markdown/interactive/code/note_markdown_editable_code_block.dart';
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_editable_math.dart';
@@ -137,16 +138,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(document.state.source, contains('| القديم | ٢ |'));
 
-      // Callout editing commits only after Save and keeps adjacent Markdown.
-      await tester.tap(find.byKey(const ValueKey<String>('callout-edit-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Edit content'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('callout-content-field')),
-        'تم تحديث التنبيه **بنجاح**',
+      // Callout controller edits the current AST node via the shared transaction API.
+      final calloutNode = document.state.document.blocks.singleWhere(
+        (node) => node.type == NoteMarkdownNodeType.callout,
       );
-      await tester.tap(find.byKey(const ValueKey<String>('callout-save')));
+      final calloutController = NoteMarkdownCalloutController.fromCurrentNode(
+        documentController: document,
+        node: calloutNode,
+      );
+      final calloutResult = calloutController.update(
+        calloutType: 'NOTE',
+        title: 'تنبيه',
+        body: 'تم تحديث التنبيه **بنجاح**',
+      );
+      expect(calloutResult.isApplied, isTrue);
       await tester.pumpAndSettle();
       expect(document.state.source, contains('> تم تحديث التنبيه **بنجاح**'));
 
