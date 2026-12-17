@@ -45,14 +45,15 @@ void main() {
       addTearDown(focusNode.dispose);
 
       await tester.pumpWidget(editorHost(controller, focusNode));
-      final field = find.byKey(
-        const ValueKey('note-markdown-content-field'),
-      );
+      final field = find.byKey(const ValueKey('note-markdown-content-field'));
       expect(field, findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byKey(const ValueKey('edit-code-block')), findsOneWidget);
       expect(find.byKey(const ValueKey('code-block-body-field')), findsNothing);
-      expect(find.byKey(const ValueKey('code-block-language-field')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('code-block-language-field')),
+        findsNothing,
+      );
 
       final editingController = tester.widget<TextField>(field).controller!;
       final focus = tester.widget<TextField>(field).focusNode;
