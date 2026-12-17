@@ -303,21 +303,9 @@ void main() {
     addTearDown(focusNode.dispose);
     await tester.pumpWidget(_editorHost(document, focusNode));
 
-    expect(
-      tester.widget<Tooltip>(find.byTooltip('Edit table')).message,
-      'Edit table',
-    );
-    expect(
-      tester.widget<Tooltip>(find.byTooltip('Edit callout')).message,
-      'Edit callout',
-    );
-    expect(
-      tester.widget<Tooltip>(find.byTooltip('نسخ الشيفرة')).message,
-      'نسخ الشيفرة',
-    );
-    expect(
-      tester.widget<Tooltip>(find.byTooltip('تغيير لغة الشيفرة')).message,
-      'تغيير لغة الشيفرة',
-    );
+    expect(find.byTooltip('Edit table'), findsOneWidget);
+    expect(find.byTooltip('Edit callout'), findsOneWidget);
+    expect(find.byTooltip('نسخ الشيفرة'), findsOneWidget);
+    expect(find.byTooltip('تغيير لغة الشيفرة'), findsOneWidget);
   });
 }
