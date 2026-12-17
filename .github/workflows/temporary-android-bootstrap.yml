@@ -67,7 +67,7 @@ jobs:
               count=1,
           )
           if dependency_count == 0:
-              text += "\\n\\ndependencies {\\n" + dependency + "\\n}\\n"
+              text += "\n\ndependencies {\n" + dependency + "\n}\n"
           path.write_text(text)
           print(f"Enabled core library desugaring in {path}")
           PY
