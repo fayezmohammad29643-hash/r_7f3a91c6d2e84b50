@@ -7,6 +7,9 @@ import '../markdown/interactive/tables/note_markdown_editable_table.dart';
 import '../markdown/interactive/tables/note_markdown_table_controller.dart';
 import '../markdown/interactive/tables/note_markdown_table_parser.dart';
 import '../markdown/interactive/callouts/note_markdown_editable_callout.dart';
+import '../markdown/interactive/code/note_markdown_code_block_controller.dart';
+import '../markdown/interactive/code/note_markdown_code_block_source_map.dart';
+import '../markdown/interactive/code/note_markdown_editable_code_block.dart';
 import '../markdown/interactive/math/note_markdown_math_model.dart';
 import '../markdown/interactive/math/note_markdown_editable_math.dart';
 import '../markdown/interactive/mermaid/note_markdown_mermaid_model.dart';
@@ -407,6 +410,38 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     return widgets;
   }
 
+  List<Widget> _interactiveCodeBlocks() {
+    final document = widget.document;
+    final controller = widget.documentController;
+    if (document == null || controller == null || document.source != widget.source) {
+      return const [];
+    }
+
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.codeBlock) nodes.add(node);
+        collect(node.children);
+      }
+    }
+    collect(document.blocks);
+    final revision = controller.state.revision;
+    final widgets = <Widget>[];
+    for (final node in nodes) {
+      try {
+        NoteMarkdownCodeBlockSourceMap.map(state: controller.state, node: node);
+      } on NoteMarkdownCodeBlockMappingException {
+        continue;
+      }
+      widgets.add(NoteMarkdownEditableCodeBlock(
+        key: ValueKey<String>('interactive-code-${node.stableId}-$revision'),
+        node: node,
+        documentController: controller,
+        onDocumentChanged: widget.onDocumentChanged,
+      ));
+    }
+    return widgets;
+  }
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.only(top: 10, bottom: 24),
@@ -417,6 +452,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
         ..._interactiveTables(),
         ..._interactiveMath(),
         ..._interactiveMermaid(),
+        ..._interactiveCodeBlocks(),
         _editor(context),
       ],
     ),
