@@ -425,10 +425,11 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       for (final node in current) {
         if (node.type == NoteMarkdownNodeType.callout) {
           nodes.add(node);
-          collect(node.children);
-        } else {
-          collect(node.children);
+          // Nested callouts stay in the parent preview instead of appearing as
+          // duplicate sibling editing surfaces.
+          continue;
         }
+        collect(node.children);
       }
     }
 

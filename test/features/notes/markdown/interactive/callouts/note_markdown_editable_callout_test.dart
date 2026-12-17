@@ -247,4 +247,56 @@ void main() {
     );
     expect(documentController.state.source, endsWith('\n\nAfter'));
   });
+
+  testWidgets(
+    'keeps nested callouts in the parent preview without duplicate editors',
+    (tester) async {
+      documentController.reset(
+        '> [!NOTE] Parent\\n'
+        '> Parent text\\n'
+        '> > [!WARNING] Nested\\n'
+        '> > Nested body',
+      );
+      final focusNode = FocusNode();
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        focusNode.dispose();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: documentController,
+              builder: (context, _) {
+                final state = documentController.state;
+                return NoteMarkdownLiveEditor(
+                  source: state.source,
+                  document: state.document,
+                  decorations: state.decorations,
+                  selection: state.selection,
+                  composingRange: state.composingRange,
+                  focusNode: focusNode,
+                  onUndo: documentController.undo,
+                  onRedo: documentController.redo,
+                  inputFormatters: const [],
+                  onChanged: (value) =>
+                      documentController.applyTextEditingValue(value),
+                  documentController: documentController,
+                  onDocumentChanged: () {},
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.byKey(const ValueKey<String>('callout-edit-menu')),
+        findsOneWidget,
+      );
+      expect(find.text('Nested body'), findsOneWidget);
+    },
+  );
+
 }
