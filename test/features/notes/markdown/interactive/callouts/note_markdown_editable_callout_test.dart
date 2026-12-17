@@ -249,7 +249,7 @@ void main() {
   });
 
   testWidgets(
-    'keeps nested callouts in the parent preview without duplicate editors',
+    'exposes nested callouts as independent editable surfaces',
     (tester) async {
       documentController.reset(
         '> [!NOTE] Parent\n'
@@ -294,9 +294,10 @@ void main() {
 
       expect(
         find.byKey(const ValueKey<String>('callout-edit-menu')),
-        findsOneWidget,
+        findsNWidgets(2),
       );
-      expect(find.text('Nested body'), findsOneWidget);
+      expect(documentController.state.source, contains('> > [!WARNING] Nested'));
+      expect(documentController.state.source, contains('> > Nested body'));
     },
   );
 }
