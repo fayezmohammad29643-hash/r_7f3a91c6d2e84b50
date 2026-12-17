@@ -419,7 +419,7 @@ void main() {
 معادلة داخل النص $x^2 + y^2$.
 
 $
-\\frac{a}{b} + \\sqrt{x}
+\frac{a}{b} + \sqrt{x}
 $
 
 ~~~mermaid title=acceptance
