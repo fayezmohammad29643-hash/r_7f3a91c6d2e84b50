@@ -36,10 +36,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
-          _section(
-            isAr ? 'الخلفية' : 'Background',
-            const _BackgroundOptions(),
-          ),
+          _section(isAr ? 'الخلفية' : 'Background', const _BackgroundOptions()),
           _section(
             isAr ? 'لون السمة' : 'Theme color',
             SingleChildScrollView(
@@ -71,7 +68,11 @@ class AppearanceSettingsScreen extends StatelessWidget {
                                   ),
                                 ),
                                 child: item.id == settings.currentPaletteId
-                                    ? const Icon(Icons.check, color: Colors.white, size: 19)
+                                    ? const Icon(
+                                        Icons.check,
+                                        color: Colors.white,
+                                        size: 19,
+                                      )
                                     : null,
                               ),
                             ],
@@ -82,9 +83,12 @@ class AppearanceSettingsScreen extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsetsDirectional.only(end: 4),
                     child: Tooltip(
-                      message: isAr ? 'تخصيص لون السمة' : 'Customize theme color',
+                      message: isAr
+                          ? 'تخصيص لون السمة'
+                          : 'Customize theme color',
                       child: InkWell(
-                        onTap: () => _showThemeColorPicker(context, settings, isAr),
+                        onTap: () =>
+                            _showThemeColorPicker(context, settings, isAr),
                         borderRadius: BorderRadius.circular(12),
                         child: SizedBox(
                           width: 52,
@@ -95,18 +99,32 @@ class AppearanceSettingsScreen extends StatelessWidget {
                                 width: 46,
                                 height: 46,
                                 decoration: BoxDecoration(
-                                  color: settings.customPaletteColor ?? palette.lightContainer,
+                                  color:
+                                      settings.customPaletteColor ??
+                                      palette.lightContainer,
                                   shape: BoxShape.circle,
                                   border: Border.all(
                                     color: settings.currentPaletteId == -1
                                         ? AppColors.textPrimary
-                                        : palette.primary.withValues(alpha: .55),
-                                    width: settings.currentPaletteId == -1 ? 2 : 1,
+                                        : palette.primary.withValues(
+                                            alpha: .55,
+                                          ),
+                                    width: settings.currentPaletteId == -1
+                                        ? 2
+                                        : 1,
                                   ),
                                 ),
                                 child: settings.currentPaletteId == -1
-                                    ? const Icon(Icons.check, color: Colors.white, size: 19)
-                                    : Icon(Icons.palette_outlined, color: palette.primary, size: 21),
+                                    ? const Icon(
+                                        Icons.check,
+                                        color: Colors.white,
+                                        size: 19,
+                                      )
+                                    : Icon(
+                                        Icons.palette_outlined,
+                                        color: palette.primary,
+                                        size: 21,
+                                      ),
                               ),
                             ],
                           ),
@@ -168,7 +186,9 @@ class AppearanceSettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          isAr ? 'مراجعة التفاصيل والموعد المحدد للمهمة' : 'Review task details and scheduled time',
+                          isAr
+                              ? 'مراجعة التفاصيل والموعد المحدد للمهمة'
+                              : 'Review task details and scheduled time',
                           style: TextStyle(
                             fontSize: 11.5 * settings.taskTextScale,
                             color: AppColors.textSecondary,
@@ -176,7 +196,9 @@ class AppearanceSettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          isAr ? '٩:٠٠ ص – ١٠:٠٠ ص   •   مهم وغير عاجل' : '9:00 AM – 10:00 AM   •   Important',
+                          isAr
+                              ? '٩:٠٠ ص – ١٠:٠٠ ص   •   مهم وغير عاجل'
+                              : '9:00 AM – 10:00 AM   •   Important',
                           style: TextStyle(
                             fontSize: 10.5 * settings.taskTextScale,
                             color: palette.primary,
@@ -191,7 +213,10 @@ class AppearanceSettingsScreen extends StatelessWidget {
                   children: [
                     Text(
                       isAr ? 'أصغر' : 'Smaller',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     Expanded(
                       child: Slider(
@@ -205,7 +230,10 @@ class AppearanceSettingsScreen extends StatelessWidget {
                     ),
                     Text(
                       isAr ? 'أكبر' : 'Larger',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -219,55 +247,64 @@ class AppearanceSettingsScreen extends StatelessWidget {
   }
 
   static Widget _section(String title, Widget child) => Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            child,
-          ],
-        ),
-      );
-
-  static Widget _choice(String label, bool selected, VoidCallback onTap, Color color) => Expanded(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? color.withValues(alpha: .08) : Colors.white,
-              border: Border.all(color: selected ? color : AppColors.borderLight),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                color: selected ? color : AppColors.textSecondary,
-              ),
-            ),
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textPrimary,
           ),
         ),
-      );
+        const SizedBox(height: 12),
+        child,
+      ],
+    ),
+  );
+
+  static Widget _choice(
+    String label,
+    bool selected,
+    VoidCallback onTap,
+    Color color,
+  ) => Expanded(
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: .08) : Colors.white,
+          border: Border.all(color: selected ? color : AppColors.borderLight),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            color: selected ? color : AppColors.textSecondary,
+          ),
+        ),
+      ),
+    ),
+  );
 
   static Future<void> _showThemeColorPicker(
     BuildContext context,
     SettingsProvider settings,
     bool isAr,
   ) async {
-    final initialColor = settings.customPaletteColor ?? settings.currentPalette.primary;
+    final initialColor =
+        settings.customPaletteColor ?? settings.currentPalette.primary;
     final initial = HSVColor.fromColor(initialColor);
     var hue = initial.hue;
     var saturation = initial.saturation;
@@ -276,7 +313,12 @@ class AppearanceSettingsScreen extends StatelessWidget {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
-          final selected = HSVColor.fromAHSV(1, hue, saturation, value).toColor();
+          final selected = HSVColor.fromAHSV(
+            1,
+            hue,
+            saturation,
+            value,
+          ).toColor();
           return AlertDialog(
             title: Text(isAr ? 'تخصيص لون السمة' : 'Customize theme color'),
             content: SizedBox(
@@ -347,25 +389,25 @@ class AppearanceSettingsScreen extends StatelessWidget {
     ValueChanged<double> onChanged, {
     required Color palette,
   }) => Row(
-        children: [
-          SizedBox(
-            width: 74,
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-            ),
-          ),
-          Expanded(
-            child: Slider(
-              min: min,
-              max: max,
-              value: value.clamp(min, max).toDouble(),
-              onChanged: onChanged,
-              activeColor: palette,
-            ),
-          ),
-        ],
-      );
+    children: [
+      SizedBox(
+        width: 74,
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
+      ),
+      Expanded(
+        child: Slider(
+          min: min,
+          max: max,
+          value: value.clamp(min, max).toDouble(),
+          onChanged: onChanged,
+          activeColor: palette,
+        ),
+      ),
+    ],
+  );
 }
 
 class _BackgroundOptions extends StatefulWidget {
@@ -441,7 +483,11 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
     if (applied == true) {
       setState(_selectedPaths.clear);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(isAr ? 'تم حفظ صورة الخلفية' : 'Background image saved')),
+        SnackBar(
+          content: Text(
+            isAr ? 'تم حفظ صورة الخلفية' : 'Background image saved',
+          ),
+        ),
       );
     }
   }
@@ -466,7 +512,9 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
       builder: (dialogContext) => AlertDialog(
         title: Text(isAr ? 'حذف الصور المحددة؟' : 'Delete selected images?'),
         content: Text(
-          isAr ? 'سيتم حذف $count من صور الخلفية.' : '$count background image(s) will be deleted.',
+          isAr
+              ? 'سيتم حذف $count من صور الخلفية.'
+              : '$count background image(s) will be deleted.',
         ),
         actions: [
           TextButton(
@@ -502,15 +550,24 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
           Row(
             children: [
               Text(
-                isAr ? 'تم تحديد ${_selectedPaths.length}' : '${_selectedPaths.length} selected',
-                style: TextStyle(fontSize: 12, color: accent, fontWeight: FontWeight.w600),
+                isAr
+                    ? 'تم تحديد ${_selectedPaths.length}'
+                    : '${_selectedPaths.length} selected',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: accent,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const Spacer(),
               IconButton(
                 tooltip: isAr ? 'حذف الصور المحددة' : 'Delete selected images',
                 onPressed: _deleteSelected,
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.errorRed),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.errorRed,
+                ),
               ),
               IconButton(
                 tooltip: isAr ? 'إلغاء التحديد' : 'Cancel selection',
@@ -535,11 +592,14 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
                     message: isAr ? preset.$1 : preset.$2,
                     child: _tile(
                       accent: accent,
-                      selected: !settings.hasAppBackgroundImage &&
-                          settings.appBackgroundColor.toARGB32() == preset.$3.toARGB32(),
+                      selected:
+                          !settings.hasAppBackgroundImage &&
+                          settings.appBackgroundColor.toARGB32() ==
+                              preset.$3.toARGB32(),
                       showSelection: preset.$3 != Colors.white,
                       child: ColoredBox(color: preset.$3),
-                      onTap: () => settings.setAppBackgroundColor(preset.$3.toARGB32()),
+                      onTap: () =>
+                          settings.setAppBackgroundColor(preset.$3.toARGB32()),
                     ),
                   ),
                 ),
@@ -547,7 +607,9 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 10),
                   child: Tooltip(
-                    message: isAr ? 'صورة خلفية مضافة' : 'Added background image',
+                    message: isAr
+                        ? 'صورة خلفية مضافة'
+                        : 'Added background image',
                     child: InkWell(
                       onTap: _busy
                           ? null
@@ -588,7 +650,9 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 2),
                 child: Tooltip(
-                  message: isAr ? 'إضافة صورة للخلفية' : 'Add a background image',
+                  message: isAr
+                      ? 'إضافة صورة للخلفية'
+                      : 'Add a background image',
                   child: _tile(
                     accent: accent,
                     selected: false,
@@ -598,9 +662,16 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
                           ? SizedBox(
                               width: 27,
                               height: 27,
-                              child: CircularProgressIndicator(strokeWidth: 2.4, color: accent),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: accent,
+                              ),
                             )
-                          : Icon(Icons.add_photo_alternate_outlined, size: 31, color: accent),
+                          : Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 31,
+                              color: accent,
+                            ),
                     ),
                     isAdd: true,
                   ),
@@ -613,7 +684,10 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
           const SizedBox(height: 6),
           Text(
             isAr ? 'اضغط على الصورة لتعديلها، واضغط مطولًا لتحديدها وحذفها.' : 'Tap an image to edit it, or long-press to select it for deletion.',
-            style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ],
@@ -628,16 +702,16 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
     bool isAdd = false,
     bool showSelection = true,
   }) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(13),
-        child: _tileBody(
-          accent: accent,
-          selected: selected,
-          showSelection: showSelection,
-          isAdd: isAdd,
-          child: child,
-        ),
-      );
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(13),
+    child: _tileBody(
+      accent: accent,
+      selected: selected,
+      showSelection: showSelection,
+      isAdd: isAdd,
+      child: child,
+    ),
+  );
 
   Widget _tileBody({
     required Color accent,
@@ -647,41 +721,43 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
     bool isAdd = false,
     bool showSelection = true,
   }) => Container(
-        width: _tileWidth,
-        height: _tileHeight,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: isAdd ? accent.withValues(alpha: .05) : Colors.white,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(
-            color: showSelection && (selected || active) ? accent : AppColors.borderLight,
-            width: showSelection && (selected || active) ? 2.2 : 1,
-          ),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            child,
-            if (showSelection && (selected || active))
-              PositionedDirectional(
-                end: 5,
-                top: 5,
-                child: Container(
-                  width: 23,
-                  height: 23,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5),
-                  ),
-                  child: Icon(
-                    selected ? Icons.check_rounded : Icons.done_rounded,
-                    size: 15,
-                    color: Colors.white,
-                  ),
-                ),
+    width: _tileWidth,
+    height: _tileHeight,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: isAdd ? accent.withValues(alpha: .05) : Colors.white,
+      borderRadius: BorderRadius.circular(13),
+      border: Border.all(
+        color: showSelection && (selected || active)
+            ? accent
+            : AppColors.borderLight,
+        width: showSelection && (selected || active) ? 2.2 : 1,
+      ),
+    ),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        if (showSelection && (selected || active))
+          PositionedDirectional(
+            end: 5,
+            top: 5,
+            child: Container(
+              width: 23,
+              height: 23,
+              decoration: BoxDecoration(
+                color: accent,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
               ),
-          ],
-        ),
-      );
+              child: Icon(
+                selected ? Icons.check_rounded : Icons.done_rounded,
+                size: 15,
+                color: Colors.white,
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
