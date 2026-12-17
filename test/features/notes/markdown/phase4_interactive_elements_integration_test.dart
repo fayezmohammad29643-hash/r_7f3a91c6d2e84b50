@@ -241,7 +241,7 @@ void main() {
         revision: state.revision,
         node: blockMathNode,
       )!;
-      const updatedBlockMath = r'\\frac{c}{d}';
+      const updatedBlockMath = r'\frac{c}{d}';
       document.apply(
         NoteEditTransaction(
           from: blockMathModel.contentRange.start,
@@ -327,7 +327,9 @@ void main() {
             '> محتوى قديم\n> سطر إضافي\n',
             '> تم تحديث التنبيه **بنجاح**\n',
           )
-          .replaceFirst(r'$x^2          .replaceFirst('A --> B', 'A --> C')
+          .replaceFirst(r'$x^2$', r'$x^3$')
+          .replaceFirst(r'\frac{a}{b}', r'\frac{c}{d}')
+          .replaceFirst('A --> B', 'A --> C')
           .replaceFirst("print('old');", "print('new');");
       expect(completedSource, expectedSource);
       expect(document.state.document.source, completedSource);
