@@ -156,6 +156,13 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
   bool get _canChangeStructure =>
       widget.model.sourceKind == NoteMarkdownTableSourceKind.markdown;
 
+  String _cellSemanticsLabel(int row, int column) {
+    final cell = widget.model.rows[row].cells[column];
+    final header = cell.isHeader ? ', header' : '';
+    final value = cell.source.isEmpty ? 'empty' : cell.source;
+    return 'Row ${row + 1}, column ${column + 1}$header: $value';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -221,10 +228,10 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
                               ),
                               cell: model.rows[row].cells[column],
                               isSelected: _selected(row, column),
-                              semanticsLabel:
-                                  'Row ${row + 1}, column ${column + 1}'
-                                  '${model.rows[row].cells[column].isHeader ? ', header' : ''}: '
-                                  '${model.rows[row].cells[column].source.isEmpty ? 'empty' : model.rows[row].cells[column].source}',
+                              semanticsLabel: _cellSemanticsLabel(
+                                row,
+                                column,
+                              ),
                               onSelect: () => _beginEditing(row, column),
                             ),
                         ],

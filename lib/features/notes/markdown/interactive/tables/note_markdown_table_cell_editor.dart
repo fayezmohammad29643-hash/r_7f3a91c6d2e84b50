@@ -32,25 +32,26 @@ class NoteMarkdownTableCellEditor extends StatelessWidget {
         child: InkWell(
           onTap: onSelect,
           child: Container(
-        constraints: const BoxConstraints(minHeight: 46, minWidth: 96),
-        padding: const EdgeInsets.all(9),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? colors.primaryContainer.withValues(alpha: .55)
-              : Colors.transparent,
-          border: Border.all(
-            color: isSelected ? colors.primary : colors.outlineVariant,
-          ),
-        ),
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          cell.source.isEmpty ? ' ' : cell.source,
-          maxLines: 5,
-          overflow: TextOverflow.ellipsis,
-          textDirection: _direction(cell.source, context),
-          style: cell.isHeader
-              ? const TextStyle(fontWeight: FontWeight.w700)
-              : null,
+            constraints: const BoxConstraints(minHeight: 46, minWidth: 96),
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? colors.primaryContainer.withValues(alpha: .55)
+                  : Colors.transparent,
+              border: Border.all(
+                color: isSelected ? colors.primary : colors.outlineVariant,
+              ),
+            ),
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              cell.source.isEmpty ? ' ' : cell.source,
+              maxLines: 5,
+              overflow: TextOverflow.ellipsis,
+              textDirection: _direction(cell.source, context),
+              style: cell.isHeader
+                  ? const TextStyle(fontWeight: FontWeight.w700)
+                  : null,
+            ),
           ),
         ),
       ),

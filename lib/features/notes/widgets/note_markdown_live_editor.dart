@@ -377,36 +377,36 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             child: Semantics(
               label: 'Markdown note content',
               child: TextField(
-              key: const ValueKey<String>('note-markdown-content-field'),
-              controller: _controller,
-              focusNode: widget.focusNode,
-              onTap: _handleReferenceTap,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              textCapitalization: TextCapitalization.sentences,
-              autocorrect: true,
-              enableSuggestions: true,
-              inputFormatters: widget.inputFormatters,
-              // The unified field temporarily uses LTR paragraph direction
-              // while the caret/selection is inside a code body. Bidi handling
-              // still applies to Unicode text within that body and the source
-              // document returns to its normal direction outside the selection.
-              textDirection: _selectionIsInsideCodeBlock()
-                  ? TextDirection.ltr
-                  : resolveNoteTextDirection(
-                      _controller.text,
-                      fallback: fallback,
-                    ),
-              textAlign: TextAlign.start,
-              minLines: 1,
-              maxLines: null,
-              scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
-              style: const TextStyle(fontSize: 16, height: 1.65),
-              decoration: const InputDecoration(
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
+                key: const ValueKey<String>('note-markdown-content-field'),
+                controller: _controller,
+                focusNode: widget.focusNode,
+                onTap: _handleReferenceTap,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                textCapitalization: TextCapitalization.sentences,
+                autocorrect: true,
+                enableSuggestions: true,
+                inputFormatters: widget.inputFormatters,
+                // The unified field temporarily uses LTR paragraph direction
+                // while the caret/selection is inside a code body. Bidi handling
+                // still applies to Unicode text within that body and the source
+                // document returns to its normal direction outside the selection.
+                textDirection: _selectionIsInsideCodeBlock()
+                    ? TextDirection.ltr
+                    : resolveNoteTextDirection(
+                        _controller.text,
+                        fallback: fallback,
+                      ),
+                textAlign: TextAlign.start,
+                minLines: 1,
+                maxLines: null,
+                scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
+                style: const TextStyle(fontSize: 16, height: 1.65),
+                decoration: const InputDecoration(
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
               ),
             ),
           ),
