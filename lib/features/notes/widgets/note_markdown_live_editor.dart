@@ -8,6 +8,7 @@ import '../markdown/interactive/tables/note_markdown_table_controller.dart';
 import '../markdown/interactive/tables/note_markdown_table_parser.dart';
 import '../markdown/interactive/callouts/note_markdown_editable_callout.dart';
 import '../markdown/interactive/code/note_markdown_code_block_source_map.dart';
+import '../markdown/interactive/code/note_markdown_code_block_controller.dart';
 import '../markdown/interactive/code/note_markdown_code_block_model.dart';
 import '../markdown/interactive/code/note_markdown_editable_code_block.dart';
 import '../markdown/interactive/math/note_markdown_math_model.dart';
@@ -456,20 +457,15 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             );
             widget.focusNode.requestFocus();
           },
-          onEditLanguage: () {
+          onChangeLanguage: (language) {
             if (controller.state.revision != model.revision) return;
-            final range = model.languageTokenRange;
-            controller.updateSelection(
-              range == null
-                  ? TextSelection.collapsed(
-                      offset: model.languageInsertionOffset,
-                    )
-                  : TextSelection(
-                      baseOffset: range.start,
-                      extentOffset: range.end,
-                    ),
+            final codeController = NoteMarkdownCodeBlockController(controller);
+            final session = codeController.begin(node);
+            final result = codeController.changeLanguage(
+              session: session,
+              language: language,
             );
-            widget.focusNode.requestFocus();
+            if (result.isApplied) widget.onDocumentChanged?.call();
           },
         ),
       );

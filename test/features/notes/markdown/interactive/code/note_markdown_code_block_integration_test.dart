@@ -91,7 +91,7 @@ void main() {
     },
   );
 
-  testWidgets('language action selects the token in the shared source field', (
+  testWidgets('language menu commits only the token through shared history', (
     tester,
   ) async {
     final controller = NoteMarkdownDocumentController(source: source);
@@ -100,18 +100,25 @@ void main() {
     addTearDown(focusNode.dispose);
 
     await tester.pumpWidget(editorHost(controller, focusNode));
-    final field = find.byKey(
-      const ValueKey('note-markdown-content-field'),
-    );
-    final editingController = tester.widget<TextField>(field).controller!;
     await tester.tap(find.byKey(const ValueKey('edit-code-language')));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Python'));
+    await tester.pumpAndSettle();
 
-    final languageStart = source.indexOf('dart');
-    expect(focusNode.hasFocus, isTrue);
-    expect(editingController.selection.start, languageStart);
-    expect(editingController.selection.end, languageStart + 'dart'.length);
+    expect(
+      controller.state.source,
+      'before\n\n```python title=demo\nprint(1);\n```\n\nafter',
+    );
+    expect(controller.undoDepth, 1);
+    expect(
+      controller.state.lastTransaction?.label,
+      'change code block language',
+    );
     expect(find.byType(TextField), findsOneWidget);
+    expect(controller.undo(), isTrue);
+    expect(controller.state.source, source);
+    expect(controller.redo(), isTrue);
+    expect(controller.state.source, contains('```python title=demo'));
   });
 
   testWidgets('unsupported container code remains source-editable', (

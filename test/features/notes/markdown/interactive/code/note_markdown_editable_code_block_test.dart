@@ -6,11 +6,11 @@ import 'package:observant/features/notes/markdown/interactive/code/note_markdown
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 
 void main() {
-  testWidgets('preview is read-only and delegates both edit intents', (
+  testWidgets('preview is read-only and delegates body editing', (
     tester,
   ) async {
     var bodyRequested = false;
-    var languageRequested = false;
+    String? selectedLanguage;
     final model = NoteMarkdownCodeBlockModel.fromSourceMap(
       revision: 1,
       nodeStableId: 'code-1',
@@ -40,7 +40,7 @@ void main() {
           body: NoteMarkdownEditableCodeBlock(
             model: model,
             onEditBody: () => bodyRequested = true,
-            onEditLanguage: () => languageRequested = true,
+            onChangeLanguage: (value) => selectedLanguage = value,
           ),
         ),
       ),
@@ -50,8 +50,10 @@ void main() {
     expect(find.byType(SelectableText), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('edit-code-block')));
     await tester.tap(find.byKey(const ValueKey('edit-code-language')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Python'));
     expect(bodyRequested, isTrue);
-    expect(languageRequested, isTrue);
+    expect(selectedLanguage, 'python');
   });
 
   testWidgets('copy action copies only the exact code body', (tester) async {
@@ -97,7 +99,7 @@ void main() {
           body: NoteMarkdownEditableCodeBlock(
             model: model,
             onEditBody: () {},
-            onEditLanguage: () {},
+            onChangeLanguage: (_) {},
           ),
         ),
       ),

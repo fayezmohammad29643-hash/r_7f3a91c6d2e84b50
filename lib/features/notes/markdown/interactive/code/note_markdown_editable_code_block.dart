@@ -1,22 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../note_markdown_ast.dart';
 import 'note_markdown_code_block_model.dart';
 
-/// Read-only code-block preview that delegates all editing to the one
+/// Read-only code-block preview that delegates body editing to the one
 /// document-wide Markdown TextField. It owns no editing controller or focus.
 class NoteMarkdownEditableCodeBlock extends StatelessWidget {
   const NoteMarkdownEditableCodeBlock({
     super.key,
     required this.model,
     required this.onEditBody,
-    required this.onEditLanguage,
+    required this.onChangeLanguage,
   });
 
   final NoteMarkdownCodeBlockModel model;
   final VoidCallback onEditBody;
-  final VoidCallback onEditLanguage;
+  final ValueChanged<String> onChangeLanguage;
+
+  static const _languages = <(String, String)>[
+    ('dart', 'Dart'),
+    ('python', 'Python'),
+    ('javascript', 'JavaScript'),
+    ('typescript', 'TypeScript'),
+    ('java', 'Java'),
+    ('kotlin', 'Kotlin'),
+    ('swift', 'Swift'),
+    ('rust', 'Rust'),
+    ('go', 'Go'),
+    ('c', 'C'),
+    ('cpp', 'C++'),
+    ('csharp', 'C#'),
+    ('sql', 'SQL'),
+    ('json', 'JSON'),
+    ('yaml', 'YAML'),
+    ('bash', 'Bash'),
+    ('text', 'Text'),
+  ];
 
   Future<void> _copySource(BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: model.contentSnapshot));
@@ -31,6 +50,7 @@ class NoteMarkdownEditableCodeBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final known = _languages.any((item) => item.$1 == model.language);
     return Card(
       key: ValueKey<String>('interactive-code-block-${model.nodeStableId}'),
       margin: const EdgeInsetsDirectional.fromSTEB(18, 5, 18, 8),
@@ -64,10 +84,22 @@ class NoteMarkdownEditableCodeBlock extends StatelessWidget {
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   label: const Text('تحرير'),
                 ),
-                IconButton(
+                PopupMenuButton<String>(
                   key: const ValueKey<String>('edit-code-language'),
-                  tooltip: 'تحرير لغة الشيفرة',
-                  onPressed: onEditLanguage,
+                  tooltip: 'تغيير لغة الشيفرة',
+                  onSelected: onChangeLanguage,
+                  itemBuilder: (context) => [
+                    if (model.language.isNotEmpty && !known)
+                      PopupMenuItem<String>(
+                        value: model.language,
+                        child: Text('الحالية · ${model.language}'),
+                      ),
+                    for (final language in _languages)
+                      PopupMenuItem<String>(
+                        value: language.$1,
+                        child: Text(language.$2),
+                      ),
+                  ],
                   icon: const Icon(Icons.translate_rounded, size: 19),
                 ),
               ],
