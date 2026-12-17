@@ -50,11 +50,11 @@ class AppearanceSettingsScreen extends StatelessWidget {
                 children: [
                   for (final item in AppColors.palettes)
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 12),
+                      padding: const EdgeInsetsDirectional.only(end: 5),
                       child: GestureDetector(
                         onTap: () => settings.setPaletteId(item.id),
                         child: SizedBox(
-                          width: 66,
+                          width: 52,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -75,22 +75,6 @@ class AppearanceSettingsScreen extends StatelessWidget {
                                     ? const Icon(Icons.check, color: Colors.white, size: 19)
                                     : null,
                               ),
-                              const SizedBox(height: 5),
-                              Text(
-                                isAr ? item.nameAr : item.nameEn,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: item.id == settings.currentPaletteId
-                                      ? palette.primary
-                                      : AppColors.textSecondary,
-                                  fontWeight: item.id == settings.currentPaletteId
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -104,7 +88,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
                         onTap: () => _showThemeColorPicker(context, settings, isAr),
                         borderRadius: BorderRadius.circular(12),
                         child: SizedBox(
-                          width: 66,
+                          width: 52,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -124,19 +108,6 @@ class AppearanceSettingsScreen extends StatelessWidget {
                                 child: settings.currentPaletteId == -1
                                     ? const Icon(Icons.check, color: Colors.white, size: 19)
                                     : Icon(Icons.palette_outlined, color: palette.primary, size: 21),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                isAr ? 'مخصص' : 'Custom',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: settings.currentPaletteId == -1
-                                      ? palette.primary
-                                      : AppColors.textSecondary,
-                                  fontWeight: settings.currentPaletteId == -1
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
                               ),
                             ],
                           ),
@@ -567,6 +538,7 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
                       accent: accent,
                       selected: !settings.hasAppBackgroundImage &&
                           settings.appBackgroundColor.toARGB32() == preset.$3.toARGB32(),
+                      showSelection: preset.$3 != Colors.white,
                       child: ColoredBox(color: preset.$3),
                       onTap: () => settings.setAppBackgroundColor(preset.$3.toARGB32()),
                     ),
@@ -655,12 +627,14 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
     required Widget child,
     VoidCallback? onTap,
     bool isAdd = false,
+    bool showSelection = true,
   }) => InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(13),
         child: _tileBody(
           accent: accent,
           selected: selected,
+          showSelection: showSelection,
           isAdd: isAdd,
           child: child,
         ),
@@ -672,6 +646,7 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
     required Widget child,
     bool active = false,
     bool isAdd = false,
+    bool showSelection = true,
   }) => Container(
         width: _tileWidth,
         height: _tileHeight,
@@ -680,15 +655,15 @@ class _BackgroundOptionsState extends State<_BackgroundOptions> {
           color: isAdd ? accent.withValues(alpha: .05) : Colors.white,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
-            color: selected || active ? accent : AppColors.borderLight,
-            width: selected || active ? 2.2 : 1,
+            color: showSelection && (selected || active) ? accent : AppColors.borderLight,
+            width: showSelection && (selected || active) ? 2.2 : 1,
           ),
         ),
         child: Stack(
           fit: StackFit.expand,
           children: [
             child,
-            if (selected || active)
+            if (showSelection && (selected || active))
               PositionedDirectional(
                 end: 5,
                 top: 5,
