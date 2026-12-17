@@ -105,7 +105,6 @@ Widget _editorHost(
   );
 }
 
-
 void _expectDocumentIntegrity(NoteMarkdownDocumentController controller) {
   final state = controller.state;
   expect(state.document.source, state.source);
@@ -328,7 +327,6 @@ void main() {
     },
   );
 
-
   testWidgets(
     'internal link activation resolves the source reference without editing',
     (tester) async {
@@ -339,11 +337,7 @@ void main() {
       addTearDown(focusNode.dispose);
 
       await tester.pumpWidget(
-        _editorHost(
-          document,
-          focusNode,
-          onOpenReference: opened.add,
-        ),
+        _editorHost(document, focusNode, onOpenReference: opened.add),
       );
       final field = tester.widget<TextField>(
         find.byKey(const ValueKey('note-markdown-content-field')),
