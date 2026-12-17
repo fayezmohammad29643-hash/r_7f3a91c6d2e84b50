@@ -11,6 +11,7 @@ import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/models/note_revision.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
 
@@ -494,7 +495,7 @@ void main() {
           reopenedController.projection.document.references.any(
             (reference) =>
                 reference.targetId == 'phase-4-acceptance' &&
-                reference.type.name == 'anchor',
+                reference.type == NoteMarkdownReferenceType.anchor,
           ),
           isTrue,
         );
