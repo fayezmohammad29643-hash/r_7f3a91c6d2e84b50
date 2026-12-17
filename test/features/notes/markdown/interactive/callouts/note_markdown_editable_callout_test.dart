@@ -231,7 +231,7 @@ void main() {
 
     expect(
       find.byKey(const ValueKey<String>('callout-edit-menu')),
-      findsNWidgets(2),
+      findsOneWidget,
     );
     await openMenuAndSelect(tester, 'Edit content');
     await tester.enterText(
@@ -294,7 +294,7 @@ void main() {
 
     expect(
       find.byKey(const ValueKey<String>('callout-edit-menu')),
-      findsOneWidget,
+      findsNWidgets(2),
     );
     expect(documentController.state.source, contains('> > [!WARNING] Nested'));
     expect(documentController.state.source, contains('> > Nested body'));
