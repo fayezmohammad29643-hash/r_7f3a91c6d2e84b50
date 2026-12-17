@@ -26,14 +26,14 @@ void main() {
             model.openingFenceTokenRange.start,
             model.openingFenceTokenRange.end,
           ),
-          fixture.$2 * fixture.$3,
+          List.filled(fixture.$3, fixture.$2).join(),
         );
         expect(
           fixture.$1.substring(
             model.closingFenceTokenRange.start,
             model.closingFenceTokenRange.end,
           ),
-          startsWith(fixture.$2 * fixture.$3),
+          startsWith(List.filled(fixture.$3, fixture.$2).join()),
         );
       }
     });
@@ -102,7 +102,7 @@ void main() {
     });
 
     test('maps Arabic, mixed direction, combining marks, emoji, tabs and long lines', () {
-      final longLine = 'x' * 2048;
+      final longLine = List.filled(2048, 'x').join();
       final source =
           'قبل 👩🏽‍💻\n~~~text\n// مرحبا English e' +
           String.fromCharCode(0x301) +
