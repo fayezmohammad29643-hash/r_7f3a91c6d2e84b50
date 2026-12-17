@@ -50,4 +50,4 @@ On code head `8d93d794b6078ec35e321177f547067904456d76`, GitHub Actions push run
 - Full Flutter application analysis: passed with no issues.
 - Complete Flutter test suite: **560 tests passed**.
 
-A later documentation-only commit will receive its own workflow verification. No APK/device build or physical-device profiling is claimed by this package.
+The documentation head `d41686e72854aaf1db4b7a8da8ffd772e0939648` also passed PR workflow run `49999776196`: changed-Dart formatting, full Flutter analysis, and all **560 tests** succeeded. No APK/device build or physical-device profiling is claimed by this package.
