@@ -43,16 +43,16 @@ jobs:
           text = path.read_text()
           if path.suffix == ".kts":
               text, compile_count = re.subn(
-                  r"(compileOptions\\s*\\{)",
-                  r"\\1\\n        isCoreLibraryDesugaringEnabled = true",
+                  r"(compileOptions\s*\{)",
+                  r"\1\n        isCoreLibraryDesugaringEnabled = true",
                   text,
                   count=1,
               )
               dependency = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
           else:
               text, compile_count = re.subn(
-                  r"(compileOptions\\s*\\{)",
-                  r"\\1\\n        coreLibraryDesugaringEnabled true",
+                  r"(compileOptions\s*\{)",
+                  r"\1\n        coreLibraryDesugaringEnabled true",
                   text,
                   count=1,
               )
@@ -61,8 +61,8 @@ jobs:
           if compile_count != 1:
               raise SystemExit("Could not locate Android compileOptions block")
           text, dependency_count = re.subn(
-              r"(dependencies\\s*\\{)",
-              lambda match: match.group(1) + "\\n" + dependency,
+              r"(dependencies\s*\{)",
+              lambda match: match.group(1) + "\n" + dependency,
               text,
               count=1,
           )
