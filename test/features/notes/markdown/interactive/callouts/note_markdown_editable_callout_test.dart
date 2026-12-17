@@ -231,7 +231,7 @@ void main() {
 
     expect(
       find.byKey(const ValueKey<String>('callout-edit-menu')),
-      findsOneWidget,
+      findsNWidgets(2),
     );
     await openMenuAndSelect(tester, 'Edit content');
     await tester.enterText(
@@ -248,7 +248,7 @@ void main() {
     expect(documentController.state.source, endsWith('\n\nAfter'));
   });
 
-  testWidgets('preserves nested callout syntax without a separate editor', (
+  testWidgets('renders nested callouts as separate editable surfaces', (
     tester,
   ) async {
     documentController.reset(
