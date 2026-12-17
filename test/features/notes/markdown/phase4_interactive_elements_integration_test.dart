@@ -1,0 +1,279 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
+import 'package:observant/features/notes/markdown/interactive/callouts/note_markdown_editable_callout.dart';
+import 'package:observant/features/notes/markdown/interactive/code/note_markdown_editable_code_block.dart';
+import 'package:observant/features/notes/markdown/interactive/math/note_markdown_editable_math.dart';
+import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_editable_mermaid.dart';
+import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_controller.dart';
+import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_parser.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
+import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
+
+const _source = r'''
+# اختبار تكامل عناصر Markdown
+
+فقرة عربية قبل العناصر وبعدها. [ملاحظة داخلية](observant://note/page_42).
+
+| الاسم | القيمة |
+| --- | --- |
+| القديم | ١ |
+
+> [!NOTE] تنبيه
+> محتوى قديم
+> سطر إضافي
+
+معادلة داخل النص $x^2$.
+
+$$
+\frac{a}{b}
+$$
+
+~~~mermaid title=demo
+flowchart TD
+  A --> B
+~~~
+
+~~~dart title=demo
+void main() {
+  print('old');
+}
+~~~
+
+<details open>
+<summary>Toggle محفوظ</summary>
+
+محتوى Toggle يجب ألا يتغير.
+</details>
+
+![مرفق](observant-attachment://attachment_1)
+''';
+
+Widget _editorHost(
+  NoteMarkdownDocumentController controller,
+  FocusNode focusNode,
+) {
+  return MaterialApp(
+    home: Scaffold(
+      body: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          final state = controller.state;
+          return NoteMarkdownLiveEditor(
+            source: state.source,
+            document: state.document,
+            decorations: state.decorations,
+            selection: state.selection,
+            composingRange: state.composingRange,
+            focusNode: focusNode,
+            onUndo: controller.undo,
+            onRedo: controller.redo,
+            inputFormatters: const [],
+            onChanged: (value) => controller.applyTextEditingValue(
+              value,
+              origin: NoteEditOrigin.typing,
+            ),
+            documentController: controller,
+            onDocumentChanged: () {},
+          );
+        },
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets(
+    'all Phase 4 editors share one canonical document and global history',
+    (tester) async {
+      final document = NoteMarkdownDocumentController(source: _source);
+      final focusNode = FocusNode();
+      addTearDown(document.dispose);
+      addTearDown(focusNode.dispose);
+
+      await tester.pumpWidget(_editorHost(document, focusNode));
+
+      expect(find.byType(NoteMarkdownLiveEditor), findsOneWidget);
+      expect(find.byKey(const ValueKey('note-markdown-content-field')), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(NoteMarkdownEditableCallout), findsOneWidget);
+      expect(find.byType(NoteMarkdownEditableMath), findsNWidgets(2));
+      expect(find.byType(NoteMarkdownEditableMermaid), findsOneWidget);
+      expect(find.byType(NoteMarkdownEditableCodeBlock), findsOneWidget);
+      expect(find.byTooltip('Edit table'), findsOneWidget);
+
+      // Table cell selection and replacement use the shared document controller.
+      await tester.tap(find.byTooltip('Edit table'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('interactive-table-cell-1-1')),
+      );
+      await tester.pump();
+
+      final tableNode = document.state.document.blocks.singleWhere(
+        (node) => node.type == NoteMarkdownNodeType.table,
+      );
+      final tableParse = const NoteMarkdownTableParser().parse(
+        document.state.document,
+        tableNode,
+      );
+      expect(tableParse.isSuccess, isTrue);
+      final tables = NoteMarkdownTableController(
+        documentController: document,
+      );
+      expect(
+        tables.replaceCell(
+          tableNode,
+          tableParse.model!,
+          row: 1,
+          column: 1,
+          replacement: '٢',
+        ).isApplied,
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(document.state.source, contains('| القديم | ٢ |'));
+
+      // Callout editing commits only after Save and keeps adjacent Markdown.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('callout-edit-menu')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit content'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('callout-content-field')),
+        'تم تحديث التنبيه **بنجاح**',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('callout-save')),
+      );
+      await tester.pumpAndSettle();
+      expect(document.state.source, contains('> تم تحديث التنبيه **بنجاح**'));
+
+      // Math editing validates the draft before committing it to Markdown.
+      final mathCard = find.byType(NoteMarkdownEditableMath).first;
+      await tester.tap(
+        find.descendant(of: mathCard, matching: find.text('تحرير')),
+      );
+      await tester.pumpAndSettle();
+      final mathField = find.descendant(
+        of: mathCard,
+        matching: find.byType(TextField),
+      );
+      expect(mathField, findsOneWidget);
+      await tester.enterText(mathField, 'x^3');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: mathCard, matching: find.text('تطبيق')),
+      );
+      await tester.pumpAndSettle();
+      expect(document.state.source, contains(r'$x^3$'));
+
+      // Mermaid remains a validated draft until the explicit commit action.
+      await tester.tap(find.byKey(const ValueKey('edit-mermaid')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('mermaid-source-field')),
+        'flowchart TD\n  A --> C',
+      );
+      await tester.pumpAndSettle();
+      expect(document.state.source, contains('A --> B'));
+      await tester.tap(find.byKey(const ValueKey('commit-mermaid')));
+      await tester.pumpAndSettle();
+      expect(document.state.source, contains('A --> C'));
+      expect(document.state.source, isNot(contains('A --> B')));
+
+      // Code body editing returns to the one document-wide Live Editor field.
+      await tester.tap(find.byKey(const ValueKey('edit-code-block')));
+      await tester.pumpAndSettle();
+      final editorField = find.byKey(
+        const ValueKey('note-markdown-content-field'),
+      );
+      final editingController = tester.widget<TextField>(editorField).controller!;
+      final displaySource = editingController.text;
+      const previousCode = "print('old');";
+      const nextCode = "print('new');";
+      final codeStart = displaySource.indexOf(previousCode);
+      expect(codeStart, greaterThanOrEqualTo(0));
+      final nextDisplaySource = displaySource.replaceRange(
+        codeStart,
+        codeStart + previousCode.length,
+        nextCode,
+      );
+      editingController.value = TextEditingValue(
+        text: nextDisplaySource,
+        selection: TextSelection.collapsed(
+          offset: codeStart + nextCode.length,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(document.state.source, contains(nextCode));
+
+      final completedSource = document.state.source;
+      expect(document.state.document.source, completedSource);
+      expect(
+        completedSource,
+        contains('[ملاحظة داخلية](observant://note/page_42)'),
+      );
+      expect(
+        completedSource,
+        contains('<details open>\n<summary>Toggle محفوظ</summary>'),
+      );
+      expect(
+        completedSource,
+        contains('![مرفق](observant-attachment://attachment_1)'),
+      );
+
+      // Every successful element edit participates in the same document history.
+      var undoCount = 0;
+      while (document.undo()) {
+        undoCount++;
+        await tester.pump();
+      }
+      expect(undoCount, greaterThanOrEqualTo(5));
+      expect(document.state.source, _source);
+      expect(document.state.document.source, _source);
+
+      var redoCount = 0;
+      while (document.redo()) {
+        redoCount++;
+        await tester.pump();
+      }
+      expect(redoCount, undoCount);
+      expect(document.state.source, completedSource);
+      expect(document.state.document.source, completedSource);
+      expect(find.byType(NoteMarkdownLiveEditor), findsOneWidget);
+    },
+  );
+
+  testWidgets('Phase 4 action controls expose accessible labels', (
+    tester,
+  ) async {
+    final document = NoteMarkdownDocumentController(source: _source);
+    final focusNode = FocusNode();
+    addTearDown(document.dispose);
+    addTearDown(focusNode.dispose);
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+
+    await tester.pumpWidget(_editorHost(document, focusNode));
+
+    expect(
+      tester.getSemantics(find.byTooltip('Edit table')).label,
+      isNotEmpty,
+    );
+    expect(
+      tester.getSemantics(find.byTooltip('Edit callout')).label,
+      isNotEmpty,
+    );
+    expect(
+      tester.getSemantics(find.byTooltip('نسخ الشيفرة')).label,
+      isNotEmpty,
+    );
+    expect(
+      tester.getSemantics(find.byTooltip('تغيير لغة الشيفرة')).label,
+      isNotEmpty,
+    );
+  });
+}
