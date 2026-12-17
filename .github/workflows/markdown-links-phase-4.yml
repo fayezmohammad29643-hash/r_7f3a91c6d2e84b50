@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/phase-1-markdown-editor-foundation-20261212
+      - work/phase-4-7-1-integration-acceptance-20261217
   pull_request:
     branches:
       - work/phase-1-markdown-editor-foundation-20261212
