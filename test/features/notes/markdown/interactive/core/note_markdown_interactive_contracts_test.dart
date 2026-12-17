@@ -24,7 +24,7 @@ void main() {
       'session requires the exact AST node owned by the current document',
       () {
         final current = currentStrong();
-      final detachedCopy = current.copyWith();
+        final detachedCopy = current.copyWith();
 
         expect(identical(current, detachedCopy), isFalse);
         expect(detachedCopy.stableId, current.stableId);
@@ -46,7 +46,9 @@ void main() {
       },
     );
 
-    test('a valid session captures the exact expanded source snapshot', () {
+    test(
+      'a valid session captures the exact expanded source snapshot',
+      () {
       final node = currentStrong();
       final session = NoteMarkdownInteractiveHelpers.beginSession(
         state: controller.state,
@@ -63,7 +65,8 @@ void main() {
         '**bold**',
       );
       expect(session.selectionAtStart, controller.state.selection);
-      expect(session.composingRangeAtStart, controller.state.composingRange);
-    });
+        expect(session.composingRangeAtStart, controller.state.composingRange);
+      },
+    );
   });
 }
