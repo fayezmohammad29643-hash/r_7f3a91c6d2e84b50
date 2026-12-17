@@ -226,7 +226,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(document.state.source, contains(r'$x^3
+      expect(document.state.source, contains(r'$x^3$'));
+      _expectDocumentIntegrity(document);
 
       // Mermaid replacement preserves its fence through a revision-bound range.
       state = document.state;
@@ -489,119 +490,6 @@ void main() {
     expect(controller.state.composingRange, before.composingRange);
     expect(controller.undoDepth, before.undoDepth);
   });
-
-  testWidgets('Phase 4 action controls expose accessible labels', (
-    tester,
-  ) async {
-    final document = NoteMarkdownDocumentController(source: _source);
-    final focusNode = FocusNode();
-    addTearDown(document.dispose);
-    addTearDown(focusNode.dispose);
-    await tester.pumpWidget(_editorHost(document, focusNode));
-
-    expect(find.byTooltip('Edit table'), findsOneWidget);
-    expect(find.byTooltip('Edit callout'), findsOneWidget);
-    expect(find.byTooltip('نسخ الشيفرة'), findsOneWidget);
-    expect(find.byTooltip('تغيير لغة الشيفرة'), findsOneWidget);
-  });
-}
-));
-      _expectDocumentIntegrity(document);
-
-      // Mermaid replacement preserves its fence through a revision-bound range.
-      state = document.state;
-      final mermaidNode = _findNode(
-        state.document.blocks,
-        NoteMarkdownNodeType.mermaidBlock,
-      );
-      final mermaidModel = NoteMarkdownMermaidModel.tryFromNode(
-        source: state.source,
-        revision: state.revision,
-        node: mermaidNode,
-      )!;
-      expect(mermaidModel.mermaidSource, contains('A --> B'));
-      const updatedMermaid = 'flowchart TD\n  A --> C\n';
-      document.apply(
-        NoteEditTransaction(
-          from: mermaidModel.contentRange.start,
-          to: mermaidModel.contentRange.end,
-          insert: updatedMermaid,
-          selectionAfter: TextSelection.collapsed(
-            offset: mermaidModel.contentRange.start + updatedMermaid.length,
-          ),
-          origin: NoteEditOrigin.interactive,
-          expectedRevision: mermaidModel.revision,
-          label: 'edit-mermaid',
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(document.state.source, contains('A --> C'));
-      expect(document.state.source, isNot(contains('A --> B')));
-      expect(document.state.source, contains('~~~dart title=demo'));
-      expect(find.byType(NoteMarkdownEditableCodeBlock), findsOneWidget);
-
-      // Code body editing returns to the one document-wide Live Editor field.
-      await tester.tap(find.byKey(const ValueKey('edit-code-block')));
-      await tester.pumpAndSettle();
-      final editorField = find.byKey(
-        const ValueKey('note-markdown-content-field'),
-      );
-      final editingController = tester
-          .widget<TextField>(editorField)
-          .controller!;
-      final displaySource = editingController.text;
-      const previousCode = "print('old');";
-      const nextCode = "print('new');";
-      final codeStart = displaySource.indexOf(previousCode);
-      expect(codeStart, greaterThanOrEqualTo(0));
-      final nextDisplaySource = displaySource.replaceRange(
-        codeStart,
-        codeStart + previousCode.length,
-        nextCode,
-      );
-      editingController.value = TextEditingValue(
-        text: nextDisplaySource,
-        selection: TextSelection.collapsed(offset: codeStart + nextCode.length),
-      );
-      await tester.pumpAndSettle();
-      expect(document.state.source, contains(nextCode));
-
-      final completedSource = document.state.source;
-      expect(document.state.document.source, completedSource);
-      expect(
-        completedSource,
-        contains('[ملاحظة داخلية](observant://note/page_42)'),
-      );
-      expect(
-        completedSource,
-        contains('<details open>\n<summary>Toggle محفوظ</summary>'),
-      );
-      expect(
-        completedSource,
-        contains('![مرفق](observant-attachment://attachment_1)'),
-      );
-
-      // Every successful element edit participates in the same document history.
-      var undoCount = 0;
-      while (document.undo()) {
-        undoCount++;
-        await tester.pump();
-      }
-      expect(undoCount, greaterThanOrEqualTo(5));
-      expect(document.state.source, _source);
-      expect(document.state.document.source, _source);
-
-      var redoCount = 0;
-      while (document.redo()) {
-        redoCount++;
-        await tester.pump();
-      }
-      expect(redoCount, undoCount);
-      expect(document.state.source, completedSource);
-      expect(document.state.document.source, completedSource);
-      expect(find.byType(NoteMarkdownLiveEditor), findsOneWidget);
-    },
-  );
 
   testWidgets('Phase 4 action controls expose accessible labels', (
     tester,
