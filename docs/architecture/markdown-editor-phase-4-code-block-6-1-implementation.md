@@ -17,7 +17,7 @@ The model is immutable and revision-bound. All ranges are half-open UTF-16 offse
 
 Only fenced ordinary codeBlock nodes are eligible. Unclosed blocks, indented code, container-prefixed blocks, malformed line endings, ambiguous delimiters, and parser/source mismatches fail closed. Math and Mermaid remain separate feature domains.
 
-The serializer separates body and language edits. Body edits preserve the original fence, info string, surrounding source, and LF/CRLF convention; a closing-fence collision is rejected rather than silently resizing delimiters. Language edits replace only the first parser-identified language token or insert at a validated empty info-string slot.
+The serializer separates body and language edits. Body edits preserve the original fence, info string, surrounding source, and LF/CRLF convention; a closing-fence collision is rejected rather than silently resizing delimiters. Language edits replace only the first non-whitespace info-string token or insert at a validated empty info-string slot. The serializer rejects reserved Math and Mermaid aliases so a Code Block edit cannot silently change the AST node's feature domain; valid punctuation-bearing tags such as C# remain supported.
 
 The controller is an adapter only. It delegates to the shared interactive commit helper, preserving revision checks, IME composition protection, document-wide undo/redo, and transaction history. It owns no source, history, focus, editor, or persistence state.
 
@@ -33,4 +33,4 @@ The UI work in 6.2 must use the existing document-wide Live Editor. This package
 
 ## Validation
 
-Formatting, analysis, focused tests, and repository regression workflows must pass before 6.1 is considered verified.
+Verified on the implementation branch at commit ba64329d5da8cb3780219b0b96a495262c153803. The GitHub Actions push run 49986198060 and pull-request run 49986203992 both completed successfully: changed-Dart formatting, full-app Flutter analysis, and the complete Flutter test suite (535 tests) all passed.
