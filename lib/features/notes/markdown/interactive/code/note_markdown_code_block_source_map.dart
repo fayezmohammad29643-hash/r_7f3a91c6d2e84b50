@@ -52,6 +52,13 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
         'Only ordinary codeBlock AST nodes are supported.',
       );
     }
+    if (node.parentStableId.isNotEmpty) {
+      throw const NoteMarkdownCodeBlockMappingException(
+        NoteMarkdownCodeBlockMappingErrorCode.unsupportedContainer,
+        'Code blocks nested in lists, quotes, callouts, or other containers '
+        'are not structurally editable.',
+      );
+    }
     try {
       NoteMarkdownInteractiveHelpers.beginSession(state: state, node: node);
     } catch (_) {

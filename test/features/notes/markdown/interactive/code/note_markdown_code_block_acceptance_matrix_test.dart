@@ -233,7 +233,7 @@ void main() {
     });
 
     test('rejects stale sessions and active IME composition atomically', () {
-      const source = '~~~dart\nold\n~~~';
+      const source = '~~~dart\nold\n~~~\n';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final adapter = NoteMarkdownCodeBlockController(document);
