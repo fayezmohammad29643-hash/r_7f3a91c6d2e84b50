@@ -26,6 +26,41 @@ jobs:
           flutter create --platforms=android --project-name observant --org com.example --no-pub .
           cp "$RUNNER_TEMP/observant-android-preserve/AndroidManifest.xml" android/app/src/main/AndroidManifest.xml
           cp "$RUNNER_TEMP/observant-android-preserve/MainActivity.kt" android/app/src/main/kotlin/com/example/observant/MainActivity.kt
+      - name: Enable Java API desugaring required by notifications
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          groovy = Path("android/app/build.gradle")
+          kotlin = Path("android/app/build.gradle.kts")
+          if kotlin.exists():
+              path = kotlin
+              text = path.read_text()
+              text = text.replace(
+                  "targetCompatibility = JavaVersion.VERSION_11",
+                  "targetCompatibility = JavaVersion.VERSION_11\n        isCoreLibraryDesugaringEnabled = true",
+              )
+              text = text.replace(
+                  "dependencies {",
+                  'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
+                  1,
+              )
+          elif groovy.exists():
+              path = groovy
+              text = path.read_text()
+              text = text.replace(
+                  "targetCompatibility JavaVersion.VERSION_11",
+                  "targetCompatibility JavaVersion.VERSION_11\n        coreLibraryDesugaringEnabled true",
+              )
+              text = text.replace(
+                  "dependencies {",
+                  "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'",
+                  1,
+              )
+          else:
+              raise SystemExit("Generated Android app Gradle file was not found")
+          path.write_text(text)
+          PY
       - name: Resolve Dart and Flutter packages
         run: flutter pub get
       - name: Build Android debug APK
