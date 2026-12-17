@@ -123,3 +123,78 @@ This matrix is a living acceptance record. For every row, record:
 ## 9. Baseline conclusion
 
 At the inspected baseline, the existing composite test proves that table, callout, math, Mermaid and code edits share one document controller and global undo/redo. It does **not** prove internal-link activation within that journey, repository-backed save/close/reopen for the same combined document, or the complete stale-session/IME conflict matrix. These are the concrete gaps to close; do not reimplement the six interactive responsibilities.
+
+
+## 10. Execution record — Phase 4.7.1 acceptance
+
+**Validated implementation candidate:** `bfa3ef925d152bdfa45099b2e38f0a8f37ad4c45`  
+**Scope validated:** Package 7.1 only. No production Dart implementation files were changed in this batch; the work closes evidence gaps with integrated regression tests and an auditable acceptance record.
+
+### 10.1 Final acceptance status
+
+| ID | Final status | Evidence |
+|---|---|---|
+| DOC-01 | PASS | Composite integration test verifies AST/source identity and valid node/reference ranges after each edit, undo and redo. |
+| DOC-02 | PASS | Composite test asserts a single canonical body TextField. |
+| TBL-01 | PASS | Composite integration test edits a table cell and verifies exact final source. |
+| LNK-01 | PASS | Keyboard activation dispatches the source-backed internal note reference with target `page_42`; source, revision and history remain unchanged. |
+| LNK-02 | PASS | Dedicated link resolver/navigation regression suite. |
+| CAL-01 | PASS | Composite integration test commits callout title/body update while preserving neighboring source. |
+| MAT-01 | PASS | Same composite journey updates both inline math and block math through revision-bound content ranges; delimiters remain exact in the final-source assertion. |
+| MER-01 | PASS | Composite integration test commits Mermaid source while preserving its fence and neighboring elements. |
+| COD-01 | PASS | Composite integration test edits code through the unified editor surface and verifies the exact source result. |
+| REG-01 | PASS | Toggle/details and attachment references are preserved by exact-source, undo/redo and persistence assertions. |
+| TXN-01 | PASS | Global undo restores the exact original composite Markdown and AST source. |
+| TXN-02 | PASS | Global redo restores the exact expected composite Markdown and AST source. |
+| TXN-03 | PASS | Session created before target deletion is rejected; deleted content is not recreated. |
+| TXN-04 | PASS | Session created before an adjacent edit is rejected; adjacent source and history remain intact. |
+| TXN-05 | PASS | Shared helper regression rejects stale revisions atomically. |
+| TXN-06 | PASS | Shared helper regression rejects mismatched source/subrange preconditions atomically. |
+| IME-01 | PASS | Active composing range blocks an interactive commit without source, revision, selection-composition or history mutation. |
+| SRC-01 | PASS | AST source identity and all node/reference range bounds are checked after each composite mutation and history operation. |
+| SRC-02 | PASS | Composite edit journey asserts a fully specified expected Markdown source, not only substring presence. |
+| SAV-01 | PASS | Repository-backed screen test autosaves the complete composite Markdown snapshot exactly. |
+| SAV-02 | PASS | Screen is disposed and reopened; canonical source and parsed anchor reference are reconstructed exactly. |
+| SAV-03 | PASS | Test forces a persistence failure, verifies the in-memory canonical source remains intact, then verifies retry saves the exact same snapshot. |
+| ERR-01 | PASS | Invalid Math/Mermaid drafts and the shared parser-failure regression leave the canonical document unchanged. |
+| ERR-02 | PASS | Mermaid renderer-failure test reveals source fallback without changing canonical source. |
+| ERR-03 | PASS | Invalid Callout serialization and rejected transaction/parser paths are atomic; source, revision and history remain unchanged. |
+
+### 10.2 GitHub Actions evidence
+
+All runs below completed with **success** on the same implementation candidate SHA:
+
+| Workflow | Event | Run ID | Result |
+|---|---|---:|---|
+| Markdown editor rebuild — Phase 1 validation | push | `50131679567` | PASS — formatting, analysis, full Flutter test suite |
+| Markdown editor rebuild — Phase 1 validation | pull_request | `50131691482` | PASS — formatting, analysis, full Flutter test suite |
+| Markdown Links Phase 4.2 | push | `50131679482` | PASS — 33 link regression tests |
+| Markdown Links Phase 4.2 | pull_request | `50131691487` | PASS — 33 link regression tests |
+
+Full validation log:
+- `flutter analyze`: **No issues found**.
+- `flutter test`: **577 tests passed**.
+- Dart formatting check: **PASS**.
+
+The implementation candidate is therefore accepted for **Phase 4.7.1**. The matrix update itself is documentation-only; its resulting commit is revalidated by the same branch workflows. Phase 4.7.2 remains open and is not claimed complete here.
+
+### 10.3 Test locations added or extended
+
+- `test/features/notes/markdown/phase4_interactive_elements_integration_test.dart`
+  - internal-link activation;
+  - inline + block math in the same composite document;
+  - exact expected-source assertion;
+  - AST/source-range integrity;
+  - stale target after deletion and adjacent edits;
+  - IME composition conflict;
+  - invalid serialization, invalid Math, invalid/unsafe Mermaid failure safety.
+- `test/features/notes/note_markdown_editor_screen_test.dart`
+  - complete composite Markdown autosave;
+  - forced persistence failure and retry;
+  - close/reopen reconstruction and exact canonical-source verification.
+
+### 10.4 Closure decision
+
+**Phase 4.7.1 — CLOSED / PASS.**
+
+No production editor architecture or persistence model was changed. The six interactive responsibilities remain intact; the remaining Phase 4 work is 7.2 (performance, accessibility, Android physical-device validation and release sign-off), followed by Phase 5 as defined by the roadmap.
