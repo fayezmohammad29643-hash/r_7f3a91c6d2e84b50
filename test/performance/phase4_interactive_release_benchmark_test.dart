@@ -25,7 +25,7 @@ String _buildStressDocument({int repetitions = 3}) {
     for (var row = 0; row < 8; row++) {
       out.writeln(
         '| عنصر $row | وصف طويل نسبيًا للاختبار $section-$row | '
-        '\${row * 17} | نشط |',
+        '${row * 17} | نشط |',
       );
     }
     out.writeln();
@@ -48,8 +48,8 @@ String _buildStressDocument({int repetitions = 3}) {
     out.writeln('~~~mermaid');
     out.writeln('flowchart TD');
     for (var node = 0; node < 24; node++) {
-      out.writeln('  N\${node}["العقدة $node"]');
-      if (node > 0) out.writeln('  N\${node - 1} --> N$node');
+      out.writeln('  N${node}["العقدة $node"]');
+      if (node > 0) out.writeln('  N${node - 1} --> N$node');
     }
     out.writeln('~~~');
     out.writeln();
