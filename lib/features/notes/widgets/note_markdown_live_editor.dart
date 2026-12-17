@@ -442,7 +442,9 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       }
       widgets.add(
         NoteMarkdownEditableCodeBlock(
-          key: ValueKey<String>('interactive-code-${node.stableId}-${revision}'),
+          key: ValueKey<String>(
+            'interactive-code-${node.stableId}-${revision}',
+          ),
           model: model,
           onEditBody: () {
             if (controller.state.revision != model.revision) return;
