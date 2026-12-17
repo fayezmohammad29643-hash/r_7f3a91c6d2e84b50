@@ -7,7 +7,6 @@ import '../markdown/interactive/tables/note_markdown_editable_table.dart';
 import '../markdown/interactive/tables/note_markdown_table_controller.dart';
 import '../markdown/interactive/tables/note_markdown_table_parser.dart';
 import '../markdown/interactive/callouts/note_markdown_editable_callout.dart';
-import '../markdown/interactive/code/note_markdown_code_block_controller.dart';
 import '../markdown/interactive/code/note_markdown_code_block_source_map.dart';
 import '../markdown/interactive/code/note_markdown_editable_code_block.dart';
 import '../markdown/interactive/math/note_markdown_math_model.dart';
