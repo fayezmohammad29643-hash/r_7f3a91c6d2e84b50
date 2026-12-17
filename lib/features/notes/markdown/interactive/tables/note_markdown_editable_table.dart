@@ -228,10 +228,7 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
                               ),
                               cell: model.rows[row].cells[column],
                               isSelected: _selected(row, column),
-                              semanticsLabel: _cellSemanticsLabel(
-                                row,
-                                column,
-                              ),
+                              semanticsLabel: _cellSemanticsLabel(row, column),
                               onSelect: () => _beginEditing(row, column),
                             ),
                         ],
