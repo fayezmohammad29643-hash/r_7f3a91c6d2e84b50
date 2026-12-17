@@ -14,6 +14,7 @@ on:
       - 'docs/architecture/markdown-editor-phase-4-7-1-integration-acceptance-matrix.md'
       - 'test/features/notes/note_markdown_editor_screen_test.dart'
       - '.github/workflows/markdown-editor-phase1-validation.yml'
+      - '.github/workflows/build_apk.yml'
   push:
     branches:
       - work/phase-1-markdown-editor-foundation-20261212
