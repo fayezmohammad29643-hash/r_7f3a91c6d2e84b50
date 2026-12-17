@@ -2648,6 +2648,10 @@ class NoteMarkdownEngine {
       } on FormatException {
         return _Validation.invalid('invalid-local-anchor');
       }
+      if (fragment.isEmpty ||
+          fragment.contains(RegExp(r'[\u0000-\u001F\u007F]'))) {
+        return _Validation.invalid('invalid-local-anchor');
+      }
       if (fragment.startsWith('^')) {
         final anchor = fragment.substring(1);
         if (!RegExp(r'^[A-Za-z][A-Za-z0-9-]{0,63}$').hasMatch(anchor)) {
@@ -2660,6 +2664,11 @@ class NoteMarkdownEngine {
           anchorId: anchor,
         );
       }
+      return _Validation(
+        type: NoteMarkdownReferenceType.anchor,
+        status: NoteMarkdownReferenceStatus.unresolved,
+        targetId: fragment,
+      );
     }
 
     Uri uri;
