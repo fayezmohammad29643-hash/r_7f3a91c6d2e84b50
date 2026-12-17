@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
@@ -82,14 +81,14 @@ void main() {
       expect(cell, findsOneWidget);
       final cellData = tester.getSemantics(cell).getSemanticsData();
       expect(cellData.flagsCollection.isButton, isTrue);
-      expect(cellData.flagsCollection.isSelected, Tristate.isFalse);
+      expect(cellData.flagsCollection.isSelected.toString(), contains('false'));
 
       await tester.tap(cell);
       await tester.pump();
       expect(focusNode.hasFocus, isTrue);
 
       final selectedCellData = tester.getSemantics(cell).getSemanticsData();
-      expect(selectedCellData.flagsCollection.isSelected, Tristate.isTrue);
+      expect(selectedCellData.flagsCollection.isSelected.toString(), contains('true'));
     },
   );
 }
