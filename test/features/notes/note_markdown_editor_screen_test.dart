@@ -191,8 +191,9 @@ void main() {
         await tester.tap(find.byKey(const ValueKey<String>('edit-code-block')));
         await tester.pumpAndSettle();
 
-        final editingController =
-            tester.widget<TextField>(fieldFinder).controller!;
+        final editingController = tester
+            .widget<TextField>(fieldFinder)
+            .controller!;
         final bodyStart = editingController.text.indexOf('print(1);');
         final bodyEnd = bodyStart + 'print(1);\n'.length;
         final updatedText = editingController.text.replaceRange(
