@@ -143,7 +143,7 @@ class SettingsProvider with ChangeNotifier {
   double _quranFontSize = 12.0;
   bool _isQuranBold = true; // غامق بشكل افتراضي كما أحببته
   String _mushafDisplayMode = 'vertical';
-  int _scheduleBackgroundColor = 0xFFF6F8F6;
+  int _scheduleBackgroundColor = 0xFFFFFFFF;
   int? _customPaletteColor;
   final List<AppBackgroundImage> _backgroundImages = [];
   String? _scheduleBackgroundImagePath;
@@ -381,7 +381,7 @@ class SettingsProvider with ChangeNotifier {
       await prefs.remove('schedule_layout_style');
       await prefs.remove('schedule_dot_spacing');
       await prefs.remove('schedule_pattern_contrast');
-      final savedBackgroundColor = prefs.getInt(_keyScheduleBackgroundColor) ?? 0xFFF6F8F6;
+      final savedBackgroundColor = prefs.getInt(_keyScheduleBackgroundColor) ?? 0xFFFFFFFF;
       const builtInBackgroundColors = <int>{
         0xFFFFFFFF,
         0xFFF4F8FC,
