@@ -89,6 +89,28 @@ void main() {
         throwsA(isA<NoteMarkdownCodeBlockSerializationException>()));
     });
 
+    test('rejects language aliases owned by Math and Mermaid features', () {
+      const source = '~~~dart\\nold\\n~~~';
+      final document = NoteMarkdownDocumentController(source: source);
+      addTearDown(document.dispose);
+      final model = NoteMarkdownCodeBlockController(document)
+          .begin(findCode(document.state.document.blocks)).model;
+      for (final language in ['math', 'latex', 'tex', 'katex', 'mermaid',
+        'mmd', 'diagram', 'chart', 'flowchart', 'mindmap', 'gantt', 'erd',
+        'erdiagram', 'sequencediagram', 'classdiagram', 'statediagram']) {
+        expect(
+          () => NoteMarkdownCodeBlockSerializer.language(
+            model: model,
+            currentSource: source,
+            currentRevision: model.revision,
+            newLanguage: language,
+          ),
+          throwsA(isA<NoteMarkdownCodeBlockSerializationException>()),
+          reason: language,
+        );
+      }
+    });
+
     test('rejects stale model and invalid language identifiers', () {
       const source = '~~~dart\nold\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
