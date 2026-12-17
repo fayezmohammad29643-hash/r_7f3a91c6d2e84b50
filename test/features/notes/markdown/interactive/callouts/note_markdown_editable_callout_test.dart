@@ -248,7 +248,7 @@ void main() {
     expect(documentController.state.source, endsWith('\n\nAfter'));
   });
 
-  testWidgets('exposes nested callouts as independent editable surfaces', (
+  testWidgets('preserves nested callout syntax without a separate editor', (
     tester,
   ) async {
     documentController.reset(
@@ -294,7 +294,7 @@ void main() {
 
     expect(
       find.byKey(const ValueKey<String>('callout-edit-menu')),
-      findsNWidgets(2),
+      findsOneWidget,
     );
     expect(documentController.state.source, contains('> > [!WARNING] Nested'));
     expect(documentController.state.source, contains('> > Nested body'));
