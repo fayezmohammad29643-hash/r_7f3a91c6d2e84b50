@@ -85,6 +85,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     _controller = _LivePreviewTextEditingController(
       value: _displayValue(),
       projection: _projection,
+      codeRanges: _codeBlockRanges(),
     )..addListener(_editingValueChanged);
   }
 
@@ -111,6 +112,59 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
 
   TextEditingValue _displayValue() =>
       _projection?.toDisplayValue(_sourceValue) ?? _sourceValue;
+
+  List<TextRange> _codeBlockRanges() {
+    final document = widget.document;
+    final controller = widget.documentController;
+    if (document == null ||
+        controller == null ||
+        document.source != widget.source ||
+        controller.state.source != widget.source) {
+      return const [];
+    }
+    final ranges = <TextRange>[];
+    void collect(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        if (node.type == NoteMarkdownNodeType.codeBlock) {
+          try {
+            final model = NoteMarkdownCodeBlockSourceMap.map(
+              state: controller.state,
+              node: node,
+            );
+            ranges.add(
+              TextRange(
+                start: model.contentRange.start,
+                end: model.contentRange.end,
+              ),
+            );
+          } on NoteMarkdownCodeBlockMappingException {
+            // Unsupported nested/container forms remain plain Markdown.
+          }
+        }
+        collect(node.children);
+      }
+    }
+
+    collect(document.blocks);
+    return ranges;
+  }
+
+  bool _selectionIsInsideCodeBlock() {
+    if (_controller.codeRanges.isEmpty) return false;
+    final selection =
+        _projection?.positionMap.displaySelectionToSource(
+          _controller.selection,
+        ) ??
+        _controller.selection;
+    if (!selection.isValid) return false;
+    return _controller.codeRanges.any((range) {
+      if (selection.isCollapsed) {
+        return selection.extentOffset >= range.start &&
+            selection.extentOffset <= range.end;
+      }
+      return selection.start >= range.start && selection.end <= range.end;
+    });
+  }
 
   TextSelection _safeSelection(TextSelection selection, int length) {
     if (!selection.isValid) return TextSelection.collapsed(offset: length);
@@ -148,7 +202,9 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     final nextDisplayValue = _displayValue();
     _synchronizing = true;
     try {
-      _controller.projection = _projection;
+      _controller
+        ..projection = _projection
+        ..codeRanges = _codeBlockRanges();
       if (_controller.value != nextDisplayValue) {
         _controller.value = nextDisplayValue;
       }
@@ -237,10 +293,16 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
             autocorrect: true,
             enableSuggestions: true,
             inputFormatters: widget.inputFormatters,
-            textDirection: resolveNoteTextDirection(
-              _controller.text,
-              fallback: fallback,
-            ),
+            // The unified field temporarily uses LTR paragraph direction
+            // while the caret/selection is inside a code body. Bidi handling
+            // still applies to Unicode text within that body and the source
+            // document returns to its normal direction outside the selection.
+            textDirection: _selectionIsInsideCodeBlock()
+                ? TextDirection.ltr
+                : resolveNoteTextDirection(
+                    _controller.text,
+                    fallback: fallback,
+                  ),
             textAlign: TextAlign.start,
             minLines: 1,
             maxLines: null,
@@ -502,9 +564,11 @@ class _LivePreviewTextEditingController extends TextEditingController {
   _LivePreviewTextEditingController({
     required TextEditingValue value,
     required this.projection,
+    required this.codeRanges,
   }) : super.fromValue(value);
 
   NoteMarkdownLivePreviewProjection? projection;
+  List<TextRange> codeRanges;
 
   @override
   TextSpan buildTextSpan({
@@ -538,6 +602,21 @@ class _LivePreviewTextEditingController extends TextEditingController {
       mappedDecorations.add(
         _MappedPreviewDecoration(decoration, start, end, order++),
       );
+      boundaries
+        ..add(start)
+        ..add(end);
+    }
+    final mappedCodeRanges = <TextRange>[];
+    for (final range in codeRanges) {
+      final mapped = current.positionMap.sourceRangeToDisplay(
+        range,
+        startBias: NoteMarkdownPositionBias.backward,
+        endBias: NoteMarkdownPositionBias.forward,
+      );
+      final start = mapped.start.clamp(0, text.length).toInt();
+      final end = mapped.end.clamp(0, text.length).toInt();
+      if (end <= start) continue;
+      mappedCodeRanges.add(TextRange(start: start, end: end));
       boundaries
         ..add(start)
         ..add(end);
@@ -602,6 +681,13 @@ class _LivePreviewTextEditingController extends TextEditingController {
           ),
           _ => const TextStyle(),
         });
+      }
+      if (mappedCodeRanges.any(
+        (range) => range.start <= start && range.end >= end,
+      )) {
+        segmentStyle = segmentStyle.merge(
+          const TextStyle(fontFamily: 'monospace'),
+        );
       }
       if (withComposing &&
           value.composing.isValid &&
