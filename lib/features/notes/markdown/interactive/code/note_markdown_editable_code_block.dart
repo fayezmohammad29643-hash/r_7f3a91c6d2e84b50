@@ -21,9 +21,9 @@ class NoteMarkdownEditableCodeBlock extends StatelessWidget {
   Future<void> _copySource(BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: model.contentSnapshot));
     if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text('تم نسخ محتوى الشيفرة.')),
-      );
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('تم نسخ محتوى الشيفرة.')));
     }
   }
 
