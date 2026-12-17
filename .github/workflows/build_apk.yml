@@ -11,6 +11,7 @@ on:
     branches:
       - main
       - ci/phase-8-validation-20261211
+      - work/phase-1-markdown-editor-foundation-20261212
     paths:
       - 'lib/**'
       - 'test/**'

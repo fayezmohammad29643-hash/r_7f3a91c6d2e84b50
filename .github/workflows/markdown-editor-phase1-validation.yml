@@ -4,16 +4,20 @@ on:
   pull_request:
     branches:
       - ci/phase-8-validation-20261211
+      - work/phase-1-markdown-editor-foundation-20261212
     types: [opened, synchronize, reopened, edited]
     paths:
       - 'lib/features/notes/markdown/**'
       - 'test/features/notes/markdown/**'
       - 'test/performance/**'
       - 'docs/architecture/markdown-editor-phase-2-implementation-log.md'
+      - 'docs/architecture/markdown-editor-phase-4-7-1-integration-acceptance-matrix.md'
+      - 'test/features/notes/note_markdown_editor_screen_test.dart'
       - '.github/workflows/markdown-editor-phase1-validation.yml'
   push:
     branches:
       - work/phase-1-markdown-editor-foundation-20261212
+      - work/phase-4-7-1-integration-acceptance-20261217
     paths:
       - 'lib/features/notes/markdown/**'
       - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
@@ -27,6 +31,7 @@ on:
       - 'assets/icons/**'
       - 'docs/architecture/markdown-editor-phase-1-baseline.md'
       - 'docs/architecture/markdown-editor-phase-1-implementation-audit.md'
+      - 'docs/architecture/markdown-editor-phase-4-7-1-integration-acceptance-matrix.md'
       - '.github/workflows/markdown-editor-phase1-validation.yml'
   workflow_dispatch:
 
@@ -60,7 +65,7 @@ jobs:
 
       - name: Verify formatting of changed Dart files
         env:
-          BASE_REF: ci/phase-8-validation-20261211
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || 'ci/phase-8-validation-20261211' }}
         shell: bash
         run: |
           set -euo pipefail

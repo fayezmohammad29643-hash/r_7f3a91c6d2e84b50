@@ -11,6 +11,7 @@ import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/models/note_revision.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
 
@@ -396,6 +397,118 @@ void main() {
           find.byKey(const ValueKey<String>('note-markdown-content-field')),
         );
         expect(reopenedField.controller!.text, expected);
+      },
+    );
+
+    testWidgets(
+      'persists a complete Phase 4 composite Markdown document and restores it after reopen',
+      (tester) async {
+        const composite = r'''
+# Phase 4 Acceptance
+
+فقرة عربية RTL قبل العناصر. Mixed English and العربية. [عنوان داخلي](#phase-4-acceptance) و[رابط خارجي](https://example.com).
+
+| العنصر | القيمة |
+| --- | ---: |
+| الجدول | ٢ |
+
+> [!NOTE] تنبيه تكاملي
+> محتوى عربي **محفوظ**.
+> سطر ثانٍ يبقى كما هو.
+
+معادلة داخل النص $x^2 + y^2$.
+
+$$
+\frac{a}{b} + \sqrt{x}
+$$
+
+~~~mermaid title=acceptance
+flowchart TD
+  A --> B
+~~~
+
+~~~dart title=acceptance
+void main() {
+  print('phase4');
+}
+~~~
+
+<details open>
+<summary>Toggle محفوظ</summary>
+
+محتوى Toggle لا يجوز فقدانه.
+</details>
+
+![مرفق](observant-attachment://attachment_1)
+
+^phase-4-acceptance
+''';
+        final now = DateTime.utc(2026, 12, 10);
+        repository.page = NotePage(
+          id: 'markdown-phase4-composite-persistence',
+          categoryId: category.id,
+          title: 'Phase 4 composite persistence',
+          contentMd: '',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+
+        repository.failMarkdownSave = true;
+        await openEditor(tester, page: repository.page);
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        await tester.enterText(fieldFinder, composite);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 4; attempt++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(repository.page?.contentMd, isEmpty);
+        expect(repository.savedBodies, isEmpty);
+        final failedSaveController =
+            tester.widget<TextField>(fieldFinder).controller as dynamic;
+        expect(failedSaveController.projection.source, composite);
+
+        // A transient persistence failure must retry the exact canonical source.
+        repository.failMarkdownSave = false;
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 12; attempt++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          if (repository.page?.contentMd == composite) break;
+        }
+
+        expect(repository.page?.contentMd, composite);
+        expect(repository.savedBodies, contains(composite));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await openEditor(tester, page: repository.page);
+
+        final reopenedField = tester.widget<TextField>(fieldFinder);
+        final dynamic reopenedController = reopenedField.controller;
+        expect(reopenedController.projection.source, composite);
+        expect(reopenedController.projection.document.source, composite);
+        expect(
+          reopenedController.projection.document.references.any(
+            (reference) =>
+                reference.targetId == 'phase-4-acceptance' &&
+                reference.type == NoteMarkdownReferenceType.anchor,
+          ),
+          isTrue,
+        );
+        expect(find.byTooltip('Edit table'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('edit-mermaid')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('edit-code-block')),
+          findsOneWidget,
+        );
+        expect(repository.page?.contentMd, composite);
       },
     );
 
