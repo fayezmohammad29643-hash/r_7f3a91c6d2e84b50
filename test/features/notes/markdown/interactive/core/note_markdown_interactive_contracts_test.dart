@@ -20,7 +20,9 @@ void main() {
           .singleWhere((node) => node.type == NoteMarkdownNodeType.strong);
     }
 
-    test('session requires the exact AST node owned by the current document', () {
+    test(
+      'session requires the exact AST node owned by the current document',
+      () {
       final current = currentStrong();
       final detachedCopy = current.copyWith();
 
@@ -41,7 +43,8 @@ void main() {
           ),
         ),
       );
-    });
+      },
+    );
 
     test('a valid session captures the exact expanded source snapshot', () {
       final node = currentStrong();
