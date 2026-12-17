@@ -174,14 +174,6 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     return _card(
       children: [
         _navigationTile(
-          title: isArabic ? 'القرآن الكريم' : 'Holy Quran',
-          icon: Icons.menu_book_outlined,
-          palette: palette,
-          isArabic: isArabic,
-          onTap: () => Navigator.pushNamed(context, '/quran_index'),
-        ),
-        const Divider(height: 1, color: AppColors.borderLight),
-        _navigationTile(
           title: isArabic ? 'حياة المسلم' : 'Muslim Life',
           icon: Icons.auto_stories_outlined,
           palette: palette,

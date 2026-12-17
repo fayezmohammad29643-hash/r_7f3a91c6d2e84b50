@@ -47,6 +47,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       'main_nav_schedule_only_tab_migration_v1';
   static const String _keyNavigationOrderMigration =
       'main_nav_top_order_migration_v1';
+  static const String _keyQuranTabMigration =
+      'main_nav_quran_tab_migration_v1';
 
   int _currentIndex = 0;
   bool _isTaskEditorVisible = false;
@@ -64,6 +66,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     ),
     const NotesLibraryScreen(),
     const _MoreSectionScreen(),
+    const QuranIndexScreen(),
     const AiChatScreen(),
   ];
 
@@ -112,6 +115,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         }
         await prefs.setInt(_keyActiveTabIndex, savedTabIndex);
         await prefs.setBool(_keyNavigationOrderMigration, true);
+      }
+
+      // Preserve the former AI destination (index 3) after inserting Quran.
+      final hasQuranTabMigration =
+          prefs.getBool(_keyQuranTabMigration) ?? false;
+      if (!hasQuranTabMigration) {
+        if (savedTabIndex == 3) savedTabIndex = 4;
+        await prefs.setInt(_keyActiveTabIndex, savedTabIndex);
+        await prefs.setBool(_keyQuranTabMigration, true);
       }
 
       savedTabIndex = savedTabIndex.clamp(0, _screens.length - 1).toInt();
@@ -199,16 +211,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             );
           }
         }
-        // و. إذا كانت الشاشة هي فهرس القرآن الكريم
+        // Quran is now a first-class tab; restore it without stacking a duplicate.
         else if (lastScreen == 'quran_index' || lastScreen == '/quran_index') {
           if (mounted) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                settings: const RouteSettings(name: '/quran_index'),
-                builder: (_) => const QuranIndexScreen(),
-              ),
-            );
+            setState(() => _currentIndex = 3);
+            await _saveActiveTab(3);
           }
         }
         // ز. إذا كانت الشاشة هي أذكار حياة المسلم
@@ -260,6 +267,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
+      // Let the active nested screen handle IME resizing exactly once.
+      resizeToAvoidBottomInset: false,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -283,6 +292,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                         child: _screens[2],
                       ),
                       _screens[3],
+                      _screens[4],
                     ],
                   ),
                 ),
@@ -338,6 +348,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 Expanded(
                   child: _buildSideTab(
                     index: 3,
+                    tooltip: isArabic ? 'القرآن الكريم' : 'Holy Quran',
+                    palette: palette,
+                  ),
+                ),
+                Expanded(
+                  child: _buildSideTab(
+                    index: 4,
                     tooltip: isArabic
                         ? 'محادثة مع الذكاء الاصطناعي'
                         : 'AI conversation',
@@ -348,8 +365,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Container(height: 1, color: AppColors.borderLight),
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Container(height: 1, color: AppColors.borderLight),
+            ),
           ),
         ],
       ),
@@ -370,6 +390,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       case 2:
         return Icon(Symbols.target, color: color, size: 23);
       case 3:
+        return const Icon(Icons.menu_book_outlined, size: 23);
+      case 4:
         return SvgPicture.asset(
           'assets/icons/observant.svg',
           width: 23,
