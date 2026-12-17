@@ -399,7 +399,6 @@ void main() {
       },
     );
 
-
     testWidgets(
       'persists a complete Phase 4 composite Markdown document and restores it after reopen',
       (tester) async {
@@ -468,9 +467,8 @@ void main() {
 
         expect(repository.page?.contentMd, isEmpty);
         expect(repository.savedBodies, isEmpty);
-        final failedSaveController = tester
-            .widget<TextField>(fieldFinder)
-            .controller as dynamic;
+        final failedSaveController =
+            tester.widget<TextField>(fieldFinder).controller as dynamic;
         expect(failedSaveController.projection.source, composite);
 
         // A transient persistence failure must retry the exact canonical source.
@@ -501,8 +499,14 @@ void main() {
           isTrue,
         );
         expect(find.byTooltip('Edit table'), findsOneWidget);
-        expect(find.byKey(const ValueKey<String>('edit-mermaid')), findsOneWidget);
-        expect(find.byKey(const ValueKey<String>('edit-code-block')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('edit-mermaid')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('edit-code-block')),
+          findsOneWidget,
+        );
         expect(repository.page?.contentMd, composite);
       },
     );
