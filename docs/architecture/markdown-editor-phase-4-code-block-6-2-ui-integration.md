@@ -29,4 +29,4 @@ Integrate the 6.1 source-mapping/controller foundation into the existing unified
 
 ## Validation
 
-Validation is tracked by GitHub Actions on the implementation branch. The package is complete only after changed-Dart formatting, full Flutter analysis, and the complete Flutter test suite pass on the final documentation-inclusive head commit. No APK/device build or physical-device profiling is claimed by this package.
+Final validation on implementation head `aaf6c7863fb2214bb977051871b2716b418626c1`: push run `49989208616` and PR run `49989215768` both completed successfully. Changed-Dart formatting and full Flutter analysis passed, and the complete Flutter suite passed (**540 tests**). No APK/device build or physical-device profiling is claimed by this package.
