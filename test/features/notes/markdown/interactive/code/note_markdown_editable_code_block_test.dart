@@ -74,7 +74,10 @@ void main() {
 
       expect(document.state.source, source);
       expect(document.undoDepth, 0);
-      expect(find.byKey(const ValueKey<String>('code-block-body-field')), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('code-block-body-field')),
+        findsNothing,
+      );
     });
 
     testWidgets('language edit is an independent shared transaction', (
@@ -104,12 +107,17 @@ void main() {
         'python',
       );
       expect(document.state.source, source);
-      await tester.tap(find.byKey(const ValueKey<String>('apply-code-language')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('apply-code-language')),
+      );
       await tester.pumpAndSettle();
 
       expect(document.state.source, '```python title=demo\nprint(1);\n```');
       expect(document.undoDepth, 1);
-      expect(document.state.lastTransaction?.label, 'change code block language');
+      expect(
+        document.state.lastTransaction?.label,
+        'change code block language',
+      );
     });
   });
 }
