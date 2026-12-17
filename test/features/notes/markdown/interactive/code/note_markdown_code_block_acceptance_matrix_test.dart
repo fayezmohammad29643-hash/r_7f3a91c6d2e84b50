@@ -175,8 +175,7 @@ void main() {
     });
 
     test('body serialization preserves exact source outside the body', () {
-      const source =
-          '# قبل\n\n  ```Dart title=x\nprint(1);\n  ```\n\nبعد';
+      const source = '# قبل\n\n  ```Dart title=x\nprint(1);\n  ```\n\nبعد';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = _model(document);
