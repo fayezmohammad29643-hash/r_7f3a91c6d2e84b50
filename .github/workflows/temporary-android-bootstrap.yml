@@ -26,6 +26,8 @@ jobs:
           flutter create --platforms=android --project-name observant --org com.example --no-pub .
           cp "$RUNNER_TEMP/observant-android-preserve/AndroidManifest.xml" android/app/src/main/AndroidManifest.xml
           cp "$RUNNER_TEMP/observant-android-preserve/MainActivity.kt" android/app/src/main/kotlin/com/example/observant/MainActivity.kt
+      - name: Resolve Dart and Flutter packages
+        run: flutter pub get
       - name: Build Android debug APK
         run: flutter build apk --debug --no-pub
       - name: Commit generated Android scaffolding and remove bootstrap workflow
