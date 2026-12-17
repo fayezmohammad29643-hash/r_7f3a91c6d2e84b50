@@ -85,15 +85,15 @@ void main() {
         throwsA(isA<NoteMarkdownCodeBlockMappingException>()));
     });
 
-    test('does not infer a language from metadata-only info strings', () {
-      const source = '~~~ title=sample\nbody\n~~~';
+    test('exposes an insertion point for a genuinely empty info string', () {
+      const source = '~~~   \nbody\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = NoteMarkdownCodeBlockController(document)
           .begin(findCode(document.state.document.blocks)).model;
       expect(model.language, isEmpty);
       expect(model.languageTokenRange, isNull);
-      expect(model.languageInsertionOffset, -1);
+      expect(model.languageInsertionOffset, greaterThan(model.infoStringRange.start));
     });
   });
 }
