@@ -48,7 +48,7 @@ abstract final class NoteMarkdownCodeBlockSerializer {
           RegExp.escape(model.fenceCharacter) +
           '{' +
           model.fenceLength.toString() +
-          r',}[ \t]*,
+          r',}[ \t]*$',
     );
     final collisionText = replacement.replaceAll('\r\n', '\n');
     if (collisionText.split('\n').any(pattern.hasMatch)) {
