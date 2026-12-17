@@ -399,6 +399,99 @@ void main() {
       },
     );
 
+
+    testWidgets(
+      'persists a complete Phase 4 composite Markdown document and restores it after reopen',
+      (tester) async {
+        const composite = r'''
+# Phase 4 Acceptance
+
+فقرة عربية RTL قبل العناصر. Mixed English and العربية. [عنوان داخلي](#phase-4-acceptance) و[رابط خارجي](https://example.com).
+
+| العنصر | القيمة |
+| --- | ---: |
+| الجدول | ٢ |
+
+> [!NOTE] تنبيه تكاملي
+> محتوى عربي **محفوظ**.
+> سطر ثانٍ يبقى كما هو.
+
+معادلة داخل النص $x^2 + y^2$.
+
+$
+\\frac{a}{b} + \\sqrt{x}
+$
+
+~~~mermaid title=acceptance
+flowchart TD
+  A --> B
+~~~
+
+~~~dart title=acceptance
+void main() {
+  print('phase4');
+}
+~~~
+
+<details open>
+<summary>Toggle محفوظ</summary>
+
+محتوى Toggle لا يجوز فقدانه.
+</details>
+
+![مرفق](observant-attachment://attachment_1)
+
+^phase-4-acceptance
+''';
+        final now = DateTime.utc(2026, 12, 10);
+        repository.page = NotePage(
+          id: 'markdown-phase4-composite-persistence',
+          categoryId: category.id,
+          title: 'Phase 4 composite persistence',
+          contentMd: '',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+
+        await openEditor(tester, page: repository.page);
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        await tester.enterText(fieldFinder, composite);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 12; attempt++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          if (repository.page?.contentMd == composite) break;
+        }
+
+        expect(repository.page?.contentMd, composite);
+        expect(repository.savedBodies, contains(composite));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await openEditor(tester, page: repository.page);
+
+        final reopenedField = tester.widget<TextField>(fieldFinder);
+        final dynamic reopenedController = reopenedField.controller;
+        expect(reopenedController.projection.source, composite);
+        expect(reopenedController.projection.document.source, composite);
+        expect(
+          reopenedController.projection.document.references.any(
+            (reference) =>
+                reference.targetId == 'phase-4-acceptance' &&
+                reference.type.name == 'anchor',
+          ),
+          isTrue,
+        );
+        expect(find.byTooltip('Edit table'), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('edit-mermaid')), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('edit-code-block')), findsOneWidget);
+        expect(repository.page?.contentMd, composite);
+      },
+    );
+
     testWidgets('Undo and Redo restore source text edits', (tester) async {
       tester.view.resetViewInsets();
       await openEditor(tester);
