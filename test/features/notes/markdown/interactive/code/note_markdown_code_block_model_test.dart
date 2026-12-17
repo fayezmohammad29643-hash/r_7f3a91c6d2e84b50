@@ -33,6 +33,22 @@ void main() {
           model.closingFenceTokenRange.end), fence * 3);
     });
 
+    test('keeps UTF-16 offsets correct around Arabic and supplementary characters', () {
+      final source = 'مقدمة 👩🏽‍💻\\n~~~dart\\n// عربي e' +
+          String.fromCharCode(0x301) +
+          '\\nprint(1);\\n~~~\\nنهاية';
+      final document = NoteMarkdownDocumentController(source: source);
+      addTearDown(document.dispose);
+      final model = NoteMarkdownCodeBlockController(document)
+          .begin(findCode(document.state.document.blocks)).model;
+      expect(
+        source.substring(model.contentRange.start, model.contentRange.end),
+        '// عربي e' + String.fromCharCode(0x301) + '\\nprint(1);\\n',
+      );
+      expect(model.contentRange.start, greaterThan(source.indexOf('👩')));
+      expect(model.blockRange.end, lessThan(source.length));
+    });
+
     test('maps tilde fences and longer closing fences', () {
       const source = '~~~python\nprint(1)\n~~~~';
       final document = NoteMarkdownDocumentController(source: source);

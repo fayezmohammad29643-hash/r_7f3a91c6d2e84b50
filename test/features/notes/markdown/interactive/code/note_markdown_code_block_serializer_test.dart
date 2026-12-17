@@ -90,7 +90,7 @@ void main() {
     });
 
     test('rejects language aliases owned by Math and Mermaid features', () {
-      const source = '~~~dart\\nold\\n~~~';
+      const source = '~~~dart\nold\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = NoteMarkdownCodeBlockController(document)

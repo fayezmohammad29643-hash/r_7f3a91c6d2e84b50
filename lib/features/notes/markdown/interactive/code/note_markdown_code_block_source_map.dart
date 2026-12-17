@@ -25,7 +25,11 @@ class NoteMarkdownCodeBlockMappingException implements Exception {
 
   @override
   String toString() =>
-      'NoteMarkdownCodeBlockMappingException(' + code.name + ': ' + message + ')';
+      'NoteMarkdownCodeBlockMappingException(' +
+      code.name +
+      ': ' +
+      message +
+      ')';
 }
 
 class _SourceLine {
@@ -244,8 +248,7 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
         result.add(_SourceLine(cursor, source.length, source.length));
         break;
       }
-      final isCrLf =
-          newline > cursor && source.codeUnitAt(newline - 1) == 13;
+      final isCrLf = newline > cursor && source.codeUnitAt(newline - 1) == 13;
       final contentEnd = isCrLf ? newline - 1 : newline;
       final carriageReturn = source.indexOf('\r', cursor);
       if (carriageReturn >= 0 && carriageReturn < contentEnd) {
