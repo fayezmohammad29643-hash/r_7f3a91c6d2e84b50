@@ -80,15 +80,15 @@ void main() {
       final cell = find.bySemanticsLabel('Row 2, column 1: القديم');
       expect(cell, findsOneWidget);
       final cellData = tester.getSemantics(cell).getSemanticsData();
-      expect(cellData.hasFlag(SemanticsFlag.isButton), isTrue);
-      expect(cellData.hasFlag(SemanticsFlag.isSelected), isFalse);
+      expect(cellData.flagsCollection.isButton, isTrue);
+      expect(cellData.flagsCollection.isSelected, isFalse);
 
       await tester.tap(cell);
       await tester.pump();
       expect(focusNode.hasFocus, isTrue);
 
       final selectedCellData = tester.getSemantics(cell).getSemanticsData();
-      expect(selectedCellData.hasFlag(SemanticsFlag.isSelected), isTrue);
+      expect(selectedCellData.flagsCollection.isSelected, isTrue);
     },
   );
 }
