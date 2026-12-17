@@ -369,8 +369,12 @@ void main() {
   test(
     'stale interactive sessions cannot overwrite deleted or adjacent targets',
     () {
-      const source =
-          '# Header\\n\\n> [!NOTE] Callout\\n> Body\\n\\nTail sentinel.';
+      const source = '''# Header
+
+> [!NOTE] Callout
+> Body
+
+Tail sentinel.''';
       final controller = NoteMarkdownDocumentController(source: source);
       addTearDown(controller.dispose);
 
@@ -398,7 +402,7 @@ void main() {
       final staleAdjacent = NoteMarkdownInteractiveHelpers.commit(
         controller: controller,
         session: session,
-        replacement: '> [!NOTE] Stale overwrite\\n> Must not be inserted',
+        replacement: '> [!NOTE] Stale overwrite\n> Must not be inserted',
         label: 'stale-callout-after-adjacent-edit',
       );
       expect(staleAdjacent.isApplied, isFalse);
@@ -435,7 +439,7 @@ void main() {
       final staleDeleted = NoteMarkdownInteractiveHelpers.commit(
         controller: deleteController,
         session: deletedSession,
-        replacement: '> [!NOTE] Recreated stale target\\n> Must not return',
+        replacement: '> [!NOTE] Recreated stale target\n> Must not return',
         label: 'stale-callout-after-delete',
       );
       expect(staleDeleted.isApplied, isFalse);
