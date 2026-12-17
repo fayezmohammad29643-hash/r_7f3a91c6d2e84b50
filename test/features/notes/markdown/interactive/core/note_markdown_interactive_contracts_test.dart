@@ -23,26 +23,26 @@ void main() {
     test(
       'session requires the exact AST node owned by the current document',
       () {
-      final current = currentStrong();
+        final current = currentStrong();
       final detachedCopy = current.copyWith();
 
-      expect(identical(current, detachedCopy), isFalse);
-      expect(detachedCopy.stableId, current.stableId);
-      expect(detachedCopy.range, current.range);
+        expect(identical(current, detachedCopy), isFalse);
+        expect(detachedCopy.stableId, current.stableId);
+        expect(detachedCopy.range, current.range);
 
-      expect(
-        () => NoteMarkdownInteractiveHelpers.beginSession(
-          state: controller.state,
-          node: detachedCopy,
-        ),
-        throwsA(
-          isA<NoteMarkdownInteractiveError>().having(
-            (error) => error.code,
-            'code',
-            NoteMarkdownInteractiveErrorCode.targetNotFound,
+        expect(
+          () => NoteMarkdownInteractiveHelpers.beginSession(
+            state: controller.state,
+            node: detachedCopy,
           ),
-        ),
-      );
+          throwsA(
+            isA<NoteMarkdownInteractiveError>().having(
+              (error) => error.code,
+              'code',
+              NoteMarkdownInteractiveErrorCode.targetNotFound,
+            ),
+          ),
+        );
       },
     );
 
