@@ -23,6 +23,7 @@ on:
       - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
       - 'lib/features/notes/widgets/note_markdown_live_editor.dart'
       - 'test/features/notes/markdown/**'
+      - 'test/performance/**'
       - 'test/features/notes/note_markdown_*_test.dart'
       - 'test/features/notes/note_markdown_live_editor_integration_test.dart'
       - 'test/features/notes/note_transfer_service_test.dart'
