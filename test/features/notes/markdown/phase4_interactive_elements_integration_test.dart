@@ -497,55 +497,52 @@ Tail sentinel.''';
     },
   );
 
-  test(
-    'invalid structured drafts fail closed without mutating the composite document',
-    () {
-      final controller = NoteMarkdownDocumentController(source: _source);
-      addTearDown(controller.dispose);
-      final before = controller.state;
+  test('invalid structured drafts fail closed without mutating the composite document', () {
+    final controller = NoteMarkdownDocumentController(source: _source);
+    addTearDown(controller.dispose);
+    final before = controller.state;
 
-      final calloutNode = before.document.blocks.singleWhere(
-        (node) => node.type == NoteMarkdownNodeType.callout,
-      );
-      final calloutController = NoteMarkdownCalloutController.fromCurrentNode(
-        documentController: controller,
-        node: calloutNode,
-      );
-      expect(
-        () => calloutController.update(calloutType: 'invalid type'),
-        throwsFormatException,
-      );
+    final calloutNode = before.document.blocks.singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.callout,
+    );
+    final calloutController = NoteMarkdownCalloutController.fromCurrentNode(
+      documentController: controller,
+      node: calloutNode,
+    );
+    expect(
+      () => calloutController.update(calloutType: 'invalid type'),
+      throwsFormatException,
+    );
 
-      const mathValidator = NoteMarkdownMathValidator();
-      final invalidMath = mathValidator.validate(r'\frac{');
-      expect(invalidMath.status, NoteMarkdownMathValidationStatus.invalid);
+    const mathValidator = NoteMarkdownMathValidator();
+    final invalidMath = mathValidator.validate(r'\frac{');
+    expect(invalidMath.status, NoteMarkdownMathValidationStatus.invalid);
 
-      final mermaidNode = before.document.blocks.singleWhere(
-        (node) => node.type == NoteMarkdownNodeType.mermaidBlock,
-      );
-      final mermaidModel = NoteMarkdownMermaidModel.tryFromNode(
-        source: before.source,
-        revision: before.revision,
-        node: mermaidNode,
-      )!;
-      final mermaidValidator = NoteMarkdownMermaidValidator(
-        supportedDiagramTypes: const {'flowchart'},
-        syntaxValidator: (_) => false,
-      );
-      final invalidMermaid = mermaidValidator.validate(mermaidModel);
-      expect(invalidMermaid.status, NoteMarkdownMermaidValidationStatus.invalid);
-      final unsafeMermaid = mermaidValidator.validateSource(
-        'flowchart TD\n  A --> B\n  click A "javascript:alert(1)"',
-        range: mermaidModel.sourceRange,
-      );
-      expect(unsafeMermaid.status, NoteMarkdownMermaidValidationStatus.unsafe);
+    final mermaidNode = before.document.blocks.singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.mermaidBlock,
+    );
+    final mermaidModel = NoteMarkdownMermaidModel.tryFromNode(
+      source: before.source,
+      revision: before.revision,
+      node: mermaidNode,
+    )!;
+    final mermaidValidator = NoteMarkdownMermaidValidator(
+      supportedDiagramTypes: const {'flowchart'},
+      syntaxValidator: (_) => false,
+    );
+    final invalidMermaid = mermaidValidator.validate(mermaidModel);
+    expect(invalidMermaid.status, NoteMarkdownMermaidValidationStatus.invalid);
+    final unsafeMermaid = mermaidValidator.validateSource(
+      'flowchart TD\n  A --> B\n  click A "javascript:alert(1)"',
+      range: mermaidModel.sourceRange,
+    );
+    expect(unsafeMermaid.status, NoteMarkdownMermaidValidationStatus.unsafe);
 
-      expect(controller.state.source, before.source);
-      expect(controller.state.document.source, before.source);
-      expect(controller.state.revision, before.revision);
-      expect(controller.undoDepth, before.undoDepth);
-    },
-  );
+    expect(controller.state.source, before.source);
+    expect(controller.state.document.source, before.source);
+    expect(controller.state.revision, before.revision);
+    expect(controller.undoDepth, before.undoDepth);
+  });
 
   test('active IME composition blocks an interactive edit atomically', () {
     final controller = NoteMarkdownDocumentController(
