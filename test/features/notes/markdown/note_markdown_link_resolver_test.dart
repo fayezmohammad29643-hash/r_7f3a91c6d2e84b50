@@ -68,9 +68,7 @@ void main() {
     });
 
     test('duplicate heading slugs are disambiguated in document order', () {
-      final document = const NoteMarkdownEngine().parse(
-        '# Repeat\n\n# Repeat',
-      );
+      final document = const NoteMarkdownEngine().parse('# Repeat\n\n# Repeat');
 
       expect(
         NoteMarkdownLinkResolver.findHeadingBySlug(document, 'repeat'),
@@ -82,54 +80,57 @@ void main() {
       );
     });
 
-    test('resolves heading and block targets against the current AST', () async {
-      final document = const NoteMarkdownEngine().parse('''
+    test(
+      'resolves heading and block targets against the current AST',
+      () async {
+        final document = const NoteMarkdownEngine().parse('''
 # Getting Started
 
 [Jump](#getting-started) and [Block](#^section-1)
 
 ^section-1
 ''');
-      final heading = NoteMarkdownLinkResolver.findHeadingBySlug(
-        document,
-        'getting-started',
-      );
-      expect(heading, 'Getting Started');
+        final heading = NoteMarkdownLinkResolver.findHeadingBySlug(
+          document,
+          'getting-started',
+        );
+        expect(heading, 'Getting Started');
 
-      final headingReference = document.references.firstWhere(
-        (reference) =>
-            reference.type == NoteMarkdownReferenceType.anchor &&
-            reference.targetId == 'getting-started' &&
-            reference.anchorId.isEmpty,
-      );
-      final blockReference = document.references.firstWhere(
-        (reference) =>
-            reference.type == NoteMarkdownReferenceType.anchor &&
-            reference.targetId == 'section-1' &&
-            reference.anchorId == 'section-1',
-      );
-      final resolver = NoteMarkdownLinkResolver(
-        repository: NotesRepository(),
-      );
+        final headingReference = document.references.firstWhere(
+          (reference) =>
+              reference.type == NoteMarkdownReferenceType.anchor &&
+              reference.targetId == 'getting-started' &&
+              reference.anchorId.isEmpty,
+        );
+        final blockReference = document.references.firstWhere(
+          (reference) =>
+              reference.type == NoteMarkdownReferenceType.anchor &&
+              reference.targetId == 'section-1' &&
+              reference.anchorId == 'section-1',
+        );
+        final resolver = NoteMarkdownLinkResolver(
+          repository: NotesRepository(),
+        );
 
-      final headingTarget = await resolver.resolve(
-        headingReference,
-        currentDocument: document,
-        currentNoteId: 'current-note',
-      );
-      final blockTarget = await resolver.resolve(
-        blockReference,
-        currentDocument: document,
-        currentNoteId: 'current-note',
-      );
+        final headingTarget = await resolver.resolve(
+          headingReference,
+          currentDocument: document,
+          currentNoteId: 'current-note',
+        );
+        final blockTarget = await resolver.resolve(
+          blockReference,
+          currentDocument: document,
+          currentNoteId: 'current-note',
+        );
 
-      expect(headingTarget.kind, NoteMarkdownLinkTargetKind.heading);
-      expect(headingTarget.canNavigate, isTrue);
-      expect(headingTarget.anchorId, 'getting-started');
-      expect(blockTarget.kind, NoteMarkdownLinkTargetKind.blockAnchor);
-      expect(blockTarget.canNavigate, isTrue);
-      expect(blockTarget.anchorId, 'section-1');
-    });
+        expect(headingTarget.kind, NoteMarkdownLinkTargetKind.heading);
+        expect(headingTarget.canNavigate, isTrue);
+        expect(headingTarget.anchorId, 'getting-started');
+        expect(blockTarget.kind, NoteMarkdownLinkTargetKind.blockAnchor);
+        expect(blockTarget.canNavigate, isTrue);
+        expect(blockTarget.anchorId, 'section-1');
+      },
+    );
 
     test('parser recognizes local heading and block fragments', () {
       final document = const NoteMarkdownEngine().parse('''
@@ -141,8 +142,7 @@ void main() {
 ''');
       final links = document.references
           .where(
-            (reference) =>
-                reference.type == NoteMarkdownReferenceType.anchor,
+            (reference) => reference.type == NoteMarkdownReferenceType.anchor,
           )
           .toList(growable: false);
 
