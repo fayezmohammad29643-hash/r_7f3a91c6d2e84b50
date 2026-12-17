@@ -146,7 +146,9 @@ void main() {
       final field = tester.widget<TextField>(fieldFinder);
       expect(field.textDirection, TextDirection.ltr);
       expect(field.focusNode, same(focusNode));
-      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      final editable = tester.widget<EditableText>(
+        find.descendant(of: fieldFinder, matching: find.byType(EditableText)),
+      );
       final span = editable.controller.buildTextSpan(
         context: tester.element(fieldFinder),
         style: editable.style,

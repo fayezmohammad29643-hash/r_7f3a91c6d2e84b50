@@ -167,6 +167,62 @@ void main() {
       },
     );
 
+    testWidgets(
+      'code block body autosaves exact Markdown and survives editor reopen',
+      (tester) async {
+        const original = 'Before\n\n~~~dart\nprint(1);\n~~~\n\nAfter';
+        const expected = 'Before\n\n~~~dart\nprint(2);\n~~~\n\nAfter';
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-code-block-persistence',
+          categoryId: category.id,
+          title: 'Code block persistence',
+          contentMd: original,
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+
+        await openEditor(tester, page: page);
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        await tester.tap(find.byKey(const ValueKey<String>('edit-code-block')));
+        await tester.pumpAndSettle();
+
+        final editingController =
+            tester.widget<TextField>(fieldFinder).controller!;
+        final bodyStart = editingController.text.indexOf('print(1);');
+        final bodyEnd = bodyStart + 'print(1);\n'.length;
+        final updatedText = editingController.text.replaceRange(
+          bodyStart,
+          bodyEnd,
+          'print(2);\n',
+        );
+        editingController.value = TextEditingValue(
+          text: updatedText,
+          selection: TextSelection.collapsed(
+            offset: bodyStart + 'print(2);'.length,
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == expected) break;
+        }
+
+        expect(repository.page?.contentMd, expected);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await openEditor(tester, page: repository.page);
+
+        final reopenedField = tester.widget<TextField>(fieldFinder);
+        expect(reopenedField.controller?.text, expected);
+        expect(repository.page?.contentMd, expected);
+      },
+    );
+
     testWidgets('edits source Markdown and autosaves to the repository', (
       tester,
     ) async {
