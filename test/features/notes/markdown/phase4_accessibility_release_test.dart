@@ -88,7 +88,10 @@ void main() {
       expect(focusNode.hasFocus, isTrue);
 
       final selectedCellData = tester.getSemantics(cell).getSemanticsData();
-      expect(selectedCellData.flagsCollection.isSelected.toString(), contains('true'));
+      expect(
+        selectedCellData.flagsCollection.isSelected.toString(),
+        contains('true'),
+      );
     },
   );
 }
