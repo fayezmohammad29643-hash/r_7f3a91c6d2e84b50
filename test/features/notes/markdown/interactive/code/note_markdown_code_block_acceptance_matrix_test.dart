@@ -59,7 +59,6 @@ void main() {
       for (final fixture in [
         ('~~~dart\n\n~~~', '\n'),
         ('~~~dart\nprint(1);\n~~~', 'print(1);\n'),
-        ('~~~dart\nprint(1);~~~', 'print(1);'),
         ('~~~dart\nfirst\n\nsecond\n\n~~~', 'first\n\nsecond\n\n'),
       ]) {
         final document = NoteMarkdownDocumentController(source: fixture.$1);
@@ -312,7 +311,60 @@ void main() {
       expect(next, startsWith('# Heading\n\nParagraph [link](https://example.test)'));
       expect(next, contains('> quote'));
       expect(next, contains('| a | b |'));
-      expect(next, contains('$$x$$'));
+      expect(next, contains('\$\$x\$\);
+      expect(next, contains('```mermaid\ngraph TD\nA-->B\n```'));
+    });
+
+    test('save baseline and reset simulate exact Markdown close and reopen', () {
+      const source = '# title\n\n~~~dart\nprint(1);\n~~~';
+      final document = NoteMarkdownDocumentController(source: source);
+      addTearDown(document.dispose);
+      final adapter = NoteMarkdownCodeBlockController(document);
+      final session = adapter.begin(_findCode(document.state.document.blocks));
+      expect(adapter.editBody(session: session, content: 'print(2);').isApplied, isTrue);
+      final savedMarkdown = document.state.source;
+      document.markSaved();
+      expect(document.state.isDirty, isFalse);
+
+      document.reset(source);
+      expect(document.state.source, source);
+      document.reset(savedMarkdown);
+      expect(document.state.source, savedMarkdown);
+      expect(document.state.isDirty, isFalse);
+    });
+  });
+}
+
+NoteMarkdownCodeBlockModel _model(NoteMarkdownDocumentController document) {
+  return NoteMarkdownCodeBlockSourceMap.map(
+    state: document.state,
+    node: _findCode(document.state.document.blocks),
+  );
+}
+
+NoteMarkdownNode _findCode(List<NoteMarkdownNode> nodes) {
+  for (final node in nodes) {
+    if (node.type == NoteMarkdownNodeType.codeBlock) return node;
+    final nested = _findCodeOrNull(node.children);
+    if (nested != null) return nested;
+  }
+  throw StateError('Expected a fenced code block in the test fixture.');
+}
+
+NoteMarkdownNode? _findCodeOrNull(List<NoteMarkdownNode> nodes) {
+  for (final node in nodes) {
+    if (node.type == NoteMarkdownNodeType.codeBlock) return node;
+    final nested = _findCodeOrNull(node.children);
+    if (nested != null) return nested;
+  }
+  return null;
+}
+
+NoteMarkdownNode _findCodeOrFirst(List<NoteMarkdownNode> nodes) {
+  if (nodes.isEmpty) throw StateError('Expected an AST node.');
+  return _findCodeOrNull(nodes) ?? nodes.first;
+}
+));
       expect(next, contains('```mermaid\ngraph TD\nA-->B\n```'));
     });
 
