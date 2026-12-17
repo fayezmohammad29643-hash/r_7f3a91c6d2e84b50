@@ -7,6 +7,7 @@ import 'package:observant/features/notes/markdown/interactive/code/note_markdown
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_editable_math.dart';
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_math_model.dart';
 import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_editable_mermaid.dart';
+import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_mermaid_model.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_parser.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
