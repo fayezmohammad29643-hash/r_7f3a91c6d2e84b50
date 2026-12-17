@@ -5,11 +5,27 @@ import 'package:observant/features/notes/markdown/interactive/callouts/note_mark
 import 'package:observant/features/notes/markdown/interactive/callouts/note_markdown_editable_callout.dart';
 import 'package:observant/features/notes/markdown/interactive/code/note_markdown_editable_code_block.dart';
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_editable_math.dart';
+import 'package:observant/features/notes/markdown/interactive/math/note_markdown_math_model.dart';
 import 'package:observant/features/notes/markdown/interactive/mermaid/note_markdown_editable_mermaid.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_table_parser.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
+
+NoteMarkdownNode _findNode(
+  List<NoteMarkdownNode> nodes,
+  NoteMarkdownNodeType type,
+) {
+  for (final node in nodes) {
+    if (node.type == type) return node;
+    try {
+      return _findNode(node.children, type);
+    } on StateError {
+      // Continue through sibling branches.
+    }
+  }
+  throw StateError('No $type node found.');
+}
 
 const _source = r'''
 # اختبار تكامل عناصر Markdown
@@ -263,9 +279,23 @@ void main() {
 
     await tester.pumpWidget(_editorHost(document, focusNode));
 
-    expect(find.bySemanticsLabel('Edit table'), findsOneWidget);
-    expect(find.bySemanticsLabel('Edit callout'), findsOneWidget);
-    expect(find.bySemanticsLabel('نسخ الشيفرة'), findsOneWidget);
-    expect(find.bySemanticsLabel('تغيير لغة الشيفرة'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byTooltip('Edit table')).getSemanticsData().tooltip,
+      'Edit table',
+    );
+    expect(
+      tester.getSemantics(find.byTooltip('Edit callout')).getSemanticsData().tooltip,
+      'Edit callout',
+    );
+    expect(
+      tester.getSemantics(find.byTooltip('نسخ الشيفرة')).getSemanticsData().tooltip,
+      'نسخ الشيفرة',
+    );
+    expect(
+      tester.getSemantics(find.byTooltip('تغيير لغة الشيفرة'))
+          .getSemanticsData()
+          .tooltip,
+      'تغيير لغة الشيفرة',
+    );
   });
 }
