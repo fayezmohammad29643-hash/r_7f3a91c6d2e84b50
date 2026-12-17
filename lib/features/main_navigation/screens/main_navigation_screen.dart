@@ -266,7 +266,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      // The selected nested destination handles IME resizing exactly once.
+      // The active tab owns IME resizing; the navigation shell stays fixed.
       resizeToAvoidBottomInset: false,
       body: Stack(
         fit: StackFit.expand,
