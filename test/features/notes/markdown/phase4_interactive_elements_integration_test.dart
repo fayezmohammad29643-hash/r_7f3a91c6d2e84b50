@@ -94,7 +94,10 @@ void main() {
       await tester.pumpWidget(_editorHost(document, focusNode));
 
       expect(find.byType(NoteMarkdownLiveEditor), findsOneWidget);
-      expect(find.byKey(const ValueKey('note-markdown-content-field')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('note-markdown-content-field')),
+        findsOneWidget,
+      );
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byType(NoteMarkdownEditableCallout), findsOneWidget);
       expect(find.byType(NoteMarkdownEditableMath), findsNWidgets(2));
@@ -118,26 +121,24 @@ void main() {
         tableNode,
       );
       expect(tableParse.isSuccess, isTrue);
-      final tables = NoteMarkdownTableController(
-        documentController: document,
-      );
+      final tables = NoteMarkdownTableController(documentController: document);
       expect(
-        tables.replaceCell(
-          tableNode,
-          tableParse.model!,
-          row: 1,
-          column: 1,
-          replacement: '٢',
-        ).isApplied,
+        tables
+            .replaceCell(
+              tableNode,
+              tableParse.model!,
+              row: 1,
+              column: 1,
+              replacement: '٢',
+            )
+            .isApplied,
         isTrue,
       );
       await tester.pumpAndSettle();
       expect(document.state.source, contains('| القديم | ٢ |'));
 
       // Callout editing commits only after Save and keeps adjacent Markdown.
-      await tester.tap(
-        find.byKey(const ValueKey<String>('callout-edit-menu')),
-      );
+      await tester.tap(find.byKey(const ValueKey<String>('callout-edit-menu')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit content'));
       await tester.pumpAndSettle();
@@ -145,9 +146,7 @@ void main() {
         find.byKey(const ValueKey<String>('callout-content-field')),
         'تم تحديث التنبيه **بنجاح**',
       );
-      await tester.tap(
-        find.byKey(const ValueKey<String>('callout-save')),
-      );
+      await tester.tap(find.byKey(const ValueKey<String>('callout-save')));
       await tester.pumpAndSettle();
       expect(document.state.source, contains('> تم تحديث التنبيه **بنجاح**'));
 
@@ -190,7 +189,9 @@ void main() {
       final editorField = find.byKey(
         const ValueKey('note-markdown-content-field'),
       );
-      final editingController = tester.widget<TextField>(editorField).controller!;
+      final editingController = tester
+          .widget<TextField>(editorField)
+          .controller!;
       final displaySource = editingController.text;
       const previousCode = "print('old');";
       const nextCode = "print('new');";
@@ -203,9 +204,7 @@ void main() {
       );
       editingController.value = TextEditingValue(
         text: nextDisplaySource,
-        selection: TextSelection.collapsed(
-          offset: codeStart + nextCode.length,
-        ),
+        selection: TextSelection.collapsed(offset: codeStart + nextCode.length),
       );
       await tester.pumpAndSettle();
       expect(document.state.source, contains(nextCode));
@@ -259,10 +258,7 @@ void main() {
 
     await tester.pumpWidget(_editorHost(document, focusNode));
 
-    expect(
-      tester.getSemantics(find.byTooltip('Edit table')).label,
-      isNotEmpty,
-    );
+    expect(tester.getSemantics(find.byTooltip('Edit table')).label, isNotEmpty);
     expect(
       tester.getSemantics(find.byTooltip('Edit callout')).label,
       isNotEmpty,
