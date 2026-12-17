@@ -23,7 +23,7 @@ void main() {
           fence * 3 + '\nafter');
     });
 
-    test('normalizes inserted LF to the original LF or CRLF style', () {
+    test('normalizes inserted LF to original LF or CRLF style', () {
       for (final item in [
         ('~~~dart\nold\n~~~', 'one\ntwo', 'one\ntwo\n'),
         ('~~~dart\r\nold\r\n~~~', 'one\ntwo', 'one\r\ntwo\r\n'),
@@ -89,7 +89,7 @@ void main() {
         throwsA(isA<NoteMarkdownCodeBlockSerializationException>()));
     });
 
-    test('rejects stale models and invalid language identifiers', () {
+    test('rejects stale model and invalid language identifiers', () {
       const source = '~~~dart\nold\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
