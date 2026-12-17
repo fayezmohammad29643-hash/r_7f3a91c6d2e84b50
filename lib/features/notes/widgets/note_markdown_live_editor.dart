@@ -413,7 +413,9 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
   List<Widget> _interactiveCodeBlocks() {
     final document = widget.document;
     final controller = widget.documentController;
-    if (document == null || controller == null || document.source != widget.source) {
+    if (document == null ||
+        controller == null ||
+        document.source != widget.source) {
       return const [];
     }
 
@@ -424,6 +426,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
         collect(node.children);
       }
     }
+
     collect(document.blocks);
     final revision = controller.state.revision;
     final widgets = <Widget>[];
@@ -433,12 +436,14 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
       } on NoteMarkdownCodeBlockMappingException {
         continue;
       }
-      widgets.add(NoteMarkdownEditableCodeBlock(
-        key: ValueKey<String>('interactive-code-${node.stableId}-$revision'),
-        node: node,
-        documentController: controller,
-        onDocumentChanged: widget.onDocumentChanged,
-      ));
+      widgets.add(
+        NoteMarkdownEditableCodeBlock(
+          key: ValueKey<String>('interactive-code-${node.stableId}-$revision'),
+          node: node,
+          documentController: controller,
+          onDocumentChanged: widget.onDocumentChanged,
+        ),
+      );
     }
     return widgets;
   }
