@@ -30,13 +30,13 @@ abstract final class NoteMarkdownCodeBlockSerializer {
   }) {
     _validate(model, currentSource, currentRevision);
     final normalized = newContent.replaceAll(
-      RegExp(r'\\r\\n|\\r|\\n'), model.lineEnding);
+      RegExp(r'\r\n|\r|\n'), model.lineEnding);
     final replacement = normalized.isEmpty || normalized.endsWith(model.lineEnding)
         ? normalized : normalized + model.lineEnding;
     final pattern = RegExp(
-      r'^[ \\t]{0,3}' + RegExp.escape(model.fenceCharacter) +
-      '{' + model.fenceLength.toString() + r',}[ \\t]*$');
-    if (replacement.split('\\n').any(pattern.hasMatch)) {
+      r'^[ \t]{0,3}' + RegExp.escape(model.fenceCharacter) +
+      '{' + model.fenceLength.toString() + r',}[ \t]*$');
+    if (replacement.split('\n').any(pattern.hasMatch)) {
       throw const NoteMarkdownCodeBlockSerializationException(
         NoteMarkdownCodeBlockSerializationErrorCode.fenceCollision,
         'The replacement contains a line that would close the active fence.',
