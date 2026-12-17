@@ -15,7 +15,7 @@ class NoteMarkdownCodeBlockMappingException implements Exception {
   final NoteMarkdownCodeBlockMappingErrorCode code;
   final String message;
   @override
-  String toString() => 'NoteMarkdownCodeBlockMappingException(${code.name}: $message)';
+  String toString() => 'NoteMarkdownCodeBlockMappingException(' + code.name + ': ' + message + ')';
 }
 
 class _SourceLine {
@@ -71,7 +71,7 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
 
     final opening = lines.first;
     final openingText = raw.substring(opening.start, opening.contentEnd);
-    final openMatch = RegExp(r'^([ \\t]{0,3})(`{3,}|~{3,})(.*)$')
+    final openMatch = RegExp(r'^([ \t]{0,3})(`{3,}|~{3,})(.*)$')
         .firstMatch(openingText);
     if (openMatch == null) {
       throw const NoteMarkdownCodeBlockMappingException(
@@ -104,8 +104,8 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
     }
 
     final closePattern = RegExp(
-      r'^([ \\t]{0,3})' + RegExp.escape(char) +
-      '{' + fence.length.toString() + r',}([ \\t]*)$',
+      r'^([ \t]{0,3})' + RegExp.escape(char) +
+      '{' + fence.length.toString() + r',}([ \t]*)$',
     );
     final candidates = <int>[];
     for (var i = 1; i < lines.length; i++) {
@@ -139,7 +139,7 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
     final infoRange = NoteMarkdownSourceRange(
       openingFenceRange.end, base + opening.contentEnd);
     final closeIndent = closeMatch.group(1)!;
-    final closeFence = closeMatch.group(0)!.trimLeft().trimRight();
+    final closeFence = closeMatch.group(2)!;
     final closeFenceStart = base + closeLine.start + closeIndent.length;
     final closeFenceRange = NoteMarkdownSourceRange(
       closeFenceStart, closeFenceStart + closeFence.length);
@@ -148,11 +148,11 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
     final contentRange = NoteMarkdownSourceRange(
       base + opening.end, base + closeLine.start);
     final content = state.source.substring(contentRange.start, contentRange.end);
-    final langMatch = RegExp(r'\\S+').firstMatch(info);
+    final langMatch = RegExp(r'\S+').firstMatch(info);
     final langRange = langMatch == null ? null : NoteMarkdownSourceRange(
       infoRange.start + langMatch.start, infoRange.start + langMatch.end);
     final insertion = langRange?.start ??
-        infoRange.start + (RegExp(r'^[ \\t]*').firstMatch(info)?.end ?? 0);
+        infoRange.start + (RegExp(r'^[ \t]*').firstMatch(info)?.end ?? 0);
     final language = langMatch?.group(0).toLowerCase() ?? '';
     if (node.language.isNotEmpty && language.isNotEmpty &&
         node.language.toLowerCase() != language) {
@@ -181,9 +181,9 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
     final result = <_SourceLine>[];
     var cursor = 0;
     while (cursor < source.length) {
-      final newline = source.indexOf('\\n', cursor);
+      final newline = source.indexOf('\n', cursor);
       if (newline < 0) {
-        if (source.indexOf('\\r', cursor) >= 0) {
+        if (source.indexOf('\r', cursor) >= 0) {
           throw const NoteMarkdownCodeBlockMappingException(
             NoteMarkdownCodeBlockMappingErrorCode.unsupportedLineEnding,
             'Bare carriage-return line endings are unsupported.',
@@ -194,7 +194,7 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
       }
       final crlf = newline > cursor && source.codeUnitAt(newline - 1) == 13;
       final contentEnd = crlf ? newline - 1 : newline;
-      final cr = source.indexOf('\\r', cursor);
+      final cr = source.indexOf('\r', cursor);
       if (cr >= 0 && cr < contentEnd) {
         throw const NoteMarkdownCodeBlockMappingException(
           NoteMarkdownCodeBlockMappingErrorCode.unsupportedLineEnding,
