@@ -42,8 +42,8 @@ abstract final class NoteMarkdownCodeBlockSerializer {
     );
     final replacement =
         normalized.isEmpty || normalized.endsWith(model.lineEnding)
-            ? normalized
-            : normalized + model.lineEnding;
+        ? normalized
+        : normalized + model.lineEnding;
     final pattern = RegExp(
       r'^[ \t]{0,3}' +
           RegExp.escape(model.fenceCharacter) +
@@ -73,6 +73,30 @@ abstract final class NoteMarkdownCodeBlockSerializer {
   }) {
     _validate(model, currentSource, currentRevision);
     final value = newLanguage.trim();
+    const specializedLanguages = {
+      'math',
+      'latex',
+      'tex',
+      'katex',
+      'mermaid',
+      'mmd',
+      'diagram',
+      'chart',
+      'flowchart',
+      'mindmap',
+      'gantt',
+      'erd',
+      'erdiagram',
+      'sequencediagram',
+      'classdiagram',
+      'statediagram',
+    };
+    if (specializedLanguages.contains(value.toLowerCase())) {
+      throw const NoteMarkdownCodeBlockSerializationException(
+        NoteMarkdownCodeBlockSerializationErrorCode.invalidLanguage,
+        'Math and Mermaid language aliases belong to their dedicated editors.',
+      );
+    }
     if (value.isNotEmpty && !RegExp(r'^[A-Za-z0-9_+.-]+$').hasMatch(value)) {
       throw const NoteMarkdownCodeBlockSerializationException(
         NoteMarkdownCodeBlockSerializationErrorCode.invalidLanguage,
