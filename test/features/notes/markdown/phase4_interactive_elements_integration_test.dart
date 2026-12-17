@@ -465,8 +465,9 @@ Tail sentinel.''';
     },
   );
 
-
-  test('invalid structured drafts fail closed without mutating the composite document', () {
+  test(
+    'invalid structured drafts fail closed without mutating the composite document',
+    () {
     final controller = NoteMarkdownDocumentController(source: _source);
     addTearDown(controller.dispose);
     final before = controller.state;
@@ -516,8 +517,9 @@ Tail sentinel.''';
     expect(controller.state.source, before.source);
     expect(controller.state.document.source, before.source);
     expect(controller.state.revision, before.revision);
-    expect(controller.undoDepth, before.undoDepth);
-  });
+      expect(controller.undoDepth, before.undoDepth);
+    },
+  );
 
   test('active IME composition blocks an interactive edit atomically', () {
     final controller = NoteMarkdownDocumentController(
