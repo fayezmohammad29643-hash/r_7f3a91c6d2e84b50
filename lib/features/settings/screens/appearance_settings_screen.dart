@@ -44,7 +44,6 @@ class AppearanceSettingsScreen extends StatelessWidget {
             isAr ? 'لون السمة' : 'Theme color',
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              reverse: isAr,
               physics: const BouncingScrollPhysics(),
               child: Row(
                 children: [
