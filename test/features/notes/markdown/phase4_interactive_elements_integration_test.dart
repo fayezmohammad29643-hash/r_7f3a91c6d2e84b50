@@ -325,7 +325,8 @@ void main() {
       'نسخ الشيفرة',
     );
     expect(
-      tester.getSemantics(find.byTooltip('تغيير لغة الشيفرة'))
+      tester
+          .getSemantics(find.byTooltip('تغيير لغة الشيفرة'))
           .getSemanticsData()
           .tooltip,
       'تغيير لغة الشيفرة',
