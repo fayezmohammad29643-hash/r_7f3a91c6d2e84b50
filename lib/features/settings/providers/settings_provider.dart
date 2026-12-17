@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:adhan/adhan.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
@@ -82,16 +83,19 @@ class AppBackgroundImage {
   String get displayPath => bakedPath ?? path;
 
   Map<String, dynamic> toJson() => {
-        'path': path,
-        'bakedPath': bakedPath,
-        'edit': edit.toJson(),
-      };
+    'path': path,
+    'bakedPath': bakedPath,
+    'edit': edit.toJson(),
+  };
 
-  factory AppBackgroundImage.fromJson(Map<String, dynamic> json) => AppBackgroundImage(
+  factory AppBackgroundImage.fromJson(Map<String, dynamic> json) =>
+      AppBackgroundImage(
         path: json['path'] as String,
         bakedPath: json['bakedPath'] as String?,
         edit: json['edit'] is Map<String, dynamic>
-            ? ScheduleBackgroundEdit.fromJson(json['edit'] as Map<String, dynamic>)
+            ? ScheduleBackgroundEdit.fromJson(
+                json['edit'] as Map<String, dynamic>,
+              )
             : const ScheduleBackgroundEdit(),
       );
 }
@@ -108,7 +112,8 @@ class SettingsProvider with ChangeNotifier {
   static const String _keyHijriAdj = 'hijri_adjustment';
   static const String _keyArabicDigits = 'is_arabic_digits';
   static const String _keyQuranFontSize = 'quran_font_size';
-  static const String _keyIsQuranBold = 'is_quran_bold'; // مفتاح سماكة وغمق خط المصحف
+  static const String _keyIsQuranBold =
+      'is_quran_bold'; // مفتاح سماكة وغمق خط المصحف
   static const String _keyMushafDisplayMode = 'mushaf_display_mode';
   static const String _keyIsAutoLoc = 'is_auto_location';
   static const String _keyLat = 'loc_latitude';
@@ -124,7 +129,8 @@ class SettingsProvider with ChangeNotifier {
   static const String _keyCustomSounds = 'custom_user_sounds_list';
   static const String _keyScheduleBackgroundColor = 'schedule_background_color';
   static const String _keyScheduleBackgroundImage = 'schedule_background_image';
-  static const String _keyScheduleBackgroundEdit = 'schedule_background_edit_v3';
+  static const String _keyScheduleBackgroundEdit =
+      'schedule_background_edit_v3';
   static const String _keyScheduleBackgroundBaked = 'schedule_background_baked';
   static const String _keyAppBackgroundImages = 'app_background_images_v1';
   static const String _backgroundDirName = 'schedule_backgrounds';
@@ -148,7 +154,8 @@ class SettingsProvider with ChangeNotifier {
   final List<AppBackgroundImage> _backgroundImages = [];
   String? _scheduleBackgroundImagePath;
   String? _scheduleBackgroundBakedPath;
-  ScheduleBackgroundEdit _scheduleBackgroundEdit = const ScheduleBackgroundEdit();
+  ScheduleBackgroundEdit _scheduleBackgroundEdit =
+      const ScheduleBackgroundEdit();
   double _taskTextScale = 1.0;
   String _scheduleFabPosition = 'center';
   bool _showScheduleHours = true;
@@ -298,8 +305,10 @@ class SettingsProvider with ChangeNotifier {
   Color get appBackgroundColor => Color(_scheduleBackgroundColor);
   Color get scheduleBackgroundColor => appBackgroundColor;
   bool get isAppBackgroundDark => appBackgroundColor.computeLuminance() < 0.45;
-  Color get appBackgroundTextColor => isAppBackgroundDark ? Colors.white : AppColors.textPrimary;
-  Color get appBackgroundSecondaryTextColor => isAppBackgroundDark ? Colors.white70 : AppColors.textSecondary;
+  Color get appBackgroundTextColor =>
+      isAppBackgroundDark ? Colors.white : AppColors.textPrimary;
+  Color get appBackgroundSecondaryTextColor =>
+      isAppBackgroundDark ? Colors.white70 : AppColors.textSecondary;
   String? get scheduleBackgroundImagePath => _scheduleBackgroundImagePath;
   // اسم عام للخلفية، لأن الصورة واللون يطبّقان على واجهات التطبيق كلها.
   String? get appBackgroundImagePath => _scheduleBackgroundImagePath;
@@ -307,8 +316,10 @@ class SettingsProvider with ChangeNotifier {
   bool get hasScheduleBackgroundImage => _scheduleBackgroundImagePath != null;
   bool get hasAppBackgroundImage => hasScheduleBackgroundImage;
   bool get scheduleBackgroundHasBaked => _scheduleBackgroundBakedPath != null;
+
   /// الملف الذي يُرسم فعليًا: نسخة المنحنيات المخبوزة إن وُجدت وإلا الأصلية.
-  String? get scheduleBackgroundDisplayPath => _scheduleBackgroundBakedPath ?? _scheduleBackgroundImagePath;
+  String? get scheduleBackgroundDisplayPath =>
+      _scheduleBackgroundBakedPath ?? _scheduleBackgroundImagePath;
   String? get appBackgroundDisplayPath => scheduleBackgroundDisplayPath;
   ScheduleBackgroundEdit get scheduleBackgroundEdit => _scheduleBackgroundEdit;
   ScheduleBackgroundEdit get appBackgroundImageEdit => _scheduleBackgroundEdit;
@@ -323,15 +334,20 @@ class SettingsProvider with ChangeNotifier {
   Set<String> get downloadedAdhans => Set.unmodifiable(_downloadedAdhans);
   Map<String, String> get selectedPrayerAdhans =>
       Map.unmodifiable(_selectedPrayerAdhans);
-  List<AdhanSoundModel> get availableAdhans =>
-      [..._builtInAdhans, ..._customAdhans];
+  List<AdhanSoundModel> get availableAdhans => [
+    ..._builtInAdhans,
+    ..._customAdhans,
+  ];
 
-  int get currentPaletteId => _customPaletteColor == null ? _settings.paletteId : -1;
+  int get currentPaletteId =>
+      _customPaletteColor == null ? _settings.paletteId : -1;
   AppPalette get currentPalette => _customPaletteColor == null
       ? AppColors.getPalette(_settings.paletteId)
       : AppColors.createCustomPalette(Color(_customPaletteColor!));
-  Color? get customPaletteColor => _customPaletteColor == null ? null : Color(_customPaletteColor!);
-  List<AppBackgroundImage> get appBackgroundImages => List.unmodifiable(_backgroundImages);
+  Color? get customPaletteColor =>
+      _customPaletteColor == null ? null : Color(_customPaletteColor!);
+  List<AppBackgroundImage> get appBackgroundImages =>
+      List.unmodifiable(_backgroundImages);
   CalculationMethod get calculationMethod => _settings.calculationMethod;
   Madhab get madhab => _settings.madhab;
   int get hijriAdjustment => _settings.hijriOffsetDays;
@@ -368,9 +384,14 @@ class SettingsProvider with ChangeNotifier {
       final savedPaletteId = prefs.getInt(_keyPaletteId) ?? 0;
       _customPaletteColor = prefs.getInt(_keyCustomPaletteColor);
       // Palette 3 was the removed warm terracotta palette in previous versions.
-      final validPaletteIds = AppColors.palettes.map((palette) => palette.id).toSet();
-      final paletteId = validPaletteIds.contains(savedPaletteId) ? savedPaletteId : 0;
-      if (paletteId != savedPaletteId) await prefs.setInt(_keyPaletteId, paletteId);
+      final validPaletteIds = AppColors.palettes
+          .map((palette) => palette.id)
+          .toSet();
+      final paletteId = validPaletteIds.contains(savedPaletteId)
+          ? savedPaletteId
+          : 0;
+      if (paletteId != savedPaletteId)
+        await prefs.setInt(_keyPaletteId, paletteId);
       _languageCode = prefs.getString(_keyLanguage) ?? 'ar';
       _themeMode = prefs.getString(_keyTheme) ?? 'system';
       _quranFontSize = prefs.getDouble(_keyQuranFontSize) ?? 12.0;
@@ -381,7 +402,8 @@ class SettingsProvider with ChangeNotifier {
       await prefs.remove('schedule_layout_style');
       await prefs.remove('schedule_dot_spacing');
       await prefs.remove('schedule_pattern_contrast');
-      final savedBackgroundColor = prefs.getInt(_keyScheduleBackgroundColor) ?? 0xFFFFFFFF;
+      final savedBackgroundColor =
+          prefs.getInt(_keyScheduleBackgroundColor) ?? 0xFFFFFFFF;
       const builtInBackgroundColors = <int>{
         0xFFFFFFFF,
         0xFFF4F8FC,
@@ -396,11 +418,15 @@ class SettingsProvider with ChangeNotifier {
         0xFFEDF1EC,
       };
       // إذا كان المستخدم قد خصّص لون الخلفية في إصدار أقدم، ننقله إلى لون السمة.
-      if (_customPaletteColor == null && !builtInBackgroundColors.contains(savedBackgroundColor)) {
+      if (_customPaletteColor == null &&
+          !builtInBackgroundColors.contains(savedBackgroundColor)) {
         _customPaletteColor = savedBackgroundColor;
         await prefs.setInt(_keyCustomPaletteColor, savedBackgroundColor);
         _scheduleBackgroundColor = 0xFFF6F8F6;
-        await prefs.setInt(_keyScheduleBackgroundColor, _scheduleBackgroundColor);
+        await prefs.setInt(
+          _keyScheduleBackgroundColor,
+          _scheduleBackgroundColor,
+        );
       } else {
         _scheduleBackgroundColor = savedBackgroundColor;
       }
@@ -420,7 +446,9 @@ class SettingsProvider with ChangeNotifier {
       final legacyEditJson = prefs.getString(_keyScheduleBackgroundEdit);
       if (legacyEditJson != null) {
         try {
-          legacyEdit = ScheduleBackgroundEdit.fromJson(jsonDecode(legacyEditJson) as Map<String, dynamic>);
+          legacyEdit = ScheduleBackgroundEdit.fromJson(
+            jsonDecode(legacyEditJson) as Map<String, dynamic>,
+          );
         } catch (_) {}
       }
 
@@ -437,11 +465,13 @@ class SettingsProvider with ChangeNotifier {
             final bakedPath = rawImage.bakedPath == null
                 ? null
                 : await _resolveStoredBackgroundPath(rawImage.bakedPath!);
-            _backgroundImages.add(AppBackgroundImage(
-              path: imagePath,
-              bakedPath: bakedPath,
-              edit: rawImage.edit,
-            ));
+            _backgroundImages.add(
+              AppBackgroundImage(
+                path: imagePath,
+                bakedPath: bakedPath,
+                edit: rawImage.edit,
+              ),
+            );
           }
         } catch (error) {
           debugPrint('Could not load saved background images: $error');
@@ -450,12 +480,16 @@ class SettingsProvider with ChangeNotifier {
 
       // ترحيل صورة الخلفية القديمة إلى القائمة الجديدة دون فقدانها.
       if (legacyActivePath != null &&
-          !_backgroundImages.any((image) => _samePath(image.path, legacyActivePath))) {
-        _backgroundImages.add(AppBackgroundImage(
-          path: legacyActivePath,
-          bakedPath: legacyBakedPath,
-          edit: legacyEdit,
-        ));
+          !_backgroundImages.any(
+            (image) => _samePath(image.path, legacyActivePath),
+          )) {
+        _backgroundImages.add(
+          AppBackgroundImage(
+            path: legacyActivePath,
+            bakedPath: legacyBakedPath,
+            edit: legacyEdit,
+          ),
+        );
       }
 
       AppBackgroundImage? activeImage;
@@ -469,17 +503,26 @@ class SettingsProvider with ChangeNotifier {
       }
       _scheduleBackgroundImagePath = activeImage?.path;
       _scheduleBackgroundBakedPath = activeImage?.bakedPath;
-      _scheduleBackgroundEdit = activeImage?.edit ?? const ScheduleBackgroundEdit();
+      _scheduleBackgroundEdit =
+          activeImage?.edit ?? const ScheduleBackgroundEdit();
       await _persistBackground(prefs);
-      _taskTextScale = (prefs.getDouble(_keyTaskTextScale) ?? 1.0).clamp(0.85, 1.2).toDouble();
-      _scheduleFabPosition = prefs.getString(_keyScheduleFabPosition) ?? 'center';
-      if (!const {'center', 'left', 'right'}.contains(_scheduleFabPosition)) _scheduleFabPosition = 'center';
+      _taskTextScale = (prefs.getDouble(_keyTaskTextScale) ?? 1.0)
+          .clamp(0.85, 1.2)
+          .toDouble();
+      _scheduleFabPosition =
+          prefs.getString(_keyScheduleFabPosition) ?? 'center';
+      if (!const {'center', 'left', 'right'}.contains(_scheduleFabPosition))
+        _scheduleFabPosition = 'center';
       _showScheduleHours = prefs.getBool(_keyShowScheduleHours) ?? true;
       _swipeRightAction = prefs.getString(_keySwipeRightAction) ?? 'delete';
       _swipeLeftAction = prefs.getString(_keySwipeLeftAction) ?? 'edit';
-      if (!const {'edit', 'delete'}.contains(_swipeRightAction)) _swipeRightAction = 'delete';
-      if (!const {'edit', 'delete'}.contains(_swipeLeftAction)) _swipeLeftAction = 'edit';
-      _taskCornerRadius = (prefs.getDouble(_keyTaskCornerRadius) ?? 12).clamp(0, 28).toDouble();
+      if (!const {'edit', 'delete'}.contains(_swipeRightAction))
+        _swipeRightAction = 'delete';
+      if (!const {'edit', 'delete'}.contains(_swipeLeftAction))
+        _swipeLeftAction = 'edit';
+      _taskCornerRadius = (prefs.getDouble(_keyTaskCornerRadius) ?? 12)
+          .clamp(0, 28)
+          .toDouble();
 
       final savedDownloads = prefs.getStringList(_keyDownloadedAdhans);
       if (savedDownloads != null) {
@@ -521,7 +564,8 @@ class SettingsProvider with ChangeNotifier {
         final preferenceKey = '$_keyPrayerAdhanPrefix$key';
         final savedSoundId = prefs.getString(preferenceKey);
         final currentSoundId = savedSoundId ?? _selectedPrayerAdhans[key]!;
-        final migratedSoundId = legacyAdhanIds[currentSoundId] ?? currentSoundId;
+        final migratedSoundId =
+            legacyAdhanIds[currentSoundId] ?? currentSoundId;
         _selectedPrayerAdhans[key] = migratedSoundId;
         if (savedSoundId != null && savedSoundId != migratedSoundId) {
           await prefs.setString(preferenceKey, migratedSoundId);
@@ -611,7 +655,8 @@ class SettingsProvider with ChangeNotifier {
     }
   }
 
-  Future<void> setAppBackgroundColor(int value) => setScheduleBackgroundColor(value);
+  Future<void> setAppBackgroundColor(int value) =>
+      setScheduleBackgroundColor(value);
 
   Future<void> setScheduleBackgroundColor(int value) async {
     final changed = _scheduleBackgroundColor != value;
@@ -639,12 +684,19 @@ class SettingsProvider with ChangeNotifier {
 
   /// على iOS يتغيّر مسار حاوية التطبيق بعد التحديث/الاستعادة فيصبح المسار
   /// المحفوظ قديمًا؛ نبحث عن الملف بنفس الاسم في المكان الحالي.
-  Future<String?> _resolveBackgroundPath(SharedPreferences prefs, String key, String? stored) async {
+  Future<String?> _resolveBackgroundPath(
+    SharedPreferences prefs,
+    String key,
+    String? stored,
+  ) async {
     if (stored == null) return null;
     if (await File(stored).exists()) return stored;
     final name = p.basename(stored);
     final docs = await getApplicationDocumentsDirectory();
-    for (final candidate in [p.join(docs.path, _backgroundDirName, name), p.join(docs.path, name)]) {
+    for (final candidate in [
+      p.join(docs.path, _backgroundDirName, name),
+      p.join(docs.path, name),
+    ]) {
       if (await File(candidate).exists()) {
         await prefs.setString(key, candidate);
         return candidate;
@@ -714,9 +766,15 @@ class SettingsProvider with ChangeNotifier {
       return;
     }
     await prefs.setString(_keyScheduleBackgroundImage, path);
-    await prefs.setString(_keyScheduleBackgroundEdit, jsonEncode(_scheduleBackgroundEdit.toJson()));
+    await prefs.setString(
+      _keyScheduleBackgroundEdit,
+      jsonEncode(_scheduleBackgroundEdit.toJson()),
+    );
     if (_scheduleBackgroundBakedPath != null) {
-      await prefs.setString(_keyScheduleBackgroundBaked, _scheduleBackgroundBakedPath!);
+      await prefs.setString(
+        _keyScheduleBackgroundBaked,
+        _scheduleBackgroundBakedPath!,
+      );
     } else {
       await prefs.remove(_keyScheduleBackgroundBaked);
     }
@@ -761,7 +819,9 @@ class SettingsProvider with ChangeNotifier {
       final existingIndex = _backgroundImages.indexWhere(
         (image) => _samePath(image.path, sourcePath),
       );
-      final existing = existingIndex < 0 ? null : _backgroundImages[existingIndex];
+      final existing = existingIndex < 0
+          ? null
+          : _backgroundImages[existingIndex];
       var targetPath = existing?.path ?? sourcePath;
 
       if (existing == null) {
@@ -830,7 +890,8 @@ class SettingsProvider with ChangeNotifier {
     _backgroundImages.removeWhere(
       (image) => selected.any((path) => _samePath(image.path, path)),
     );
-    final activeWasRemoved = _scheduleBackgroundImagePath != null &&
+    final activeWasRemoved =
+        _scheduleBackgroundImagePath != null &&
         selected.any((path) => _samePath(path, _scheduleBackgroundImagePath!));
     if (activeWasRemoved) {
       _scheduleBackgroundImagePath = null;
@@ -842,7 +903,8 @@ class SettingsProvider with ChangeNotifier {
 
     for (final image in removed) {
       await _discardBackgroundFile(image.path);
-      if (image.bakedPath != null) await _discardBackgroundFile(image.bakedPath);
+      if (image.bakedPath != null)
+        await _discardBackgroundFile(image.bakedPath);
     }
   }
 
@@ -856,7 +918,9 @@ class SettingsProvider with ChangeNotifier {
   }
 
   Future<void> setScheduleFabPosition(String value) async {
-    if (!const {'center', 'left', 'right'}.contains(value) || _scheduleFabPosition == value) return;
+    if (!const {'center', 'left', 'right'}.contains(value) ||
+        _scheduleFabPosition == value)
+      return;
     _scheduleFabPosition = value;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
@@ -872,8 +936,10 @@ class SettingsProvider with ChangeNotifier {
   }
 
   Future<void> setSwipeActions({String? right, String? left}) async {
-    if (right != null && const {'edit', 'delete'}.contains(right)) _swipeRightAction = right;
-    if (left != null && const {'edit', 'delete'}.contains(left)) _swipeLeftAction = left;
+    if (right != null && const {'edit', 'delete'}.contains(right))
+      _swipeRightAction = right;
+    if (left != null && const {'edit', 'delete'}.contains(left))
+      _swipeLeftAction = left;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keySwipeRightAction, _swipeRightAction);
@@ -975,7 +1041,9 @@ class SettingsProvider with ChangeNotifier {
         final list = _customAdhans.map((a) => json.encode(a.toMap())).toList();
         await prefs.setStringList(_keyCustomSounds, list);
         await prefs.setStringList(
-            _keyDownloadedAdhans, _downloadedAdhans.toList());
+          _keyDownloadedAdhans,
+          _downloadedAdhans.toList(),
+        );
 
         return true;
       }
@@ -1002,15 +1070,20 @@ class SettingsProvider with ChangeNotifier {
       final list = _customAdhans.map((a) => json.encode(a.toMap())).toList();
       await prefs.setStringList(_keyCustomSounds, list);
       await prefs.setStringList(
-          _keyDownloadedAdhans, _downloadedAdhans.toList());
+        _keyDownloadedAdhans,
+        _downloadedAdhans.toList(),
+      );
     }
   }
 
   Future<void> setSelectedAdhanForPrayer(
-      String prayerKey, String adhanId) async {
+    String prayerKey,
+    String adhanId,
+  ) async {
     _selectedPrayerAdhans[prayerKey] = adhanId;
     _settings = _settings.copyWith(
-        selectedPrayerAdhans: Map<String, String>.from(_selectedPrayerAdhans));
+      selectedPrayerAdhans: Map<String, String>.from(_selectedPrayerAdhans),
+    );
     notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
@@ -1018,16 +1091,18 @@ class SettingsProvider with ChangeNotifier {
   }
 
   Future<bool> _downloadFileWithRedirects(
-      String url, String savePath, String adhanId) async {
+    String url,
+    String savePath,
+    String adhanId,
+  ) async {
     final client = http.Client();
     _activeDownloadClients[adhanId] = client;
     notifyListeners();
 
     try {
-      final response = await client.get(
-        Uri.parse(url),
-        headers: {'User-Agent': 'Observant-App/1.0'},
-      ).timeout(const Duration(seconds: 40));
+      final response = await client
+          .get(Uri.parse(url), headers: {'User-Agent': 'Observant-App/1.0'})
+          .timeout(const Duration(seconds: 40));
 
       if (response.statusCode == 200 && response.bodyBytes.length > 5000) {
         final file = File(savePath);
@@ -1068,7 +1143,10 @@ class SettingsProvider with ChangeNotifier {
 
       final model = _builtInAdhans.firstWhere((a) => a.id == adhanId);
       final success = await _downloadFileWithRedirects(
-          model.downloadUrl, localPath, adhanId);
+        model.downloadUrl,
+        localPath,
+        adhanId,
+      );
 
       if (success && _playingAdhanId == adhanId) {
         _downloadedAdhans.add(adhanId);
@@ -1093,14 +1171,19 @@ class SettingsProvider with ChangeNotifier {
     final localPath = await getAudioPathForId(adhanId);
 
     final success = await _downloadFileWithRedirects(
-        model.downloadUrl, localPath, adhanId);
+      model.downloadUrl,
+      localPath,
+      adhanId,
+    );
     if (success) {
       _downloadedAdhans.add(adhanId);
       notifyListeners();
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList(
-          _keyDownloadedAdhans, _downloadedAdhans.toList());
+        _keyDownloadedAdhans,
+        _downloadedAdhans.toList(),
+      );
       return true;
     }
     return false;
@@ -1169,7 +1252,8 @@ class SettingsProvider with ChangeNotifier {
   Future<void> setPrayerOffset(String prayerKey, int minutes) async {
     _prayerOffsets[prayerKey] = minutes;
     _settings = _settings.copyWith(
-        manualPrayerOffsets: Map<String, int>.from(_prayerOffsets));
+      manualPrayerOffsets: Map<String, int>.from(_prayerOffsets),
+    );
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('$_keyOffsetPrefix$prayerKey', minutes);
@@ -1178,14 +1262,17 @@ class SettingsProvider with ChangeNotifier {
   Future<void> setIqamahOffset(String prayerKey, int minutes) async {
     _iqamahOffsets[prayerKey] = minutes;
     _settings = _settings.copyWith(
-        iqamahDurations: Map<String, int>.from(_iqamahOffsets));
+      iqamahDurations: Map<String, int>.from(_iqamahOffsets),
+    );
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('$_keyIqamahOffsetPrefix$prayerKey', minutes);
   }
 
   Future<void> togglePrayerNotification(
-      String prayerKey, bool isEnabled) async {
+    String prayerKey,
+    bool isEnabled,
+  ) async {
     _prayerNotifications[prayerKey] = isEnabled;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
@@ -1193,7 +1280,9 @@ class SettingsProvider with ChangeNotifier {
   }
 
   Future<void> toggleIqamahNotification(
-      String prayerKey, bool isEnabled) async {
+    String prayerKey,
+    bool isEnabled,
+  ) async {
     _iqamahNotifications[prayerKey] = isEnabled;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
@@ -1228,7 +1317,8 @@ class SettingsProvider with ChangeNotifier {
   }) async {
     try {
       final finalCity = cityName;
-      final finalCountry = countryName ??
+      final finalCountry =
+          countryName ??
           countryNameAr ??
           countryNameEn ??
           _settings.countryName;
@@ -1271,8 +1361,9 @@ class SettingsProvider with ChangeNotifier {
       if (permission == LocationPermission.deniedForever) return false;
 
       final position = await Geolocator.getCurrentPosition(
-        locationSettings:
-            const LocationSettings(accuracy: LocationAccuracy.medium),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+        ),
       ).timeout(const Duration(seconds: 12));
 
       String foundCity = '';
@@ -1280,11 +1371,8 @@ class SettingsProvider with ChangeNotifier {
 
       try {
         final Geocoding geocoding = Geocoding();
-        final List<Placemark> placemarks =
-            await geocoding.placemarkFromCoordinates(
-          position.latitude,
-          position.longitude,
-        );
+        final List<Placemark> placemarks = await geocoding
+            .placemarkFromCoordinates(position.latitude, position.longitude);
 
         if (placemarks.isNotEmpty) {
           for (final place in placemarks) {
@@ -1345,8 +1433,7 @@ class SettingsProvider with ChangeNotifier {
   static String _cleanLocationName(String raw) {
     String out = raw.trim();
     if (out.isEmpty) return '';
-    out = out.replaceAll(
-        RegExp(r'\b[A-Za-z0-9]{2,8}\+[A-Za-z0-9]{2,8}\b'), '');
+    out = out.replaceAll(RegExp(r'\b[A-Za-z0-9]{2,8}\+[A-Za-z0-9]{2,8}\b'), '');
     out = out.replaceAll(RegExp(r'[A-Za-z0-9]+\+[A-Za-z0-9]+'), '');
     out = out.replaceAll(RegExp(r'\b\d{3,8}\b'), '');
     out = out
