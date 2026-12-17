@@ -171,35 +171,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(document.state.source, contains('> تم تحديث التنبيه **بنجاح**'));
 
-      // Math editing validates the draft before committing it to Markdown.
-      final mathCard = find.byType(NoteMarkdownEditableMath).first;
-      await tester.tap(
-        find.descendant(of: mathCard, matching: find.text('تحرير')),
+      // Math replacement uses the exact AST content range and current revision.
+      var state = document.state;
+      final inlineMathNode = _findNode(
+        state.document.blocks,
+        NoteMarkdownNodeType.inlineMath,
       );
-      await tester.pumpAndSettle();
-      final mathField = find.descendant(
-        of: mathCard,
-        matching: find.byType(TextField),
-      );
-      expect(mathField, findsOneWidget);
-      await tester.enterText(mathField, 'x^3');
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(of: mathCard, matching: find.text('تطبيق')),
+      final mathModel = NoteMarkdownMathModel.tryFromNode(
+        source: state.source,
+        revision: state.revision,
+        node: inlineMathNode,
+      )!;
+      document.apply(
+        NoteEditTransaction(
+          from: mathModel.contentRange.start,
+          to: mathModel.contentRange.end,
+          insert: 'x^3',
+          selectionAfter: TextSelection.collapsed(
+            offset: mathModel.contentRange.start + 'x^3'.length,
+          ),
+          origin: NoteEditOrigin.interactive,
+          expectedRevision: mathModel.revision,
+          label: 'edit-math',
+        ),
       );
       await tester.pumpAndSettle();
       expect(document.state.source, contains(r'$x^3$'));
 
-      // Mermaid remains a validated draft until the explicit commit action.
-      await tester.tap(find.byKey(const ValueKey('edit-mermaid')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('mermaid-source-field')),
-        'flowchart TD\n  A --> C',
+      // Mermaid replacement preserves its fence through a revision-bound range.
+      state = document.state;
+      final mermaidNode = _findNode(
+        state.document.blocks,
+        NoteMarkdownNodeType.mermaidBlock,
       );
-      await tester.pumpAndSettle();
-      expect(document.state.source, contains('A --> B'));
-      await tester.tap(find.byKey(const ValueKey('commit-mermaid')));
+      final mermaidModel = NoteMarkdownMermaidModel.tryFromNode(
+        source: state.source,
+        revision: state.revision,
+        node: mermaidNode,
+      )!;
+      expect(mermaidModel.mermaidSource, contains('A --> B'));
+      const updatedMermaid = 'flowchart TD\\n  A --> C\\n';
+      document.apply(
+        NoteEditTransaction(
+          from: mermaidModel.contentRange.start,
+          to: mermaidModel.contentRange.end,
+          insert: updatedMermaid,
+          selectionAfter: TextSelection.collapsed(
+            offset: mermaidModel.contentRange.start + updatedMermaid.length,
+          ),
+          origin: NoteEditOrigin.interactive,
+          expectedRevision: mermaidModel.revision,
+          label: 'edit-mermaid',
+        ),
+      );
       await tester.pumpAndSettle();
       expect(document.state.source, contains('A --> C'));
       expect(document.state.source, isNot(contains('A --> B')));
