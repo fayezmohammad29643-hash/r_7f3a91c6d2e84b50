@@ -465,9 +465,7 @@ Tail sentinel.''';
     },
   );
 
-  test(
-    'invalid structured drafts fail closed without mutating the composite document',
-    () {
+  test('invalid structured drafts fail closed without mutating the composite document', () {
     final controller = NoteMarkdownDocumentController(source: _source);
     addTearDown(controller.dispose);
     final before = controller.state;
@@ -501,25 +499,18 @@ Tail sentinel.''';
       syntaxValidator: (_) => false,
     );
     final invalidMermaid = mermaidValidator.validate(mermaidModel);
-    expect(
-      invalidMermaid.status,
-      NoteMarkdownMermaidValidationStatus.invalid,
-    );
+    expect(invalidMermaid.status, NoteMarkdownMermaidValidationStatus.invalid);
     final unsafeMermaid = mermaidValidator.validateSource(
       'flowchart TD\n  A --> B\n  click A "javascript:alert(1)"',
       range: mermaidModel.sourceRange,
     );
-    expect(
-      unsafeMermaid.status,
-      NoteMarkdownMermaidValidationStatus.unsafe,
-    );
+    expect(unsafeMermaid.status, NoteMarkdownMermaidValidationStatus.unsafe);
 
     expect(controller.state.source, before.source);
     expect(controller.state.document.source, before.source);
     expect(controller.state.revision, before.revision);
       expect(controller.undoDepth, before.undoDepth);
-    },
-  );
+  });
 
   test('active IME composition blocks an interactive edit atomically', () {
     final controller = NoteMarkdownDocumentController(
