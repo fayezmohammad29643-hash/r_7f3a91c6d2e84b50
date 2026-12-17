@@ -81,7 +81,7 @@ void main() {
       expect(cell, findsOneWidget);
       final cellData = tester.getSemantics(cell).getSemanticsData();
       expect(cellData.flagsCollection.isButton, isTrue);
-      expect(cellData.flagsCollection.isSelected.toString(), contains('false'));
+      expect(cellData.flagsCollection.isSelected.toString(), 'Tristate.isFalse');
 
       await tester.tap(cell);
       await tester.pump();
@@ -90,7 +90,7 @@ void main() {
       final selectedCellData = tester.getSemantics(cell).getSemanticsData();
       expect(
         selectedCellData.flagsCollection.isSelected.toString(),
-        contains('true'),
+        'Tristate.isTrue',
       );
     },
   );
