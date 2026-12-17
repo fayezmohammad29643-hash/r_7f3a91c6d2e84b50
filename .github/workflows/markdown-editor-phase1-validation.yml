@@ -60,7 +60,7 @@ jobs:
 
       - name: Verify formatting of changed Dart files
         env:
-          BASE_REF: ci/phase-8-validation-20261211
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || 'ci/phase-8-validation-20261211' }}
         shell: bash
         run: |
           set -euo pipefail
