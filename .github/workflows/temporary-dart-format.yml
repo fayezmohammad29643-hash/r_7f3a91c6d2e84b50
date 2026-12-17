@@ -1,0 +1,30 @@
+name: Temporary Dart formatter
+on:
+  push:
+    branches:
+      - work/phase-1-markdown-editor-foundation-20261212
+    paths:
+      - .github/workflows/temporary-dart-format.yml
+permissions:
+  contents: write
+jobs:
+  format:
+    if: startsWith(github.event.head_commit.message, 'temp-format:')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: work/phase-1-markdown-editor-foundation-20261212
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.5
+          channel: stable
+      - name: Format and remove temporary workflow
+        run: |
+          dart format lib/features/settings/screens/settings_hub_screen.dart
+          rm .github/workflows/temporary-dart-format.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lib/features/settings/screens/settings_hub_screen.dart .github/workflows/temporary-dart-format.yml
+          git commit -m "Format settings hub after Quran relocation"
+          git push origin HEAD:work/phase-1-markdown-editor-foundation-20261212
