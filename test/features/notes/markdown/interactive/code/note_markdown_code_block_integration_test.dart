@@ -37,7 +37,7 @@ void main() {
   const source = 'before\n\n```dart title=demo\nprint(1);\n```\n\nafter';
 
   testWidgets(
-    'live editor exposes code block UI and commits through shared undo/redo',
+    'code preview delegates body editing to the single shared TextField',
     (tester) async {
       final controller = NoteMarkdownDocumentController(source: source);
       final focusNode = FocusNode();
@@ -45,46 +45,76 @@ void main() {
       addTearDown(focusNode.dispose);
 
       await tester.pumpWidget(editorHost(controller, focusNode));
-      expect(
-        find.byKey(const ValueKey('note-markdown-content-field')),
-        findsOneWidget,
+      final field = find.byKey(
+        const ValueKey('note-markdown-content-field'),
       );
+      expect(field, findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
       expect(find.byKey(const ValueKey('edit-code-block')), findsOneWidget);
       expect(find.byKey(const ValueKey('code-block-body-field')), findsNothing);
+      expect(find.byKey(const ValueKey('code-block-language-field')), findsNothing);
 
+      final editingController = tester.widget<TextField>(field).controller!;
+      final focus = tester.widget<TextField>(field).focusNode;
       await tester.tap(find.byKey(const ValueKey('edit-code-block')));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('code-block-body-field')),
-        'print(2);',
-      );
-      expect(controller.state.source, source);
-      expect(controller.undoDepth, 0);
 
-      await tester.tap(find.byKey(const ValueKey('apply-code-body')));
+      final bodyStart = controller.state.source.indexOf('print(1);');
+      expect(focusNode.hasFocus, isTrue);
+      expect(focus, same(focusNode));
+      expect(editingController.selection.start, bodyStart);
+      expect(editingController.selection.end, bodyStart + 'print(1);\n'.length);
+      expect(find.byType(TextField), findsOneWidget);
+
+      final updatedSource = controller.state.source.replaceRange(
+        bodyStart,
+        bodyStart + 'print(1);\n'.length,
+        'print(2);\n',
+      );
+      editingController.value = TextEditingValue(
+        text: updatedSource,
+        selection: TextSelection.collapsed(
+          offset: bodyStart + 'print(2);'.length,
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(
-        controller.state.source,
-        'before\n\n```dart title=demo\nprint(2);\n```\n\nafter',
-      );
-      expect(
-        controller.state.lastTransaction?.origin,
-        NoteEditOrigin.interactive,
-      );
-      expect(controller.state.lastTransaction?.label, 'edit code block body');
-      expect(controller.undoDepth, 1);
-      expect(find.byKey(const ValueKey('code-block-body-field')), findsNothing);
 
+      expect(controller.state.source, updatedSource);
+      expect(controller.undoDepth, 1);
+      expect(controller.state.lastTransaction?.origin, NoteEditOrigin.typing);
       expect(controller.undo(), isTrue);
       await tester.pumpAndSettle();
       expect(controller.state.source, source);
       expect(controller.redo(), isTrue);
       await tester.pumpAndSettle();
-      expect(controller.state.source, contains('print(2);'));
+      expect(controller.state.source, updatedSource);
     },
   );
 
-  testWidgets('unsupported container code stays in the unified source field', (
+  testWidgets('language action selects the token in the shared source field', (
+    tester,
+  ) async {
+    final controller = NoteMarkdownDocumentController(source: source);
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(editorHost(controller, focusNode));
+    final field = find.byKey(
+      const ValueKey('note-markdown-content-field'),
+    );
+    final editingController = tester.widget<TextField>(field).controller!;
+    await tester.tap(find.byKey(const ValueKey('edit-code-language')));
+    await tester.pumpAndSettle();
+
+    final languageStart = source.indexOf('dart');
+    expect(focusNode.hasFocus, isTrue);
+    expect(editingController.selection.start, languageStart);
+    expect(editingController.selection.end, languageStart + 'dart'.length);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('unsupported container code remains source-editable', (
     tester,
   ) async {
     const nested = '> ```dart\n> print(1);\n> ```';
@@ -99,5 +129,6 @@ void main() {
       find.byKey(const ValueKey('note-markdown-content-field')),
       findsOneWidget,
     );
+    expect(find.byType(TextField), findsOneWidget);
   });
 }

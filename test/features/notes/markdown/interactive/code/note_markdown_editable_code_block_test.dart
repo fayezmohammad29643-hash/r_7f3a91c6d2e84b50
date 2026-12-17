@@ -1,123 +1,109 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
+import 'package:observant/features/notes/markdown/interactive/code/note_markdown_code_block_model.dart';
 import 'package:observant/features/notes/markdown/interactive/code/note_markdown_editable_code_block.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 
 void main() {
-  group('NoteMarkdownEditableCodeBlock', () {
-    testWidgets('keeps drafts transient until explicit body commit', (
-      tester,
-    ) async {
-      const source = 'before\n```dart\nprint(1);\n```\nafter';
-      final document = NoteMarkdownDocumentController(source: source);
-      addTearDown(document.dispose);
-      final node = document.state.document.blocks.firstWhere(
-        (item) => item.type == NoteMarkdownNodeType.codeBlock,
-      );
+  testWidgets('preview is read-only and delegates both edit intents', (
+    tester,
+  ) async {
+    var bodyRequested = false;
+    var languageRequested = false;
+    final model = NoteMarkdownCodeBlockModel.fromSourceMap(
+      revision: 1,
+      nodeStableId: 'code-1',
+      nodeRange: const NoteMarkdownSourceRange(0, 25),
+      blockRange: const NoteMarkdownSourceRange(0, 25),
+      openingFenceLineRange: const NoteMarkdownSourceRange(0, 7),
+      openingFenceTokenRange: const NoteMarkdownSourceRange(0, 3),
+      infoStringRange: const NoteMarkdownSourceRange(3, 7),
+      languageTokenRange: const NoteMarkdownSourceRange(3, 7),
+      languageInsertionOffset: 3,
+      contentRange: const NoteMarkdownSourceRange(8, 17),
+      closingFenceLineRange: const NoteMarkdownSourceRange(18, 21),
+      closingFenceTokenRange: const NoteMarkdownSourceRange(18, 21),
+      fenceCharacter: '`',
+      fenceLength: 3,
+      openingIndentation: '',
+      rawInfoString: 'dart',
+      language: 'dart',
+      sourceSnapshot: '```dart\nprint(1);\n```',
+      contentSnapshot: 'print(1);\n',
+      lineEnding: '\n',
+    );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: NoteMarkdownEditableCodeBlock(
-              node: node,
-              documentController: document,
-            ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NoteMarkdownEditableCodeBlock(
+            model: model,
+            onEditBody: () => bodyRequested = true,
+            onEditLanguage: () => languageRequested = true,
           ),
         ),
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('edit-code-block')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('code-block-body-field')),
-        'print(2);',
-      );
-      expect(document.state.source, source);
-      expect(document.undoDepth, 0);
+      ),
+    );
 
-      await tester.tap(find.byKey(const ValueKey<String>('apply-code-body')));
-      await tester.pumpAndSettle();
-      expect(document.state.source, 'before\n```dart\nprint(2);\n```\nafter');
-      expect(document.undoDepth, 1);
-      expect(document.undo(), isTrue);
-      expect(document.state.source, source);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(SelectableText), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('edit-code-block')));
+    await tester.tap(find.byKey(const ValueKey('edit-code-language')));
+    expect(bodyRequested, isTrue);
+    expect(languageRequested, isTrue);
+  });
+
+  testWidgets('copy action copies only the exact code body', (tester) async {
+    String? copied;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    testWidgets('cancel discards draft without changing source or history', (
-      tester,
-    ) async {
-      const source = '```python\nprint("hello")\n```';
-      final document = NoteMarkdownDocumentController(source: source);
-      addTearDown(document.dispose);
-      final node = document.state.document.blocks.firstWhere(
-        (item) => item.type == NoteMarkdownNodeType.codeBlock,
-      );
+    final model = NoteMarkdownCodeBlockModel.fromSourceMap(
+      revision: 1,
+      nodeStableId: 'copy-test',
+      nodeRange: const NoteMarkdownSourceRange(0, 23),
+      blockRange: const NoteMarkdownSourceRange(0, 23),
+      openingFenceLineRange: const NoteMarkdownSourceRange(0, 7),
+      openingFenceTokenRange: const NoteMarkdownSourceRange(0, 3),
+      infoStringRange: const NoteMarkdownSourceRange(3, 7),
+      languageTokenRange: const NoteMarkdownSourceRange(3, 7),
+      languageInsertionOffset: 3,
+      contentRange: const NoteMarkdownSourceRange(8, 15),
+      closingFenceLineRange: const NoteMarkdownSourceRange(16, 19),
+      closingFenceTokenRange: const NoteMarkdownSourceRange(16, 19),
+      fenceCharacter: '`',
+      fenceLength: 3,
+      openingIndentation: '',
+      rawInfoString: 'dart',
+      language: 'dart',
+      sourceSnapshot: '```dart\nabc\n```',
+      contentSnapshot: 'abc\n',
+      lineEnding: '\n',
+    );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: NoteMarkdownEditableCodeBlock(
-              node: node,
-              documentController: document,
-            ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NoteMarkdownEditableCodeBlock(
+            model: model,
+            onEditBody: () {},
+            onEditLanguage: () {},
           ),
         ),
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('edit-code-block')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('code-block-body-field')),
-        'discard me',
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('cancel-code-block')));
-      await tester.pumpAndSettle();
-
-      expect(document.state.source, source);
-      expect(document.undoDepth, 0);
-      expect(
-        find.byKey(const ValueKey<String>('code-block-body-field')),
-        findsNothing,
-      );
-    });
-
-    testWidgets('language edit is an independent shared transaction', (
-      tester,
-    ) async {
-      const source = '```dart title=demo\nprint(1);\n```';
-      final document = NoteMarkdownDocumentController(source: source);
-      addTearDown(document.dispose);
-      final node = document.state.document.blocks.firstWhere(
-        (item) => item.type == NoteMarkdownNodeType.codeBlock,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: NoteMarkdownEditableCodeBlock(
-              node: node,
-              documentController: document,
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('edit-code-block')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('code-block-language-field')),
-        'python',
-      );
-      expect(document.state.source, source);
-      await tester.tap(
-        find.byKey(const ValueKey<String>('apply-code-language')),
-      );
-      await tester.pumpAndSettle();
-
-      expect(document.state.source, '```python title=demo\nprint(1);\n```');
-      expect(document.undoDepth, 1);
-      expect(
-        document.state.lastTransaction?.label,
-        'change code block language',
-      );
-    });
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('copy-code-block')));
+    await tester.pump();
+    expect(copied, 'abc\n');
   });
 }

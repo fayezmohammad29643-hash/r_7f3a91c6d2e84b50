@@ -8,6 +8,7 @@ import '../markdown/interactive/tables/note_markdown_table_controller.dart';
 import '../markdown/interactive/tables/note_markdown_table_parser.dart';
 import '../markdown/interactive/callouts/note_markdown_editable_callout.dart';
 import '../markdown/interactive/code/note_markdown_code_block_source_map.dart';
+import '../markdown/interactive/code/note_markdown_code_block_model.dart';
 import '../markdown/interactive/code/note_markdown_editable_code_block.dart';
 import '../markdown/interactive/math/note_markdown_math_model.dart';
 import '../markdown/interactive/math/note_markdown_editable_math.dart';
@@ -430,17 +431,44 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
     final revision = controller.state.revision;
     final widgets = <Widget>[];
     for (final node in nodes) {
+      late final NoteMarkdownCodeBlockModel model;
       try {
-        NoteMarkdownCodeBlockSourceMap.map(state: controller.state, node: node);
+        model = NoteMarkdownCodeBlockSourceMap.map(
+          state: controller.state,
+          node: node,
+        );
       } on NoteMarkdownCodeBlockMappingException {
         continue;
       }
       widgets.add(
         NoteMarkdownEditableCodeBlock(
-          key: ValueKey<String>('interactive-code-${node.stableId}-$revision'),
-          node: node,
-          documentController: controller,
-          onDocumentChanged: widget.onDocumentChanged,
+          key: ValueKey<String>('interactive-code-${node.stableId}-${revision}'),
+          model: model,
+          onEditBody: () {
+            if (controller.state.revision != model.revision) return;
+            controller.updateSelection(
+              TextSelection(
+                baseOffset: model.contentRange.start,
+                extentOffset: model.contentRange.end,
+              ),
+            );
+            widget.focusNode.requestFocus();
+          },
+          onEditLanguage: () {
+            if (controller.state.revision != model.revision) return;
+            final range = model.languageTokenRange;
+            controller.updateSelection(
+              range == null
+                  ? TextSelection.collapsed(
+                      offset: model.languageInsertionOffset,
+                    )
+                  : TextSelection(
+                      baseOffset: range.start,
+                      extentOffset: range.end,
+                    ),
+            );
+            widget.focusNode.requestFocus();
+          },
         ),
       );
     }
