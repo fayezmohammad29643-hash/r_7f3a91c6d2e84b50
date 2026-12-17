@@ -127,7 +127,7 @@ At the inspected baseline, the existing composite test proves that table, callou
 
 ## 10. Execution record — Phase 4.7.1 acceptance
 
-**Validated implementation candidate:** `bfa3ef925d152bdfa45099b2e38f0a8f37ad4c45`  
+**Validated implementation candidate:** `16f5fc50d742841e0e36f6f2b3b3e2fa3f511de0`  
 **Scope validated:** Package 7.1 only. No production Dart implementation files were changed in this batch; the work closes evidence gaps with integrated regression tests and an auditable acceptance record.
 
 ### 10.1 Final acceptance status
@@ -166,17 +166,17 @@ All runs below completed with **success** on the same implementation candidate S
 
 | Workflow | Event | Run ID | Result |
 |---|---|---:|---|
-| Markdown editor rebuild — Phase 1 validation | push | `50131679567` | PASS — formatting, analysis, full Flutter test suite |
-| Markdown editor rebuild — Phase 1 validation | pull_request | `50131691482` | PASS — formatting, analysis, full Flutter test suite |
-| Markdown Links Phase 4.2 | push | `50131679482` | PASS — 33 link regression tests |
-| Markdown Links Phase 4.2 | pull_request | `50131691487` | PASS — 33 link regression tests |
+| Markdown editor rebuild — Phase 1 validation | pull_request | `50133475867` | PASS — formatting, analysis, **577 Flutter tests passed** |
+| Markdown Links Phase 4.2 | push | `50133460862` | PASS — 33 link regression tests |
+| Markdown Links Phase 4.2 | pull_request | `50133475701` | PASS — 33 link regression tests |
+| Build Observant APK | pull_request | `50133475710` | PASS — Android 32-bit release APK built and artifact uploaded |
 
 Full validation log:
 - `flutter analyze`: **No issues found**.
 - `flutter test`: **577 tests passed**.
 - Dart formatting check: **PASS**.
 
-The implementation candidate is therefore accepted for **Phase 4.7.1**. The matrix update itself is documentation-only; its resulting commit is revalidated by the same branch workflows. Phase 4.7.2 remains open and is not claimed complete here.
+The implementation candidate is therefore accepted for **Phase 4.7.1**. The acceptance record was refreshed against the latest candidate SHA above. The full Flutter validation, dedicated Markdown links validation, and Android APK build all completed successfully on that candidate. This record refresh is documentation-only and is revalidated by the branch workflows. Phase 4.7.2 remains open and is not claimed complete here.
 
 ### 10.3 Test locations added or extended
 
