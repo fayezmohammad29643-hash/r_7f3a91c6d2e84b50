@@ -248,56 +248,55 @@ void main() {
     expect(documentController.state.source, endsWith('\n\nAfter'));
   });
 
-  testWidgets(
-    'exposes nested callouts as independent editable surfaces',
-    (tester) async {
-      documentController.reset(
-        '> [!NOTE] Parent\n'
-        '> Parent text\n'
-        '> \n'
-        '> > [!WARNING] Nested\n'
-        '> > Nested body',
-      );
-      final focusNode = FocusNode();
-      addTearDown(() async {
-        await tester.pumpWidget(const SizedBox.shrink());
-        focusNode.dispose();
-      });
+  testWidgets('exposes nested callouts as independent editable surfaces', (
+    tester,
+  ) async {
+    documentController.reset(
+      '> [!NOTE] Parent\\n'
+      '> Parent text\\n'
+      '> \\n'
+      '> > [!WARNING] Nested\\n'
+      '> > Nested body',
+    );
+    final focusNode = FocusNode();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      focusNode.dispose();
+    });
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ListenableBuilder(
-              listenable: documentController,
-              builder: (context, _) {
-                final state = documentController.state;
-                return NoteMarkdownLiveEditor(
-                  source: state.source,
-                  document: state.document,
-                  decorations: state.decorations,
-                  selection: state.selection,
-                  composingRange: state.composingRange,
-                  focusNode: focusNode,
-                  onUndo: documentController.undo,
-                  onRedo: documentController.redo,
-                  inputFormatters: const [],
-                  onChanged: (value) =>
-                      documentController.applyTextEditingValue(value),
-                  documentController: documentController,
-                  onDocumentChanged: () {},
-                );
-              },
-            ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: documentController,
+            builder: (context, _) {
+              final state = documentController.state;
+              return NoteMarkdownLiveEditor(
+                source: state.source,
+                document: state.document,
+                decorations: state.decorations,
+                selection: state.selection,
+                composingRange: state.composingRange,
+                focusNode: focusNode,
+                onUndo: documentController.undo,
+                onRedo: documentController.redo,
+                inputFormatters: const [],
+                onChanged: (value) =>
+                    documentController.applyTextEditingValue(value),
+                documentController: documentController,
+                onDocumentChanged: () {},
+              );
+            },
           ),
         ),
-      );
+      ),
+    );
 
-      expect(
-        find.byKey(const ValueKey<String>('callout-edit-menu')),
-        findsNWidgets(2),
-      );
-      expect(documentController.state.source, contains('> > [!WARNING] Nested'));
-      expect(documentController.state.source, contains('> > Nested body'));
-    },
-  );
+    expect(
+      find.byKey(const ValueKey<String>('callout-edit-menu')),
+      findsNWidgets(2),
+    );
+    expect(documentController.state.source, contains('> > [!WARNING] Nested'));
+    expect(documentController.state.source, contains('> > Nested body'));
+  });
 }
