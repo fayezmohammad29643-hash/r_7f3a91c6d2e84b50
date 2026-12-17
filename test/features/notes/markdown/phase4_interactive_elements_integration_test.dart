@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/callouts/note_markdown_callout_controller.dart';
+import 'package:observant/features/notes/markdown/interactive/core/note_markdown_interactive_error.dart';
+import 'package:observant/features/notes/markdown/interactive/core/note_markdown_interactive_helpers.dart';
 import 'package:observant/features/notes/markdown/interactive/callouts/note_markdown_editable_callout.dart';
 import 'package:observant/features/notes/markdown/interactive/code/note_markdown_editable_code_block.dart';
 import 'package:observant/features/notes/markdown/interactive/math/note_markdown_editable_math.dart';
@@ -69,8 +71,9 @@ void main() {
 
 Widget _editorHost(
   NoteMarkdownDocumentController controller,
-  FocusNode focusNode,
-) {
+  FocusNode focusNode, {
+  void Function(NoteMarkdownReference reference)? onOpenReference,
+}) {
   return MaterialApp(
     home: Scaffold(
       body: ListenableBuilder(
@@ -93,6 +96,7 @@ Widget _editorHost(
             ),
             documentController: controller,
             onDocumentChanged: () {},
+            onOpenReference: onOpenReference,
           );
         },
       ),
@@ -293,6 +297,164 @@ void main() {
       expect(find.byType(NoteMarkdownLiveEditor), findsOneWidget);
     },
   );
+
+
+  testWidgets('internal link activation resolves the source reference without editing', (
+    tester,
+  ) async {
+    final document = NoteMarkdownDocumentController(source: _source);
+    final focusNode = FocusNode();
+    final opened = <NoteMarkdownReference>[];
+    addTearDown(document.dispose);
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      _editorHost(
+        document,
+        focusNode,
+        onOpenReference: opened.add,
+      ),
+    );
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('note-markdown-content-field')),
+    );
+    final textController = field.controller!;
+    final labelOffset = textController.text.indexOf('ملاحظة داخلية');
+    expect(labelOffset, greaterThanOrEqualTo(0));
+    textController.selection = TextSelection.collapsed(
+      offset: labelOffset + 2,
+    );
+    focusNode.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    expect(opened, hasLength(1));
+    expect(opened.single.type, NoteMarkdownReferenceType.note);
+    expect(opened.single.targetId, 'page_42');
+    expect(document.state.source, _source);
+    expect(document.state.revision, 0);
+    expect(document.undoDepth, 0);
+  });
+
+  test('stale interactive sessions cannot overwrite deleted or adjacent targets', () {
+    const source = '# Header\n\n> [!NOTE] Callout\n> Body\n\nTail sentinel.';
+    final controller = NoteMarkdownDocumentController(source: source);
+    addTearDown(controller.dispose);
+
+    final callout = controller.state.document.blocks.singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.callout,
+    );
+    final session = NoteMarkdownInteractiveHelpers.beginSession(
+      state: controller.state,
+      node: callout,
+    );
+    final tailStart = controller.state.source.indexOf('Tail sentinel.');
+    controller.apply(
+      NoteEditTransaction(
+        from: tailStart,
+        to: tailStart + 'Tail sentinel.'.length,
+        insert: 'Tail changed.',
+        expectedRevision: controller.state.revision,
+        origin: NoteEditOrigin.typing,
+        label: 'edit-adjacent-tail',
+      ),
+    );
+    final afterAdjacentEdit = controller.state.source;
+    final historyAfterAdjacentEdit = controller.undoDepth;
+
+    final staleAdjacent = NoteMarkdownInteractiveHelpers.commit(
+      controller: controller,
+      session: session,
+      replacement: '> [!NOTE] Stale overwrite\n> Must not be inserted',
+      label: 'stale-callout-after-adjacent-edit',
+    );
+    expect(staleAdjacent.isApplied, isFalse);
+    expect(
+      staleAdjacent.error?.code,
+      NoteMarkdownInteractiveErrorCode.staleRevision,
+    );
+    expect(controller.state.source, afterAdjacentEdit);
+    expect(controller.undoDepth, historyAfterAdjacentEdit);
+    expect(controller.state.document.source, afterAdjacentEdit);
+
+    final deleteController = NoteMarkdownDocumentController(source: source);
+    addTearDown(deleteController.dispose);
+    final target = deleteController.state.document.blocks.singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.callout,
+    );
+    final deletedSession = NoteMarkdownInteractiveHelpers.beginSession(
+      state: deleteController.state,
+      node: target,
+    );
+    deleteController.apply(
+      NoteEditTransaction(
+        from: target.range.start,
+        to: target.range.end,
+        insert: '',
+        expectedRevision: deleteController.state.revision,
+        origin: NoteEditOrigin.interactive,
+        label: 'delete-callout',
+      ),
+    );
+    final afterDelete = deleteController.state.source;
+    final historyAfterDelete = deleteController.undoDepth;
+
+    final staleDeleted = NoteMarkdownInteractiveHelpers.commit(
+      controller: deleteController,
+      session: deletedSession,
+      replacement: '> [!NOTE] Recreated stale target\n> Must not return',
+      label: 'stale-callout-after-delete',
+    );
+    expect(staleDeleted.isApplied, isFalse);
+    expect(
+      staleDeleted.error?.code,
+      NoteMarkdownInteractiveErrorCode.staleRevision,
+    );
+    expect(deleteController.state.source, afterDelete);
+    expect(deleteController.undoDepth, historyAfterDelete);
+    expect(deleteController.state.document.source, afterDelete);
+  });
+
+  test('active IME composition blocks an interactive edit atomically', () {
+    final controller = NoteMarkdownDocumentController(
+      source: '> [!NOTE] Arabic\n> مرحبا',
+    );
+    addTearDown(controller.dispose);
+    final callout = controller.state.document.blocks.singleWhere(
+      (node) => node.type == NoteMarkdownNodeType.callout,
+    );
+    controller.updateSelection(
+      const TextSelection.collapsed(offset: 10),
+      composingRange: const TextRange(start: 10, end: 12),
+    );
+    final before = controller.state;
+    final session = NoteMarkdownInteractiveHelpers.beginSession(
+      state: before,
+      node: callout,
+    );
+
+    final result = NoteMarkdownInteractiveHelpers.commit(
+      controller: controller,
+      session: session,
+      replacement: '> [!TIP] Should not apply\n> Composition must remain',
+      label: 'composition-conflict',
+    );
+
+    expect(result.isApplied, isFalse);
+    expect(
+      result.error?.code,
+      NoteMarkdownInteractiveErrorCode.compositionActive,
+    );
+    expect(controller.state.source, before.source);
+    expect(controller.state.revision, before.revision);
+    expect(controller.state.composingRange, before.composingRange);
+    expect(controller.undoDepth, before.undoDepth);
+  });
 
   testWidgets('Phase 4 action controls expose accessible labels', (
     tester,
