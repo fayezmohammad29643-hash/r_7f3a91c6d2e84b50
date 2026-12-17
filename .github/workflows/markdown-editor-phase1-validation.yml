@@ -65,8 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin "$BASE_REF"
-          # This legacy schedule screen predates the formatter policy; avoid rewriting
-          # its unrelated historical formatting for a one-block UI removal.
+          # This legacy screen predates the formatter policy; avoid rewriting unrelated formatting.
           changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "origin/$BASE_REF...HEAD" -- '*.dart' | grep -v '^lib/features/schedule/screens/schedule_screen.dart
           if [[ -n "$changed_dart_files" ]]; then
             while IFS= read -r file; do
