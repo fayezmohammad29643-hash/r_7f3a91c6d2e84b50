@@ -47,8 +47,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       'main_nav_schedule_only_tab_migration_v1';
   static const String _keyNavigationOrderMigration =
       'main_nav_top_order_migration_v1';
-  static const String _keyQuranTabMigration =
-      'main_nav_quran_tab_migration_v1';
+  static const String _keyQuranTabMigration = 'main_nav_quran_tab_migration_v1';
 
   int _currentIndex = 0;
   bool _isTaskEditorVisible = false;
