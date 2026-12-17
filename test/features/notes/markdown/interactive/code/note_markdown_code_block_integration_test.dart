@@ -67,7 +67,10 @@ void main() {
         controller.state.source,
         'before\n\n```dart title=demo\nprint(2);\n```\n\nafter',
       );
-      expect(controller.state.lastTransaction?.origin, NoteEditOrigin.interactive);
+      expect(
+        controller.state.lastTransaction?.origin,
+        NoteEditOrigin.interactive,
+      );
       expect(controller.state.lastTransaction?.label, 'edit code block body');
       expect(controller.undoDepth, 1);
       expect(find.byKey(const ValueKey('code-block-body-field')), findsNothing);
