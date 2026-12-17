@@ -405,6 +405,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),
+            ),
           ),
         ),
       ),
