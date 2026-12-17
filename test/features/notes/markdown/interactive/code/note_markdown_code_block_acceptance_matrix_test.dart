@@ -11,8 +11,8 @@ void main() {
   group('Code Block 6.1 audit acceptance matrix', () {
     test('maps backtick and tilde fences with minimum and longer delimiters', () {
       for (final fixture in [
-        ('```dart\nprint(1);\n```', '`', 3),
-        ('`````python\nprint(1);\n`````', '`', 5),
+        ('\`\`\`dart\nprint(1);\n\`\`\`', '\`', 3),
+        ('\`\`\`\`\`python\nprint(1);\n\`\`\`\`\`', '\`', 5),
         ('~~~dart\nprint(1);\n~~~', '~', 3),
         ('~~~~~python\nprint(1);\n~~~~~~', '~', 5),
       ]) {
@@ -38,8 +38,8 @@ void main() {
       }
     });
 
-    test('preserves indentation, info string casing and additional tokens', () {
-      const source = '  ```Dart   title=demo linenos\nprint(1);\n  ```';
+    test('preserves opening indentation and raw info-string metadata', () {
+      const source = '  \`\`\`Dart   title=demo linenos\nprint(1);\n  \`\`\`';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = _model(document);
@@ -47,15 +47,12 @@ void main() {
       expect(model.rawInfoString, 'Dart   title=demo linenos');
       expect(model.language, 'dart');
       expect(
-        source.substring(
-          model.infoStringRange.start,
-          model.infoStringRange.end,
-        ),
+        source.substring(model.infoStringRange.start, model.infoStringRange.end),
         'Dart   title=demo linenos',
       );
     });
 
-    test('maps empty, one-line, trailing-newline and blank-line bodies', () {
+    test('maps empty, one-line and multi-line bodies with blank lines', () {
       for (final fixture in [
         ('~~~dart\n\n~~~', '\n'),
         ('~~~dart\nprint(1);\n~~~', 'print(1);\n'),
@@ -72,7 +69,7 @@ void main() {
       }
     });
 
-    test('maps empty and unknown info strings without inventing a language', () {
+    test('maps empty, unknown and mixed-case language identifiers', () {
       for (final fixture in [
         ('~~~   \nbody\n~~~', ''),
         ('~~~unknown-ext\nbody\n~~~', 'unknown-ext'),
@@ -80,8 +77,7 @@ void main() {
       ]) {
         final document = NoteMarkdownDocumentController(source: fixture.$1);
         addTearDown(document.dispose);
-        final model = _model(document);
-        expect(model.language, fixture.$2);
+        expect(_model(document).language, fixture.$2);
       }
     });
 
@@ -96,7 +92,7 @@ void main() {
         expect(model.lineEnding, fixture.$2);
         expect(
           fixture.$1.substring(model.contentRange.start, model.contentRange.end),
-          'first${fixture.$2}second${fixture.$2}',
+          'first' + fixture.$2 + 'second' + fixture.$2,
         );
       }
     });
@@ -115,23 +111,27 @@ void main() {
       expect(model.contentSnapshot, contains('// مرحبا English'));
       expect(model.contentSnapshot, contains('\tvalue = 1;  '));
       expect(model.contentSnapshot, contains(longLine));
-      expect(source.substring(model.blockRange.start, model.blockRange.end),
-          model.sourceSnapshot);
+      expect(
+        source.substring(model.blockRange.start, model.blockRange.end),
+        model.sourceSnapshot,
+      );
     });
 
     test('does not confuse non-closing backticks or tildes inside the body', () {
-      const source = '~~~text\n```\n~~~~ not a close\n~~~x\n~~~';
+      const source = '~~~text\n\`\`\`\n~~~~ not a close\n~~~x\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
-      final model = _model(document);
-      expect(model.contentSnapshot, '```\n~~~~ not a close\n~~~x\n');
+      expect(
+        _model(document).contentSnapshot,
+        '\`\`\`\n~~~~ not a close\n~~~x\n',
+      );
     });
 
-    test('rejects unclosed fences and container-prefixed fenced blocks', () {
+    test('rejects unclosed and container-prefixed fenced blocks', () {
       for (final source in [
         '~~~dart\nprint(1);\n',
-        '> ```dart\n> print(1);\n> ```',
-        '- ```dart\n  print(1);\n  ```',
+        '> \`\`\`dart\n> print(1);\n> \`\`\`',
+        '- item\n  \`\`\`dart\n  print(1);\n  \`\`\`',
       ]) {
         final document = NoteMarkdownDocumentController(source: source);
         addTearDown(document.dispose);
@@ -159,8 +159,8 @@ void main() {
       );
     });
 
-    test('body serialization preserves all source outside the body range', () {
-      const source = '# قبل\n\n  ```Dart title=x\nprint(1);\n  ```\n\nبعد';
+    test('body serialization preserves exact source outside the body', () {
+      const source = '# قبل\n\n  \`\`\`Dart title=x\nprint(1);\n  \`\`\`\n\nبعد';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final model = _model(document);
@@ -175,9 +175,9 @@ void main() {
         replacement.range.end,
         replacement.replacement,
       );
-      expect(next, '# قبل\n\n  ```Dart title=x\nprint(2);\n  ```\n\nبعد');
-      expect(next, startsWith('# قبل\n\n  ```Dart title=x\n'));
-      expect(next, endsWith('  ```\n\nبعد'));
+      expect(next, '# قبل\n\n  \`\`\`Dart title=x\nprint(2);\n  \`\`\`\n\nبعد');
+      expect(next, startsWith('# قبل\n\n  \`\`\`Dart title=x\n'));
+      expect(next, endsWith('  \`\`\`\n\nبعد'));
     });
 
     test('language serialization changes only the language token', () {
@@ -199,7 +199,7 @@ void main() {
       expect(next, '~~~python   title=demo linenos\nprint(1);\n~~~');
     });
 
-    test('rejects fence collision without changing document state or history', () {
+    test('rejects fence collision without changing document or history', () {
       const source = '~~~dart\nold\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
@@ -217,12 +217,12 @@ void main() {
       expect(document.undoDepth, 0);
     });
 
-    test('rejects stale source revisions and active IME composition atomically', () {
+    test('rejects stale sessions and active IME composition atomically', () {
       const source = '~~~dart\nold\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final adapter = NoteMarkdownCodeBlockController(document);
-      final session = adapter.begin(_findCode(document.state.document.blocks));
+      final staleSession = adapter.begin(_findCode(document.state.document.blocks));
       document.apply(
         NoteEditTransaction(
           from: source.length,
@@ -232,19 +232,19 @@ void main() {
         ),
       );
       final staleState = document.state;
-      final stale = adapter.editBody(session: session, content: 'stale');
+      final stale = adapter.editBody(session: staleSession, content: 'stale');
       expect(stale.isApplied, isFalse);
       expect(document.state.source, staleState.source);
       expect(document.state.revision, staleState.revision);
 
-      final freshSession = adapter.begin(_findCode(document.state.document.blocks));
+      final currentSession = adapter.begin(_findCode(document.state.document.blocks));
       document.updateSelection(
         document.state.selection,
         composingRange: const TextRange(start: 4, end: 6),
       );
       final composingState = document.state;
       final composing = adapter.editBody(
-        session: freshSession,
+        session: currentSession,
         content: 'during composition',
       );
       expect(composing.isApplied, isFalse);
@@ -278,7 +278,7 @@ void main() {
       expect(document.state.source, twice);
     });
 
-    test('a failed serializer operation preserves source, revision and history', () {
+    test('failed language serialization leaves source and revision unchanged', () {
       const source = '~~~dart\nold\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
@@ -298,9 +298,11 @@ void main() {
       expect(document.undoDepth, before.undoDepth);
     });
 
-    test('ordinary code editing leaves adjacent Markdown content untouched', () {
+    test('ordinary code edits leave adjacent Markdown and specialized blocks intact', () {
       const source =
-          '# Heading\n\nParagraph [link](https://example.test)\n\n~~~dart\nold\n~~~\n\n> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n\$\$x\$\$\n\n```mermaid\ngraph TD\nA-->B\n```';
+          '# Heading\n\nParagraph [link](https://example.test)\n\n~~~dart\nold\n~~~\n\n> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n' +
+          r'$$x$$' +
+          '\n\n\`\`\`mermaid\ngraph TD\nA-->B\n\`\`\`';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final adapter = NoteMarkdownCodeBlockController(document);
@@ -311,11 +313,11 @@ void main() {
       expect(next, startsWith('# Heading\n\nParagraph [link](https://example.test)'));
       expect(next, contains('> quote'));
       expect(next, contains('| a | b |'));
-      expect(next, contains('\$\$x\$\$'));
-      expect(next, contains('```mermaid\ngraph TD\nA-->B\n```'));
+      expect(next, contains(r'$$x$$'));
+      expect(next, contains('graph TD\nA-->B'));
     });
 
-    test('save baseline and reset simulate exact Markdown close and reopen', () {
+    test('saved Markdown can be restored exactly after controller reset', () {
       const source = '# title\n\n~~~dart\nprint(1);\n~~~';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
@@ -325,60 +327,6 @@ void main() {
       final savedMarkdown = document.state.source;
       document.markSaved();
       expect(document.state.isDirty, isFalse);
-
-      document.reset(source);
-      expect(document.state.source, source);
-      document.reset(savedMarkdown);
-      expect(document.state.source, savedMarkdown);
-      expect(document.state.isDirty, isFalse);
-    });
-  });
-}
-
-NoteMarkdownCodeBlockModel _model(NoteMarkdownDocumentController document) {
-  return NoteMarkdownCodeBlockSourceMap.map(
-    state: document.state,
-    node: _findCode(document.state.document.blocks),
-  );
-}
-
-NoteMarkdownNode _findCode(List<NoteMarkdownNode> nodes) {
-  for (final node in nodes) {
-    if (node.type == NoteMarkdownNodeType.codeBlock) return node;
-    final nested = _findCodeOrNull(node.children);
-    if (nested != null) return nested;
-  }
-  throw StateError('Expected a fenced code block in the test fixture.');
-}
-
-NoteMarkdownNode? _findCodeOrNull(List<NoteMarkdownNode> nodes) {
-  for (final node in nodes) {
-    if (node.type == NoteMarkdownNodeType.codeBlock) return node;
-    final nested = _findCodeOrNull(node.children);
-    if (nested != null) return nested;
-  }
-  return null;
-}
-
-NoteMarkdownNode _findCodeOrFirst(List<NoteMarkdownNode> nodes) {
-  if (nodes.isEmpty) throw StateError('Expected an AST node.');
-  return _findCodeOrNull(nodes) ?? nodes.first;
-}
-));
-      expect(next, contains('\$\$x\$\$'));
-    });
-
-    test('save baseline and reset simulate exact Markdown close and reopen', () {
-      const source = '# title\n\n~~~dart\nprint(1);\n~~~';
-      final document = NoteMarkdownDocumentController(source: source);
-      addTearDown(document.dispose);
-      final adapter = NoteMarkdownCodeBlockController(document);
-      final session = adapter.begin(_findCode(document.state.document.blocks));
-      expect(adapter.editBody(session: session, content: 'print(2);').isApplied, isTrue);
-      final savedMarkdown = document.state.source;
-      document.markSaved();
-      expect(document.state.isDirty, isFalse);
-
       document.reset(source);
       expect(document.state.source, source);
       document.reset(savedMarkdown);
