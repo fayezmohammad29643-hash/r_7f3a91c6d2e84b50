@@ -13,8 +13,10 @@ import 'note_markdown_code_block_source_map.dart';
 /// A short-lived interaction bound to one exact revision and AST element.
 class NoteMarkdownCodeBlockSession {
   const NoteMarkdownCodeBlockSession._({
-    required this.model, required this.interactiveSession,
+    required this.model,
+    required this.interactiveSession,
   });
+
   final NoteMarkdownCodeBlockModel model;
   final NoteMarkdownInteractiveSession interactiveSession;
 }
@@ -22,62 +24,97 @@ class NoteMarkdownCodeBlockSession {
 /// Feature adapter only: no source store, history, focus, editor, or persistence.
 class NoteMarkdownCodeBlockController {
   const NoteMarkdownCodeBlockController(this.documentController);
+
   final NoteMarkdownDocumentController documentController;
 
   NoteMarkdownCodeBlockSession begin(NoteMarkdownNode node) {
     final state = documentController.state;
     final model = NoteMarkdownCodeBlockSourceMap.map(state: state, node: node);
     final session = NoteMarkdownInteractiveHelpers.beginSession(
-      state: state, node: node);
+      state: state,
+      node: node,
+    );
     return NoteMarkdownCodeBlockSession._(
-      model: model, interactiveSession: session);
+      model: model,
+      interactiveSession: session,
+    );
   }
 
   NoteMarkdownInteractiveEditResult editBody({
-    required NoteMarkdownCodeBlockSession session, required String content,
+    required NoteMarkdownCodeBlockSession session,
+    required String content,
   }) {
-    final replacement = _serialize(() => NoteMarkdownCodeBlockSerializer.body(
-      model: session.model, currentSource: documentController.state.source,
-      currentRevision: documentController.state.revision, newContent: content));
+    final replacement = _serialize(
+      () => NoteMarkdownCodeBlockSerializer.body(
+        model: session.model,
+        currentSource: documentController.state.source,
+        currentRevision: documentController.state.revision,
+        newContent: content,
+      ),
+    );
     if (replacement == null) return _rejected(session);
     return NoteMarkdownInteractiveHelpers.commit(
-      controller: documentController, session: session.interactiveSession,
-      range: replacement.range, expectedSource: replacement.expectedSource,
+      controller: documentController,
+      session: session.interactiveSession,
+      range: replacement.range,
+      expectedSource: replacement.expectedSource,
       replacement: replacement.replacement,
       selectionAfter: TextSelection.collapsed(
-        offset: replacement.range.start + replacement.replacement.length),
-      label: 'edit code block body');
+        offset: replacement.range.start + replacement.replacement.length,
+      ),
+      label: 'edit code block body',
+    );
   }
 
   NoteMarkdownInteractiveEditResult changeLanguage({
-    required NoteMarkdownCodeBlockSession session, required String language,
+    required NoteMarkdownCodeBlockSession session,
+    required String language,
   }) {
-    final replacement = _serialize(() => NoteMarkdownCodeBlockSerializer.language(
-      model: session.model, currentSource: documentController.state.source,
-      currentRevision: documentController.state.revision, newLanguage: language));
+    final replacement = _serialize(
+      () => NoteMarkdownCodeBlockSerializer.language(
+        model: session.model,
+        currentSource: documentController.state.source,
+        currentRevision: documentController.state.revision,
+        newLanguage: language,
+      ),
+    );
     if (replacement == null) return _rejected(session);
     return NoteMarkdownInteractiveHelpers.commit(
-      controller: documentController, session: session.interactiveSession,
-      range: replacement.range, expectedSource: replacement.expectedSource,
-      replacement: replacement.replacement, label: 'change code block language');
+      controller: documentController,
+      session: session.interactiveSession,
+      range: replacement.range,
+      expectedSource: replacement.expectedSource,
+      replacement: replacement.replacement,
+      label: 'change code block language',
+    );
   }
 
-  NoteMarkdownInteractiveEditResult _rejected(NoteMarkdownCodeBlockSession session) {
+  NoteMarkdownInteractiveEditResult _rejected(
+    NoteMarkdownCodeBlockSession session,
+  ) {
     final state = documentController.state;
     final stale = state.revision != session.model.revision;
     return NoteMarkdownInteractiveEditResult.rejected(
       NoteMarkdownInteractiveError(
-        code: stale ? NoteMarkdownInteractiveErrorCode.staleRevision
+        code: stale
+            ? NoteMarkdownInteractiveErrorCode.staleRevision
             : NoteMarkdownInteractiveErrorCode.unsupported,
         message: stale
             ? 'The document changed while the code-block session was open.'
             : 'The requested code-block source edit is not safe to apply.',
-        expectedRevision: session.model.revision, actualRevision: state.revision));
+        expectedRevision: session.model.revision,
+        actualRevision: state.revision,
+      ),
+    );
   }
 
   NoteMarkdownCodeBlockReplacement? _serialize(
-    NoteMarkdownCodeBlockReplacement Function() operation) {
-    try { return operation(); }
-    on NoteMarkdownCodeBlockSerializationException { return null; }
+    NoteMarkdownCodeBlockReplacement Function() operation,
+  ) {
+    try {
+      return operation();
+    } on NoteMarkdownCodeBlockSerializationException {
+      return null;
+    }
   }
 }
