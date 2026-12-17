@@ -88,9 +88,8 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
     final opening = lines.first;
     final openingText = raw.substring(opening.start, opening.contentEnd);
     final backtick = RegExp.escape(String.fromCharCode(96));
-    final openMatch = RegExp(
-      r'^([ \t]{0,3})(' + backtick + r'{3,}|~{3,})(.*)$',
-    ).firstMatch(openingText);
+    final openMatch = RegExp(r'^([ \t]{0,3})(' + backtick + r'{3,}|~{3,})(.*)$')
+        .firstMatch(openingText);
     if (openMatch == null) {
       throw const NoteMarkdownCodeBlockMappingException(
         NoteMarkdownCodeBlockMappingErrorCode.unsupportedContainer,
@@ -204,9 +203,9 @@ abstract final class NoteMarkdownCodeBlockSourceMap {
             infoRange.start + languageMatch.start,
             infoRange.start + languageMatch.end,
           );
-    final languageInsertionOffset = languageRange?.start ??
-        (infoRange.start +
-            (RegExp(r'^[ \t]*').firstMatch(info)?.end ?? 0));
+    final languageInsertionOffset =
+        languageRange?.start ??
+        (infoRange.start + (RegExp(r'^[ \t]*').firstMatch(info)?.end ?? 0));
     final language = languageMatch?.group(0).toLowerCase() ?? '';
 
     return NoteMarkdownCodeBlockModel.fromSourceMap(
