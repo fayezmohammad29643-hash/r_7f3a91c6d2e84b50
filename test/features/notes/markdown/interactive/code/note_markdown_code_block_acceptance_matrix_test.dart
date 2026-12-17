@@ -300,7 +300,7 @@ void main() {
 
     test('ordinary code editing leaves adjacent Markdown content untouched', () {
       const source =
-          '# Heading\n\nParagraph [link](https://example.test)\n\n~~~dart\nold\n~~~\n\n> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n$$x$$\n\n```mermaid\ngraph TD\nA-->B\n```';
+          '# Heading\n\nParagraph [link](https://example.test)\n\n~~~dart\nold\n~~~\n\n> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n\$\$x\$\$\n\n```mermaid\ngraph TD\nA-->B\n```';
       final document = NoteMarkdownDocumentController(source: source);
       addTearDown(document.dispose);
       final adapter = NoteMarkdownCodeBlockController(document);
