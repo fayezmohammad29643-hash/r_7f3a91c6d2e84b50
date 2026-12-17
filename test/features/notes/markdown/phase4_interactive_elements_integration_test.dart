@@ -263,18 +263,9 @@ void main() {
 
     await tester.pumpWidget(_editorHost(document, focusNode));
 
-    expect(tester.getSemantics(find.byTooltip('Edit table')).label, isNotEmpty);
-    expect(
-      tester.getSemantics(find.byTooltip('Edit callout')).label,
-      isNotEmpty,
-    );
-    expect(
-      tester.getSemantics(find.byTooltip('نسخ الشيفرة')).label,
-      isNotEmpty,
-    );
-    expect(
-      tester.getSemantics(find.byTooltip('تغيير لغة الشيفرة')).label,
-      isNotEmpty,
-    );
+    expect(find.bySemanticsLabel('Edit table'), findsOneWidget);
+    expect(find.bySemanticsLabel('Edit callout'), findsOneWidget);
+    expect(find.bySemanticsLabel('نسخ الشيفرة'), findsOneWidget);
+    expect(find.bySemanticsLabel('تغيير لغة الشيفرة'), findsOneWidget);
   });
 }
