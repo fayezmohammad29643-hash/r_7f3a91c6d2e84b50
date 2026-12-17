@@ -295,11 +295,14 @@ class _NoteMarkdownEditableCalloutState
                 ),
               if (_stale || _errorMessage != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _errorMessage ??
-                      'This callout has changed. Cancel to reload.',
-                  key: const ValueKey<String>('callout-edit-error'),
-                  style: TextStyle(color: colors.error),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _errorMessage ??
+                        'This callout has changed. Cancel to reload.',
+                    key: const ValueKey<String>('callout-edit-error'),
+                    style: TextStyle(color: colors.error),
+                  ),
                 ),
               ],
               const SizedBox(height: 12),

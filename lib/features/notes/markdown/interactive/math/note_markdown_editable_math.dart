@@ -222,10 +222,16 @@ class _NoteMarkdownEditableMathState extends State<NoteMarkdownEditableMath> {
                   ),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
-                      _statusLabel,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: _statusColor(colors),
+                    child: Semantics(
+                      liveRegion: true,
+                      label: _statusLabel,
+                      child: ExcludeSemantics(
+                        child: Text(
+                          _statusLabel,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: _statusColor(colors),
+                          ),
+                        ),
                       ),
                     ),
                   ),

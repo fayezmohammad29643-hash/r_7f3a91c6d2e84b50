@@ -234,7 +234,13 @@ class _NoteMarkdownEditableMermaidState
         ),
         const SizedBox(width: 6),
         Expanded(
-          child: Text(label, style: TextStyle(color: color)),
+          child: Semantics(
+            liveRegion: true,
+            label: label,
+            child: ExcludeSemantics(
+              child: Text(label, style: TextStyle(color: color)),
+            ),
+          ),
         ),
       ],
     );

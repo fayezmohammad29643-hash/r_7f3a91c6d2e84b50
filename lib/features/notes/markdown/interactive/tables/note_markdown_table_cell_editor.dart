@@ -11,19 +11,27 @@ class NoteMarkdownTableCellEditor extends StatelessWidget {
     super.key,
     required this.cell,
     required this.isSelected,
+    required this.semanticsLabel,
     required this.onSelect,
   });
 
   final NoteMarkdownTableCellModel cell;
   final bool isSelected;
+  final String semanticsLabel;
   final VoidCallback onSelect;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return InkWell(
+    return Semantics(
+      label: semanticsLabel,
+      button: true,
+      selected: isSelected,
       onTap: onSelect,
-      child: Container(
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onSelect,
+          child: Container(
         constraints: const BoxConstraints(minHeight: 46, minWidth: 96),
         padding: const EdgeInsets.all(9),
         decoration: BoxDecoration(
@@ -43,6 +51,7 @@ class NoteMarkdownTableCellEditor extends StatelessWidget {
           style: cell.isHeader
               ? const TextStyle(fontWeight: FontWeight.w700)
               : null,
+          ),
         ),
       ),
     );

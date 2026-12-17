@@ -26,6 +26,7 @@ on:
     # Keep continuous integration focused on the single active update branch.
     branches:
       - updates
+      - work/phase-1-markdown-editor-foundation-20261212
 
   # Keep manual runs available for ad-hoc builds and verification.
   workflow_dispatch:
@@ -483,6 +484,31 @@ jobs:
             sleep "$delay"
           done
 
+      - name: Verify release APK signature and certificate
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          apksigner verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/apk-signature.txt"
+          actual_cert="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}' "$RUNNER_TEMP/apk-signature.txt" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          expected_cert="$(keytool -exportcert -keystore "$ANDROID_RELEASE_KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ -z "$actual_cert" || "$actual_cert" != "$expected_cert" ]]; then
+            echo "::error::Release APK signer does not match the configured persistent release certificate."
+            exit 1
+          fi
+          apk_sha256="$(sha256sum "$APK" | awk '{print $1}')"
+          {
+            echo "## Signed Android release candidate"
+            echo "- APK SHA-256: $apk_sha256"
+            echo "- Signing certificate SHA-256: $actual_cert"
+            echo "- Build variant: release / android-arm"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "APK signature and persistent certificate fingerprint verified."
+
       # تجهيز ملف الـ APK
       - name: Prepare APK File
         run: |
@@ -494,7 +520,7 @@ jobs:
       # -----------------------------------------------------------------------
       - name: Send APK to Telegram
         # Pull-request verification must never distribute a release build.
-        if: success() && github.event_name != 'pull_request'
+        if: success() && github.event_name != 'pull_request' && github.ref_name != 'work/phase-1-markdown-editor-foundation-20261212'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -524,4 +550,4 @@ jobs:
           name: Observant-Release-32bit
           path: build/app/outputs/flutter-apk/Observant-Release-32bit.apk
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 7

@@ -221,6 +221,10 @@ class _NoteMarkdownEditableTableState extends State<NoteMarkdownEditableTable> {
                               ),
                               cell: model.rows[row].cells[column],
                               isSelected: _selected(row, column),
+                              semanticsLabel:
+                                  'Row ${row + 1}, column ${column + 1}'
+                                  '${model.rows[row].cells[column].isHeader ? ', header' : ''}: '
+                                  '${model.rows[row].cells[column].source.isEmpty ? 'empty' : model.rows[row].cells[column].source}',
                               onSelect: () => _beginEditing(row, column),
                             ),
                         ],

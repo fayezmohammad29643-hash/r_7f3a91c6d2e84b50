@@ -374,7 +374,9 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
               CustomSemanticsAction(label: widget.openLinkSemanticsLabel):
                   _activateSelectedReference,
             },
-            child: TextField(
+            child: Semantics(
+              label: 'Markdown note content',
+              child: TextField(
               key: const ValueKey<String>('note-markdown-content-field'),
               controller: _controller,
               focusNode: widget.focusNode,
@@ -404,6 +406,7 @@ class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
+              ),
               ),
             ),
           ),
