@@ -87,17 +87,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  SizedBox(
-                    width: 46,
-                    height: 46,
-                    child: Material(
-                      color: palette.primary.withValues(alpha: 0.45),
-                      shape: const CircleBorder(),
-                      child: const Center(
-                        child: Icon(
-                          Icons.arrow_upward_rounded,
-                          color: Colors.white,
-                          size: 22,
+                  Tooltip(
+                    message: settings.languageCode == 'ar'
+                        ? 'خدمة الذكاء الاصطناعي غير مهيأة'
+                        : 'AI service is not configured',
+                    child: SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: Material(
+                        color: palette.primary.withValues(alpha: 0.45),
+                        shape: const CircleBorder(),
+                        child: const Center(
+                          child: Icon(
+                            Icons.arrow_upward_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
                         ),
                       ),
                     ),
