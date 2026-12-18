@@ -38,10 +38,11 @@ void main() {}
 ~~~
 ''';
 
-String _largeSource() => List<String>.generate(
-  600,
-  (index) => 'Paragraph $index with ordinary text and **bold Markdown**.',
-).join('\n\n') +
+String _largeSource() =>
+    List<String>.generate(
+      600,
+      (index) => 'Paragraph $index with ordinary text and **bold Markdown**.',
+    ).join('\n\n') +
     '\n\n' +
     _interactiveFixture;
 
@@ -83,7 +84,9 @@ void main() {
     final editableField = find.byKey(
       const ValueKey<String>('note-markdown-content-field'),
     );
-    final visibleTextController = tester.widget<TextField>(editableField).controller!;
+    final visibleTextController = tester
+        .widget<TextField>(editableField)
+        .controller!;
 
     expect(blocks.length, greaterThan(600));
     expect(find.byType(NoteMarkdownLiveEditor), findsOneWidget);
@@ -114,17 +117,30 @@ void main() {
             'ast_top_level_blocks': blocks.length,
             'editable_text_fields': find.byType(EditableText).evaluate().length,
             'interactive_widgets_mounted': interactiveWidgetCount,
-            'interactive_table_widgets':
-                find.byType(NoteMarkdownEditableTable).evaluate().length,
-            'interactive_callout_widgets':
-                find.byType(NoteMarkdownEditableCallout).evaluate().length,
-            'interactive_math_widgets':
-                find.byType(NoteMarkdownEditableMath).evaluate().length,
-            'interactive_mermaid_widgets':
-                find.byType(NoteMarkdownEditableMermaid).evaluate().length,
-            'interactive_code_widgets':
-                find.byType(NoteMarkdownEditableCodeBlock).evaluate().length,
-            'scroll_views': find.byType(SingleChildScrollView).evaluate().length,
+            'interactive_table_widgets': find
+                .byType(NoteMarkdownEditableTable)
+                .evaluate()
+                .length,
+            'interactive_callout_widgets': find
+                .byType(NoteMarkdownEditableCallout)
+                .evaluate()
+                .length,
+            'interactive_math_widgets': find
+                .byType(NoteMarkdownEditableMath)
+                .evaluate()
+                .length,
+            'interactive_mermaid_widgets': find
+                .byType(NoteMarkdownEditableMermaid)
+                .evaluate()
+                .length,
+            'interactive_code_widgets': find
+                .byType(NoteMarkdownEditableCodeBlock)
+                .evaluate()
+                .length,
+            'scroll_views': find
+                .byType(SingleChildScrollView)
+                .evaluate()
+                .length,
           }),
     );
 
