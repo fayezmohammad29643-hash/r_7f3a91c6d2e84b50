@@ -211,15 +211,17 @@ These two micro-prototypes explore the feasible rendering axes separately: viewp
 
 ### 6.3 CI results
 
-**Validation run:** `50382176005` — Phase 1 Markdown editor validation, job `155437648194`, on PR head `86a79d751897aa872e97325cdc6ebb37c1692604` (18 Dec 2026). Runtime: Flutter 3.47.5, GitHub-hosted Ubuntu runner, Flutter widget-test VM. The full job passed: changed-Dart format check, full `flutter analyze`, performance recorder test, and the complete Flutter test suite. Both new 5.0.A tests completed successfully in that suite. The Markdown Links validation also passed in run `50382176069`.
+**Initial validation:** `50382176005` — Phase 1 Markdown editor validation, job `155437648194`, passed the original 5.0.A measurement harness with changed-Dart formatting, full `flutter analyze`, recorder tests and the complete Flutter suite.
+
+**Prototype validation run:** `50383326331` — Build Observant APK, job `155441665970`, on the prototype-test revision, Flutter 3.47.5 / GitHub-hosted Ubuntu. Its complete Flutter test step passed and emitted all four structured records (baseline, isolated adapter footprint, viewport host prototype and text-layout prototype). The subsequent quality-gate step failed because `flutter analyze` reported one informational deprecation: `CustomScrollView.cacheExtent` is deprecated in Flutter 3.47.5 in favor of `scrollCacheExtent`. That API was corrected in commit `325b400fe68dc00c3bdc40bb2c314836c856aede`; final-head formatter/analyzer/full-suite validation is pending. The separate Markdown Links workflow passed in run `50383812415`.
 
 The logs emitted both structured records: `MARKDOWN_RENDERING_FEASIBILITY_5_0_A` and `MARKDOWN_HEAVY_ELEMENT_FOOTPRINT_5_0_A`. The observations below are **test-VM measurements only**. All duration values are milliseconds unless marked `µs`; each primary workload used 2 warmups and 6 measured samples. The `P95` calculation in this test selects the maximum sample for six samples, so it is a coarse upper observation rather than a reliable tail estimate.
 
 | Workload | Source / display UTF-16 | AST blocks | Initial pump combined (ms) | Subtree layout proxy P50/P95 (µs) | `buildTextSpan` P50/P95 (ms) | Full projected `TextPainter.layout` P50/P95 (ms) | Lines | Widgets / RenderObjects |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Long viewport (600 paragraphs) | 34,343 / 31,941 | 608 | 1,048.245 | 124 / 920 | 2.952 / 3.808 | 7.486 / 13.322 | 2,429 | 1,388 / 1,388 |
-| Arabic RTL + mixed | 13,606 / 9,994 | 121 | 66.407 | 43 / 59 | 1.843 / 4.168 | 2.328 / 2.548 | 712 | 253 / 253 |
-| Interactive dense | 6,052 / 5,960 | 25 | 387.873 | 59 / 511 | 0.080 / 0.094 | 4.123 / 4.598 | 392 | 4,033 / 4,033 |
+| Long viewport (600 paragraphs) | 34,343 / 31,941 | 608 | 772.230 | 74 / 523 | 5.262 / 5.567 | 5.443 / 8.544 | 2,429 | 1,388 / 1,388 |
+| Arabic RTL + mixed | 13,606 / 9,994 | 121 | 55.498 | 33 / 44 | 1.529 / 3.344 | 1.657 / 1.798 | 712 | 253 / 253 |
+| Interactive dense | 6,052 / 5,960 | 25 | 257.334 | 35 / 57 | 0.059 / 0.063 | 3.415 / 4.417 | 392 | 4,033 / 4,033 |
 
 For the long-viewport case, the two EditableText surfaces held `[15, 31,941]` UTF-16 units; there were 2 RenderEditable, 60 RenderParagraph, 1,205 TextSpan children, and 6 interactive widgets (Table 1, Callout 1, Math 2, Mermaid 1, Code 1). The extra RenderObject relative to the 5.6.A baseline is the measurement-only layout probe wrapper.
 
@@ -229,13 +231,35 @@ The Arabic workload had one EditableText / RenderEditable and 482 TextSpan child
 
 | Adapter | Initial pump including editor shell (µs) | Widget count | RenderObjects | RenderParagraph | RenderEditable |
 |---|---:|---:|---:|---:|---:|
-| Table | 27,275 | 335 | 335 | 5 | 1 |
-| Callout | 24,273 | 336 | 336 | 8 | 1 |
-| Math (inline + block) | 39,807 | 530 | 530 | 27 | 1 |
-| Mermaid | 52,926 | 734 | 734 | 17 | 1 |
-| Code | 38,030 | 497 | 497 | 10 | 2 |
+| Table | 21,964 | 335 | 335 | 5 | 1 |
+| Callout | 20,130 | 336 | 336 | 8 | 1 |
+| Math (inline + block) | 28,571 | 530 | 530 | 27 | 1 |
+| Mermaid | 38,558 | 734 | 734 | 17 | 1 |
+| Code | 32,223 | 497 | 497 | 10 | 2 |
 
 These per-adapter pump times include the shared editor shell and are not directly comparable production latency or isolated cost attribution. Structural counts are reproducible for this fixture/runtime but are not memory measurements.
+
+#### Viewport-host prototype result
+
+Run `50383326331` compared 608 synthetic text segments in the same 400 × 900 logical-pixel viewport:
+
+| Host | Initial mounted segments | Mounted after long scroll | Initial RenderObjects | RenderObjects after scroll |
+|---|---:|---:|---:|---:|
+| `SingleChildScrollView + Column` | 608 | 608 | 2,629 | 2,629 |
+| `CustomScrollView + SliverList` | 7 | 8 | 246 | 253 |
+
+This confirms the expected child-mounting behavior of a lazy viewport host for a synthetic block list. It does **not** show that SliverList can safely host the current live Markdown editor: actual AST ownership, text editing, stable identity, variable heights, active drafts, caret/selection/composition pinning and scroll anchoring are not represented. The lazy-host initial pump timing from this first probe is intentionally not used as a comparative number because the subsequent test revision removed eager construction of unused segment-widget objects from the lazy branch.
+
+#### Paragraph-window text-layout prototype result
+
+Run `50383326331` compared a single full-document TextPainter against 608 independent paragraph TextPainters (fresh painters for each measured sample), 81,968 UTF-16 units at 364 logical pixels:
+
+| Prototype | P50 layout time | P95 / max layout time | Lines observed |
+|---|---:|---:|---:|
+| One full-document TextPainter | 6.180 ms | 6.240 ms | 4,863 |
+| 608 paragraph-window TextPainters | 33.648 ms | 43.937 ms | 4,256 (sum of paragraph-local lines; inter-paragraph blank lines omitted) |
+
+On this deliberately simple fixture, naive fragmentation into hundreds of separate text layouts is materially more expensive than one layout. This argues against assuming that smaller layout windows are automatically faster; a practical windowing design would need bounded, cached windows and a much more careful shared paragraph/line/geometry contract. The two line counts are not directly equivalent because paragraph-local layout omits blank-line spacing. This is a micro-prototype, not a fully styled Markdown rendering comparison.
 
 #### Interpretation of this run
 
@@ -354,10 +378,20 @@ The full Flutter validation workflow also runs `flutter analyze --no-pub`, the p
 | Deterministic short/long/RTL/interactive workload references | Existing workloads reused; new long/RTL/interactive probe added |
 | Widget / RenderObject structural inventory | Existing 5.6.A values plus new per-workload probe |
 | Separate TextSpan and TextPainter observations | **Passed in CI** — run 50382176005; results recorded in §6.3 |
-| Heavy element structural footprint | **Passed in CI** — run 50382176005; results recorded in §6.3 |
+| Heavy element structural footprint | **Passed in CI** — run 50383326331; results recorded in §6.3 |
+| Eager Column vs lazy SliverList host prototype | **Test passed** — run 50383326331; 608 mounted vs 7 initially / 8 after scroll; synthetic segments only |
+| Whole TextPainter vs paragraph-window prototype | **Test passed** — run 50383326331; naive 608-window layout slower in the measured test VM; not an editor implementation |
 | Physical Profile device Build/Layout/Frame/Raster/scroll/edit trace | **Pending** — no Phase 5 physical trace is attached |
 | Matched before/after renderer prototypes | **Deferred** — do not choose a production renderer before 5.0.B-I and the 5.1 mapping foundation |
 | Final statement of dominant device bottleneck | **Pending** — cannot infer from test-VM data alone |
+
+### 12.1 Profile APK availability for the device run
+
+The PR build workflow skips the Profile-APK creation/upload step for pull-request events, so the available device binary is the Profile artifact from base-branch CI run `50354309906`, built from `29ba3c3a3fee8e7d143376c17f8b4ee23f7f774c`. No production app source files have been modified in this 5.0.A branch, so the app binary is identical for purposes of this baseline capture.
+
+- GitHub artifact: `Observant-Profile-32bit`, artifact ID `17252933053` (available until 25 Dec 2026).
+- Extracted file: `app-profile.apk`; SHA-256 `d5dae94fea80ccc808d0db725c6af2cfd4e4625c4105e2a691ecf430d0944676`.
+- Use this Profile APK with the existing runbook and the 34,343-unit synthetic fixture; capture only synthetic content and the required recorder trace.
 
 **Package disposition:** 5.0.A is **Partially Completed**. The report, workload harness, isolated adapter inventory, TextSpan/TextPainter probes, controlled eager-vs-Sliver host comparison, paragraph-window text-layout micro-prototype, and full test-VM validation are now complete. The physical Profile trace remains a blocking acceptance item: until it is reviewed, we cannot classify real-device Build/Layout/Frame/Raster, scroll/edit latency, or distinguish the dominant device bottleneck. CI results do not replace that evidence.
 
