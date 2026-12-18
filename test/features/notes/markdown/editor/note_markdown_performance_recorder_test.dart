@@ -93,10 +93,7 @@ void main() {
     expect(frames['over_16_67ms_count'], 2);
     expect(frames['over_33_33ms_count'], 1);
     expect(frames['over_50ms_count'], 0);
-    expect(
-      (frames['total_span_us'] as Map<String, dynamic>)['p95_us'],
-      40000,
-    );
+    expect((frames['total_span_us'] as Map<String, dynamic>)['p95_us'], 40000);
     expect(textUpdates['sample_count'], 2);
     expect(latency['p50_us'], 1200);
     expect(latency['p95_us'], 4200);
@@ -114,13 +111,10 @@ void main() {
     final file = await recorder.stopAndExport(
       finalEditorMetrics: const {'source_utf16_units': 0},
     );
-    final report = jsonDecode(await file.readAsString())
-        as Map<String, dynamic>;
+    final report =
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
 
-    expect(
-      (report['frames'] as Map<String, dynamic>)['sample_count'],
-      0,
-    );
+    expect((report['frames'] as Map<String, dynamic>)['sample_count'], 0);
     expect(
       () => recorder.stopAndExport(
         finalEditorMetrics: const {'source_utf16_units': 0},
@@ -143,8 +137,8 @@ void main() {
     final file = await recorder.stopAndExport(
       finalEditorMetrics: const {'source_utf16_units': 1},
     );
-    final report = jsonDecode(await file.readAsString())
-        as Map<String, dynamic>;
+    final report =
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
     final updates = report['text_input_updates'] as Map<String, dynamic>;
     final distribution =
         updates['transaction_duration_us'] as Map<String, dynamic>;
