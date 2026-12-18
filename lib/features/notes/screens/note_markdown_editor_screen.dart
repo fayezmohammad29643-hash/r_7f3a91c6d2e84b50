@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -27,6 +29,7 @@ import '../models/note_revision.dart';
 import '../models/note_link.dart';
 import '../models/note_template.dart';
 import '../services/note_log_service.dart';
+import '../services/note_markdown_performance_recorder.dart';
 import '../services/note_link_navigation.dart';
 import '../services/note_link_reference_codec.dart';
 import '../widgets/note_markdown_live_editor.dart';
@@ -113,6 +116,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   late final TextEditingController _title;
   late final TextEditingController _summary;
   final _titleUndo = UndoHistoryController();
+  final _performanceRecorder = NoteMarkdownPerformanceRecorder();
+  final GlobalKey _performanceRenderRootKey = GlobalKey(
+    debugLabel: 'note-markdown-performance-root',
+  );
   final _bodyFocus = FocusNode();
   final Map<String, NoteAttachment> _pendingAttachments = {};
   late final NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>
@@ -249,12 +256,166 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     NoteEditOrigin origin = NoteEditOrigin.programmatic,
   }) {
     final previous = _document.state;
+    final updateTimer = _performanceRecorder.isRecording
+        ? (Stopwatch()..start())
+        : null;
     final next = _document.applyTextEditingValue(value, origin: origin);
+    updateTimer?.stop();
+    if (updateTimer != null && previous.source != next.source) {
+      _performanceRecorder.recordDocumentUpdate(
+        durationMicros: updateTimer.elapsedMicroseconds,
+        origin: origin.name,
+        lightweightEditorMetrics: <String, Object?>{
+          'source_utf16_units': next.source.length,
+          'document_revision': next.revision,
+        },
+      );
+    }
     if (!_ready || !mounted) return;
 
     if (previous.source != next.source) {
       if (_saveError != null) setState(() => _saveError = null);
       _scheduleSave();
+    }
+  }
+
+
+  Map<String, Object?> _documentPerformanceMetrics() {
+    final state = _document.state;
+    final counts = <String, int>{};
+
+    void visit(NoteMarkdownNode node) {
+      counts.update(node.type.name, (count) => count + 1, ifAbsent: () => 1);
+      for (final child in node.children) {
+        visit(child);
+      }
+    }
+
+    for (final block in state.document.blocks) {
+      visit(block);
+    }
+
+    int count(String type) => counts[type] ?? 0;
+
+    return <String, Object?>{
+      'source_utf16_units': state.source.length,
+      'top_level_blocks': state.document.blocks.length,
+      'ast_node_count': counts.values.fold<int>(0, (sum, value) => sum + value),
+      'table_nodes': count('table'),
+      'callout_nodes': count('callout'),
+      'math_block_nodes': count('mathBlock'),
+      'inline_math_nodes': count('inlineMath'),
+      'mermaid_nodes': count('mermaidBlock'),
+      'code_block_nodes': count('codeBlock'),
+      'reference_count': state.document.references.length,
+      'parse_diagnostic_count': state.document.diagnostics.length,
+      'document_revision': state.revision,
+    };
+  }
+
+  Map<String, Object?> _renderTreePerformanceMetrics() {
+    final root = _performanceRenderRootKey.currentContext?.findRenderObject();
+    if (root == null) {
+      return const <String, Object?>{'render_tree_available': false};
+    }
+
+    var renderObjectCount = 0;
+    var renderEditableCount = 0;
+    var renderParagraphCount = 0;
+    var renderFlexCount = 0;
+
+    void visit(RenderObject child) {
+      renderObjectCount++;
+      if (child is RenderEditable) renderEditableCount++;
+      if (child is RenderParagraph) renderParagraphCount++;
+      if (child is RenderFlex) renderFlexCount++;
+      child.visitChildren(visit);
+    }
+
+    visit(root);
+    return <String, Object?>{
+      'render_tree_available': true,
+      'render_object_count': renderObjectCount,
+      'render_editable_count': renderEditableCount,
+      'render_paragraph_count': renderParagraphCount,
+      'render_flex_count': renderFlexCount,
+    };
+  }
+
+  Map<String, Object?> _currentPerformanceSnapshot() => <String, Object?>{
+    ..._documentPerformanceMetrics(),
+    ..._renderTreePerformanceMetrics(),
+  };
+
+  void _startPerformanceCapture() {
+    if (_performanceRecorder.isRecording || !_ready || _loading) return;
+    final media = MediaQuery.of(context);
+    final buildMode = kProfileMode
+        ? 'profile'
+        : kReleaseMode
+        ? 'release'
+        : 'debug';
+
+    _performanceRecorder.start(
+      environment: <String, Object?>{
+        'platform': Platform.operatingSystem,
+        'os_version': Platform.operatingSystemVersion,
+        'build_mode': buildMode,
+        'logical_width': media.size.width.round(),
+        'logical_height': media.size.height.round(),
+        'device_pixel_ratio': media.devicePixelRatio,
+        'locale': Localizations.localeOf(context).toLanguageTag(),
+      },
+      initialEditorMetrics: _currentPerformanceSnapshot(),
+    );
+    setState(() {});
+    _message(
+      _rtl
+          ? 'بدأ تسجيل الأداء. مرّر المستند وجرّب الكتابة، ثم اضغط زر الإيقاف لتصدير التقرير.'
+          : 'Performance capture started. Scroll and edit, then stop to export the report.',
+    );
+  }
+
+  Future<void> _stopAndSharePerformanceCapture() async {
+    if (!_performanceRecorder.isRecording) return;
+    final export = _performanceRecorder.stopAndExport(
+      finalEditorMetrics: _currentPerformanceSnapshot(),
+    );
+    if (mounted) setState(() {});
+    try {
+      final file = await export;
+      if (!mounted) return;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: _rtl
+            ? 'تقرير قياس أداء محرر Markdown'
+            : 'Markdown editor performance report',
+      );
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'markdown_performance_capture',
+        event: 'performance_report_export_failed',
+        error: error,
+        stackTrace: stackTrace,
+        level: 'error',
+      );
+      if (mounted) {
+        _message(
+          _rtl
+              ? 'تعذر تصدير تقرير الأداء.'
+              : 'Could not export the performance report.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _togglePerformanceCapture() async {
+    if (_performanceRecorder.isRecording) {
+      await _stopAndSharePerformanceCapture();
+    } else {
+      _startPerformanceCapture();
     }
   }
 
@@ -404,6 +565,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _performanceRecorder.cancel();
     _autosave.dispose();
     _document.dispose();
     _title
@@ -1731,6 +1893,20 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             ),
           ),
           actions: [
+            IconButton(
+              tooltip: _performanceRecorder.isRecording
+                  ? (_rtl ? 'إيقاف وتصدير قياس الأداء' : 'Stop and export performance capture')
+                  : (_rtl ? 'بدء قياس الأداء' : 'Start performance capture'),
+              onPressed: !_ready || _loading ? null : _togglePerformanceCapture,
+              color: _performanceRecorder.isRecording
+                  ? Theme.of(context).colorScheme.error
+                  : null,
+              icon: Icon(
+                _performanceRecorder.isRecording
+                    ? Icons.stop_circle_outlined
+                    : Icons.fiber_manual_record,
+              ),
+            ),
             PopupMenuButton<String>(
               tooltip: _rtl ? 'خيارات الملاحظة' : 'Note options',
               onSelected: _handleEditorMenuAction,
@@ -1810,9 +1986,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                   ),
                 ),
               )
-            : Column(
-                key: const ValueKey<String>('note-markdown-editor-body'),
-                children: [
+            : KeyedSubtree(
+                key: _performanceRenderRootKey,
+                child: Column(
+                  key: const ValueKey<String>('note-markdown-editor-body'),
+                  children: [
                   Expanded(child: _bodyView()),
                   if (!_saving && !_dirty && _saveError == null)
                     const SizedBox.shrink(
@@ -1832,7 +2010,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                         ),
                       ),
                     ),
-                ],
+                  ],
+                ),
               ),
       ),
     );
