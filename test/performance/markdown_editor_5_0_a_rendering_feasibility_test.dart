@@ -162,7 +162,7 @@ Map<String, Object?> _distribution(List<int> values) {
   final sorted = List<int>.of(values)..sort();
   int percentile(double fraction) {
     final index = ((sorted.length - 1) * fraction).ceil();
-    return sorted[index.clamp(0, sorted.length - 1)];
+    return sorted[index.clamp(0, sorted.length - 1).toInt()];
   }
 
   final total = sorted.fold<int>(0, (sum, value) => sum + value);
