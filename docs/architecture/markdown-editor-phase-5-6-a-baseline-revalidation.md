@@ -148,3 +148,23 @@ What must not be claimed yet:
 No performance target is approved by this package. The 50 ms visible-edit and 16.7 ms frame-time figures remain hypotheses from the plan, not CI gates.
 
 **Next package in the prescribed order: 5.0.A — Rendering Feasibility.** It should use this inventory as input, investigate the missing rendering layers separately, and must not repeat the already captured parser/VM workloads without a specific reason.
+
+
+## 9. Build and CI execution record
+
+| Workflow | Run | Result | Relevant evidence |
+|---|---:|---|---|
+| Markdown editor Phase 1 validation | 50315002329 | SUCCESS | Changed-Dart formatting, full Flutter analysis, complete Flutter test suite |
+| Markdown Links Phase 4.2 | 50315002228 | SUCCESS | Link resolution and live-interaction validation |
+| Build Observant APK | 50315002692 | SUCCESS | Static analysis, Flutter tests, 32-bit ARM APK build, artifact upload |
+
+The first Phase 1 validation attempt (run 50314804703) stopped at changed-Dart formatting only: two long RenderObject counter expressions needed formatter line breaks. No analyzer or test step ran in that attempt. The formatting was corrected in commit `87fa6c49a254c9b408b358e120814e31cdd00fbd`; the subsequent complete Phase 1 validation run 50315002329 passed.
+
+The APK workflow was triggered by a pull request. As designed, the persistent release-keystore preparation and release-certificate verification steps were skipped for this PR run; therefore the uploaded APK is a CI/debug-signed validation artifact, not a verified distributable release APK.
+
+- Artifact: `Observant-Release-32bit`
+- Size: 24,594,566 bytes
+- SHA-256: `0b6b0ae328c8f1126a4a03194aaef57091684babc2f502a5e70da28d7e949240`
+- Workflow run: 50315002692
+
+This validates the code/test change and an Android ARM build. It does not replace physical-device Profile/Release performance capture or release-signing verification.
