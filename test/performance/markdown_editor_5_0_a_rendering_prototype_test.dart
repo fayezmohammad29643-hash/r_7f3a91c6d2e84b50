@@ -65,7 +65,7 @@ Future<Map<String, Object?>> _measureScrollHost(
         body: lazy
             ? CustomScrollView(
                 key: scrollKey,
-                cacheExtent: 0,
+                scrollCacheExtent: 0,
                 slivers: <Widget>[
                   SliverList(
                     delegate: SliverChildBuilderDelegate(
