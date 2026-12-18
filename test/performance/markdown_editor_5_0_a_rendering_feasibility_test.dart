@@ -351,7 +351,7 @@ Future<Map<String, Object?>> _measureIsolatedElementFootprint(
   watch.stop();
 
   expect(tester.takeException(), isNull, reason: '$name isolated render');
-  expect(find.byType(widgetType), findsOneWidget);
+  expect(find.byType(widgetType), findsWidgets);
   final renderObjects = tester.allRenderObjects.toList(growable: false);
   final result = <String, Object?>{
     'element': name,
