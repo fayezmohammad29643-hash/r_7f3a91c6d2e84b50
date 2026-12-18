@@ -57,6 +57,8 @@ Future<Map<String, Object?>> _measureScrollHost(
   final scrollKey = ValueKey<String>('$name-scroll-host');
   final segmentFinder = find.byType(_PrototypeSegment);
 
+  // Construct children only in the eager branch so the lazy branch's
+  // creation and pump measurements are not charged for unused widgets.
   Widget page() {
     return MaterialApp(
       home: Scaffold(
