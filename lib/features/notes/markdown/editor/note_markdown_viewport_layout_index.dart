@@ -289,24 +289,21 @@ class NoteMarkdownViewportLayoutIndex {
     if (previous == null && next == null) return null;
     if (previous == null || next == null) {
       final only = previous ?? next!;
-      final mapped = safe.clamp(
-        only.sourceRange.start,
-        only.sourceRange.end,
-      ).toInt();
+      final mapped = safe
+          .clamp(only.sourceRange.start, only.sourceRange.end)
+          .toInt();
       return NoteMarkdownViewportSourceLocation(
         segment: only,
         sourceOffset: mapped,
         offsetInSegment: mapped - only.sourceRange.start,
       );
     }
-    final previousDistance =
-        (safe - previous.sourceRange.end).abs().toDouble();
+    final previousDistance = (safe - previous.sourceRange.end).abs().toDouble();
     final nextDistance = (next.sourceRange.start - safe).abs().toDouble();
     final nearest = nextDistance <= previousDistance ? next : previous;
-    final mapped = safe.clamp(
-      nearest.sourceRange.start,
-      nearest.sourceRange.end,
-    ).toInt();
+    final mapped = safe
+        .clamp(nearest.sourceRange.start, nearest.sourceRange.end)
+        .toInt();
     return NoteMarkdownViewportSourceLocation(
       segment: nearest,
       sourceOffset: mapped,
@@ -379,8 +376,9 @@ class NoteMarkdownViewportLayoutIndex {
       NoteMarkdownViewportSegment segment,
       NoteMarkdownViewportPinReason reason,
     ) {
-      (reasons[segment.stableId] ??= <NoteMarkdownViewportPinReason>{})
-          .add(reason);
+      (reasons[segment.stableId] ??= <NoteMarkdownViewportPinReason>{}).add(
+        reason,
+      );
     }
 
     if (caretOffset != null) {
