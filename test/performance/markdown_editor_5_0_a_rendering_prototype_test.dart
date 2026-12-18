@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _segmentCount = 608;
@@ -65,7 +66,7 @@ Future<Map<String, Object?>> _measureScrollHost(
         body: lazy
             ? CustomScrollView(
                 key: scrollKey,
-                scrollCacheExtent: 0,
+                scrollCacheExtent: const ScrollCacheExtent.pixels(0),
                 slivers: <Widget>[
                   SliverList(
                     delegate: SliverChildBuilderDelegate(
