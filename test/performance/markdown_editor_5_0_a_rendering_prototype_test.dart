@@ -114,7 +114,9 @@ Future<Map<String, Object?>> _measureScrollHost(
     'initial_render_objects': initialRenderObjects,
     'mounted_segments_after_long_scroll': afterScrollMountedSegments,
     'render_objects_after_long_scroll': afterScrollRenderObjects,
-    'scroll_host_type': lazy ? 'CustomScrollView + SliverList' : 'SingleChildScrollView + Column',
+    'scroll_host_type': lazy
+        ? 'CustomScrollView + SliverList'
+        : 'SingleChildScrollView + Column',
   };
 
   await tester.pumpWidget(const SizedBox.shrink());
@@ -231,7 +233,9 @@ void main() {
               'source_utf16_units': fullText.length,
               'layout_width_logical_px': width,
               'full_document_text_painter_us': _distribution(fullLayout),
-              'paragraph_window_text_painters_us': _distribution(segmentedLayout),
+              'paragraph_window_text_painters_us': _distribution(
+                segmentedLayout,
+              ),
               'full_document_line_count': fullLineCount,
               'sum_of_paragraph_window_line_counts': segmentedLineCount,
               'limits': <String>[
