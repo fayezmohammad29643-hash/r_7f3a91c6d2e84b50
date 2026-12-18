@@ -132,11 +132,11 @@ class NoteMarkdownViewportCompositionPlan {
     );
   }
 
-  const NoteMarkdownViewportCompositionPlan._(
+  NoteMarkdownViewportCompositionPlan._(
     this.source,
     this.revision,
-    this.entries,
-  );
+    List<NoteMarkdownViewportCompositionEntry> entries,
+  ) : entries = List.unmodifiable(entries);
 
   /// Canonical complete Markdown source; never sliced for the TextField.
   final String source;

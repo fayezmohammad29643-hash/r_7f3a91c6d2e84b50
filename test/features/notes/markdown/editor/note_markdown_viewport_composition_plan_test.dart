@@ -111,6 +111,21 @@ void main() {
       );
     });
 
+    test('exposes an immutable ordered entry collection', () {
+      final plan = _plan();
+
+      expect(
+        () => plan.entries.add(
+          NoteMarkdownViewportCompositionEntry(
+            kind: NoteMarkdownViewportCompositionKind.textField,
+            sourceRange: const NoteMarkdownSourceRange(0, 1),
+            revision: plan.revision,
+          ),
+        ),
+        throwsUnsupportedError,
+      );
+    });
+
     test('rejects a layout index from a different revision', () {
       const source = 'A paragraph.';
       final document = const NoteMarkdownEngine().parse(source);
