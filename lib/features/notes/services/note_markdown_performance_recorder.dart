@@ -49,8 +49,9 @@ class NoteMarkdownPerformanceRecorder {
     _droppedFrameSamples = 0;
     _droppedDocumentUpdateSamples = 0;
     _environment = Map<String, Object?>.unmodifiable(environment);
-    _initialEditorMetrics =
-        Map<String, Object?>.unmodifiable(initialEditorMetrics);
+    _initialEditorMetrics = Map<String, Object?>.unmodifiable(
+      initialEditorMetrics,
+    );
     _latestEditorMetrics = _initialEditorMetrics;
     _startedAt = DateTime.now().toUtc();
     _stopwatch = Stopwatch()..start();
@@ -139,13 +140,16 @@ class NoteMarkdownPerformanceRecorder {
     _isRecording = false;
     SchedulerBinding.instance.removeTimingsCallback(_handleFrameTimings);
     _stopwatch?.stop();
-    _latestEditorMetrics =
-        Map<String, Object?>.unmodifiable(finalEditorMetrics);
+    _latestEditorMetrics = Map<String, Object?>.unmodifiable(
+      finalEditorMetrics,
+    );
 
     final report = _buildReport(stopReason: stopReason);
     final directory = await _temporaryDirectoryProvider();
     await directory.create(recursive: true);
-    final stamp = DateTime.now().toUtc().toIso8601String()
+    final stamp = DateTime.now()
+        .toUtc()
+        .toIso8601String()
         .replaceAll(':', '')
         .replaceAll('-', '')
         .replaceAll('.', '');
@@ -248,8 +252,7 @@ class NoteMarkdownPerformanceRecorder {
       },
       'interpretation': <String, Object?>{
         'frame_budget_is_reference_only': true,
-        'reference_note':
-            '16.67 ms is a 60 Hz reference, not a detected device refresh rate.',
+        'reference_note': '16.67 ms is a 60 Hz reference, not a detected device refresh rate.',
         'limits': <String>[
           'FrameTiming reports Flutter frame build/raster timing, not TextPainter-only CPU time.',
           'This capture does not measure total process or GPU memory.',
@@ -309,10 +312,10 @@ class _MarkdownFrameSample {
   final int rasterMicros;
 
   Map<String, int> toJson() => <String, int>{
-        'total_span_us': totalMicros,
-        'ui_build_us': buildMicros,
-        'raster_us': rasterMicros,
-      };
+    'total_span_us': totalMicros,
+    'ui_build_us': buildMicros,
+    'raster_us': rasterMicros,
+  };
 }
 
 class _MarkdownDocumentUpdateSample {
