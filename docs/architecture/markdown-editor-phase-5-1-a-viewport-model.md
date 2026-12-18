@@ -39,7 +39,7 @@ The existing `test/performance/note_markdown_render_pipeline_benchmark_test.dart
 
 The added `test/performance/note_markdown_viewport_baseline_test.dart` captures the missing structural baseline:
 - 600 ordinary paragraphs plus a table, callout, inline math, block math, Mermaid and code block;
-- one Live Editor, one editable TextField/EditableText, and the complete source in that field;
+- one Live Editor and one document-wide editable TextField containing the complete projection; the code-block preview also contributes a separate read-only EditableText, so the baseline counts TextField rather than all EditableText nodes;
 - all five interactive widget categories (six instances counting two Math widgets) are mounted immediately, even though their source appears after the long paragraph prefix;
 - current outer scroll structure is SingleChildScrollView + Column.
 

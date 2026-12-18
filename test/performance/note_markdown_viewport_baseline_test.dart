@@ -91,7 +91,7 @@ void main() {
     expect(blocks.length, greaterThan(600));
     expect(find.byType(NoteMarkdownLiveEditor), findsOneWidget);
     expect(editableField, findsOneWidget);
-    expect(find.byType(EditableText), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     expect(visibleTextController.text, contains('Paragraph 599'));
     expect(document.state.source, source);
 
@@ -115,7 +115,7 @@ void main() {
           jsonEncode({
             'source_utf16_units': source.length,
             'ast_top_level_blocks': blocks.length,
-            'editable_text_fields': find.byType(EditableText).evaluate().length,
+            'editable_text_fields': find.byType(TextField).evaluate().length,
             'interactive_widgets_mounted': interactiveWidgetCount,
             'interactive_table_widgets': find
                 .byType(NoteMarkdownEditableTable)
