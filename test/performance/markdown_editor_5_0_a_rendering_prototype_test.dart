@@ -85,10 +85,7 @@ Future<Map<String, Object?>> _measureScrollHost(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     for (var index = 0; index < paragraphs.length; index++)
-                      _PrototypeSegment(
-                        index: index,
-                        text: paragraphs[index],
-                      ),
+                      _PrototypeSegment(index: index, text: paragraphs[index]),
                   ],
                 ),
               ),
