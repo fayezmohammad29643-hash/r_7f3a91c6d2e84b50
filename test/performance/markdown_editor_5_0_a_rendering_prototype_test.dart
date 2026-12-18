@@ -196,10 +196,7 @@ void main() {
 
       final fullLayout = _measureMicros(() {
         final painter = TextPainter(
-          text: const TextSpan().copyWith(
-            text: fullText,
-            style: style,
-          ),
+          text: TextSpan(text: fullText, style: style),
           textDirection: TextDirection.ltr,
         );
         painter.layout(maxWidth: width);
