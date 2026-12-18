@@ -68,29 +68,32 @@ void main() {
       expect(cursor, _source.length);
     });
 
-    test('interleaves interactive block ownership with editable text ranges',
-        () {
-      final plan = _plan();
+    test(
+      'interleaves interactive block ownership with editable text ranges',
+      () {
+        final plan = _plan();
 
-      expect(
-        plan.interactiveEntries.map((entry) => entry.nodeType),
-        containsAll([
-          NoteMarkdownNodeType.table,
-          NoteMarkdownNodeType.callout,
-          NoteMarkdownNodeType.mathBlock,
-          NoteMarkdownNodeType.mermaidBlock,
-          NoteMarkdownNodeType.codeBlock,
-        ]),
-      );
-      expect(
-        plan.entries.map((entry) => entry.sourceRange.start),
-        orderedEquals(
-          plan.entries.map((entry) => entry.sourceRange.start).toList()..sort(),
-        ),
-      );
-      expect(plan.textFieldEntries, isNotEmpty);
-      expect(plan.reconstructedSource, _source);
-    });
+        expect(
+          plan.interactiveEntries.map((entry) => entry.nodeType),
+          containsAll([
+            NoteMarkdownNodeType.table,
+            NoteMarkdownNodeType.callout,
+            NoteMarkdownNodeType.mathBlock,
+            NoteMarkdownNodeType.mermaidBlock,
+            NoteMarkdownNodeType.codeBlock,
+          ]),
+        );
+        expect(
+          plan.entries.map((entry) => entry.sourceRange.start),
+          orderedEquals(
+            plan.entries.map((entry) => entry.sourceRange.start).toList()
+              ..sort(),
+          ),
+        );
+        expect(plan.textFieldEntries, isNotEmpty);
+        expect(plan.reconstructedSource, _source);
+      },
+    );
 
     test('keeps inline constructs inside the unified text ownership', () {
       final plan = _plan();
@@ -132,8 +135,10 @@ void main() {
       final plan = _plan(source: source);
 
       expect(plan.entries, hasLength(1));
-      expect(plan.entries.single.kind,
-          NoteMarkdownViewportCompositionKind.textField);
+      expect(
+        plan.entries.single.kind,
+        NoteMarkdownViewportCompositionKind.textField,
+      );
       expect(plan.reconstructedSource, source);
     });
   });
