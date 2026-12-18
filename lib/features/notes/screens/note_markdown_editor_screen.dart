@@ -1898,9 +1898,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                         ? 'إيقاف وتصدير قياس الأداء'
                         : 'Stop and export performance capture')
                   : (_rtl ? 'بدء قياس الأداء' : 'Start performance capture'),
-              onPressed: !_ready || _loading
-                  ? null
-                  : _togglePerformanceCapture,
+              onPressed: !_ready || _loading ? null : _togglePerformanceCapture,
               color: _performanceRecorder.isRecording
                   ? Theme.of(context).colorScheme.error
                   : null,
