@@ -128,4 +128,29 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('clamps invalid negative transaction durations to zero', () async {
+    recorder.start(
+      environment: const {'platform': 'android'},
+      initialEditorMetrics: const {'source_utf16_units': 1},
+    );
+    recorder.recordDocumentUpdate(
+      durationMicros: -25,
+      origin: 'typing',
+      lightweightEditorMetrics: const {'source_utf16_units': 1},
+    );
+
+    final file = await recorder.stopAndExport(
+      finalEditorMetrics: const {'source_utf16_units': 1},
+    );
+    final report = jsonDecode(await file.readAsString())
+        as Map<String, dynamic>;
+    final updates = report['text_input_updates'] as Map<String, dynamic>;
+    final distribution =
+        updates['transaction_duration_us'] as Map<String, dynamic>;
+
+    expect(distribution['min_us'], 0);
+    expect(distribution['p50_us'], 0);
+    expect(distribution['max_us'], 0);
+  });
 }
