@@ -279,7 +279,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-
   Map<String, Object?> _documentPerformanceMetrics() {
     final state = _document.state;
     final counts = <String, int>{};
@@ -1895,9 +1894,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           actions: [
             IconButton(
               tooltip: _performanceRecorder.isRecording
-                  ? (_rtl ? 'إيقاف وتصدير قياس الأداء' : 'Stop and export performance capture')
+                  ? (_rtl
+                        ? 'إيقاف وتصدير قياس الأداء'
+                        : 'Stop and export performance capture')
                   : (_rtl ? 'بدء قياس الأداء' : 'Start performance capture'),
-              onPressed: !_ready || _loading ? null : _togglePerformanceCapture,
+              onPressed: !_ready || _loading
+                  ? null
+                  : _togglePerformanceCapture,
               color: _performanceRecorder.isRecording
                   ? Theme.of(context).colorScheme.error
                   : null,
@@ -1991,25 +1994,25 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                 child: Column(
                   key: const ValueKey<String>('note-markdown-editor-body'),
                   children: [
-                  Expanded(child: _bodyView()),
-                  if (!_saving && !_dirty && _saveError == null)
-                    const SizedBox.shrink(
-                      key: ValueKey<String>('note-markdown-autosave-idle'),
-                    ),
-                  if (keyboardVisible)
-                    SafeArea(
-                      top: false,
-                      child: SizedBox(
-                        key: const ValueKey<String>(
-                          'note-markdown-formatting-toolbar',
-                        ),
-                        height: 48,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(children: _toolbar()),
+                    Expanded(child: _bodyView()),
+                    if (!_saving && !_dirty && _saveError == null)
+                      const SizedBox.shrink(
+                        key: ValueKey<String>('note-markdown-autosave-idle'),
+                      ),
+                    if (keyboardVisible)
+                      SafeArea(
+                        top: false,
+                        child: SizedBox(
+                          key: const ValueKey<String>(
+                            'note-markdown-formatting-toolbar',
+                          ),
+                          height: 48,
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(children: _toolbar()),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
