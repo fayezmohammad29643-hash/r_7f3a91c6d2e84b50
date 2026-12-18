@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/markdown/editor/note_markdown_document_controller.dart';
 import 'package:observant/features/notes/markdown/interactive/tables/note_markdown_editable_table.dart';
@@ -109,6 +110,24 @@ void main() {
         find.byType(NoteMarkdownEditableMath).evaluate().length +
         find.byType(NoteMarkdownEditableMermaid).evaluate().length +
         find.byType(NoteMarkdownEditableCodeBlock).evaluate().length;
+    final editableTextWidgets = tester
+        .widgetList<EditableText>(find.byType(EditableText))
+        .toList(growable: false);
+    final renderObjects = tester.allRenderObjects.toList(growable: false);
+    final renderEditableCount = renderObjects
+        .whereType<RenderEditable>()
+        .length;
+    final renderParagraphCount = renderObjects
+        .whereType<RenderParagraph>()
+        .length;
+    final editableTextUtf16Units = editableTextWidgets
+        .map((editable) => editable.controller.text.length)
+        .toList(growable: false);
+
+    expect(editableTextWidgets, isNotEmpty);
+    expect(renderObjects, isNotEmpty);
+    expect(renderEditableCount, greaterThanOrEqualTo(1));
+
     // ignore: avoid_print
     print(
       'MARKDOWN_VIEWPORT_BASELINE ' +
@@ -116,6 +135,11 @@ void main() {
             'source_utf16_units': source.length,
             'ast_top_level_blocks': blocks.length,
             'editable_text_fields': find.byType(TextField).evaluate().length,
+            'editable_text_widgets': editableTextWidgets.length,
+            'editable_text_utf16_units_by_surface': editableTextUtf16Units,
+            'render_object_count': renderObjects.length,
+            'render_editable_count': renderEditableCount,
+            'render_paragraph_count': renderParagraphCount,
             'interactive_widgets_mounted': interactiveWidgetCount,
             'interactive_table_widgets': find
                 .byType(NoteMarkdownEditableTable)
