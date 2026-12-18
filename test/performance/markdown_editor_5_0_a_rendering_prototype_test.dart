@@ -58,11 +58,6 @@ Future<Map<String, Object?>> _measureScrollHost(
   final segmentFinder = find.byType(_PrototypeSegment);
 
   Widget page() {
-    final children = <Widget>[
-      for (var index = 0; index < paragraphs.length; index++)
-        _PrototypeSegment(index: index, text: paragraphs[index]),
-    ];
-
     return MaterialApp(
       home: Scaffold(
         body: lazy
@@ -86,7 +81,13 @@ Future<Map<String, Object?>> _measureScrollHost(
                 key: scrollKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
+                  children: <Widget>[
+                    for (var index = 0; index < paragraphs.length; index++)
+                      _PrototypeSegment(
+                        index: index,
+                        text: paragraphs[index],
+                      ),
+                  ],
                 ),
               ),
       ),
