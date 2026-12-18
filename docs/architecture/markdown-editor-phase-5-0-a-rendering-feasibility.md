@@ -21,7 +21,7 @@ The test VM can show where work exists and provide reproducible comparisons, but
 
 ## 2. Scope and change boundary
 
-The change is limited to a new benchmark test and this report. No production Dart behavior, persisted schema, note content, autosave, input handling, or Phase 3 behavior is changed.
+The change is limited to two new test-only benchmark/prototype files and this report. No production Dart behavior, persisted schema, note content, autosave, input handling, or Phase 3 behavior is changed.
 
 The new benchmark is observational: it has no performance thresholds and must not become a flaky CI gate. The original 5.6.A fixtures and historical measurements remain unchanged. The long-viewport case reuses the same generated 600-paragraph source and interactive tail as `test/performance/note_markdown_viewport_baseline_test.dart`.
 
@@ -168,7 +168,7 @@ One EditableText is the canonical note input; another belongs to a separate read
 
 ## 6. New 5.0.A measurement protocol
 
-New test: `test/performance/markdown_editor_5_0_a_rendering_feasibility_test.dart`.
+New measurement test: `test/performance/markdown_editor_5_0_a_rendering_feasibility_test.dart`. New test-only architecture probes: `test/performance/markdown_editor_5_0_a_rendering_prototype_test.dart`.
 
 The test records three deterministic workloads:
 
@@ -186,9 +186,22 @@ For each current-editor workload, the probe records:
 - total Widgets, RenderObjects, RenderEditable and RenderParagraph counts;
 - all eager interactive adapter counts and SingleChildScrollView count.
 
-A second test mounts Table, Callout, Math, Mermaid and Code individually and records their structural render-tree footprints. These are test-VM observations, not device latency rankings.
+A second measurement test mounts Table, Callout, Math, Mermaid and Code individually and records their structural render-tree footprints. These are test-VM observations, not device latency rankings.
 
-### 6.1 Interpretation limits
+### 6.1 Architecture feasibility prototypes
+
+The separate prototype test compares two deliberately small, non-production alternatives on the same set of 608 synthetic text segments:
+
+- **Eager host:** `SingleChildScrollView + Column`, which mounts every child.
+- **Lazy host:** `CustomScrollView + SliverList`, which should mount viewport/cache children only and replace them as the viewport moves.
+
+It records initial and post-scroll mounted segment counts, RenderObject counts, and initial pump wall time. This answers a narrow feasibility question — whether the scrolling host can bound mounted child count — without implying that the existing Markdown renderer can be swapped to a Sliver in place. The segments are synthetic text widgets, not AST-backed blocks or actual Math/Mermaid adapters.
+
+The same test compares one whole-document `TextPainter` with a set of paragraph-window `TextPainter`s for 608 paragraphs at the same width. It records layout duration and line counts. This measures the cost trade-off of constructing multiple independent text layouts, but it does not implement a logical editor across segments: no cross-window selection, caret geometry, bidi-run continuity, composition, autocorrect or native IME hand-off is provided. It is not a proposal for one TextField per paragraph.
+
+These two micro-prototypes explore the feasible rendering axes separately: viewport child mounting and text layout partitioning. They do not select a production architecture.
+
+### 6.2 Interpretation limits
 
 - `pumpWidget` timing combines multiple Flutter test-binding stages; it is not reported as pure Build duration.
 - The layout proxy times one `performLayout` boundary around the existing editor subtree. It is not FrameTiming and excludes raster/GPU work.
@@ -196,7 +209,7 @@ A second test mounts Table, Callout, Math, Mermaid and Code individually and rec
 - The widget-test VM does not provide representative CPU/GPU memory or physical scroll/jump traces.
 - No timing thresholds are added. Results are tied to the exact commit, Flutter version, test runner and fixture.
 
-### 6.2 CI results
+### 6.3 CI results
 
 **Validation run:** `50382176005` — Phase 1 Markdown editor validation, job `155437648194`, on PR head `86a79d751897aa872e97325cdc6ebb37c1692604` (18 Dec 2026). Runtime: Flutter 3.47.5, GitHub-hosted Ubuntu runner, Flutter widget-test VM. The full job passed: changed-Dart format check, full `flutter analyze`, performance recorder test, and the complete Flutter test suite. Both new 5.0.A tests completed successfully in that suite. The Markdown Links validation also passed in run `50382176069`.
 
@@ -340,13 +353,13 @@ The full Flutter validation workflow also runs `flutter analyze --no-pub`, the p
 | Ownership and disposal map for primary input and interactive drafts | Documented; active editor drafts remain adapter-local |
 | Deterministic short/long/RTL/interactive workload references | Existing workloads reused; new long/RTL/interactive probe added |
 | Widget / RenderObject structural inventory | Existing 5.6.A values plus new per-workload probe |
-| Separate TextSpan and TextPainter observations | **Passed in CI** — run 50382176005; results recorded in §6.2 |
-| Heavy element structural footprint | **Passed in CI** — run 50382176005; results recorded in §6.2 |
+| Separate TextSpan and TextPainter observations | **Passed in CI** — run 50382176005; results recorded in §6.3 |
+| Heavy element structural footprint | **Passed in CI** — run 50382176005; results recorded in §6.3 |
 | Physical Profile device Build/Layout/Frame/Raster/scroll/edit trace | **Pending** — no Phase 5 physical trace is attached |
 | Matched before/after renderer prototypes | **Deferred** — do not choose a production renderer before 5.0.B-I and the 5.1 mapping foundation |
 | Final statement of dominant device bottleneck | **Pending** — cannot infer from test-VM data alone |
 
-**Package disposition:** 5.0.A is **Partially Completed**. The report, workload harness, isolated adapter inventory, TextSpan/TextPainter probes, and full test-VM validation are now complete. The physical Profile trace remains a blocking acceptance item: until it is reviewed, we cannot classify real-device Build/Layout/Frame/Raster, scroll/edit latency, or distinguish the dominant device bottleneck. CI results do not replace that evidence.
+**Package disposition:** 5.0.A is **Partially Completed**. The report, workload harness, isolated adapter inventory, TextSpan/TextPainter probes, controlled eager-vs-Sliver host comparison, paragraph-window text-layout micro-prototype, and full test-VM validation are now complete. The physical Profile trace remains a blocking acceptance item: until it is reviewed, we cannot classify real-device Build/Layout/Frame/Raster, scroll/edit latency, or distinguish the dominant device bottleneck. CI results do not replace that evidence.
 
 The designated device and runbook remain those already recorded in 5.6.A: realme C11 2021, model/build `RMX3231_11.A.125`, Android 11. Use the exact 34,343 UTF-16 synthetic fixture and Profile APK procedure in `docs/testing/markdown-editor-phase-5-device-baseline-guide.md`. Do not use personal note content.
 
