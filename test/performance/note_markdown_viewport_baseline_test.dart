@@ -26,7 +26,7 @@ A paragraph before interactive blocks.
 Inline math $x^2$.
 
 $$
-\\frac{a}{b}
+\frac{a}{b}
 $$
 
 ~~~mermaid
@@ -43,8 +43,8 @@ String _largeSource() =>
     List<String>.generate(
       600,
       (index) => 'Paragraph $index with ordinary text and **bold Markdown**.',
-    ).join('\\n\\n') +
-    '\\n\\n' +
+    ).join('\n\n') +
+    '\n\n' +
     _interactiveFixture;
 
 void main() {
