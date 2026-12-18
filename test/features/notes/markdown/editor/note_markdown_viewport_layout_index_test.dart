@@ -8,29 +8,36 @@ void main() {
     test(
       'builds ordered source-backed records with document-local identity',
       () {
-      const source = '# عنوان\n\nفقرة عربية 👩‍👩‍👧‍👦.\n\nآخر سطر.';
-      final document = const NoteMarkdownEngine().parse(source);
-      final index = NoteMarkdownViewportLayoutIndex.fromDocument(
-        document: document,
-        revision: 7,
-        estimateHeight: (_) => 40,
-      );
-
-      expect(index.segments, isNotEmpty);
-      expect(index.segments.map((item) => item.order), orderedEquals(
-        List<int>.generate(index.segments.length, (value) => value),
-      ));
-      for (final segment in index.segments) {
-        expect(segment.revision, 7);
-        expect(segment.stableId, isNotEmpty);
-        expect(segment.fingerprint, hasLength(64));
-        expect(segment.sourceRange.end, lessThanOrEqualTo(source.length));
-        expect(
-          source.substring(segment.sourceRange.start, segment.sourceRange.end),
-          isNotEmpty,
+        const source = '# عنوان\\n\\nفقرة عربية 👩‍👩‍👧‍👦.\\n\\nآخر سطر.';
+        final document = const NoteMarkdownEngine().parse(source);
+        final index = NoteMarkdownViewportLayoutIndex.fromDocument(
+          document: document,
+          revision: 7,
+          estimateHeight: (_) => 40,
         );
-      }
-    });
+
+        expect(index.segments, isNotEmpty);
+        expect(
+          index.segments.map((item) => item.order),
+          orderedEquals(
+            List<int>.generate(index.segments.length, (value) => value),
+          ),
+        );
+        for (final segment in index.segments) {
+          expect(segment.revision, 7);
+          expect(segment.stableId, isNotEmpty);
+          expect(segment.fingerprint, hasLength(64));
+          expect(segment.sourceRange.end, lessThanOrEqualTo(source.length));
+          expect(
+            source.substring(
+              segment.sourceRange.start,
+              segment.sourceRange.end,
+            ),
+            isNotEmpty,
+          );
+        }
+      },
+    );
 
     test('selects visible, prefetch and boundary-crossing segments', () {
       const source = 'one\n\ntwo\n\nthree\n\nfour';
