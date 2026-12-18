@@ -282,8 +282,7 @@ Future<Map<String, Object?>> _measureEditorWorkload(
         firstPumpWatch.elapsedMicroseconds,
     'subtree_layout_only_proxy_us': _distribution(layoutSamples),
     'build_text_span_us': _distribution(spanSamples),
-    'text_painter_full_projection_layout_us':
-        _distribution(textPainterSamples),
+    'text_painter_full_projection_layout_us': _distribution(textPainterSamples),
     'text_painter_full_projection_line_count': laidOutLineCount,
     'text_painter_width_logical_px': editorWidth,
     'text_span_child_count': projectedSpan.children?.length ?? 0,
@@ -302,8 +301,10 @@ Future<Map<String, Object?>> _measureEditorWorkload(
       'mermaid': find.byType(NoteMarkdownEditableMermaid).evaluate().length,
       'code': find.byType(NoteMarkdownEditableCodeBlock).evaluate().length,
     },
-    'single_child_scroll_view_count':
-        find.byType(SingleChildScrollView).evaluate().length,
+    'single_child_scroll_view_count': find
+        .byType(SingleChildScrollView)
+        .evaluate()
+        .length,
   };
 
   expect(find.byType(TextField), findsOneWidget);
@@ -454,8 +455,7 @@ void main() {
       print(
         'MARKDOWN_HEAVY_ELEMENT_FOOTPRINT_5_0_A ' +
             jsonEncode(<String, Object?>{
-              'runtime':
-                  'Flutter widget-test VM; one structural observation per element',
+              'runtime': 'Flutter widget-test VM; one structural observation per element',
               'records': records,
               'interpretation_limits': <String>[
                 'Single-element pump times include the editor shell and are not directly comparable as production device latency.',
