@@ -114,8 +114,12 @@ void main() {
         .widgetList<EditableText>(find.byType(EditableText))
         .toList(growable: false);
     final renderObjects = tester.allRenderObjects.toList(growable: false);
-    final renderEditableCount = renderObjects.whereType<RenderEditable>().length;
-    final renderParagraphCount = renderObjects.whereType<RenderParagraph>().length;
+    final renderEditableCount = renderObjects
+        .whereType<RenderEditable>()
+        .length;
+    final renderParagraphCount = renderObjects
+        .whereType<RenderParagraph>()
+        .length;
     final editableTextUtf16Units = editableTextWidgets
         .map((editable) => editable.controller.text.length)
         .toList(growable: false);
