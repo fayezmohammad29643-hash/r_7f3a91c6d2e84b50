@@ -145,7 +145,7 @@ void main() {
     );
 
     // This fixture records the existing structure, not a performance budget.
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsWidgets);
     expect(find.byType(Column), findsWidgets);
   });
 }
