@@ -151,10 +151,10 @@ class NoteMarkdownViewportCompositionPlan {
 
   /// Reconstructs the exact source to make source loss/duplication testable.
   String get reconstructedSource => entries
-      .map((entry) => source.substring(
-            entry.sourceRange.start,
-            entry.sourceRange.end,
-          ))
+      .map(
+        (entry) =>
+            source.substring(entry.sourceRange.start, entry.sourceRange.end),
+      )
       .join();
 
   static bool _isInteractiveBlock(NoteMarkdownNodeType type) => switch (type) {
