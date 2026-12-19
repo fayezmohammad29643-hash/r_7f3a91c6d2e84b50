@@ -267,7 +267,9 @@ class NoteMarkdownPerformanceRecorder {
   }
 
   Map<String, Object?> _stageTimingSummary() {
-    final keys = <String>{for (final sample in _documentUpdates) ...sample.stageTimings.keys};
+    final keys = <String>{
+      for (final sample in _documentUpdates) ...sample.stageTimings.keys,
+    };
     final result = <String, Object?>{};
     for (final key in keys) {
       final values = <int>[];
