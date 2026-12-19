@@ -137,7 +137,13 @@ class NoteMarkdownViewportLayoutIndex {
       );
       final fingerprint = sha256.convert(utf8.encode(sourceSlice)).toString();
       final previous = previousIndex?.segmentById(node.stableId);
-      final canReuseMeasurement = previousIndex != null && previousIndex.layoutKey == layoutKey && previous != null && previous.type == node.type && previous.fingerprint == fingerprint;
+      final canReuseMeasurement =
+          layoutKey.isNotEmpty &&
+          previousIndex != null &&
+          previousIndex.layoutKey == layoutKey &&
+          previous != null &&
+          previous.type == node.type &&
+          previous.fingerprint == fingerprint;
       segments.add(
         NoteMarkdownViewportSegment(
           stableId: node.stableId,
@@ -175,7 +181,8 @@ class NoteMarkdownViewportLayoutIndex {
   final List<NoteMarkdownViewportSegment> segments;
   late final Map<String, NoteMarkdownViewportSegment> _segmentsById;
 
-  NoteMarkdownViewportSegment? segmentById(String stableId) => _segmentsById[stableId];
+  NoteMarkdownViewportSegment? segmentById(String stableId) =>
+      _segmentsById[stableId];
 
   double get estimatedDocumentExtent =>
       segments.isEmpty ? 0 : segments.last.bottom;
@@ -266,7 +273,12 @@ class NoteMarkdownViewportLayoutIndex {
       actualHeight: height,
       top: old.top,
     );
-    return NoteMarkdownViewportLayoutIndex._(sourceLength, revision, layoutKey, updated);
+    return NoteMarkdownViewportLayoutIndex._(
+      sourceLength,
+      revision,
+      layoutKey,
+      updated,
+    );
   }
 
   /// Maps a document UTF-16 offset to its containing source segment.
@@ -352,7 +364,11 @@ class NoteMarkdownViewportLayoutIndex {
     var high = segments.length;
     while (low < high) {
       final middle = (low + high) >> 1;
-      if (segments[middle].bottom <= offset) { low = middle + 1; } else { high = middle; }
+      if (segments[middle].bottom <= offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
     }
     return low;
   }
@@ -362,7 +378,11 @@ class NoteMarkdownViewportLayoutIndex {
     var high = segments.length;
     while (low < high) {
       final middle = (low + high) >> 1;
-      if (segments[middle].sourceRange.end <= offset) { low = middle + 1; } else { high = middle; }
+      if (segments[middle].sourceRange.end <= offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
     }
     return low;
   }
@@ -394,9 +414,14 @@ class NoteMarkdownViewportLayoutIndex {
     final visible = <NoteMarkdownViewportSegment>[];
     final prefetched = <NoteMarkdownViewportSegment>[];
     var candidateIndex = _firstBottomAfter(expandedStart);
-    while (candidateIndex < segments.length && segments[candidateIndex].top < expandedEnd) {
+    while (candidateIndex < segments.length &&
+        segments[candidateIndex].top < expandedEnd) {
       final segment = segments[candidateIndex++];
-      if (segment.top < viewportEnd && segment.bottom > viewportStart) { visible.add(segment); } else { prefetched.add(segment); }
+      if (segment.top < viewportEnd && segment.bottom > viewportStart) {
+        visible.add(segment);
+      } else {
+        prefetched.add(segment);
+      }
     }
 
     final reasons = <String, Set<NoteMarkdownViewportPinReason>>{};
@@ -415,16 +440,22 @@ class NoteMarkdownViewportLayoutIndex {
         pin(location.segment, NoteMarkdownViewportPinReason.caret);
       }
     }
-    void pinRange(NoteMarkdownSourceRange range, NoteMarkdownViewportPinReason reason) {
+    void pinRange(
+      NoteMarkdownSourceRange range,
+      NoteMarkdownViewportPinReason reason,
+    ) {
       if (range.length <= 0) return;
       var index = _firstSourceEndAfter(range.start);
-      while (index < segments.length && segments[index].sourceRange.start < range.end) {
+      while (index < segments.length &&
+          segments[index].sourceRange.start < range.end) {
         final segment = segments[index++];
         if (segment.sourceRange.overlaps(range)) pin(segment, reason);
       }
     }
-    if (selectionRange != null) pinRange(selectionRange, NoteMarkdownViewportPinReason.selection);
-    if (composingRange != null) pinRange(composingRange, NoteMarkdownViewportPinReason.composing);
+    if (selectionRange != null)
+      pinRange(selectionRange, NoteMarkdownViewportPinReason.selection);
+    if (composingRange != null)
+      pinRange(composingRange, NoteMarkdownViewportPinReason.composing);
     final pinned = <NoteMarkdownViewportSegment>[
       for (final id in reasons.keys)
         if (_segmentsById[id] != null) _segmentsById[id]!,
