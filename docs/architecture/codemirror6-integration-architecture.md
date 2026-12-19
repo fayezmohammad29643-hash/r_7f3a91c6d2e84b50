@@ -191,7 +191,18 @@ Only after all gates pass should a separate migration proposal modify the produc
 
 ## 11. Current result
 
-The repository now contains an isolated spike scaffold, bridge protocol tests, and a dedicated GitHub Actions workflow that builds the local JS bundle and runs the Dart bridge checks. The GitHub source inspection verifies the current app architecture and the official package/API documentation verifies that the proposed WebView APIs exist. At authoring time, the PR validation workflow was still queued/in progress; no successful Flutter build, npm bundle, or test result had yet been observed, and no physical-device test has been run. Therefore the correct status is **architecture implemented; runnable proof scaffold and CI checks added; runtime proof pending**—not “CodeMirror integration proven” and not “editor replaced”.
+The repository now contains an isolated spike scaffold, bridge protocol tests, and a dedicated GitHub Actions workflow. On commit `4e966e8162258369c2eae5bdddbbd690c963c413`, CodeMirror spike workflow run `50473504384` completed successfully:
+
+- npm dependency installation and Vite bundle generation passed.
+- Both generated local assets (`editor.bundle.js` and `editor.css`) were verified non-empty.
+- `flutter pub get` resolved the WebView dependencies with the Android API-21 compatibility pin.
+- Dart format verification passed.
+- Targeted Flutter analysis of the two spike libraries and bridge test reported **No issues found**.
+- All five bridge protocol unit tests passed.
+
+The separate repository-wide Notes validation run `50473504328` failed before analysis/tests in its existing formatting step because `lib/features/notes/data/note_transfer_service.dart` has syntax errors around lines 553–556 (and related parser errors around line 395). That file is outside this change and was not modified. This pre-existing repository issue does not invalidate the passing, scoped CodeMirror spike checks, but it does prevent claiming that the full Notes suite is green.
+
+No Android APK build, iOS build, WebView-on-device round-trip, or physical-device IME/RTL test has been executed. Therefore the accurate status is **JS bundle and Dart bridge protocol validated in CI; native WebView runtime and device behavior still pending**—not “CodeMirror production integration proven” and not “editor replaced”.
 
 ## 12. Sources
 
