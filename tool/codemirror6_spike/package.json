@@ -1,0 +1,16 @@
+{
+  "name": "observant-codemirror6-spike",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@codemirror/lang-markdown": "^6.5.3",
+    "codemirror": "^6.0.2"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

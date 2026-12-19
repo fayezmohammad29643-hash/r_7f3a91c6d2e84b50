@@ -72,6 +72,9 @@ dependencies:
   flutter_math_fork: ^0.7.4
   mermaid_flutter: ^0.5.0
 
+  # Isolated CodeMirror 6 WebView spike; not used by production Notes routes.
+  webview_flutter: ^4.14.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -84,6 +87,7 @@ flutter:
 
   # مسارات الأصول المحلية للبيانات الثابتة والصوتيات
   assets:
+    - assets/codemirror6_spike/
     - assets/data/
     - assets/audio/
 
