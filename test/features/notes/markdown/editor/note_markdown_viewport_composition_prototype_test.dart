@@ -6,8 +6,11 @@ import 'package:observant/features/notes/markdown/editor/note_markdown_viewport_
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 
 void main() {
-  testWidgets('renders tappable interactive slots in source order', (tester) async {
-    const source = 'Before text.\n\n~~~mermaid\nflowchart TD\n~~~\n\nAfter text.';
+  testWidgets('renders tappable interactive slots in source order', (
+    tester,
+  ) async {
+    const source =
+        'Before text.\n\n~~~mermaid\nflowchart TD\n~~~\n\nAfter text.';
     final document = const NoteMarkdownEngine().parse(source);
     final layout = NoteMarkdownViewportLayoutIndex.fromDocument(
       document: document,
