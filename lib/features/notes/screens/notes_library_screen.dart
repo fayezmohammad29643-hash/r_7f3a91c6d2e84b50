@@ -916,7 +916,7 @@ class _InlineNotesSearchField extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final bool isArabic;
-  final VoidCallback onChanged;
+  final ValueChanged<String> onChanged;
   final VoidCallback onClose;
 
   @override
