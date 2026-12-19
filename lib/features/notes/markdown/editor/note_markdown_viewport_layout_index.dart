@@ -153,7 +153,7 @@ class NoteMarkdownViewportLayoutIndex {
           revision: revision,
           fingerprint: fingerprint,
           estimatedHeight: estimate,
-          actualHeight: canReuseMeasurement ? previous?.actualHeight : null,
+          actualHeight: canReuseMeasurement ? previous.actualHeight : null,
           top: 0,
         ),
       );
