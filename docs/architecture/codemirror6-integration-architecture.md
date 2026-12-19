@@ -191,7 +191,7 @@ Only after all gates pass should a separate migration proposal modify the produc
 
 ## 11. Current result
 
-The repository now contains an isolated spike scaffold and bridge protocol tests. The GitHub source inspection verifies the current app architecture and the official package/API documentation verifies that the proposed WebView APIs exist. **No Flutter build, npm bundle, automated test, or physical-device test has been executed by this change.** Therefore the correct status is **architecture implemented; runnable proof scaffold added; runtime proof pending**—not “CodeMirror integration proven” and not “editor replaced”.
+The repository now contains an isolated spike scaffold, bridge protocol tests, and a dedicated GitHub Actions workflow that builds the local JS bundle and runs the Dart bridge checks. The GitHub source inspection verifies the current app architecture and the official package/API documentation verifies that the proposed WebView APIs exist. At authoring time, the PR validation workflow was still queued/in progress; no successful Flutter build, npm bundle, or test result had yet been observed, and no physical-device test has been run. Therefore the correct status is **architecture implemented; runnable proof scaffold and CI checks added; runtime proof pending**—not “CodeMirror integration proven” and not “editor replaced”.
 
 ## 12. Sources
 
