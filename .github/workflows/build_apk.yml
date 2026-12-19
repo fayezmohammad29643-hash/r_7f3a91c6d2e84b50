@@ -487,7 +487,7 @@ jobs:
       # Build a Profile variant on the active Markdown editor branch so the
       # owner can collect real-device Flutter frame traces before virtualization.
       - name: Build 32-bit ARM Profile APK for Phase 5 device baseline
-        if: success() && github.ref_name == 'work/phase-1-markdown-editor-foundation-20261212'
+        if: success() && contains(fromJSON('["work/phase-1-markdown-editor-foundation-20261212","work/phase-5.6A-edit-pipeline-diagnostics-20261219"]'), github.ref_name)
         shell: bash
         run: |
           set -euo pipefail
@@ -563,7 +563,7 @@ jobs:
       # 2. رفع الـ Artifact بعد التليجرام مع الحماية التامة ضد أي توقف
       # -----------------------------------------------------------------------
       - name: Upload Profile APK Artifact for Phase 5 device baseline
-        if: success() && github.ref_name == 'work/phase-1-markdown-editor-foundation-20261212'
+        if: success() && contains(fromJSON('["work/phase-1-markdown-editor-foundation-20261212","work/phase-5.6A-edit-pipeline-diagnostics-20261219"]'), github.ref_name)
         uses: actions/upload-artifact@v4
         with:
           name: Observant-Profile-32bit
