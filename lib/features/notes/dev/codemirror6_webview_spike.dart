@@ -33,19 +33,18 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
   @override
   void initState() {
     super.initState();
-    _webView = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0x00000000))
-      ..addJavaScriptChannel(
-        'ObservantBridge',
-        onMessageReceived: _onJavaScriptMessage,
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (_) => NavigationDecision.prevent,
-        ),
-      )
-      ..loadFlutterAsset('assets/codemirror6_spike/index.html');
+    _webView = WebViewController();
+    unawaited(_configureWebView());
+  }
+
+  Future<void> _configureWebView() async {
+    await _webView.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await _webView.setBackgroundColor(const Color(0x00000000));
+    await _webView.addJavaScriptChannel(
+      'ObservantBridge',
+      onMessageReceived: _onJavaScriptMessage,
+    );
+    await _webView.loadFlutterAsset('assets/codemirror6_spike/index.html');
   }
 
   void _onJavaScriptMessage(JavaScriptMessage message) {
@@ -59,12 +58,14 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
       switch (decoded['type']) {
         case 'ready':
           unawaited(_initializeEditor());
+          break;
         case 'initialized':
           if (!mounted) return;
           setState(() {
             _ready = true;
             _status = 'CodeMirror ready; local assets loaded.';
           });
+          break;
         case 'change':
           final batch = CodeMirrorChangeBatch.decode(message.message);
           if (batch.editorId != _editorId ||
@@ -80,6 +81,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
             _lastSequence = batch.sequence;
             _status = 'Bridge synchronized at sequence $_lastSequence.';
           });
+          break;
         case 'snapshot':
           if (decoded['editorId'] != _editorId ||
               decoded['sequence'] is! int ||
@@ -92,9 +94,13 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
             _lastSequence = decoded['sequence'] as int;
             _status = 'Full snapshot reconciled at sequence $_lastSequence.';
           });
+          break;
         case 'error':
           if (!mounted) return;
           setState(() => _status = 'JavaScript error: ${decoded['code']}');
+          break;
+        default:
+          throw const FormatException('unknown_message_type');
       }
     } catch (error) {
       if (!mounted) return;
@@ -145,8 +151,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
               ),
             ),
           ),
-          if (!_ready)
-            const LinearProgressIndicator(),
+          if (!_ready) const LinearProgressIndicator(),
         ],
       ),
     );

@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/state": "^6.7.6",
     "codemirror": "^6.0.2"
   },
   "devDependencies": {
