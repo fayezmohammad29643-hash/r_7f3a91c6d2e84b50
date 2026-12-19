@@ -699,7 +699,7 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
         floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
         floatingActionButton: _buildActionsMenu(isArabic: isArabic, foreground: foreground, accent: palette.primary),
         body: SafeArea(
-          top: false,
+          top: true,
           child: Column(children: [
             if (_isSearchExpanded)
               _InlineNotesSearchField(controller: _searchController, focusNode: _searchFocusNode, isArabic: isArabic, onChanged: _onSearchChanged, onClose: _toggleSearch),
