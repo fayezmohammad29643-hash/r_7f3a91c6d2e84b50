@@ -452,6 +452,7 @@ class NoteMarkdownViewportLayoutIndex {
         if (segment.sourceRange.overlaps(range)) pin(segment, reason);
       }
     }
+
     if (selectionRange != null)
       pinRange(selectionRange, NoteMarkdownViewportPinReason.selection);
     if (composingRange != null)
