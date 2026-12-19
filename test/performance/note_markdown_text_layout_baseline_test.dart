@@ -103,10 +103,8 @@ void main() {
                         .round(),
                 'samples': durationsMicros,
               },
-              'measurement_scope':
-                  'TextPainter.layout only; excludes widget build, EditableText, raster, GPU and device memory.',
-              'environment_scope':
-                  'Flutter test VM observation; not a physical-device Profile measurement.',
+              'measurement_scope': 'TextPainter.layout only; excludes widget build, EditableText, raster, GPU and device memory.',
+              'environment_scope': 'Flutter test VM observation; not a physical-device Profile measurement.',
             }),
       );
     },
