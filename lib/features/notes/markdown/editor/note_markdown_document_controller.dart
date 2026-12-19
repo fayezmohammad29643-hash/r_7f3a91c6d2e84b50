@@ -180,7 +180,8 @@ class NoteMarkdownEditDiagnostics {
     'semantic_parser_us': parse.semanticParserMicros,
     'source_span_parser_us': parse.sourceSpanParserMicros,
     'semantic_parser_input_utf16_units': parse.semanticParserInputUtf16Units,
-    'source_span_parser_input_utf16_units': parse.sourceSpanParserInputUtf16Units,
+    'source_span_parser_input_utf16_units':
+        parse.sourceSpanParserInputUtf16Units,
     'semantic_parser_invocations': parse.semanticParserInvocations,
     'source_span_parser_invocations': parse.sourceSpanParserInvocations,
     'parse_derived_and_reconciliation_us': parse.derivedAndReconciliationMicros,
@@ -229,7 +230,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
   String _savedSource;
   Map<String, Object?> _lastEditDiagnostics = const <String, Object?>{};
 
-  /// Last content-free edit breakdown, suitable for an opt-in performance capture.
+  /// Last content-free edit breakdown for an opt-in performance capture.
   Map<String, Object?> get lastEditDiagnostics => _lastEditDiagnostics;
 
   NoteMarkdownDocumentState get state => _state;
@@ -312,7 +313,12 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       if (!isComposing) _finishComposition();
       return nextState;
     }
-    return _apply(transaction, recordHistory: transaction.addToHistory, clearRedo: true, diagnostics: diagnostics);
+    return _apply(
+      transaction,
+      recordHistory: transaction.addToHistory,
+      clearRedo: true,
+      diagnostics: diagnostics,
+    );
   }
 
   /// Updates caret, selection, and IME composition without changing source or
@@ -537,7 +543,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     }
 
     validationWatch.stop();
-    editDiagnostics.validationAndNormalizationMicros += validationWatch.elapsedMicroseconds;
+    editDiagnostics.validationAndNormalizationMicros +=
+        validationWatch.elapsedMicroseconds;
     final mutationWatch = Stopwatch()..start();
     final replaced = NoteMarkdownPositionMap.snapRangeToGraphemes(
       before.source,
@@ -601,8 +608,11 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     if (clearRedo) _redoStack.clear();
     _state = nextState;
     transactionWatch.stop();
-    editDiagnostics.totalTransactionMicros = transactionWatch.elapsedMicroseconds;
-    _lastEditDiagnostics = Map<String, Object?>.unmodifiable(editDiagnostics.toJson());
+    editDiagnostics.totalTransactionMicros =
+        transactionWatch.elapsedMicroseconds;
+    _lastEditDiagnostics = Map<String, Object?>.unmodifiable(
+      editDiagnostics.toJson(),
+    );
     notifyListeners();
     return _state;
   }
@@ -662,7 +672,9 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       metrics: editDiagnostics?.parse,
     );
     parseWatch.stop();
-    if (editDiagnostics != null) editDiagnostics.parseMicros = parseWatch.elapsedMicroseconds;
+    if (editDiagnostics != null) {
+      editDiagnostics.parseMicros = parseWatch.elapsedMicroseconds;
+    }
     if (document.source != source) {
       throw StateError(
         'Markdown parse result source does not match the requested document revision.',
@@ -671,15 +683,24 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     final decorationsWatch = Stopwatch()..start();
     final decorations = NoteMarkdownDecorations.fromDocument(document);
     decorationsWatch.stop();
-    if (editDiagnostics != null) editDiagnostics.decorationsMicros = decorationsWatch.elapsedMicroseconds;
+    if (editDiagnostics != null) {
+      editDiagnostics.decorationsMicros = decorationsWatch.elapsedMicroseconds;
+    }
     final positionMapWatch = Stopwatch()..start();
     final positionMap = NoteMarkdownPositionMap.fromDocument(
       document,
       decorations,
     );
     positionMapWatch.stop();
-    if (editDiagnostics != null) editDiagnostics.positionMapMicros = positionMapWatch.elapsedMicroseconds;
-    if (editDiagnostics != null) editDiagnostics.stateAssemblyMicros = editDiagnostics.parseMicros + editDiagnostics.decorationsMicros + editDiagnostics.positionMapMicros;
+    if (editDiagnostics != null) {
+      editDiagnostics.positionMapMicros = positionMapWatch.elapsedMicroseconds;
+    }
+    if (editDiagnostics != null) {
+      editDiagnostics.stateAssemblyMicros =
+          editDiagnostics.parseMicros +
+          editDiagnostics.decorationsMicros +
+          editDiagnostics.positionMapMicros;
+    }
     return NoteMarkdownDocumentState(
       document: document,
       revision: revision,
