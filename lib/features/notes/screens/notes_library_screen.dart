@@ -134,7 +134,7 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   }
 
   void _onSearchChanged(String value) {
-    final query = value.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    final query = value.trim().replaceAll(RegExp(r'\s+'), ' ');
     _searchDebounce?.cancel();
     _searchGeneration++;
     setState(() {
@@ -696,7 +696,6 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, automaticallyImplyLeading: false, toolbarHeight: 8),
         floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
         floatingActionButton: _buildActionsMenu(isArabic: isArabic, foreground: foreground, accent: palette.primary),
         body: SafeArea(
@@ -830,8 +829,8 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
           const SizedBox(height: 8),
           Text(
             _t(
-              'اضغط على علامة الزائد بالأعلى لإنشاء أول قسم.',
-              'Tap the plus icon above to create your first section.',
+              'افتح قائمة الخدمات أسفل الشاشة لإنشاء أول قسم.',
+              'Open the actions menu at the bottom to create your first section.',
               isArabic,
             ),
             textAlign: TextAlign.center,
