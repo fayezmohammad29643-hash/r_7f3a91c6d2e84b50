@@ -67,8 +67,7 @@ class CodeMirrorChangeBatch {
   /// Applies pre-transaction offsets from right to left so earlier offsets
   /// remain valid while the source string is modified.
   String applyTo(String source) {
-    final ordered = [...changes]
-      ..sort((a, b) => b.from.compareTo(a.from));
+    final ordered = [...changes]..sort((a, b) => b.from.compareTo(a.from));
 
     var previousFrom = source.length + 1;
     var result = source;

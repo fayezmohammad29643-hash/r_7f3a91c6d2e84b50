@@ -11,9 +11,7 @@ void main() {
         editorId: 'test-editor',
         sequence: 1,
         baseRevision: 0,
-        changes: const [
-          CodeMirrorSourceChange(from: 1, to: 3, insert: 'X'),
-        ],
+        changes: const [CodeMirrorSourceChange(from: 1, to: 3, insert: 'X')],
       );
 
       expect(batch.applyTo(source), 'AXB');
@@ -35,16 +33,18 @@ void main() {
     });
 
     test('decodes the versioned bridge message', () {
-      final batch = CodeMirrorChangeBatch.decode(jsonEncode({
-        'protocolVersion': 1,
-        'type': 'change',
-        'editorId': 'editor-1',
-        'sequence': 2,
-        'baseRevision': 1,
-        'changes': [
-          {'from': 0, 'to': 1, 'insert': '#'},
-        ],
-      }));
+      final batch = CodeMirrorChangeBatch.decode(
+        jsonEncode({
+          'protocolVersion': 1,
+          'type': 'change',
+          'editorId': 'editor-1',
+          'sequence': 2,
+          'baseRevision': 1,
+          'changes': [
+            {'from': 0, 'to': 1, 'insert': '#'},
+          ],
+        }),
+      );
 
       expect(batch.editorId, 'editor-1');
       expect(batch.sequence, 2);
@@ -63,10 +63,7 @@ void main() {
         ],
       );
 
-      expect(
-        () => overlapping.applyTo('abcdef'),
-        throwsFormatException,
-      );
+      expect(() => overlapping.applyTo('abcdef'), throwsFormatException);
     });
 
     test('rejects an invalid message shape', () {

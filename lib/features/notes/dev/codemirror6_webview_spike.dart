@@ -23,8 +23,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
       '- [ ] تحرير المصدر\n';
 
   late final WebViewController _webView;
-  final String _editorId =
-      'spike-${DateTime.now().microsecondsSinceEpoch}';
+  final String _editorId = 'spike-${DateTime.now().microsecondsSinceEpoch}';
   String _mirror = _initialSource;
   String _status = 'Loading local editor assets…';
   int _lastSequence = 0;
@@ -50,8 +49,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
   void _onJavaScriptMessage(JavaScriptMessage message) {
     try {
       final decoded = jsonDecode(message.message);
-      if (decoded is! Map<String, dynamic> ||
-          decoded['protocolVersion'] != 1) {
+      if (decoded is! Map<String, dynamic> || decoded['protocolVersion'] != 1) {
         throw const FormatException('invalid_protocol_message');
       }
 
@@ -132,14 +130,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
       appBar: AppBar(title: const Text('CodeMirror 6 — isolated spike')),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(_status),
-          ),
-          Expanded(
-            flex: 3,
-            child: WebViewWidget(controller: _webView),
-          ),
+          Padding(padding: const EdgeInsets.all(8), child: Text(_status)),
+          Expanded(flex: 3, child: WebViewWidget(controller: _webView)),
           const Divider(height: 1),
           Expanded(
             flex: 2,
