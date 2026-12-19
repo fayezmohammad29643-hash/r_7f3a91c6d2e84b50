@@ -1,34 +1,22 @@
-# Phase 5.1.B — Safe unified-field composition prototype
+# Phase 5.1.B — Limited Interactive Composition Prototype
 
-**Branch:** `work/phase-1-markdown-editor-foundation-20261212`  
-**Status:** prototype contract and source-ownership tests; production virtualization is gated.
+**Status:** isolated widget prototype implemented; production virtualization remains gated.
 
-## Purpose
+## What it proves
 
-Prove the source-ownership contract required before rendering interactive Markdown blocks in source order while retaining the current document-wide TextField. This prototype starts from the immutable viewport index delivered in 5.1.A.
+NoteMarkdownViewportCompositionPrototype consumes a validated source-ordered composition plan and renders ordinary text-owned intervals as read-only Text widgets and interactive block intervals through a caller-supplied slot builder. Widget order follows Markdown source order. The widget test verifies that a tappable slot appears between surrounding text and that activation reaches the callback. The plan reconstructs the exact source.
 
-## What was added
+## Deliberate limitations
 
-- `NoteMarkdownViewportCompositionPlan` builds an ordered ownership plan from the AST and the matching viewport index.
-- Ordinary Markdown blocks and parser gaps remain owned by the single unified TextField.
-- Top-level block widgets (callout, table, block math, Mermaid and code) are represented as interactive slots at their exact source ranges.
-- The plan validates revision agreement, AST/layout identity, monotonic ranges, complete source coverage and absence of gaps/overlaps.
-- Tests verify exact UTF-16 source reconstruction, ordering, supported block slot types, inline math remaining in text ownership, stale revision rejection and empty-AST fallback.
+This harness is not connected to NoteMarkdownLiveEditor and is not an alternate editing surface. Text intervals are read-only; it does not prove caret, selection, IME composing, clipboard, accessibility, history or RTL behavior across the mixed tree.
 
-## Critical safety boundary
+The production editor remains unchanged: its single document-wide TextField retains the complete projection and canonical editing contract. No widget is detached or lazily mounted in this increment.
 
-This is deliberately **not** a production renderer and does not change `NoteMarkdownLiveEditor`. The current TextField still receives the complete live-preview projection and remains the sole editable text surface. The composition plan is a non-visual prototype: it does not yet mount interactive widgets inline, detach text, split the TextField, or claim viewport virtualization.
+## Acceptance required before production
 
-That boundary is intentional. Flutter's editable text pipeline uses display-string offsets for selection and IME composing. A WidgetSpan or per-block TextField changes those offset semantics and is not accepted without a dedicated widget/device proof. The plan makes source ownership testable without risking the live editor.
-
-## Acceptance gate before production 5.1.B
-
-The following are still required:
-
-1. A Flutter widget prototype that demonstrates source-ordered interactive composition without changing the unified TextField's canonical display/selection/composing contract.
-2. Widget tests for caret movement, forward/reverse cross-block selection, active IME composing, edits around interactive blocks, undo/redo and focus continuity.
-3. A physical-device pass for Arabic/RTL, mixed LTR code, hardware/software keyboards and composition text.
-4. Measured height updates, scroll anchoring, viewport activation and disposal/recreation tests.
-5. A large-document assertion showing interactive widget mounts are bounded by viewport + prefetch + pinned segments.
-
-Until these pass, the existing live editor is intentionally unchanged and the gate remains closed. Passing this prototype's source-ownership tests is necessary but not sufficient for production virtualization.
+- Real interactive adapters for tables/callouts/math/Mermaid/code.
+- Caret, forward/reverse cross-block selection and focus continuity.
+- Active IME composition and edits adjacent to slots.
+- Undo/redo, copy/paste, accessibility and RTL/bidi behavior.
+- Device Profile and lifecycle/disposal evidence.
+- Bounded mount counts under a large viewport workload.

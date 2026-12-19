@@ -100,8 +100,8 @@ The existing editor IME and Phase 4 integration tests remain the behavioral refe
 
 ## 7. Gate result
 
-**5.1.A model/prototype implementation: delivered in source and tests.**  
-**5.1.A behavioral and performance acceptance: pending execution of Flutter tests and inspection of CI.**  
+**5.1.A model implementation: completed in source and tests, including bounded viewport/range queries and immutable height updates.**  
+**5.1.A behavioral acceptance: pending CI for this increment. Device performance acceptance is deferred to 5.6.B/5.8.B.**  
 **5.1.B production viewport rendering: not started.**
 
 No Sliver, CustomScrollView or custom RenderObject is selected here. The decisive architectural constraint is the complete-document TextField; the next prototype must prove a safe composition strategy before choosing a scrolling primitive.
