@@ -7,7 +7,9 @@ void main() {
   test('preserves unchanged stable identities and reports additions', () {
     const engine = NoteMarkdownEngine();
     final beforeDoc = engine.parse('first paragraph\n\nsecond paragraph');
-    final afterDoc = engine.parse('first paragraph\n\nsecond paragraph\n\nthird paragraph');
+    final afterDoc = engine.parse(
+      'first paragraph\n\nsecond paragraph\n\nthird paragraph',
+    );
     final before = NoteMarkdownViewportLayoutIndex.fromDocument(
       document: beforeDoc,
       revision: 1,
