@@ -27,6 +27,7 @@ on:
     branches:
       - updates
       - work/phase-1-markdown-editor-foundation-20261212
+      - work/phase-5.6A-edit-pipeline-diagnostics-20261219
 
   # Keep manual runs available for ad-hoc builds and verification.
   workflow_dispatch:
