@@ -269,6 +269,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'source_utf16_units': next.source.length,
           'document_revision': next.revision,
         },
+        stageTimings: _document.lastEditDiagnostics,
       );
     }
     if (!_ready || !mounted) return;
