@@ -61,6 +61,12 @@ void main() {
         'source_utf16_units': 34344,
         'document_revision': 1,
       },
+      stageTimings: const {
+        'grapheme_diff_us': 120,
+        'parse_pipeline_us': 900,
+        'semantic_parser_us': 500,
+        'parse_path': 'full',
+      },
     );
     recorder.recordDocumentUpdate(
       durationMicros: 4200,
@@ -85,6 +91,7 @@ void main() {
     final textUpdates = report['text_input_updates'] as Map<String, dynamic>;
     final latency =
         textUpdates['transaction_duration_us'] as Map<String, dynamic>;
+    final stageTimings = textUpdates['stage_timings'] as Map<String, dynamic>;
     final privacy = report['privacy'] as Map<String, dynamic>;
 
     expect(report['schema_version'], 1);
@@ -95,6 +102,14 @@ void main() {
     expect(frames['over_50ms_count'], 0);
     expect((frames['total_span_us'] as Map<String, dynamic>)['p95_us'], 40000);
     expect(textUpdates['sample_count'], 2);
+    expect(
+      (stageTimings['grapheme_diff_us'] as Map<String, dynamic>)['p50_us'],
+      120,
+    );
+    expect(
+      (stageTimings['parse_pipeline_us'] as Map<String, dynamic>)['p95_us'],
+      900,
+    );
     expect(latency['p50_us'], 1200);
     expect(latency['p95_us'], 4200);
     expect(privacy['note_content_included'], isFalse);

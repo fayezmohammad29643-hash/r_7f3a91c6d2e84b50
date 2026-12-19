@@ -286,6 +286,31 @@ void main() {
   });
 
   group('NoteMarkdownDocumentController', () {
+    test('exposes content-free per-stage edit diagnostics', () {
+      final controller = NoteMarkdownDocumentController(source: 'alpha beta');
+      addTearDown(controller.dispose);
+
+      controller.applyTextEditingValue(
+        const TextEditingValue(
+          text: 'alpha beta!',
+          selection: TextSelection.collapsed(offset: 11),
+        ),
+      );
+
+      final metrics = controller.lastEditDiagnostics;
+      expect(metrics['grapheme_diff_us'], isA<int>());
+      expect(metrics['validation_and_normalization_us'], isA<int>());
+      expect(metrics['source_mutation_us'], isA<int>());
+      expect(metrics['parse_pipeline_us'], isA<int>());
+      expect(metrics['parse_path'], anyOf('partial', 'full'));
+      expect(metrics['semantic_parser_invocations'], greaterThan(0));
+      expect(metrics['source_span_parser_invocations'], greaterThan(0));
+      expect(metrics['decorations_us'], isA<int>());
+      expect(metrics['position_map_us'], isA<int>());
+      expect(metrics['total_transaction_us'], greaterThan(0));
+      expect(metrics.containsKey('note_content'), isFalse);
+      expect(metrics.containsKey('source'), isFalse);
+    });
     test(
       'applies one source transaction and restores it through undo/redo',
       () {

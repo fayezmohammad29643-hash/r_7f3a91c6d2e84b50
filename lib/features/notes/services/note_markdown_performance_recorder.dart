@@ -71,6 +71,7 @@ class NoteMarkdownPerformanceRecorder {
     required int durationMicros,
     required String origin,
     required Map<String, Object?> lightweightEditorMetrics,
+    Map<String, Object?> stageTimings = const <String, Object?>{},
   }) {
     if (!_isRecording) return;
     if (_documentUpdates.length >= _maxDocumentUpdateSamples) {
@@ -80,6 +81,7 @@ class NoteMarkdownPerformanceRecorder {
         _MarkdownDocumentUpdateSample(
           durationMicros: durationMicros < 0 ? 0 : durationMicros,
           origin: origin,
+          stageTimings: Map<String, Object?>.unmodifiable(stageTimings),
         ),
       );
     }
@@ -241,6 +243,7 @@ class NoteMarkdownPerformanceRecorder {
         'dropped_sample_count': _droppedDocumentUpdateSamples,
         'transaction_duration_us': _distribution(documentUpdates),
         'count_by_origin': originCounts,
+        'stage_timings': _stageTimingSummary(),
       },
       'privacy': <String, Object?>{
         'note_content_included': false,
@@ -261,6 +264,22 @@ class NoteMarkdownPerformanceRecorder {
         ],
       },
     };
+  }
+
+  Map<String, Object?> _stageTimingSummary() {
+    final keys = <String>{
+      for (final sample in _documentUpdates) ...sample.stageTimings.keys,
+    };
+    final result = <String, Object?>{};
+    for (final key in keys) {
+      final values = <int>[];
+      for (final sample in _documentUpdates) {
+        final value = sample.stageTimings[key];
+        if (value is num) values.add(value.round());
+      }
+      if (values.isNotEmpty) result[key] = _distribution(values);
+    }
+    return result;
   }
 
   static double _percentage(int count, int total) {
@@ -322,8 +341,10 @@ class _MarkdownDocumentUpdateSample {
   const _MarkdownDocumentUpdateSample({
     required this.durationMicros,
     required this.origin,
+    required this.stageTimings,
   });
 
   final int durationMicros;
   final String origin;
+  final Map<String, Object?> stageTimings;
 }
