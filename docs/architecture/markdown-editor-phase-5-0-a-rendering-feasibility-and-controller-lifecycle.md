@@ -181,3 +181,25 @@ flutter test --no-pub --reporter expanded test/performance/note_markdown_text_la
 flutter test --no-pub --reporter expanded test/performance/note_markdown_viewport_baseline_test.dart
 flutter test --no-pub --reporter expanded test/performance/note_markdown_render_pipeline_benchmark_test.dart
 ```
+
+
+## 7. Captured TextPainter layout observation
+
+The added benchmark ran successfully in Markdown editor Phase 1 validation workflow **50446688640**, job **155655252750**, on commit `d1cbe428b1d3172c529c0bccb6dd637bf5f1568d`. Environment: Flutter 3.47.5, GitHub-hosted Ubuntu 26.04, Flutter test VM.
+
+| Metric | Observed value |
+|---|---:|
+| Fixture source | 34,343 UTF-16 units |
+| Projected display text | 31,902 UTF-16 units |
+| Layout width | 324 logical px |
+| Font size / line height | 16 px / 1.65 |
+| Laid-out lines | 2,428 |
+| Laid-out height | 63,128 logical px |
+| Warmups / measured samples | 2 / 6 |
+| Layout duration min / P50 / P95 / max | 1,894 / 2,085 / 2,643 / 2,643 µs |
+| Mean layout duration | 2,240 µs |
+| Raw samples | 2,643; 2,085; 2,618; 2,281; 1,921; 1,894 µs |
+
+The measurement times only the explicit `TextPainter.layout` call for the full projected display string. It excludes TextSpan construction, widget build, EditableText/RenderEditable integration, rasterization, GPU resources, device memory and physical keyboard/IME latency. It is a useful reproducible text-layout proxy, not a substitute for Profile traces from the reference handset.
+
+**Updated package status:** 5.0.A feasibility audit and ownership documentation are complete. 5.6.A now includes parser/controller VM observations, structural render-tree counts and a dedicated TextPainter layout proxy. Its physical-device Profile evidence remains pending and must not be reported as complete until the reference-device JSON capture is reviewed.

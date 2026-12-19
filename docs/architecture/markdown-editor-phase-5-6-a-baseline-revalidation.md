@@ -194,3 +194,23 @@ The runbook specifies USB/ADB checks, Profile-mode launch, import of the exact 3
 ## 10. Repository branch correction
 
 The instrumentation test, workload fixture, and documentation are now copied/committed directly to the requested existing branch `work/phase-1-markdown-editor-foundation-20261212`. The temporary PR/branch created during the initial implementation is being closed as superseded. No production code was changed.
+
+
+## 11. TextPainter layout proxy added after the initial revalidation
+
+A dedicated test, `test/performance/note_markdown_text_layout_baseline_test.dart`, now measures `TextPainter.layout` for the canonical fixture after parsing it through `NoteMarkdownDocumentController` and using the syntax-hidden `positionMap.displayText`. This adds a missing, explicitly isolated text-layout proxy without changing the existing workloads or overwriting their historical results.
+
+Captured CI evidence:
+- Workflow: Markdown editor Phase 1 validation, run **50446688640**, job **155655252750**.
+- Commit: `d1cbe428b1d3172c529c0bccb6dd637bf5f1568d`.
+- Runtime: Flutter 3.47.5 on GitHub-hosted Ubuntu 26.04, Flutter test VM.
+- Fixture source / projected display: **34,343 / 31,902 UTF-16 units**.
+- Layout width / font / line height: **324 logical px / 16 px / 1.65**.
+- Laid-out line count / height: **2,428 / 63,128 logical px**.
+- Warmups / samples: **2 / 6**.
+- TextPainter.layout duration: **min 1,894 µs, P50 2,085 µs, P95 2,643 µs, max 2,643 µs, mean 2,240 µs**.
+- Raw samples: **2,643; 2,085; 2,618; 2,281; 1,921; 1,894 µs**.
+
+This isolates only the TextPainter layout call for one complete projected text string. It is not the RenderEditable's full layout path, not physical-device typing latency, not a frame-time series and not memory evidence. The test-VM result must not be compared numerically with Android Profile results.
+
+**5.6.A remains partially complete:** deterministic VM/text-layout and structural evidence are now broader, but the realme C11 2021 Profile capture, physical scroll/edit observations and device memory evidence still require a handset run. Phase 3 remains accepted and is not reopened.
