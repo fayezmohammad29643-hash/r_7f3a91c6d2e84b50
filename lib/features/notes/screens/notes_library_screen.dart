@@ -15,7 +15,9 @@ import '../models/note_page.dart';
 import '../models/note_page_collection_entry.dart';
 import '../widgets/note_category_editor_sheet.dart';
 import '../widgets/note_archive_view_banner.dart';
+
 import 'package:observant/features/schedule/widgets/swipe_action_card.dart';
+
 import 'note_category_screen.dart';
 import 'note_markdown_editor_screen.dart';
 import 'note_knowledge_graph_screen.dart';
@@ -64,7 +66,9 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchGeneration++;
-    _searchScrollController..removeListener(_onSearchScroll)..dispose();
+    _searchScrollController
+      ..removeListener(_onSearchScroll)
+      ..dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -154,14 +158,19 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   Future<void> _loadSearchEntries({bool showLoading = true}) async {
     if (_searchQuery.isEmpty) return;
     final generation = ++_searchGeneration;
-    if (mounted) setState(() {
-      if (showLoading) _isSearchLoading = true;
-      _isSearchLoadingMore = false;
-      _hasMoreSearchEntries = true;
-      _searchError = null;
-    });
+    if (mounted)
+      setState(() {
+        if (showLoading) _isSearchLoading = true;
+        _isSearchLoadingMore = false;
+        _hasMoreSearchEntries = true;
+        _searchError = null;
+      });
     try {
-      final entries = await _repository.searchPageEntries(_searchQuery, limit: _searchPageSize, offset: 0);
+      final entries = await _repository.searchPageEntries(
+        _searchQuery,
+        limit: _searchPageSize,
+        offset: 0,
+      );
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _searchEntries = entries;
@@ -171,7 +180,11 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
         _searchError = null;
       });
     } catch (error, stackTrace) {
-      NoteLogService.instance.recordCaught(scope: 'notes.screens.notes_library_search', error: error, stackTrace: stackTrace);
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.notes_library_search',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _searchError = error.toString();
@@ -183,11 +196,20 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   }
 
   Future<void> _loadMoreSearchEntries() async {
-    if (_searchQuery.isEmpty || _isSearchLoading || _isSearchLoadingMore || !_hasMoreSearchEntries || (_searchDebounce?.isActive ?? false)) return;
+    if (_searchQuery.isEmpty ||
+        _isSearchLoading ||
+        _isSearchLoadingMore ||
+        !_hasMoreSearchEntries ||
+        (_searchDebounce?.isActive ?? false))
+      return;
     final generation = _searchGeneration;
     setState(() => _isSearchLoadingMore = true);
     try {
-      final next = await _repository.searchPageEntries(_searchQuery, limit: _searchPageSize, offset: _searchEntries.length);
+      final next = await _repository.searchPageEntries(
+        _searchQuery,
+        limit: _searchPageSize,
+        offset: _searchEntries.length,
+      );
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _searchEntries = [..._searchEntries, ...next];
@@ -195,7 +217,11 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
         _isSearchLoadingMore = false;
       });
     } catch (error, stackTrace) {
-      NoteLogService.instance.recordCaught(scope: 'notes.screens.notes_library_search', error: error, stackTrace: stackTrace);
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.notes_library_search',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (!mounted || generation != _searchGeneration) return;
       setState(() => _isSearchLoadingMore = false);
       _showMessage(error.toString());
@@ -203,41 +229,66 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   }
 
   void _onSearchScroll() {
-    if (_searchScrollController.hasClients && _searchScrollController.position.extentAfter < 420) _loadMoreSearchEntries();
+    if (_searchScrollController.hasClients &&
+        _searchScrollController.position.extentAfter < 420)
+      _loadMoreSearchEntries();
   }
 
   Future<void> _openSearchResult(NotePage page) async {
     final currentPage = await _repository.getPageById(page.id);
     if (!mounted) return;
     final isArabic = context.read<SettingsProvider>().languageCode == 'ar';
-    if (currentPage == null || currentPage.deletedAt != null || currentPage.isArchived) {
-      _showMessage(_t('هذه الملاحظة لم تعد متاحة.', 'This note is no longer available.', isArabic));
+    if (currentPage == null ||
+        currentPage.deletedAt != null ||
+        currentPage.isArchived) {
+      _showMessage(
+        _t(
+          'هذه الملاحظة لم تعد متاحة.',
+          'This note is no longer available.',
+          isArabic,
+        ),
+      );
       return;
     }
     final category = await _repository.getCategoryById(currentPage.categoryId);
     if (!mounted) return;
     if (category == null || category.isArchived) {
-      _showMessage(_t('القسم المرتبط بهذه الصفحة غير متاح حاليًا.', 'The section for this note is not currently available.', isArabic));
+      _showMessage(
+        _t(
+          'القسم المرتبط بهذه الصفحة غير متاح حاليًا.',
+          'The section for this note is not currently available.',
+          isArabic,
+        ),
+      );
       return;
     }
     try {
       await _repository.markPageOpened(currentPage.id);
     } catch (error, stackTrace) {
-      NoteLogService.instance.recordCaught(scope: 'notes.screens.notes_library_search', error: error, stackTrace: stackTrace);
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.notes_library_search',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
     if (!mounted) return;
-    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
-      settings: RouteSettings(name: '/notes/page/' + currentPage.id),
-      builder: (_) => NoteMarkdownEditorScreen(category: category, page: currentPage),
-    ));
-    if (saved == true && mounted && _searchQuery.isNotEmpty) await _loadSearchEntries(showLoading: false);
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        settings: RouteSettings(name: '/notes/page/' + currentPage.id),
+        builder: (_) =>
+            NoteMarkdownEditorScreen(category: category, page: currentPage),
+      ),
+    );
+    if (saved == true && mounted && _searchQuery.isNotEmpty)
+      await _loadSearchEntries(showLoading: false);
   }
 
   String _searchResultTitle(NotePage page, bool isArabic) {
     final title = page.title.trim();
     if (title.isNotEmpty) return title;
     if (page.entryDate != null) {
-      final date = MaterialLocalizations.of(context).formatShortDate(page.entryDate!);
+      final date = MaterialLocalizations.of(context)
+          .formatShortDate(page.entryDate!);
       return _t('مدونة يوم $date', 'Journal entry · $date', isArabic);
     }
     return _t('صفحة بدون عنوان', 'Untitled page', isArabic);
@@ -316,7 +367,11 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
     if (path == null) return;
     try {
       final documents = await getApplicationDocumentsDirectory();
-      final managedDirectory = p.join(documents.path, 'notes', 'category_covers');
+      final managedDirectory = p.join(
+        documents.path,
+        'notes',
+        'category_covers',
+      );
       final file = File(path).absolute;
       if (p.isWithin(managedDirectory, file.path) && await file.exists()) {
         await file.delete();
@@ -388,11 +443,13 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
         .where((item) => !item.isArchived && item.id != category.id)
         .toList(growable: false);
     if (destinations.isEmpty) {
-      _showMessage(_t(
-        'لا يوجد قسم نشط لنقل الملاحظات إليه.',
-        'There is no active section available for moving the notes.',
-        isArabic,
-      ));
+      _showMessage(
+        _t(
+          'لا يوجد قسم نشط لنقل الملاحظات إليه.',
+          'There is no active section available for moving the notes.',
+          isArabic,
+        ),
+      );
       return false;
     }
 
@@ -411,11 +468,13 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(_t(
-                'سيُنقل كل ما في هذا القسم، بما في ذلك الملاحظات المؤرشفة، إلى القسم المحدد قبل حذف القسم.',
-                'All notes in this section, including archived notes, will be moved to the selected section before this section is deleted.',
-                isArabic,
-              )),
+              Text(
+                _t(
+                  'سيُنقل كل ما في هذا القسم، بما في ذلك الملاحظات المؤرشفة، إلى القسم المحدد قبل حذف القسم.',
+                  'All notes in this section, including archived notes, will be moved to the selected section before this section is deleted.',
+                  isArabic,
+                ),
+              ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 initialValue: destinationId,
@@ -450,16 +509,15 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: Text(MaterialLocalizations.of(dialogContext).cancelButtonLabel),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+              ),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(
-                dialogContext,
-                <String, Object?>{
-                  'confirmed': true,
-                  'destinationId': destinationId,
-                },
-              ),
+              onPressed: () => Navigator.pop(dialogContext, <String, Object?>{
+                'confirmed': true,
+                'destinationId': destinationId,
+              }),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.errorRed,
                 foregroundColor: Colors.white,
@@ -481,7 +539,13 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
       await _deleteUnattachedCover(category.coverLocalPath);
       await _loadCategories(showLoading: false);
       if (mounted) {
-        _showMessage(_t('تم حذف القسم ونقل ملاحظاته.', 'Section deleted and its notes moved.', isArabic));
+        _showMessage(
+          _t(
+            'تم حذف القسم ونقل ملاحظاته.',
+            'Section deleted and its notes moved.',
+            isArabic,
+          ),
+        );
       }
       return true;
     } catch (error, stackTrace) {
@@ -495,7 +559,10 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
     }
   }
 
-  Future<void> _setCategoryArchived(NoteCategory category, bool archived) async {
+  Future<void> _setCategoryArchived(
+    NoteCategory category,
+    bool archived,
+  ) async {
     try {
       if (archived) {
         await _repository.archiveCategory(category.id);
@@ -551,10 +618,10 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
         nextDistance = _archivePullDistance + notification.overscroll.abs();
       } else if (notification is ScrollUpdateNotification &&
           notification.dragDetails != null) {
-        nextDistance = (notification.metrics.minScrollExtent -
-                notification.metrics.pixels)
-            .clamp(0.0, 54.0)
-            .toDouble();
+        nextDistance =
+            (notification.metrics.minScrollExtent - notification.metrics.pixels)
+                .clamp(0.0, 54.0)
+                .toDouble();
       }
 
       if (nextDistance != null && nextDistance != _archivePullDistance) {
@@ -575,7 +642,9 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   }
 
   List<NoteCategory> _filteredCategories({required bool archivedOnly}) =>
-      _categories.where((category) => category.isArchived == archivedOnly).toList(growable: false);
+      _categories
+          .where((category) => category.isArchived == archivedOnly)
+          .toList(growable: false);
 
   Widget _buildCategoryRow(
     NoteCategory category, {
@@ -633,7 +702,11 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
                       children: [
                         NoteArchiveViewBanner(
                           isArabic: isArabic,
-                          label: _t('الأقسام المؤرشفة', 'Archived sections', isArabic),
+                          label: _t(
+                            'الأقسام المؤرشفة',
+                            'Archived sections',
+                            isArabic,
+                          ),
                           onClose: _toggleArchivedView,
                         ),
                         if (archivedCategories.isEmpty)
@@ -652,12 +725,19 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
                               ),
                             ),
                           ),
-                        for (var index = 0; index < archivedCategories.length; index++)
+                        for (
+                          var index = 0;
+                          index < archivedCategories.length;
+                          index++
+                        )
                           TweenAnimationBuilder<double>(
-                            key: ValueKey('archived-section-${archivedCategories[index].id}'),
+                            key: ValueKey(
+                              'archived-section-${archivedCategories[index].id}',
+                            ),
                             tween: Tween<double>(begin: 0, end: 1),
                             duration: Duration(
-                              milliseconds: 260 + (index.clamp(0, 6) * 28).toInt(),
+                              milliseconds:
+                                  260 + (index.clamp(0, 6) * 28).toInt(),
                             ),
                             curve: Curves.easeOutCubic,
                             builder: (context, value, child) => Opacity(
@@ -670,7 +750,8 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
                             child: _buildCategoryRow(
                               archivedCategories[index],
                               isArabic: isArabic,
-                              showDivider: index < archivedCategories.length - 1,
+                              showDivider:
+                                  index < archivedCategories.length - 1,
                               accentColor: accentColor,
                             ),
                           ),
@@ -697,40 +778,85 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
-        floatingActionButton: _buildActionsMenu(isArabic: isArabic, foreground: foreground, accent: palette.primary),
+        floatingActionButton: _buildActionsMenu(
+          isArabic: isArabic,
+          foreground: foreground,
+          accent: palette.primary,
+        ),
         body: SafeArea(
           top: true,
-          child: Column(children: [
-            if (_isSearchExpanded)
-              _InlineNotesSearchField(controller: _searchController, focusNode: _searchFocusNode, isArabic: isArabic, onChanged: _onSearchChanged, onClose: _toggleSearch),
-            Expanded(
-              child: _isLoading
-                  ? Center(child: CircularProgressIndicator(color: palette.primary))
-                  : _loadError != null
-                      ? _buildErrorState(isArabic)
-                      : _isSearchExpanded
-                          ? _buildSearchResults(isArabic, palette.primary)
-                          : NotificationListener<ScrollNotification>(
-                              onNotification: _handleArchiveScroll,
-                              child: ListView.builder(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-                                itemCount: 1 + (visibleCategories.isEmpty ? 1 : visibleCategories.length),
-                                itemBuilder: (context, index) {
-                                  if (index == 0) return KeyedSubtree(key: const ValueKey('sections-archive-panel'), child: _buildArchivePanel(visibleArchivedCategories, isArabic: isArabic, accentColor: palette.primary));
-                                  if (visibleCategories.isEmpty) return KeyedSubtree(key: const ValueKey('sections-empty-state'), child: _buildEmptyState(isArabic, foreground, palette.primary));
-                                  return _buildCategoryRow(visibleCategories[index - 1], isArabic: isArabic, showDivider: index < visibleCategories.length, accentColor: palette.primary);
-                                },
-                              ),
-                            ),
-            ),
-          ]),
+          child: Column(
+            children: [
+              if (_isSearchExpanded)
+                _InlineNotesSearchField(
+                  controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  isArabic: isArabic,
+                  onChanged: _onSearchChanged,
+                  onClose: _toggleSearch,
+                ),
+              Expanded(
+                child: _isLoading
+                    ? Center(
+                        child: CircularProgressIndicator(
+                          color: palette.primary,
+                        ),
+                      )
+                    : _loadError != null
+                    ? _buildErrorState(isArabic)
+                    : _isSearchExpanded
+                    ? _buildSearchResults(isArabic, palette.primary)
+                    : NotificationListener<ScrollNotification>(
+                        onNotification: _handleArchiveScroll,
+                        child: ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+                          itemCount:
+                              1 +
+                              (visibleCategories.isEmpty
+                                  ? 1
+                                  : visibleCategories.length),
+                          itemBuilder: (context, index) {
+                            if (index == 0)
+                              return KeyedSubtree(
+                                key: const ValueKey('sections-archive-panel'),
+                                child: _buildArchivePanel(
+                                  visibleArchivedCategories,
+                                  isArabic: isArabic,
+                                  accentColor: palette.primary,
+                                ),
+                              );
+                            if (visibleCategories.isEmpty)
+                              return KeyedSubtree(
+                                key: const ValueKey('sections-empty-state'),
+                                child: _buildEmptyState(
+                                  isArabic,
+                                  foreground,
+                                  palette.primary,
+                                ),
+                              );
+                            return _buildCategoryRow(
+                              visibleCategories[index - 1],
+                              isArabic: isArabic,
+                              showDivider: index < visibleCategories.length,
+                              accentColor: palette.primary,
+                            );
+                          },
+                        ),
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildActionsMenu({required bool isArabic, required Color foreground, required Color accent}) {
+  Widget _buildActionsMenu({
+    required bool isArabic,
+    required Color foreground,
+    required Color accent,
+  }) {
     final labels = <String>[
       _t('إنشاء قسم', 'Create section', isArabic),
       _t('الإعدادات', 'Settings', isArabic),
@@ -745,62 +871,161 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
       _openKnowledgeGraph,
       _openDiagnostics,
     ];
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (_isActionsMenuExpanded)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Material(
-            elevation: 8,
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 250),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: List.generate(labels.length, (index) {
-                final disabled = index == 0 && _showArchived;
-                return TextButton(
-                  onPressed: disabled ? null : () {
-                    setState(() => _isActionsMenuExpanded = false);
-                    actions[index]();
-                  },
-                  style: TextButton.styleFrom(alignment: AlignmentDirectional.centerStart, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13), foregroundColor: foreground, shape: const RoundedRectangleBorder()),
-                  child: Text(labels[index], textAlign: TextAlign.start, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                );
-              })),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_isActionsMenuExpanded)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              elevation: 8,
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 250),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: List.generate(labels.length, (index) {
+                    final disabled = index == 0 && _showArchived;
+                    return TextButton(
+                      onPressed: disabled
+                          ? null
+                          : () {
+                              setState(() => _isActionsMenuExpanded = false);
+                              actions[index]();
+                            },
+                      style: TextButton.styleFrom(
+                        alignment: AlignmentDirectional.centerStart,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 13,
+                        ),
+                        foregroundColor: foreground,
+                        shape: const RoundedRectangleBorder(),
+                      ),
+                      child: Text(
+                        labels[index],
+                        textAlign: TextAlign.start,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
             ),
           ),
+        FloatingActionButton(
+          heroTag: 'notes-library-actions',
+          tooltip: _t('قائمة الخدمات', 'Library actions', isArabic),
+          onPressed: () =>
+              setState(() => _isActionsMenuExpanded = !_isActionsMenuExpanded),
+          backgroundColor: accent,
+          foregroundColor: Colors.white,
+          child: AnimatedRotation(
+            turns: _isActionsMenuExpanded ? .125 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: const Icon(Icons.menu_rounded),
+          ),
         ),
-      FloatingActionButton(
-        heroTag: 'notes-library-actions',
-        tooltip: _t('قائمة الخدمات', 'Library actions', isArabic),
-        onPressed: () => setState(() => _isActionsMenuExpanded = !_isActionsMenuExpanded),
-        backgroundColor: accent,
-        foregroundColor: Colors.white,
-        child: AnimatedRotation(turns: _isActionsMenuExpanded ? .125 : 0, duration: const Duration(milliseconds: 180), child: const Icon(Icons.menu_rounded)),
-      ),
-    ]);
+      ],
+    );
   }
 
   Widget _buildSearchResults(bool isArabic, Color accent) {
-    if (_searchQuery.isEmpty) return Center(child: Text(_t('اكتب كلمة للبحث في جميع الملاحظات.', 'Type to search all notes.', isArabic), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)));
-    if (_isSearchLoading) return Center(child: CircularProgressIndicator(color: accent));
-    if (_searchError != null) return ListView(padding: const EdgeInsets.all(24), children: [
-      Text(_t('تعذر البحث في الملاحظات', 'Could not search notes', isArabic), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 8),
-      Text(_searchError!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
-      const SizedBox(height: 12),
-      Center(child: FilledButton(onPressed: _loadSearchEntries, child: Text(_t('إعادة المحاولة', 'Retry', isArabic)))),
-    ]);
-    if (_searchEntries.isEmpty) return Center(child: Text(_t('لا توجد ملاحظات مطابقة.', 'No matching notes found.', isArabic), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)));
+    if (_searchQuery.isEmpty)
+      return Center(
+        child: Text(
+          _t(
+            'اكتب كلمة للبحث في جميع الملاحظات.',
+            'Type to search all notes.',
+            isArabic,
+          ),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+        ),
+      );
+    if (_isSearchLoading)
+      return Center(child: CircularProgressIndicator(color: accent));
+    if (_searchError != null)
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Text(
+            _t('تعذر البحث في الملاحظات', 'Could not search notes', isArabic),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _searchError!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: FilledButton(
+              onPressed: _loadSearchEntries,
+              child: Text(_t('إعادة المحاولة', 'Retry', isArabic)),
+            ),
+          ),
+        ],
+      );
+    if (_searchEntries.isEmpty)
+      return Center(
+        child: Text(
+          _t('لا توجد ملاحظات مطابقة.', 'No matching notes found.', isArabic),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+        ),
+      );
     return ListView.builder(
       controller: _searchScrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
       itemCount: _searchEntries.length + (_hasMoreSearchEntries ? 1 : 0),
       itemBuilder: (context, index) {
-        if (index >= _searchEntries.length) return Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Center(child: _isSearchLoadingMore ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(_t('مرّر لتحميل المزيد...', 'Scroll to load more...', isArabic), style: const TextStyle(color: AppColors.textMuted, fontSize: 11))));
+        if (index >= _searchEntries.length)
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Center(
+              child: _isSearchLoadingMore
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      _t(
+                        'مرّر لتحميل المزيد...',
+                        'Scroll to load more...',
+                        isArabic,
+                      ),
+                      style: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+            ),
+          );
         final entry = _searchEntries[index];
-        return _NotesLibrarySearchResult(key: ValueKey(entry.page.id), entry: entry, title: _searchResultTitle(entry.page, isArabic), onTap: () => _openSearchResult(entry.page));
+        return _NotesLibrarySearchResult(
+          key: ValueKey(entry.page.id),
+          entry: entry,
+          title: _searchResultTitle(entry.page, isArabic),
+          onTap: () => _openSearchResult(entry.page),
+        );
       },
     );
   }
@@ -875,10 +1100,18 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(28),
       children: [
-        const Icon(Icons.error_outline_rounded, color: AppColors.errorRed, size: 44),
+        const Icon(
+          Icons.error_outline_rounded,
+          color: AppColors.errorRed,
+          size: 44,
+        ),
         const SizedBox(height: 12),
         Text(
-          _t('تعذر تحميل مكتبة الملاحظات', 'Could not load the notes library', isArabic),
+          _t(
+            'تعذر تحميل مكتبة الملاحظات',
+            'Could not load the notes library',
+            isArabic,
+          ),
           textAlign: TextAlign.center,
           style: const TextStyle(
             color: AppColors.textPrimary,
@@ -931,7 +1164,9 @@ class _InlineNotesSearchField extends StatelessWidget {
           onChanged: onChanged,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
-            hintText: isArabic ? 'ابحث في العناوين والمحتوى...' : 'Search titles and content...',
+            hintText: isArabic
+                ? 'ابحث في العناوين والمحتوى...'
+                : 'Search titles and content...',
             prefixIcon: const Icon(Icons.search_rounded, size: 18),
             suffixIcon: IconButton(
               tooltip: isArabic ? 'إغلاق البحث' : 'Close search',
@@ -939,19 +1174,30 @@ class _InlineNotesSearchField extends StatelessWidget {
               icon: const Icon(Icons.close_rounded, size: 17),
             ),
             filled: true,
-            fillColor: Theme.of(context).colorScheme.surface.withValues(alpha: .72),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            fillColor: Theme.of(context).colorScheme.surface
+                .withValues(alpha: .72),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
-              borderSide: BorderSide(color: AppColors.borderLight.withValues(alpha: .7)),
+              borderSide: BorderSide(
+                color: AppColors.borderLight.withValues(alpha: .7),
+              ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
-              borderSide: BorderSide(color: AppColors.borderLight.withValues(alpha: .7)),
+              borderSide: BorderSide(
+                color: AppColors.borderLight.withValues(alpha: .7),
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
-              borderSide: BorderSide(color: Theme.of(context).colorScheme.primary.withValues(alpha: .55)),
+              borderSide: BorderSide(
+                color: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: .55),
+              ),
             ),
           ),
           style: const TextStyle(fontSize: 12),
@@ -962,33 +1208,80 @@ class _InlineNotesSearchField extends StatelessWidget {
 }
 
 class _NotesLibrarySearchResult extends StatelessWidget {
-  const _NotesLibrarySearchResult({super.key, required this.entry, required this.title, required this.onTap});
+  const _NotesLibrarySearchResult({
+    super.key,
+    required this.entry,
+    required this.title,
+    required this.onTap,
+  });
   final NotePageCollectionEntry entry;
   final String title;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final accent = Color(entry.categoryColorValue ?? const Color(0xFF668274).toARGB32());
+    final accent = Color(
+      entry.categoryColorValue ?? const Color(0xFF668274).toARGB32(),
+    );
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       color: Theme.of(context).colorScheme.surface.withValues(alpha: .96),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15), side: BorderSide(color: AppColors.borderLight.withValues(alpha: .8))),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(15),
+        side: BorderSide(color: AppColors.borderLight.withValues(alpha: .8)),
+      ),
       child: ListTile(
         onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
+        title: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(entry.categoryName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: accent, fontSize: 10.5, fontWeight: FontWeight.w600)),
-            if (entry.preview.trim().isNotEmpty) ...[
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                entry.categoryName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (entry.preview.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  entry.preview.trim(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11.5,
+                    height: 1.4,
+                  ),
+                ),
+              ],
               const SizedBox(height: 4),
-              Text(entry.preview.trim(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5, height: 1.4)),
+              Text(
+                MaterialLocalizations.of(context)
+                    .formatMediumDate(entry.page.updatedAt),
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 10,
+                ),
+              ),
             ],
-            const SizedBox(height: 4),
-            Text(MaterialLocalizations.of(context).formatMediumDate(entry.page.updatedAt), style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
-          ]),
+          ),
         ),
       ),
     );
@@ -1013,7 +1306,8 @@ class _NoteCategoryRow extends StatelessWidget {
   String _t(String ar, String en) => isArabic ? ar : en;
 
   String _displayName(NoteCategory value) {
-    if (value.isDefaultJournal && value.name == NoteCategory.defaultJournalName) {
+    if (value.isDefaultJournal &&
+        value.name == NoteCategory.defaultJournalName) {
       return _t('المدونة', 'Journal');
     }
     return value.name;
@@ -1025,8 +1319,11 @@ class _NoteCategoryRow extends StatelessWidget {
     final descriptionText = description?.isNotEmpty == true
         ? description!
         : category.isDefaultJournal
-            ? _t('أفكارك ويومياتك في مكان واحد.', 'Your thoughts and daily entries in one place.')
-            : null;
+        ? _t(
+            'أفكارك ويومياتك في مكان واحد.',
+            'Your thoughts and daily entries in one place.',
+          )
+        : null;
 
     return Material(
       color: Colors.transparent,
@@ -1050,7 +1347,9 @@ class _NoteCategoryRow extends StatelessWidget {
                           _displayName(category),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          textAlign: isArabic ? TextAlign.right : TextAlign.left,
+                          textAlign: isArabic
+                              ? TextAlign.right
+                              : TextAlign.left,
                           style: const TextStyle(
                             color: AppColors.textPrimary,
                             fontSize: 12.5,
@@ -1064,7 +1363,9 @@ class _NoteCategoryRow extends StatelessWidget {
                             descriptionText,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textAlign: isArabic ? TextAlign.right : TextAlign.left,
+                            textAlign: isArabic
+                                ? TextAlign.right
+                                : TextAlign.left,
                             style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 10.5,
