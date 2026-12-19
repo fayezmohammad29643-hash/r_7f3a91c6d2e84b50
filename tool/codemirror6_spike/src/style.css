@@ -1,0 +1,31 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+html,
+body,
+#editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  padding: 8px;
+}
+
+#editor {
+  min-height: 60vh;
+}
+
+.cm-editor {
+  min-height: 60vh;
+  font-size: 16px;
+}
+
+.cm-content {
+  font-family: monospace;
+  line-height: 1.65;
+}

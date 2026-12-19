@@ -72,6 +72,9 @@ dependencies:
   flutter_math_fork: ^0.7.4
   mermaid_flutter: ^0.5.0
 
+  # Isolated CodeMirror 6 WebView spike; not used by production Notes routes.
+  webview_flutter: 4.10.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -79,11 +82,16 @@ dev_dependencies:
   sqflite_common_ffi: ^2.4.7
 
 
+dependency_overrides:
+  # Keep the Android implementation on API 21; 4.10.2+ requires API 24.
+  webview_flutter_android: 4.10.1
+
 flutter:
   uses-material-design: true
 
   # مسارات الأصول المحلية للبيانات الثابتة والصوتيات
   assets:
+    - assets/codemirror6_spike/
     - assets/data/
     - assets/audio/
 
