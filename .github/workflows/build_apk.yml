@@ -10,6 +10,8 @@ on:
   pull_request:
     branches:
       - main
+      - ci/phase-8-validation-20261211
+      - work/phase-1-markdown-editor-foundation-20261212
     paths:
       - 'lib/**'
       - 'test/**'
@@ -24,6 +26,7 @@ on:
     # Keep continuous integration focused on the single active update branch.
     branches:
       - updates
+      - work/phase-1-markdown-editor-foundation-20261212
 
   # Keep manual runs available for ad-hoc builds and verification.
   workflow_dispatch:
@@ -77,6 +80,31 @@ jobs:
           flutter-version: '3.47.5'
           cache: true
           cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+
+      # Release signing is used for every distributable build. Pull requests do not
+      # receive repository secrets, so they retain debug signing for validation only.
+      - name: Prepare persistent Android release keystore
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required repository secret $name is missing."
+              exit 1
+            fi
+          done
+          KEYSTORE_FILE="$RUNNER_TEMP/observant-release.p12"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          keytool -list -keystore "$KEYSTORE_FILE" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "ANDROID_RELEASE_KEYSTORE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "Release keystore decoded and alias verified."
 
       - name: Setup Android Configuration
         shell: bash
@@ -210,6 +238,14 @@ jobs:
               id("dev.flutter.flutter-gradle-plugin")
           }
 
+          val releaseKeystorePath = System.getenv("ANDROID_RELEASE_KEYSTORE")
+          val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+          val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+          val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+          val hasReleaseSigning = listOf(
+              releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
+          ).all { !it.isNullOrBlank() }
+
           android {
               namespace = "com.example.observant"
               compileSdk = 36
@@ -230,9 +266,27 @@ jobs:
                   multiDexEnabled = true
               }
 
+              signingConfigs {
+                  if (hasReleaseSigning) {
+                      create("release") {
+                          storeFile = file(releaseKeystorePath!!)
+                          storeType = "pkcs12"
+                          storePassword = releaseStorePassword
+                          keyAlias = releaseKeyAlias
+                          keyPassword = releaseKeyPassword
+                      }
+                  }
+              }
+
               buildTypes {
                   release {
-                      signingConfig = signingConfigs.getByName("debug")
+                      // PR validation has no access to repository secrets; distributable
+                      // builds must always use the persistent release key.
+                      signingConfig = if (hasReleaseSigning) {
+                          signingConfigs.getByName("release")
+                      } else {
+                          signingConfigs.getByName("debug")
+                      }
                       isMinifyEnabled = false
                       isShrinkResources = false
                   }
@@ -390,6 +444,10 @@ jobs:
       # أعد محاولة البناء بتأخير تصاعدي فقط عند أخطاء الشبكة المؤقتة؛ أما أخطاء Dart/Gradle الحقيقية فتفشل مباشرة.
       - name: Build 32-bit ARM APK (retry transient Maven errors)
         shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -uo pipefail
           max_attempts=4
@@ -399,7 +457,7 @@ jobs:
             echo "Building release APK (attempt ${attempt}/${max_attempts})..."
 
             set +e
-            flutter build apk --release --target-platform android-arm 2>&1 | tee "$log_file"
+            flutter build apk --release --target-platform android-arm --build-number "$GITHUB_RUN_NUMBER" 2>&1 | tee "$log_file"
             build_status=${PIPESTATUS[0]}
             set -e
 
@@ -426,6 +484,51 @@ jobs:
             sleep "$delay"
           done
 
+      # Build a Profile variant on the active Markdown editor branch so the
+      # owner can collect real-device Flutter frame traces before virtualization.
+      - name: Build 32-bit ARM Profile APK for Phase 5 device baseline
+        if: success() && github.ref_name == 'work/phase-1-markdown-editor-foundation-20261212'
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build apk --profile --target-platform android-arm --build-number "$GITHUB_RUN_NUMBER"
+          test -s build/app/outputs/flutter-apk/app-profile.apk
+
+      - name: Verify release APK signature and certificate
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" || ! -x "$APKSIGNER" ]]; then
+            echo "::error::Android SDK build-tools apksigner was not found under $SDK_ROOT/build-tools."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/apk-signature.txt" 2>&1
+          actual_cert="$(grep -iEo 'certificate SHA-256 digest:[[:space:]]*[[:xdigit:]:]+' "$RUNNER_TEMP/apk-signature.txt" | head -n 1 | sed -E 's/.*:[[:space:]]*//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          expected_cert="$(keytool -exportcert -keystore "$ANDROID_RELEASE_KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          echo "APK signer certificate SHA-256: ${actual_cert:-<missing>}"
+          echo "Configured keystore certificate SHA-256: ${expected_cert:-<missing>}"
+          if [[ -z "$actual_cert" || "$actual_cert" != "$expected_cert" ]]; then
+            echo "::error::Release APK signer does not match the configured persistent release certificate."
+            exit 1
+          fi
+          apk_sha256="$(sha256sum "$APK" | awk '{print $1}')"
+          {
+            echo "## Signed Android release candidate"
+            echo "- APK SHA-256: $apk_sha256"
+            echo "- Signing certificate SHA-256: $actual_cert"
+            echo "- Build variant: release / android-arm"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "APK signature and persistent certificate fingerprint verified."
+
       # تجهيز ملف الـ APK
       - name: Prepare APK File
         run: |
@@ -437,7 +540,7 @@ jobs:
       # -----------------------------------------------------------------------
       - name: Send APK to Telegram
         # Pull-request verification must never distribute a release build.
-        if: success() && github.event_name != 'pull_request'
+        if: success() && github.event_name != 'pull_request' && github.ref_name != 'work/phase-1-markdown-editor-foundation-20261212'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -459,6 +562,15 @@ jobs:
       # -----------------------------------------------------------------------
       # 2. رفع الـ Artifact بعد التليجرام مع الحماية التامة ضد أي توقف
       # -----------------------------------------------------------------------
+      - name: Upload Profile APK Artifact for Phase 5 device baseline
+        if: success() && github.ref_name == 'work/phase-1-markdown-editor-foundation-20261212'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Observant-Profile-32bit
+          path: build/app/outputs/flutter-apk/app-profile.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload APK Artifact to GitHub
         continue-on-error: true
         if: success()
@@ -467,4 +579,4 @@ jobs:
           name: Observant-Release-32bit
           path: build/app/outputs/flutter-apk/Observant-Release-32bit.apk
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 7

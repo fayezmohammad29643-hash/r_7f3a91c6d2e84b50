@@ -1620,8 +1620,21 @@ class NotesRepository {
     String title, {
     String? excludePageId,
   }) async {
+    final matches = await findPagesByExactTitle(
+      title,
+      excludePageId: excludePageId,
+    );
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  /// Returns at most two exact active title/alias matches so callers can
+  /// distinguish a missing wiki target from an ambiguous one.
+  Future<List<NotePage>> findPagesByExactTitle(
+    String title, {
+    String? excludePageId,
+  }) async {
     final normalized = title.trim();
-    if (normalized.isEmpty) return null;
+    if (normalized.isEmpty) return const [];
     final db = await _database;
     final rows = await db.rawQuery(
       '''
@@ -1639,8 +1652,9 @@ class NotesRepository {
           ? [normalized, normalized]
           : [normalized, normalized, excludePageId],
     );
-    if (rows.length != 1) return null;
-    return NotePage.fromMap(rows.single);
+    return rows
+        .map((row) => NotePage.fromMap(Map<String, Object?>.from(row)))
+        .toList(growable: false);
   }
 
   /// Returns active notes that contain an Obsidian wiki-link to [pageId].

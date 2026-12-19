@@ -8,7 +8,7 @@ class NoteMarkdownSafety {
     RegExp(r'\b(?:src|url)\s*[:=(]', caseSensitive: false),
     RegExp(r'\b!include\b', caseSensitive: false),
     RegExp(r'%%\s*\{', caseSensitive: false),
-    RegExp(r'<|>|&lt;|&gt;', caseSensitive: false),
+    RegExp(r'<\s*/?[A-Za-z][^>]*>|&lt;|&gt;', caseSensitive: false),
   ];
 
   /// Only local, non-interactive diagram syntax is previewed. Unsafe or

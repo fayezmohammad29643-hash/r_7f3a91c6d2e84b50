@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -18,12 +20,18 @@ import '../data/notes_repository.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../markdown/note_markdown_engine.dart';
 import '../markdown/note_markdown_renderer.dart';
+import '../markdown/interactive/links/note_markdown_link_resolver.dart';
+import '../markdown/editor/note_markdown_document_controller.dart';
 import '../models/note_attachment.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
 import '../models/note_revision.dart';
+import '../models/note_link.dart';
 import '../models/note_template.dart';
 import '../services/note_log_service.dart';
+import '../services/note_markdown_performance_recorder.dart';
+import '../services/note_link_navigation.dart';
+import '../services/note_link_reference_codec.dart';
 import '../widgets/note_markdown_live_editor.dart';
 import '../utils/note_text_direction.dart';
 
@@ -99,27 +107,23 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   final _picker = ImagePicker();
 
   late final NotesRepository _repository;
+  late final NoteMarkdownLinkResolver _linkResolver;
   late final NoteFileStore _fileStore;
   late final NoteAttachmentResolver _attachmentResolver;
   final Map<String, Future<NoteAttachmentResolution>>
   _attachmentResolutionFutures = {};
-  late final TextEditingController _body;
+  late final NoteMarkdownDocumentController _document;
   late final TextEditingController _title;
   late final TextEditingController _summary;
-  final _bodyUndo = UndoHistoryController();
   final _titleUndo = UndoHistoryController();
+  final _performanceRecorder = NoteMarkdownPerformanceRecorder();
+  final GlobalKey _performanceRenderRootKey = GlobalKey(
+    debugLabel: 'note-markdown-performance-root',
+  );
   final _bodyFocus = FocusNode();
   final Map<String, NoteAttachment> _pendingAttachments = {};
   late final NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>
   _autosave;
-  bool _suppressEditorChanges = false;
-  bool _applyingMarkdownHistory = false;
-  TextEditingValue _lastBodyValue = TextEditingValue.empty;
-  // Bounded, transient editing history supports Undo/Redo without persisting
-  // a second current-body representation alongside note_pages.content_md.
-  final List<TextEditingValue> _markdownUndoStack = <TextEditingValue>[];
-  final List<TextEditingValue> _markdownRedoStack = <TextEditingValue>[];
-  static const int _maximumMarkdownHistory = 100;
   String? _pageId;
   int _contentVersion = 1;
   String _savedBody = '';
@@ -134,8 +138,17 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   String? _loadError;
   String? _saveError;
 
+  TextEditingValue get _bodyValue {
+    final state = _document.state;
+    return TextEditingValue(
+      text: state.source,
+      selection: state.selection,
+      composing: state.composingRange,
+    );
+  }
+
   bool get _dirty =>
-      _body.text != _savedBody ||
+      _document.state.source != _savedBody ||
       _title.text.trim() != _savedTitle ||
       _summary.text.trim() != _savedSummary ||
       _pendingAttachments.isNotEmpty;
@@ -148,12 +161,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   void initState() {
     super.initState();
     _repository = widget.repository ?? NotesRepository();
+    _linkResolver = NoteMarkdownLinkResolver(repository: _repository);
     _fileStore = widget.fileStore ?? NoteFileStore();
     _attachmentResolver = NoteAttachmentResolver(
       repository: _repository,
       fileStore: _fileStore,
     );
-    _body = TextEditingController();
+    _document = NoteMarkdownDocumentController(source: '');
     _title = TextEditingController();
     _summary = TextEditingController();
     _autosave = NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>(
@@ -164,7 +178,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         if (mounted) setState(() => _saveError = error.toString());
       },
     );
-    _body.addListener(_bodyChanged);
     _title.addListener(_metadataChanged);
     _summary.addListener(_metadataChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -184,9 +197,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _savedBody = page?.contentMd ?? '';
       _savedTitle = page?.title ?? '';
       _savedSummary = page?.summary ?? '';
-      _body.value = TextEditingValue(
-        text: _savedBody,
-        selection: TextSelection.collapsed(offset: _savedBody.length),
+      final initialSelection = TextSelection.collapsed(
+        offset: _savedBody.length,
+      );
+      _document.reset(
+        _savedBody,
+        selection: initialSelection,
+        markAsSaved: true,
       );
       final requestedAnchor = widget.initialAnchorId?.trim() ?? '';
       if (requestedAnchor.isNotEmpty) {
@@ -198,16 +215,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             final offset = reference.range.end
                 .clamp(0, _savedBody.length)
                 .toInt();
-            _body.value = _body.value.copyWith(
-              selection: TextSelection.collapsed(offset: offset),
-            );
+            _document.updateSelection(TextSelection.collapsed(offset: offset));
             break;
           }
         }
       }
-      _lastBodyValue = _body.value;
-      _markdownUndoStack.clear();
-      _markdownRedoStack.clear();
       _title.text = _savedTitle;
       _summary.text = _savedSummary;
       if (!mounted) return;
@@ -231,7 +243,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   _MarkdownEditorSaveSnapshot _captureSaveSnapshot() =>
       _MarkdownEditorSaveSnapshot(
-        contentMd: _body.text,
+        contentMd: _document.state.source,
         title: _title.text.trim(),
         summary: _summary.text.trim(),
         attachments: List<NoteAttachment>.unmodifiable(
@@ -239,24 +251,175 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         ),
       );
 
-  void _bodyChanged() {
-    final currentValue = _body.value;
-    if (!_applyingMarkdownHistory && currentValue.text != _lastBodyValue.text) {
-      _markdownUndoStack.add(_lastBodyValue);
-      if (_markdownUndoStack.length > _maximumMarkdownHistory) {
-        _markdownUndoStack.removeAt(0);
-      }
-      _markdownRedoStack.clear();
+  void _applyBodyValue(
+    TextEditingValue value, {
+    NoteEditOrigin origin = NoteEditOrigin.programmatic,
+  }) {
+    final previous = _document.state;
+    final updateTimer = _performanceRecorder.isRecording
+        ? (Stopwatch()..start())
+        : null;
+    final next = _document.applyTextEditingValue(value, origin: origin);
+    updateTimer?.stop();
+    if (updateTimer != null && previous.source != next.source) {
+      _performanceRecorder.recordDocumentUpdate(
+        durationMicros: updateTimer.elapsedMicroseconds,
+        origin: origin.name,
+        lightweightEditorMetrics: <String, Object?>{
+          'source_utf16_units': next.source.length,
+          'document_revision': next.revision,
+        },
+      );
     }
-    _lastBodyValue = currentValue;
+    if (!_ready || !mounted) return;
 
-    if (!_ready || !mounted || _suppressEditorChanges) return;
-    setState(() => _saveError = null);
-    _scheduleSave();
+    if (previous.source != next.source) {
+      if (_saveError != null) setState(() => _saveError = null);
+      _scheduleSave();
+    }
+  }
+
+  Map<String, Object?> _documentPerformanceMetrics() {
+    final state = _document.state;
+    final counts = <String, int>{};
+
+    void visit(NoteMarkdownNode node) {
+      counts.update(node.type.name, (count) => count + 1, ifAbsent: () => 1);
+      for (final child in node.children) {
+        visit(child);
+      }
+    }
+
+    for (final block in state.document.blocks) {
+      visit(block);
+    }
+
+    int count(String type) => counts[type] ?? 0;
+
+    return <String, Object?>{
+      'source_utf16_units': state.source.length,
+      'top_level_blocks': state.document.blocks.length,
+      'ast_node_count': counts.values.fold<int>(0, (sum, value) => sum + value),
+      'table_nodes': count('table'),
+      'callout_nodes': count('callout'),
+      'math_block_nodes': count('mathBlock'),
+      'inline_math_nodes': count('inlineMath'),
+      'mermaid_nodes': count('mermaidBlock'),
+      'code_block_nodes': count('codeBlock'),
+      'reference_count': state.document.references.length,
+      'parse_diagnostic_count': state.document.diagnostics.length,
+      'document_revision': state.revision,
+    };
+  }
+
+  Map<String, Object?> _renderTreePerformanceMetrics() {
+    final root = _performanceRenderRootKey.currentContext?.findRenderObject();
+    if (root == null) {
+      return const <String, Object?>{'render_tree_available': false};
+    }
+
+    var renderObjectCount = 0;
+    var renderEditableCount = 0;
+    var renderParagraphCount = 0;
+    var renderFlexCount = 0;
+
+    void visit(RenderObject child) {
+      renderObjectCount++;
+      if (child is RenderEditable) renderEditableCount++;
+      if (child is RenderParagraph) renderParagraphCount++;
+      if (child is RenderFlex) renderFlexCount++;
+      child.visitChildren(visit);
+    }
+
+    visit(root);
+    return <String, Object?>{
+      'render_tree_available': true,
+      'render_object_count': renderObjectCount,
+      'render_editable_count': renderEditableCount,
+      'render_paragraph_count': renderParagraphCount,
+      'render_flex_count': renderFlexCount,
+    };
+  }
+
+  Map<String, Object?> _currentPerformanceSnapshot() => <String, Object?>{
+    ..._documentPerformanceMetrics(),
+    ..._renderTreePerformanceMetrics(),
+  };
+
+  void _startPerformanceCapture() {
+    if (_performanceRecorder.isRecording || !_ready || _loading) return;
+    final media = MediaQuery.of(context);
+    final buildMode = kProfileMode
+        ? 'profile'
+        : kReleaseMode
+        ? 'release'
+        : 'debug';
+
+    _performanceRecorder.start(
+      environment: <String, Object?>{
+        'platform': Platform.operatingSystem,
+        'os_version': Platform.operatingSystemVersion,
+        'build_mode': buildMode,
+        'logical_width': media.size.width.round(),
+        'logical_height': media.size.height.round(),
+        'device_pixel_ratio': media.devicePixelRatio,
+        'locale': Localizations.localeOf(context).toLanguageTag(),
+      },
+      initialEditorMetrics: _currentPerformanceSnapshot(),
+    );
+    setState(() {});
+    _message(
+      _rtl
+          ? 'بدأ تسجيل الأداء. مرّر المستند وجرّب الكتابة، ثم اضغط زر الإيقاف لتصدير التقرير.'
+          : 'Performance capture started. Scroll and edit, then stop to export the report.',
+    );
+  }
+
+  Future<void> _stopAndSharePerformanceCapture() async {
+    if (!_performanceRecorder.isRecording) return;
+    final export = _performanceRecorder.stopAndExport(
+      finalEditorMetrics: _currentPerformanceSnapshot(),
+    );
+    if (mounted) setState(() {});
+    try {
+      final file = await export;
+      if (!mounted) return;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: _rtl
+            ? 'تقرير قياس أداء محرر Markdown'
+            : 'Markdown editor performance report',
+      );
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'markdown_performance_capture',
+        event: 'performance_report_export_failed',
+        error: error,
+        stackTrace: stackTrace,
+        level: 'error',
+      );
+      if (mounted) {
+        _message(
+          _rtl
+              ? 'تعذر تصدير تقرير الأداء.'
+              : 'Could not export the performance report.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _togglePerformanceCapture() async {
+    if (_performanceRecorder.isRecording) {
+      await _stopAndSharePerformanceCapture();
+    } else {
+      _startPerformanceCapture();
+    }
   }
 
   void _metadataChanged() {
-    if (!_ready || !mounted || _suppressEditorChanges) return;
+    if (!_ready || !mounted) return;
     setState(() => _saveError = null);
     _scheduleSave();
   }
@@ -316,7 +479,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       // Clean only orphan candidates captured by this save generation.
       // Also inspect the live controller: a newer edit may have reinserted the
       // attachment while this older snapshot was being persisted.
-      final liveBody = _body.text;
+      final liveBody = _document.state.source;
       for (final item in snapshot.attachments) {
         final marker = 'observant-attachment://' + item.id;
         if (!body.contains(marker) &&
@@ -346,6 +509,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           }
         }
         _didSave = true;
+      }
+      if (_document.state.source == _savedBody) {
+        _document.markSaved();
       }
     } catch (error) {
       if (mounted) setState(() => _saveError = error.toString());
@@ -398,58 +564,38 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _performanceRecorder.cancel();
     _autosave.dispose();
-    _body
-      ..removeListener(_bodyChanged)
-      ..dispose();
+    _document.dispose();
     _title
       ..removeListener(_metadataChanged)
       ..dispose();
     _summary
       ..removeListener(_metadataChanged)
       ..dispose();
-    _bodyUndo.dispose();
     _titleUndo.dispose();
     _bodyFocus.dispose();
     super.dispose();
   }
 
   void _undoMarkdown() {
-    if (_markdownUndoStack.isEmpty) return;
-    _markdownRedoStack.add(_body.value);
-    final previous = _markdownUndoStack.removeLast();
-    _applyMarkdownHistory(previous);
+    if (!_document.undo()) return;
+    _syncBodyFromDocument();
   }
 
   void _redoMarkdown() {
-    if (_markdownRedoStack.isEmpty) return;
-    _markdownUndoStack.add(_body.value);
-    final next = _markdownRedoStack.removeLast();
-    _applyMarkdownHistory(next);
+    if (!_document.redo()) return;
+    _syncBodyFromDocument();
   }
 
-  void _applyMarkdownHistory(TextEditingValue value) {
-    final textLength = value.text.length;
-    final selection = value.selection.isValid
-        ? TextSelection(
-            baseOffset: value.selection.baseOffset.clamp(0, textLength).toInt(),
-            extentOffset: value.selection.extentOffset
-                .clamp(0, textLength)
-                .toInt(),
-          )
-        : TextSelection.collapsed(offset: textLength);
-
-    _applyingMarkdownHistory = true;
-    _body.value = value.copyWith(
-      selection: selection,
-      composing: TextRange.empty,
-    );
-    _applyingMarkdownHistory = false;
-    _lastBodyValue = _body.value;
+  void _syncBodyFromDocument() {
+    if (!mounted) return;
+    if (_saveError != null) setState(() => _saveError = null);
+    _scheduleSave();
   }
 
   void _wrapSelection(String prefix, String suffix, {String placeholder = ''}) {
-    final value = _body.value;
+    final value = _bodyValue;
     final text = value.text;
     final selection = value.selection.isValid
         ? value.selection
@@ -460,50 +606,59 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final inner = selected.isEmpty ? placeholder : selected;
     final insertion = prefix + inner + suffix;
     final next = text.replaceRange(start, end, insertion);
-    _body.value = TextEditingValue(
-      text: next,
-      selection: selected.isEmpty
-          ? TextSelection(
-              baseOffset: start + prefix.length,
-              extentOffset: start + prefix.length + placeholder.length,
-            )
-          : TextSelection.collapsed(offset: start + insertion.length),
+    _applyBodyValue(
+      TextEditingValue(
+        text: next,
+        selection: selected.isEmpty
+            ? TextSelection(
+                baseOffset: start + prefix.length,
+                extentOffset: start + prefix.length + placeholder.length,
+              )
+            : TextSelection.collapsed(offset: start + insertion.length),
+      ),
+      origin: NoteEditOrigin.formatting,
     );
     _bodyFocus.requestFocus();
   }
 
   void _prefixLine(String prefix) {
-    final text = _body.text;
-    final selection = _body.selection.isValid
-        ? _body.selection
+    final text = _document.state.source;
+    final selection = _document.state.selection.isValid
+        ? _document.state.selection
         : TextSelection.collapsed(offset: text.length);
     final cursor = selection.extentOffset.clamp(0, text.length).toInt();
     final lineStart = cursor == 0 ? 0 : text.lastIndexOf('\n', cursor - 1) + 1;
-    _body.value = TextEditingValue(
-      text: text.replaceRange(lineStart, lineStart, prefix),
-      selection: TextSelection.collapsed(offset: cursor + prefix.length),
+    _applyBodyValue(
+      TextEditingValue(
+        text: text.replaceRange(lineStart, lineStart, prefix),
+        selection: TextSelection.collapsed(offset: cursor + prefix.length),
+      ),
+      origin: NoteEditOrigin.formatting,
     );
     _bodyFocus.requestFocus();
   }
 
   void _insertAtCursor(String value) {
-    final text = _body.text;
-    final selection = _body.selection.isValid
-        ? _body.selection
+    final text = _document.state.source;
+    final selection = _document.state.selection.isValid
+        ? _document.state.selection
         : TextSelection.collapsed(offset: text.length);
     final start = selection.start.clamp(0, text.length).toInt();
     final end = selection.end.clamp(start, text.length).toInt();
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, value),
-      selection: TextSelection.collapsed(offset: start + value.length),
+    _applyBodyValue(
+      TextEditingValue(
+        text: text.replaceRange(start, end, value),
+        selection: TextSelection.collapsed(offset: start + value.length),
+      ),
+      origin: NoteEditOrigin.interactive,
     );
     _bodyFocus.requestFocus();
   }
 
   void _insertLink() {
-    final text = _body.text;
-    final selection = _body.selection.isValid
-        ? _body.selection
+    final text = _document.state.source;
+    final selection = _document.state.selection.isValid
+        ? _document.state.selection
         : TextSelection.collapsed(offset: text.length);
     final start = selection.start.clamp(0, text.length).toInt();
     final end = selection.end.clamp(start, text.length).toInt();
@@ -513,20 +668,23 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     const destination = 'https://example.com';
     final prefix = '[' + label + '](';
     final whole = prefix + destination + ')';
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, whole),
-      selection: TextSelection(
-        baseOffset: start + prefix.length,
-        extentOffset: start + prefix.length + destination.length,
+    _applyBodyValue(
+      TextEditingValue(
+        text: text.replaceRange(start, end, whole),
+        selection: TextSelection(
+          baseOffset: start + prefix.length,
+          extentOffset: start + prefix.length + destination.length,
+        ),
       ),
+      origin: NoteEditOrigin.formatting,
     );
     _bodyFocus.requestFocus();
   }
 
   void _insertBlock(String markdown) {
-    final text = _body.text;
-    final offset = _body.selection.isValid
-        ? _body.selection.start.clamp(0, text.length).toInt()
+    final text = _document.state.source;
+    final offset = _document.state.selection.isValid
+        ? _document.state.selection.start.clamp(0, text.length).toInt()
         : text.length;
     final spacing = offset > 0 && text[offset - 1] != '\n' ? '\n\n' : '';
     _insertAtCursor(spacing + markdown + '\n\n');
@@ -539,10 +697,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
     if (result == null || result.find.isEmpty) return;
 
-    final updated = _body.text.replaceAll(result.find, result.replace);
-    _body.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: updated.length),
+    final updated = _document.state.source.replaceAll(
+      result.find,
+      result.replace,
+    );
+    _applyBodyValue(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: updated.length),
+      ),
+      origin: NoteEditOrigin.interactive,
     );
   }
 
@@ -629,11 +793,14 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       categoryId: widget.category.id,
       title: _title.text.trim(),
       summary: summaryText.isEmpty ? null : summaryText,
-      contentMd: _body.text,
+      contentMd: _document.state.source,
     );
     _pageId = page.id;
     _contentVersion = page.contentVersion;
     _savedBody = page.contentMd;
+    if (_document.state.source == page.contentMd) {
+      _document.markSaved();
+    }
     _savedTitle = page.title;
     _savedSummary = page.summary ?? '';
     _didSave = true;
@@ -988,15 +1155,134 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
   }
 
+  Future<void> _openMarkdownReference(NoteMarkdownReference reference) async {
+    if (reference.type == NoteMarkdownReferenceType.attachment ||
+        reference.type == NoteMarkdownReferenceType.tag) {
+      return;
+    }
+    final document = _document.state.document;
+    final target = await _linkResolver.resolve(
+      reference,
+      currentDocument: document,
+      currentNoteId: _pageId,
+    );
+    if (!mounted) return;
+
+    if (target.kind == NoteMarkdownLinkTargetKind.heading ||
+        target.kind == NoteMarkdownLinkTargetKind.blockAnchor) {
+      int? sourceOffset;
+      if (target.kind == NoteMarkdownLinkTargetKind.blockAnchor) {
+        for (final item in document.references) {
+          if (item.type == NoteMarkdownReferenceType.anchor &&
+              item.uri.isEmpty &&
+              item.targetId == target.anchorId) {
+            sourceOffset = item.range.end;
+            break;
+          }
+        }
+      } else {
+        final occurrences = <String, int>{};
+        void findHeading(List<NoteMarkdownNode> nodes) {
+          for (final node in nodes) {
+            if (node.type == NoteMarkdownNodeType.heading) {
+              final base = NoteMarkdownLinkResolver.headingSlug(
+                _markdownPlainText(node),
+              );
+              final occurrence = occurrences.update(
+                base,
+                (value) => value + 1,
+                ifAbsent: () => 0,
+              );
+              final slug = occurrence == 0 ? base : '$base-$occurrence';
+              if (sourceOffset == null && slug == target.anchorId) {
+                sourceOffset = node.range.start;
+                return;
+              }
+            }
+            findHeading(node.children);
+          }
+        }
+
+        findHeading(document.blocks);
+      }
+      if (sourceOffset != null) {
+        _document.updateSelection(
+          TextSelection.collapsed(
+            offset: sourceOffset!.clamp(0, document.source.length).toInt(),
+          ),
+        );
+        _bodyFocus.requestFocus();
+        return;
+      }
+    }
+
+    final targetType = switch (target.kind) {
+      NoteMarkdownLinkTargetKind.external => 'external_link',
+      NoteMarkdownLinkTargetKind.note ||
+      NoteMarkdownLinkTargetKind.wikiNote => 'obsidian_page',
+      NoteMarkdownLinkTargetKind.quranAyah => NoteLinkReferenceCodec.quranAyah,
+      NoteMarkdownLinkTargetKind.dhikr => NoteLinkReferenceCodec.dhikr,
+      NoteMarkdownLinkTargetKind.scheduleTask =>
+        NoteLinkReferenceCodec.scheduleTask,
+      NoteMarkdownLinkTargetKind.reserved => 'project',
+      NoteMarkdownLinkTargetKind.attachment => 'attachment',
+      _ => 'invalid',
+    };
+    final status = switch (target.status) {
+      NoteMarkdownLinkResolutionStatus.resolved => null,
+      NoteMarkdownLinkResolutionStatus.ambiguous => 'ambiguous',
+      NoteMarkdownLinkResolutionStatus.inert => 'inert',
+      NoteMarkdownLinkResolutionStatus.unresolved ||
+      NoteMarkdownLinkResolutionStatus.invalid => 'broken',
+    };
+    final metadata = <String, dynamic>{
+      if (status != null) 'status': status,
+      if (target.uri != null) 'uri': target.uri.toString(),
+      if (target.title != null) 'label': target.title,
+      if (target.anchorId != null) 'anchor_id': target.anchorId,
+    };
+    final link = NoteLink(
+      id: 'markdown:${_pageId ?? 'unsaved'}:${reference.range.start}',
+      pageId: _pageId ?? '',
+      targetType: targetType,
+      targetId: target.pageId ?? target.targetId ?? reference.targetId,
+      metadata: metadata,
+      createdAt: DateTime.now(),
+    );
+    await NoteLinkNavigation.open(context, link, isArabic: _rtl);
+  }
+
+  String _markdownPlainText(NoteMarkdownNode node) {
+    if (node.type == NoteMarkdownNodeType.text ||
+        node.type == NoteMarkdownNodeType.inlineCode) {
+      return node.text;
+    }
+    return node.children.map(_markdownPlainText).join();
+  }
+
   Widget _bodyView() {
-    return NoteMarkdownLiveEditor(
-      source: _body.text,
-      selection: _body.selection,
-      focusNode: _bodyFocus,
-      undoController: _bodyUndo,
-      inputFormatters: const [MarkdownAutoIndentFormatter()],
-      onChanged: (value) => _body.value = value,
-      attachmentBuilder: _attachmentPlaceholder,
+    return ListenableBuilder(
+      listenable: _document,
+      builder: (context, _) => NoteMarkdownLiveEditor(
+        source: _document.state.source,
+        document: _document.state.document,
+        decorations: _document.state.decorations,
+        selection: _document.state.selection,
+        composingRange: _document.state.composingRange,
+        focusNode: _bodyFocus,
+        onUndo: _undoMarkdown,
+        onRedo: _redoMarkdown,
+        inputFormatters: const [MarkdownAutoIndentFormatter()],
+        onChanged: (value) =>
+            _applyBodyValue(value, origin: NoteEditOrigin.typing),
+        attachmentBuilder: _attachmentPlaceholder,
+        documentController: _document,
+        onDocumentChanged: _syncBodyFromDocument,
+        onOpenReference: _openMarkdownReference,
+        openLinkSemanticsLabel: _rtl
+            ? 'فتح رابط Markdown'
+            : 'Open Markdown link',
+      ),
     );
   }
 
@@ -1208,7 +1494,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         name: name,
         title: _title.text.trim(),
         summary: _summary.text.trim().isEmpty ? null : _summary.text.trim(),
-        contentMd: _body.text,
+        contentMd: _document.state.source,
       );
       if (mounted) {
         _message(_rtl ? 'تم حفظ القالب.' : 'Template saved.');
@@ -1365,15 +1651,21 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _removeAttachmentReference(NoteMarkdownReference reference) {
-    final start = reference.range.start.clamp(0, _body.text.length).toInt();
-    final end = reference.range.end.clamp(start, _body.text.length).toInt();
+    final start = reference.range.start
+        .clamp(0, _document.state.source.length)
+        .toInt();
+    final end = reference.range.end
+        .clamp(start, _document.state.source.length)
+        .toInt();
     if (end <= start) return;
-    final updated = _body.text.replaceRange(start, end, '');
-    _body.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: start),
+    final updated = _document.state.source.replaceRange(start, end, '');
+    _applyBodyValue(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: start),
+      ),
+      origin: NoteEditOrigin.interactive,
     );
-    _scheduleSave();
     _message(
       _rtl ? 'أزيل مرجع المرفق؛ ستحتفظ به المراجعات التي ما زالت تستخدمه.' : 'Attachment reference removed; retained revisions keep their files.',
     );
@@ -1534,21 +1826,22 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       );
       final restored = await _repository.getPageById(pageId);
       if (!mounted || restored == null) return;
-      _suppressEditorChanges = true;
       _contentVersion = restored.contentVersion;
       _savedBody = restored.contentMd;
-      _body.value = TextEditingValue(
-        text: restored.contentMd,
-        selection: TextSelection.collapsed(offset: restored.contentMd.length),
+      final restoredSelection = TextSelection.collapsed(
+        offset: restored.contentMd.length,
       );
-      _suppressEditorChanges = false;
+      _document.reset(
+        restored.contentMd,
+        selection: restoredSelection,
+        markAsSaved: true,
+      );
       setState(() {
         _didSave = true;
         _saveError = null;
       });
       _message(_rtl ? 'تمت استعادة المراجعة.' : 'Revision restored.');
     } catch (error) {
-      _suppressEditorChanges = false;
       if (mounted) _message(error.toString());
     }
   }
@@ -1599,6 +1892,22 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             ),
           ),
           actions: [
+            IconButton(
+              tooltip: _performanceRecorder.isRecording
+                  ? (_rtl
+                        ? 'إيقاف وتصدير قياس الأداء'
+                        : 'Stop and export performance capture')
+                  : (_rtl ? 'بدء قياس الأداء' : 'Start performance capture'),
+              onPressed: !_ready || _loading ? null : _togglePerformanceCapture,
+              color: _performanceRecorder.isRecording
+                  ? Theme.of(context).colorScheme.error
+                  : null,
+              icon: Icon(
+                _performanceRecorder.isRecording
+                    ? Icons.stop_circle_outlined
+                    : Icons.fiber_manual_record,
+              ),
+            ),
             PopupMenuButton<String>(
               tooltip: _rtl ? 'خيارات الملاحظة' : 'Note options',
               onSelected: _handleEditorMenuAction,
@@ -1678,30 +1987,33 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                   ),
                 ),
               )
-            : Column(
-                children: [
-                  Expanded(child: _bodyView()),
-                  if (!_saving && !_dirty && _saveError == null)
-                    const SizedBox.shrink(
-                      key: ValueKey<String>('note-markdown-autosave-idle'),
-                    ),
-                ],
-              ),
-        // Formatting controls are an input accessory, not a permanent
-        // footer. Scaffold moves this bar above the IME while it is visible;
-        // when the keyboard closes the toolbar disappears completely.
-        bottomNavigationBar: keyboardVisible && !_loading && _loadError == null
-            ? SafeArea(
-                top: false,
-                child: SizedBox(
-                  height: 48,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(children: _toolbar()),
-                  ),
+            : KeyedSubtree(
+                key: _performanceRenderRootKey,
+                child: Column(
+                  key: const ValueKey<String>('note-markdown-editor-body'),
+                  children: [
+                    Expanded(child: _bodyView()),
+                    if (!_saving && !_dirty && _saveError == null)
+                      const SizedBox.shrink(
+                        key: ValueKey<String>('note-markdown-autosave-idle'),
+                      ),
+                    if (keyboardVisible)
+                      SafeArea(
+                        top: false,
+                        child: SizedBox(
+                          key: const ValueKey<String>(
+                            'note-markdown-formatting-toolbar',
+                          ),
+                          height: 48,
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(children: _toolbar()),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              )
-            : null,
+              ),
       ),
     );
   }

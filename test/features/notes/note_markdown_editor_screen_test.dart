@@ -11,14 +11,9 @@ import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/models/note_revision.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
-
-bool _containsRenderedMarkdownText(WidgetTester tester, String value) {
-  return tester
-      .widgetList<RichText>(find.byType(RichText))
-      .any((widget) => widget.text.toPlainText().contains(value));
-}
 
 void main() {
   group('NoteMarkdownEditorScreen', () {
@@ -99,20 +94,142 @@ void main() {
       final field = tester.widget<TextField>(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
       );
-      // The explicit anchor is a source-only marker and stays hidden in
-      // reading view. Its original global caret location is represented by an
-      // empty editable line after the last rendered block.
-      expect(field.controller!.text, isEmpty);
-      expect(field.controller!.selection.baseOffset, 0);
-      expect(find.byType(RichText), findsWidgets);
+      // The unified surface keeps the complete canonical source editable.
+      expect(field.controller!.text, page.contentMd);
+      expect(
+        field.controller!.selection.extentOffset,
+        page.contentMd.indexOf('^target-section') + '^target-section'.length,
+      );
       expect(repository.savedBodies, isEmpty);
     });
+
+    testWidgets(
+      'edits a callout through its UI and autosaves the source across reopen',
+      (tester) async {
+        const original =
+            'Before\n\n> [!NOTE] Original\n> Existing body\n\nAfter';
+        const expected =
+            'Before\n\n> [!NOTE] Original\n'
+            '> Saved **callout** content\n\nAfter';
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-interactive-callout-persistence',
+          categoryId: category.id,
+          title: 'Interactive callout persistence',
+          contentMd: original,
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+
+        await openEditor(tester, page: page);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('callout-edit-menu')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit content'));
+        await tester.pumpAndSettle();
+        final calloutContentField = find.byKey(
+          const ValueKey<String>('callout-content-field'),
+        );
+        await tester.enterText(
+          calloutContentField,
+          'Saved **callout** content',
+        );
+        expect(
+          tester.widget<TextField>(calloutContentField).controller!.text,
+          'Saved **callout** content',
+        );
+        await tester.tap(find.byKey(const ValueKey<String>('callout-save')));
+        await tester.pumpAndSettle();
+        final dynamic liveEditorController = tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('note-markdown-content-field')),
+            )
+            .controller;
+        expect(liveEditorController.projection.source, expected);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == expected) break;
+        }
+
+        expect(repository.page?.contentMd, expected);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await openEditor(tester, page: repository.page);
+
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        );
+        expect(field.controller?.text, contains('Saved callout content'));
+        expect(field.controller?.text, isNot(contains('**')));
+        expect(repository.page?.contentMd, expected);
+      },
+    );
+
+    testWidgets(
+      'code block body autosaves exact Markdown and survives editor reopen',
+      (tester) async {
+        const original = 'Before\n\n~~~dart\nprint(1);\n~~~\n\nAfter';
+        const expected = 'Before\n\n~~~dart\nprint(2);\n~~~\n\nAfter';
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-code-block-persistence',
+          categoryId: category.id,
+          title: 'Code block persistence',
+          contentMd: original,
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+
+        await openEditor(tester, page: page);
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        await tester.tap(find.byKey(const ValueKey<String>('edit-code-block')));
+        await tester.pumpAndSettle();
+
+        final editingController = tester
+            .widget<TextField>(fieldFinder)
+            .controller!;
+        final bodyStart = editingController.text.indexOf('print(1);');
+        final bodyEnd = bodyStart + 'print(1);\n'.length;
+        final updatedText = editingController.text.replaceRange(
+          bodyStart,
+          bodyEnd,
+          'print(2);\n',
+        );
+        editingController.value = TextEditingValue(
+          text: updatedText,
+          selection: TextSelection.collapsed(
+            offset: bodyStart + 'print(2);'.length,
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == expected) break;
+        }
+
+        expect(repository.page?.contentMd, expected);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await openEditor(tester, page: repository.page);
+
+        final reopenedField = tester.widget<TextField>(fieldFinder);
+        expect(reopenedField.controller?.text, expected);
+        expect(repository.page?.contentMd, expected);
+      },
+    );
 
     testWidgets('edits source Markdown and autosaves to the repository', (
       tester,
     ) async {
       await openEditor(tester);
-      const markdown = '# Heading\n\nمرحبا **Observant**.';
+      const markdown = '# Heading\n\nمرحبا 👋 **Observant**.';
       await tester.enterText(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
         markdown,
@@ -152,6 +269,249 @@ void main() {
         );
       },
     );
+    testWidgets(
+      'table operations undo and redo as one source history and survive reopen',
+      (tester) async {
+        const original =
+            'before\n\n'
+            '| Name | Value |\n'
+            '| --- | ---: |\n'
+            '| A | 1 |\n'
+            '| B | 2 |'
+            '\n\nafter\n\nTail.';
+        const expected =
+            'before\n\n'
+            '| Name |  | Value |\n'
+            '| :---: | --- | ---: |\n'
+            '| A |  | 9 \\| 10<br>مرحبا 👋 |\n'
+            '| B |  | 2 |'
+            '\n\nafter\n\nTail.';
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-interactive-table-persistence',
+          categoryId: category.id,
+          title: 'Interactive table persistence',
+          contentMd: original,
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+
+        await openEditor(tester, page: page);
+        await tester.tap(find.byTooltip('Edit table'));
+        await tester.pump();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('interactive-table-cell-1-1')),
+        );
+        await tester.pump();
+
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        final fieldController = tester
+            .widget<TextField>(fieldFinder)
+            .controller!;
+        final selection = fieldController.selection;
+        expect(selection.isCollapsed, isFalse);
+        const cellEntry = '9 | 10\nمرحبا 👋';
+        const serializedCell = '9 \\| 10<br>مرحبا 👋';
+        final replaced = fieldController.text.replaceRange(
+          selection.start,
+          selection.end,
+          cellEntry,
+        );
+        fieldController.value = TextEditingValue(
+          text: replaced,
+          selection: TextSelection.collapsed(
+            offset: selection.start + cellEntry.length,
+          ),
+        );
+        await tester.pump();
+        expect(fieldController.text, contains('| A | ${serializedCell} |'));
+
+        final addRowButton = find.text('Add row below');
+        await tester.ensureVisible(addRowButton);
+        await tester.tap(addRowButton);
+        await tester.pump();
+        expect(fieldController.text, contains('|  |  |'));
+
+        final addedRowCell = find.byKey(
+          const ValueKey<String>('interactive-table-cell-2-0'),
+        );
+        await tester.ensureVisible(addedRowCell);
+        await tester.tap(addedRowCell);
+        await tester.pump();
+
+        final deleteRowButton = find.text('Delete row');
+        await tester.ensureVisible(deleteRowButton);
+        await tester.tap(deleteRowButton);
+        await tester.pump();
+        expect(fieldController.text, isNot(contains('|  |  |')));
+
+        final addColumnButton = find.text('Add column');
+        await tester.ensureVisible(addColumnButton);
+        await tester.tap(addColumnButton);
+        await tester.pump();
+        expect(fieldController.text, contains('| Name |  | Value |'));
+
+        final alignmentButton = find.byTooltip('Column alignment');
+        await tester.ensureVisible(alignmentButton);
+        await tester.tap(alignmentButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Align center'));
+        await tester.pump();
+        expect(fieldController.text, contains('| :---: | --- | ---: |'));
+        expect(fieldController.text, contains('| A |  | ${serializedCell} |'));
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+        final undoButton = find.byTooltip('Undo');
+        final redoButton = find.byTooltip('Redo');
+        for (var index = 0; index < 5; index++) {
+          await tester.ensureVisible(undoButton);
+          await tester.tap(undoButton);
+          await tester.pump();
+        }
+        expect(fieldController.text, original);
+
+        for (var index = 0; index < 5; index++) {
+          await tester.ensureVisible(redoButton);
+          await tester.tap(redoButton);
+          await tester.pump();
+        }
+        expect(fieldController.text, expected);
+
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == expected) break;
+        }
+        expect(repository.page?.contentMd, expected);
+        expect(repository.savedBodies, contains(expected));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await openEditor(tester, page: repository.page);
+        final reopenedField = tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        );
+        expect(reopenedField.controller!.text, expected);
+      },
+    );
+
+    testWidgets(
+      'persists a complete Phase 4 composite Markdown document and restores it after reopen',
+      (tester) async {
+        const composite = r'''
+# Phase 4 Acceptance
+
+فقرة عربية RTL قبل العناصر. Mixed English and العربية. [عنوان داخلي](#phase-4-acceptance) و[رابط خارجي](https://example.com).
+
+| العنصر | القيمة |
+| --- | ---: |
+| الجدول | ٢ |
+
+> [!NOTE] تنبيه تكاملي
+> محتوى عربي **محفوظ**.
+> سطر ثانٍ يبقى كما هو.
+
+معادلة داخل النص $x^2 + y^2$.
+
+$$
+\frac{a}{b} + \sqrt{x}
+$$
+
+~~~mermaid title=acceptance
+flowchart TD
+  A --> B
+~~~
+
+~~~dart title=acceptance
+void main() {
+  print('phase4');
+}
+~~~
+
+<details open>
+<summary>Toggle محفوظ</summary>
+
+محتوى Toggle لا يجوز فقدانه.
+</details>
+
+![مرفق](observant-attachment://attachment_1)
+
+^phase-4-acceptance
+''';
+        final now = DateTime.utc(2026, 12, 10);
+        repository.page = NotePage(
+          id: 'markdown-phase4-composite-persistence',
+          categoryId: category.id,
+          title: 'Phase 4 composite persistence',
+          contentMd: '',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+
+        repository.failMarkdownSave = true;
+        await openEditor(tester, page: repository.page);
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        await tester.enterText(fieldFinder, composite);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 4; attempt++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(repository.page?.contentMd, isEmpty);
+        expect(repository.savedBodies, isEmpty);
+        final failedSaveController =
+            tester.widget<TextField>(fieldFinder).controller as dynamic;
+        expect(failedSaveController.projection.source, composite);
+
+        // A transient persistence failure must retry the exact canonical source.
+        repository.failMarkdownSave = false;
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 12; attempt++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          if (repository.page?.contentMd == composite) break;
+        }
+
+        expect(repository.page?.contentMd, composite);
+        expect(repository.savedBodies, contains(composite));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await openEditor(tester, page: repository.page);
+
+        final reopenedField = tester.widget<TextField>(fieldFinder);
+        final dynamic reopenedController = reopenedField.controller;
+        expect(reopenedController.projection.source, composite);
+        expect(reopenedController.projection.document.source, composite);
+        expect(
+          reopenedController.projection.document.references.any(
+            (reference) =>
+                reference.targetId == 'phase-4-acceptance' &&
+                reference.type == NoteMarkdownReferenceType.anchor,
+          ),
+          isTrue,
+        );
+        expect(find.byTooltip('Edit table'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('edit-mermaid')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('edit-code-block')),
+          findsOneWidget,
+        );
+        expect(repository.page?.contentMd, composite);
+      },
+    );
+
     testWidgets('Undo and Redo restore source text edits', (tester) async {
       tester.view.resetViewInsets();
       await openEditor(tester);
@@ -177,13 +537,69 @@ void main() {
     });
 
     testWidgets(
-      'pasting a complete Markdown note renders its blocks outside the caret',
+      'Undo and Redo restore toolbar formatting and the selected source range',
       (tester) async {
         tester.view.resetViewInsets();
         await openEditor(tester);
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
         await tester.pump();
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
 
+        await tester.enterText(fieldFinder, 'bold me');
+        await tester.pump();
+        final fieldController = tester
+            .widget<TextField>(fieldFinder)
+            .controller!;
+        fieldController.selection = const TextSelection(
+          baseOffset: 0,
+          extentOffset: 7,
+        );
+        await tester.pump();
+
+        final boldTool = find.byTooltip('Bold');
+        await tester.ensureVisible(boldTool);
+        await tester.tap(boldTool);
+        await tester.pump();
+        expect(fieldController.selection.isCollapsed, isTrue);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == '**bold me**') break;
+        }
+        expect(repository.page?.contentMd, '**bold me**');
+
+        await tester.ensureVisible(find.byTooltip('Undo'));
+        await tester.tap(find.byTooltip('Undo'));
+        await tester.pump();
+        expect(fieldController.text, 'bold me');
+        expect(fieldController.selection.baseOffset, 0);
+        expect(fieldController.selection.extentOffset, 7);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == 'bold me') break;
+        }
+        expect(repository.page?.contentMd, 'bold me');
+
+        await tester.ensureVisible(find.byTooltip('Redo'));
+        await tester.tap(find.byTooltip('Redo'));
+        await tester.pump();
+        expect(fieldController.text, '**bold me**');
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == '**bold me**') break;
+        }
+        expect(repository.page?.contentMd, '**bold me**');
+      },
+    );
+
+    testWidgets(
+      'pasting a complete Markdown note keeps one unified source editor',
+      (tester) async {
+        await openEditor(tester);
         const markdown = '''
 # Live preview test
 
@@ -200,34 +616,33 @@ This paragraph contains **bold text** and *italic text*.
         final fieldFinder = find.byKey(
           const ValueKey<String>('note-markdown-content-field'),
         );
+        final controller = tester.widget<TextField>(fieldFinder).controller!;
         await tester.enterText(fieldFinder, markdown);
         await tester.pump();
-        await tester.pump();
 
-        // Pasting must not leave the entire document trapped in the one
-        // TextField that happened to receive the paste.
-        final activeField = tester.widget<TextField>(fieldFinder);
-        expect(activeField.controller!.text, isEmpty);
-        expect(find.text('Live preview test'), findsOneWidget);
-        expect(find.byType(Table), findsOneWidget);
-        expect(find.text('Important'), findsOneWidget);
         expect(
-          _containsRenderedMarkdownText(
-            tester,
-            'This callout must render as a card.',
-          ),
-          isTrue,
+          controller.text,
+          markdown
+              .replaceFirst('# Live preview test', 'Live preview test')
+              .replaceAll('**bold text**', 'bold text')
+              .replaceAll('*italic text*', 'italic text'),
         );
+        expect(fieldFinder, findsOneWidget);
+        expect(
+          find.byKey(
+            const ValueKey<String>('note-markdown-unified-editing-surface'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(TextField), findsNWidgets(2)); // title + body
       },
     );
 
     testWidgets(
-      'table toolbar insertion immediately renders the table and leaves an editable paragraph',
+      'table toolbar insertion edits the canonical source in the unified field',
       (tester) async {
         tester.view.resetViewInsets();
         await openEditor(tester);
-        expect(find.byTooltip('Table'), findsNothing);
-
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
         await tester.pump();
         final tableTool = find.byTooltip('Table');
@@ -235,13 +650,13 @@ This paragraph contains **bold text** and *italic text*.
         await tester.ensureVisible(tableTool);
         await tester.tap(tableTool);
         await tester.pump();
-        await tester.pump();
 
-        expect(find.byType(Table), findsOneWidget);
-        final activeField = tester.widget<TextField>(
+        final field = tester.widget<TextField>(
           find.byKey(const ValueKey<String>('note-markdown-content-field')),
         );
-        expect(activeField.controller!.text, isEmpty);
+        expect(field.controller!.text, contains('| Column | Column |'));
+        expect(field.controller!.text, contains('| Value | Value |'));
+        expect(find.byType(Table), findsNothing);
       },
     );
 
@@ -259,6 +674,55 @@ This paragraph contains **bold text** and *italic text*.
         tester.view.resetViewInsets();
         await tester.pump();
         expect(find.byTooltip('Table'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'formatting toolbar is the final body row directly above the keyboard',
+      (tester) async {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.view.physicalSize = const Size(400, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.resetViewInsets();
+        await openEditor(tester);
+
+        final toolbar = find.byKey(
+          const ValueKey<String>('note-markdown-formatting-toolbar'),
+        );
+        expect(toolbar, findsNothing);
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold)).bottomNavigationBar,
+          isNull,
+        );
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+
+        final body = find.byKey(
+          const ValueKey<String>('note-markdown-editor-body'),
+        );
+        expect(body, findsOneWidget);
+        expect(toolbar, findsOneWidget);
+        expect(find.ancestor(of: toolbar, matching: body), findsOneWidget);
+
+        final column = tester.widget<Column>(body);
+        expect(column.children.last, isA<SafeArea>());
+        final bodyRect = tester.getRect(body);
+        final toolbarRect = tester.getRect(toolbar);
+        final editorRect = tester.getRect(
+          find.byKey(
+            const ValueKey<String>('note-markdown-unified-editing-surface'),
+          ),
+        );
+        final keyboardTop = 800.0 - 300.0;
+        expect(toolbarRect.bottom, closeTo(bodyRect.bottom, 0.5));
+        expect(bodyRect.bottom, closeTo(keyboardTop, 1));
+        expect(toolbarRect.bottom, closeTo(keyboardTop, 1));
+        expect(toolbarRect.height, closeTo(48, 1));
+        expect(editorRect.bottom, lessThanOrEqualTo(toolbarRect.top + 0.5));
       },
     );
 
@@ -574,7 +1038,7 @@ This paragraph contains **bold text** and *italic text*.
     });
 
     testWidgets(
-      'renders inactive Markdown blocks while keeping the caret block editable',
+      'keeps all Markdown blocks in one source-backed editing surface',
       (tester) async {
         final now = DateTime.utc(2026, 12, 10);
         final page = NotePage(
@@ -589,30 +1053,29 @@ This paragraph contains **bold text** and *italic text*.
         repository.page = page;
 
         await openEditor(tester, page: page);
-
         final fieldFinder = find.byKey(
           const ValueKey<String>('note-markdown-content-field'),
         );
-        expect(fieldFinder, findsOneWidget);
+        final field = tester.widget<TextField>(fieldFinder);
         expect(
-          tester.widget<TextField>(fieldFinder).controller!.text,
-          '**Bold text**',
+          field.controller!.text,
+          page.contentMd.replaceFirst('# Preview heading', 'Preview heading'),
         );
-        expect(find.text('Preview heading'), findsOneWidget);
+        expect(find.byType(TextField), findsNWidgets(2)); // title + body
+        expect(find.byType(Table), findsNothing);
 
-        expect(find.byTooltip('Preview'), findsNothing);
-        expect(
-          find.byKey(const ValueKey<String>('note-markdown-preview')),
-          findsNothing,
+        final controller = field.controller!;
+        controller.value = const TextEditingValue(
+          text: '# Preview heading\n\n**Updated bold text**',
+          selection: TextSelection.collapsed(offset: 34),
         );
-
-        await tester.tap(find.text('Preview heading'));
         await tester.pump();
+
         expect(
-          tester.widget<TextField>(fieldFinder).controller!.text,
-          '# Preview heading',
+          tester.widget<TextField>(fieldFinder).controller,
+          same(controller),
         );
-        expect(find.text('Bold text'), findsOneWidget);
+        expect(controller.text, 'Preview heading\n\n**Updated bold text**');
       },
     );
 

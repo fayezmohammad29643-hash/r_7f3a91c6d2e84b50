@@ -52,12 +52,16 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
           children: [
-            _sectionLabel(isArabic ? 'التفضيلات' : 'Preferences',
-                settings.appBackgroundTextColor),
+            _sectionLabel(
+              isArabic ? 'التفضيلات' : 'Preferences',
+              settings.appBackgroundTextColor,
+            ),
             _preferencesCard(settings, palette, isArabic),
             const SizedBox(height: 20),
-            _sectionLabel(isArabic ? 'الخدمات' : 'Services',
-                settings.appBackgroundTextColor),
+            _sectionLabel(
+              isArabic ? 'الخدمات' : 'Services',
+              settings.appBackgroundTextColor,
+            ),
             _servicesCard(palette, isArabic),
             const SizedBox(height: 20),
           ],
@@ -174,14 +178,6 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     return _card(
       children: [
         _navigationTile(
-          title: isArabic ? 'القرآن الكريم' : 'Holy Quran',
-          icon: Icons.menu_book_outlined,
-          palette: palette,
-          isArabic: isArabic,
-          onTap: () => Navigator.pushNamed(context, '/quran_index'),
-        ),
-        const Divider(height: 1, color: AppColors.borderLight),
-        _navigationTile(
           title: isArabic ? 'حياة المسلم' : 'Muslim Life',
           icon: Icons.auto_stories_outlined,
           palette: palette,
@@ -247,24 +243,20 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   }
 
   Widget _sectionLabel(String title, Color color) => Padding(
-        padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: color,
-          ),
-        ),
-      );
+    padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
+    child: Text(
+      title,
+      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: color),
+    ),
+  );
 
   Widget _card({required List<Widget> children}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.borderLight),
-        ),
-        child: Column(children: children),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: AppColors.borderLight),
+    ),
+    child: Column(children: children),
+  );
 }

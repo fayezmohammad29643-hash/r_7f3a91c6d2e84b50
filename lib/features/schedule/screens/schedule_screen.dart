@@ -15,7 +15,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_text_scaler.dart';
 import '../../../core/services/notification_service.dart';
-import '../../../core/widgets/manual_location_dialog.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/schedule_task.dart';
 import '../../notes/services/note_context_launcher.dart';
@@ -622,52 +621,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
               physics: const AlwaysScrollableScrollPhysics(),
               child: Column(
                 children: [
-            // ١) الموقع الحالي؛ تمت إزالة زر الإضافة من الأعلى ونقله إلى الزر الأوسط السفلي.
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: InkWell(
-                        onTap: () => ManualLocationDialog.show(context),
-                        borderRadius: BorderRadius.circular(6),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  settings.cityName.isNotEmpty
-                                      ? settings.cityName
-                                      : (isArabic ? 'الموقع الحالي' : 'Current location'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: settings.appBackgroundSecondaryTextColor,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Icon(
-                                Icons.location_on_outlined,
-                                size: 14,
-                                color: settings.appBackgroundSecondaryTextColor,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
             // ٢) اسم اليوم والشهر مع أيقونة تبديل أقرب إلى النص.
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 10, 0),

@@ -1,474 +1,854 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
-import '../markdown/note_markdown_ast.dart';
-import '../markdown/note_markdown_engine.dart';
 import '../markdown/note_markdown_renderer.dart';
+import '../markdown/editor/note_markdown_document_controller.dart';
+import '../markdown/interactive/tables/note_markdown_editable_table.dart';
+import '../markdown/interactive/tables/note_markdown_table_controller.dart';
+import '../markdown/interactive/tables/note_markdown_table_parser.dart';
+import '../markdown/interactive/callouts/note_markdown_editable_callout.dart';
+import '../markdown/interactive/code/note_markdown_code_block_source_map.dart';
+import '../markdown/interactive/code/note_markdown_code_block_controller.dart';
+import '../markdown/interactive/code/note_markdown_code_block_model.dart';
+import '../markdown/interactive/code/note_markdown_editable_code_block.dart';
+import '../markdown/interactive/math/note_markdown_math_model.dart';
+import '../markdown/interactive/math/note_markdown_editable_math.dart';
+import '../markdown/interactive/mermaid/note_markdown_mermaid_model.dart';
+import '../markdown/interactive/mermaid/note_markdown_mermaid_validator.dart';
+import '../markdown/interactive/mermaid/note_markdown_editable_mermaid.dart';
+import '../markdown/note_markdown_ast.dart';
 import '../utils/note_text_direction.dart';
+import '../markdown/editor/note_markdown_decorations.dart';
+import '../markdown/editor/note_markdown_live_preview_projection.dart';
+import '../markdown/editor/note_markdown_position_map.dart';
 
-/// A source-preserving, block-oriented Markdown editor.
+/// One source-backed editing surface for the complete Markdown document.
 ///
-/// Blocks away from the caret are rendered with the normal Markdown renderer.
-/// Tapping a rendered block opens that block's original source in a TextField;
-/// the canonical document remains one Markdown string owned by the parent.
-/// This keeps selection offsets, undo history and autosave in source space
-/// instead of trying to edit a lossy rendered copy.
+/// The TextField displays a transient Live Preview projection while all edits,
+/// selections, composing ranges, history and persistence remain source-based.
 class NoteMarkdownLiveEditor extends StatefulWidget {
   const NoteMarkdownLiveEditor({
     super.key,
     required this.source,
     required this.selection,
     required this.focusNode,
-    required this.undoController,
+    required this.onUndo,
+    required this.onRedo,
     required this.inputFormatters,
     required this.onChanged,
+    this.composingRange = TextRange.empty,
+    this.document,
+    this.decorations,
     this.attachmentBuilder,
+    this.documentController,
+    this.onDocumentChanged,
+    this.onOpenReference,
+    this.openLinkSemanticsLabel = 'Open Markdown link',
   });
 
   final String source;
   final TextSelection selection;
+  final TextRange composingRange;
   final FocusNode focusNode;
-  final UndoHistoryController undoController;
+  final VoidCallback onUndo;
+  final VoidCallback onRedo;
   final List<TextInputFormatter> inputFormatters;
   final ValueChanged<TextEditingValue> onChanged;
+  final NoteMarkdownDocument? document;
+  final NoteMarkdownDecorations? decorations;
   final NoteMarkdownAttachmentBuilder? attachmentBuilder;
+  final NoteMarkdownDocumentController? documentController;
+  final VoidCallback? onDocumentChanged;
+  final NoteMarkdownReferenceAction? onOpenReference;
+  final String openLinkSemanticsLabel;
 
   @override
   State<NoteMarkdownLiveEditor> createState() => _NoteMarkdownLiveEditorState();
 }
 
 class _NoteMarkdownLiveEditorState extends State<NoteMarkdownLiveEditor> {
-  final NoteMarkdownEngine _engine = const NoteMarkdownEngine();
-
-  TextEditingController _activeController = TextEditingController();
-  late String _workingSource;
-  late String _lastActiveText;
-  int _activeStart = 0;
-  int _activeEnd = 0;
+  late _LivePreviewTextEditingController _controller;
+  late NoteMarkdownLivePreviewProjection? _projection;
+  late TextEditingValue _sourceValue;
+  bool _synchronizing = false;
+  NoteMarkdownTableController? _tableController;
+  late final NoteMarkdownMermaidValidator _mermaidValidator =
+      NoteMarkdownMermaidValidator.forInstalledRenderer();
 
   @override
   void initState() {
     super.initState();
-    _workingSource = widget.source;
-    _activateForOffset(
-      widget.selection.extentOffset,
-      requestFocus: false,
-      notifyParent: false,
-      rebuild: false,
+    _sourceValue = _documentValue();
+    _projection = _buildProjection();
+    final documentController = widget.documentController;
+    if (documentController != null) {
+      _tableController = NoteMarkdownTableController(
+        documentController: documentController,
+      );
+    }
+    _controller = _LivePreviewTextEditingController(
+      value: _displayValue(),
+      projection: _projection,
+      codeRanges: _codeBlockRanges(),
+    )..addListener(_editingValueChanged);
+  }
+
+  TextEditingValue _documentValue() => TextEditingValue(
+    text: widget.source,
+    selection: _safeSelection(widget.selection, widget.source.length),
+    composing: _safeComposing(widget.composingRange, widget.source.length),
+  );
+
+  NoteMarkdownLivePreviewProjection? _buildProjection() {
+    final document = widget.document;
+    final decorations = widget.decorations;
+    if (document == null ||
+        decorations == null ||
+        document.source != widget.source) {
+      return null;
+    }
+    return NoteMarkdownLivePreviewProjection(
+      document: document,
+      decorations: decorations,
+      selection: widget.selection,
     );
+  }
+
+  TextEditingValue _displayValue() =>
+      _projection?.toDisplayValue(_sourceValue) ?? _sourceValue;
+
+  List<TextRange> _codeBlockRanges() {
+    final document = widget.document;
+    final controller = widget.documentController;
+    if (document == null ||
+        controller == null ||
+        document.source != widget.source ||
+        controller.state.source != widget.source) {
+      return const [];
+    }
+    final ranges = <TextRange>[];
+    void collect(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        if (node.type == NoteMarkdownNodeType.codeBlock) {
+          try {
+            final model = NoteMarkdownCodeBlockSourceMap.map(
+              state: controller.state,
+              node: node,
+            );
+            ranges.add(
+              TextRange(
+                start: model.contentRange.start,
+                end: model.contentRange.end,
+              ),
+            );
+          } on NoteMarkdownCodeBlockMappingException {
+            // Unsupported nested/container forms remain plain Markdown.
+          }
+        }
+        collect(node.children);
+      }
+    }
+
+    collect(document.blocks);
+    return ranges;
+  }
+
+  bool _selectionIsInsideCodeBlock() {
+    if (_controller.codeRanges.isEmpty) return false;
+    final selection =
+        _projection?.positionMap.displaySelectionToSource(
+          _controller.selection,
+        ) ??
+        _controller.selection;
+    if (!selection.isValid) return false;
+    return _controller.codeRanges.any((range) {
+      if (selection.isCollapsed) {
+        return selection.extentOffset >= range.start &&
+            selection.extentOffset <= range.end;
+      }
+      return selection.start >= range.start && selection.end <= range.end;
+    });
+  }
+
+  TextSelection _safeSelection(TextSelection selection, int length) {
+    if (!selection.isValid) return TextSelection.collapsed(offset: length);
+    return TextSelection(
+      baseOffset: selection.baseOffset.clamp(0, length).toInt(),
+      extentOffset: selection.extentOffset.clamp(0, length).toInt(),
+      affinity: selection.affinity,
+      isDirectional: selection.isDirectional,
+    );
+  }
+
+  TextRange _safeComposing(TextRange range, int length) {
+    if (!range.isValid) return TextRange.empty;
+    final start = range.start.clamp(0, length).toInt();
+    final end = range.end.clamp(start, length).toInt();
+    return end > start ? TextRange(start: start, end: end) : TextRange.empty;
   }
 
   @override
   void didUpdateWidget(covariant NoteMarkdownLiveEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    // A local edit has already updated _workingSource before notifying the
-    // parent. Any other source change (undo/redo, revision restore, toolbar
-    // transformation, import) is external and must reselect the block at the
-    // new source caret without losing the canonical text.
-    if (widget.source != _workingSource) {
-      _workingSource = widget.source;
-      _activateForOffset(
-        widget.selection.extentOffset,
-        requestFocus: false,
-        notifyParent: false,
-        rebuild: false,
-      );
-      return;
+    if (oldWidget.documentController != widget.documentController) {
+      final documentController = widget.documentController;
+      _tableController = documentController == null
+          ? null
+          : NoteMarkdownTableController(documentController: documentController);
     }
-
-    // Pasting a complete Markdown document replaces the current source
-    // window with many top-level blocks. Without re-segmenting here, that
-    // entire document remains trapped in one TextField and none of its
-    // headings, tables, callouts or diagrams can render. Activate only the
-    // block at the caret after IME composition has finished.
-    if (widget.focusNode.hasFocus &&
-        !_activeController.value.composing.isValid &&
-        _activeRangeSpansMultipleBlocks()) {
-      _activateForOffset(
-        widget.selection.extentOffset,
-        requestFocus: false,
-        notifyParent: false,
-        rebuild: false,
-      );
-      return;
-    }
-
-    // A caret moved beyond the active source range by keyboard navigation or
-    // a toolbar operation. Switch the editable source window to that block.
-    if (widget.selection != oldWidget.selection &&
-        widget.focusNode.hasFocus &&
-        !_selectionWithinActiveRange(widget.selection)) {
-      _activateForOffset(
-        widget.selection.extentOffset,
-        requestFocus: false,
-        notifyParent: false,
-        rebuild: false,
-      );
+    final projectionInputsChanged =
+        oldWidget.document != widget.document ||
+        oldWidget.decorations != widget.decorations ||
+        oldWidget.source != widget.source ||
+        oldWidget.selection != widget.selection;
+    _sourceValue = _documentValue();
+    if (projectionInputsChanged) _projection = _buildProjection();
+    final nextDisplayValue = _displayValue();
+    _synchronizing = true;
+    try {
+      _controller
+        ..projection = _projection
+        ..codeRanges = _codeBlockRanges();
+      if (_controller.value != nextDisplayValue) {
+        _controller.value = nextDisplayValue;
+      }
+    } finally {
+      _synchronizing = false;
     }
   }
 
-  void _replaceActiveController(String text, int localCursor) {
-    _activeController
-      ..removeListener(_activeControllerChanged)
-      ..dispose();
-    _activeController = TextEditingController(text: text);
-    final safeCursor = localCursor.clamp(0, text.length).toInt();
-    _activeController.selection = TextSelection.collapsed(offset: safeCursor);
-    _lastActiveText = text;
-    _activeController.addListener(_activeControllerChanged);
-  }
+  NoteMarkdownReference? _referenceAtCurrentSelection() {
+    final document = widget.document;
+    if (document == null) return null;
+    final displaySelection = _controller.selection;
+    final sourceSelection =
+        _projection?.positionMap.displaySelectionToSource(displaySelection) ??
+        displaySelection;
+    if (!sourceSelection.isValid) return null;
+    final offset = sourceSelection.extentOffset;
+    NoteMarkdownReference? tappedReference;
+    var tappedNodeLength = 1 << 30;
 
-  void _activateForOffset(
-    int requestedOffset, {
-    required bool requestFocus,
-    required bool notifyParent,
-    required bool rebuild,
-  }) {
-    final sourceLength = _workingSource.length;
-    final offset = requestedOffset.clamp(0, sourceLength).toInt();
-    final blocks = _engine.parse(_workingSource).blocks;
-    NoteMarkdownNode? selected;
+    void visit(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        NoteMarkdownReference? candidate;
+        if (node.type == NoteMarkdownNodeType.link ||
+            node.type == NoteMarkdownNodeType.image) {
+          final referenceStart = int.tryParse(
+            node.attributes['referenceRangeStart'] ?? '',
+          );
+          for (final reference in document.references) {
+            if (reference.type != NoteMarkdownReferenceType.tag &&
+                reference.range.start == referenceStart &&
+                reference.uri == node.destination) {
+              candidate = reference;
+              break;
+            }
+          }
+        } else if (node.type == NoteMarkdownNodeType.wikiLink) {
+          for (final reference in document.references) {
+            if (reference.type == NoteMarkdownReferenceType.legacyWikiLink &&
+                reference.targetId == node.referenceId &&
+                reference.range.start == node.range.start) {
+              candidate = reference;
+              break;
+            }
+          }
+        }
 
-    // A caret exactly at the end of a note belongs to the editable empty
-    // paragraph after the last block. This is important for block insertion:
-    // a toolbar-created table/callout/diagram should render immediately while
-    // the user can continue typing in the paragraph that follows it.
-    final lastBlockNeedsRenderedBoundary =
-        blocks.isNotEmpty &&
-        switch (blocks.last.type) {
-          NoteMarkdownNodeType.callout ||
-          NoteMarkdownNodeType.toggle ||
-          NoteMarkdownNodeType.table ||
-          NoteMarkdownNodeType.codeBlock ||
-          NoteMarkdownNodeType.mathBlock ||
-          NoteMarkdownNodeType.mermaidBlock ||
-          NoteMarkdownNodeType.thematicBreak => true,
-          _ => false,
-        };
-    if (blocks.isNotEmpty &&
-        offset == sourceLength &&
-        (offset > blocks.last.range.end || lastBlockNeedsRenderedBoundary)) {
-      _activateRange(
-        sourceLength,
-        sourceLength,
-        sourceLength,
-        requestFocus: requestFocus,
-        notifyParent: notifyParent,
-        rebuild: rebuild,
-      );
-      return;
-    }
-
-    for (final block in blocks) {
-      if (block.range.contains(offset)) {
-        selected = block;
-        break;
+        // Reference.range points at the destination token in source. Hit
+        // testing must use the complete AST node range so visible link labels
+        // remain actionable after Markdown syntax has been projected away.
+        if (candidate != null &&
+            candidate.type != NoteMarkdownReferenceType.attachment &&
+            offset >= node.range.start &&
+            offset <= node.range.end &&
+            node.range.length < tappedNodeLength) {
+          tappedReference = candidate;
+          tappedNodeLength = node.range.length;
+        }
+        visit(node.children);
       }
     }
 
-    if (selected == null && blocks.isNotEmpty) {
-      final nextBlockIndex = blocks.indexWhere(
-        (block) => block.range.start > offset,
-      );
-      if (nextBlockIndex >= 0) {
-        selected = blocks[nextBlockIndex];
-      } else if (offset > blocks.last.range.end) {
-        // Source-only markers such as explicit block anchors are deliberately
-        // omitted from the reading AST. Keep their global cursor position by
-        // opening an empty editor after the final rendered block rather than
-        // jumping backwards into that block.
-        _activateRange(
-          offset,
-          offset,
-          offset,
-          requestFocus: requestFocus,
-          notifyParent: notifyParent,
-          rebuild: rebuild,
+    visit(document.blocks);
+    return tappedReference;
+  }
+
+  void _activateSelectedReference() {
+    final reference = _referenceAtCurrentSelection();
+    if (reference != null) widget.onOpenReference?.call(reference);
+  }
+
+  void _handleReferenceTap() {
+    if (widget.onOpenReference == null || widget.document == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _activateSelectedReference();
+    });
+  }
+
+  void _editingValueChanged() {
+    if (_synchronizing || _controller.value == _displayValue()) return;
+    final projection = _projection;
+    final nextSourceValue = projection == null
+        ? _controller.value
+        : projection.toSourceValue(
+            previousSourceValue: _sourceValue,
+            nextDisplayValue: _controller.value,
+          );
+    final tableSerializedValue = _tableController
+        ?.serializeCellTextEditingValue(
+          previousValue: _sourceValue,
+          nextValue: nextSourceValue,
         );
-        return;
-      } else {
-        selected = blocks.last;
-      }
-    }
-
-    if (selected == null) {
-      _activateRange(
-        sourceLength,
-        sourceLength,
-        sourceLength,
-        requestFocus: requestFocus,
-        notifyParent: notifyParent,
-        rebuild: rebuild,
-      );
-      return;
-    }
-
-    _activateRange(
-      selected.range.start,
-      selected.range.end,
-      offset.clamp(selected.range.start, selected.range.end).toInt(),
-      requestFocus: requestFocus,
-      notifyParent: notifyParent,
-      rebuild: rebuild,
-    );
+    final sourceValue = tableSerializedValue ?? nextSourceValue;
+    _sourceValue = sourceValue;
+    widget.onChanged(sourceValue);
   }
 
-  void _activateRange(
-    int requestedStart,
-    int requestedEnd,
-    int requestedCursor, {
-    required bool requestFocus,
-    required bool notifyParent,
-    required bool rebuild,
-  }) {
-    final start = requestedStart.clamp(0, _workingSource.length).toInt();
-    final end = requestedEnd.clamp(start, _workingSource.length).toInt();
-    _activeStart = start;
-    _activeEnd = end;
-    final source = _workingSource.substring(start, end);
-    _replaceActiveController(source, requestedCursor - start);
-
-    if (notifyParent) {
-      widget.onChanged(
-        TextEditingValue(
-          text: _workingSource,
-          selection: TextSelection.collapsed(
-            offset: (start + _activeController.selection.extentOffset)
-                .clamp(0, _workingSource.length)
-                .toInt(),
+  Widget _editor(BuildContext context) {
+    final tableNavigationActive = _tableController?.hasSelectedCell ?? false;
+    final fallback = Directionality.maybeOf(context) ?? TextDirection.ltr;
+    return Shortcuts(
+      shortcuts: <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            _UndoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
+            _UndoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true):
+            _RedoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
+            _RedoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.keyY, control: true):
+            _RedoMarkdownIntent(),
+        SingleActivator(LogicalKeyboardKey.enter, control: true):
+            _OpenMarkdownReferenceIntent(),
+        SingleActivator(LogicalKeyboardKey.enter, meta: true):
+            _OpenMarkdownReferenceIntent(),
+        if (tableNavigationActive)
+          const SingleActivator(LogicalKeyboardKey.tab): _NextTableCellIntent(),
+        if (tableNavigationActive)
+          const SingleActivator(LogicalKeyboardKey.tab, shift: true):
+              _PreviousTableCellIntent(),
+      },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          _UndoMarkdownIntent: CallbackAction<_UndoMarkdownIntent>(
+            onInvoke: (_) {
+              widget.onUndo();
+              return null;
+            },
+          ),
+          _RedoMarkdownIntent: CallbackAction<_RedoMarkdownIntent>(
+            onInvoke: (_) {
+              widget.onRedo();
+              return null;
+            },
+          ),
+          _OpenMarkdownReferenceIntent:
+              CallbackAction<_OpenMarkdownReferenceIntent>(
+                onInvoke: (_) {
+                  _activateSelectedReference();
+                  return null;
+                },
+              ),
+          _NextTableCellIntent: CallbackAction<_NextTableCellIntent>(
+            onInvoke: (_) {
+              _tableController?.moveSelection(backwards: false);
+              return null;
+            },
+          ),
+          _PreviousTableCellIntent: CallbackAction<_PreviousTableCellIntent>(
+            onInvoke: (_) {
+              _tableController?.moveSelection(backwards: true);
+              return null;
+            },
+          ),
+        },
+        child: Padding(
+          key: const ValueKey<String>('note-markdown-unified-editing-surface'),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+          child: Semantics(
+            customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+              CustomSemanticsAction(label: widget.openLinkSemanticsLabel):
+                  _activateSelectedReference,
+            },
+            child: Semantics(
+              label: 'Markdown note content',
+              child: TextField(
+                key: const ValueKey<String>('note-markdown-content-field'),
+                controller: _controller,
+                focusNode: widget.focusNode,
+                onTap: _handleReferenceTap,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                textCapitalization: TextCapitalization.sentences,
+                autocorrect: true,
+                enableSuggestions: true,
+                inputFormatters: widget.inputFormatters,
+                // The unified field temporarily uses LTR paragraph direction
+                // while the caret/selection is inside a code body. Bidi handling
+                // still applies to Unicode text within that body and the source
+                // document returns to its normal direction outside the selection.
+                textDirection: _selectionIsInsideCodeBlock()
+                    ? TextDirection.ltr
+                    : resolveNoteTextDirection(
+                        _controller.text,
+                        fallback: fallback,
+                      ),
+                textAlign: TextAlign.start,
+                minLines: 1,
+                maxLines: null,
+                scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
+                style: const TextStyle(fontSize: 16, height: 1.65),
+                decoration: const InputDecoration(
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  List<Widget> _interactiveCallouts() {
+    final document = widget.document;
+    final documentController = widget.documentController;
+    if (document == null ||
+        documentController == null ||
+        document.source != widget.source) {
+      return const [];
+    }
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.callout) {
+          nodes.add(node);
+        }
+        collect(node.children);
+      }
+    }
+
+    collect(document.blocks);
+    return [
+      for (final node in nodes)
+        NoteMarkdownEditableCallout(
+          key: ValueKey<String>('interactive-callout-${node.range.start}'),
+          node: node,
+          documentController: documentController,
+          onDocumentChanged: widget.onDocumentChanged,
+        ),
+    ];
+  }
+
+  List<Widget> _interactiveTables() {
+    final document = widget.document;
+    final tableController = _tableController;
+    if (document == null ||
+        tableController == null ||
+        document.source != widget.source) {
+      return const [];
+    }
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.table) {
+          nodes.add(node);
+        } else {
+          collect(node.children);
+        }
+      }
+    }
+
+    collect(document.blocks);
+    const parser = NoteMarkdownTableParser();
+    final widgets = <Widget>[];
+    for (final node in nodes) {
+      final parsed = parser.parse(document, node);
+      if (!parsed.isSuccess) continue;
+      widgets.add(
+        NoteMarkdownEditableTable(
+          key: ValueKey<String>('interactive-table-${node.range.start}'),
+          table: node,
+          model: parsed.model!,
+          tableController: tableController,
+          documentController: widget.documentController!,
+          documentFocusNode: widget.focusNode,
+          onDocumentChanged: widget.onDocumentChanged ?? () {},
+        ),
       );
     }
-    if (rebuild && mounted) setState(() {});
-    if (requestFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.focusNode.requestFocus();
-      });
-    }
+    return widgets;
   }
 
-  bool _activeRangeSpansMultipleBlocks() {
-    final document = _engine.parse(_workingSource);
-    var overlappingBlocks = 0;
-    for (final block in document.blocks) {
-      final overlaps = _activeStart == _activeEnd
-          ? block.range.contains(_activeStart)
-          : block.range.start < _activeEnd && _activeStart < block.range.end;
-      if (overlaps && ++overlappingBlocks > 1) return true;
-    }
-    return false;
-  }
-
-  bool _selectionWithinActiveRange(TextSelection selection) {
-    if (!selection.isValid) return false;
-    return selection.start >= _activeStart && selection.end <= _activeEnd;
-  }
-
-  void _activeControllerChanged() {
-    final value = _activeController.value;
-    final start = _activeStart.clamp(0, _workingSource.length).toInt();
-    final end = _activeEnd.clamp(start, _workingSource.length).toInt();
-
-    if (value.text != _lastActiveText) {
-      _workingSource = _workingSource.replaceRange(start, end, value.text);
-      _activeEnd = start + value.text.length;
-      _lastActiveText = value.text;
+  List<Widget> _interactiveMath() {
+    final document = widget.document;
+    final documentController = widget.documentController;
+    if (document == null ||
+        documentController == null ||
+        document.source != widget.source) {
+      return const [];
     }
 
-    final localSelection = value.selection;
-    final globalSelection = localSelection.isValid
-        ? TextSelection(
-            baseOffset: (start + localSelection.baseOffset)
-                .clamp(0, _workingSource.length)
-                .toInt(),
-            extentOffset: (start + localSelection.extentOffset)
-                .clamp(0, _workingSource.length)
-                .toInt(),
-            affinity: localSelection.affinity,
-            isDirectional: localSelection.isDirectional,
-          )
-        : TextSelection.collapsed(offset: _activeEnd);
-    final composing = value.composing.isValid
-        ? TextRange(
-            start: (start + value.composing.start)
-                .clamp(0, _workingSource.length)
-                .toInt(),
-            end: (start + value.composing.end)
-                .clamp(0, _workingSource.length)
-                .toInt(),
-          )
-        : TextRange.empty;
-
-    widget.onChanged(
-      TextEditingValue(
-        text: _workingSource,
-        selection: globalSelection,
-        composing: composing,
-      ),
-    );
-  }
-
-  bool _overlapsActiveRange(NoteMarkdownNode node) {
-    if (_activeStart == _activeEnd) {
-      // SourceRange.contains is inclusive at its end. An empty editor placed
-      // immediately after a block must not hide that preceding block.
-      return (node.range.start <= _activeStart &&
-              _activeStart < node.range.end) ||
-          node.range.start == _activeStart;
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.inlineMath ||
+            node.type == NoteMarkdownNodeType.mathBlock) {
+          nodes.add(node);
+        }
+        collect(node.children);
+      }
     }
-    return node.range.start < _activeEnd && _activeStart < node.range.end;
-  }
 
-  Widget _activeEditor(BuildContext context) {
-    final fallback = Directionality.maybeOf(context) ?? TextDirection.ltr;
-    return Padding(
-      key: const ValueKey<String>('note-markdown-active-source'),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-      child: TextField(
-        key: const ValueKey<String>('note-markdown-content-field'),
-        controller: _activeController,
-        focusNode: widget.focusNode,
-        undoController: widget.undoController,
-        keyboardType: TextInputType.multiline,
-        textInputAction: TextInputAction.newline,
-        textCapitalization: TextCapitalization.sentences,
-        inputFormatters: widget.inputFormatters,
-        textDirection: resolveNoteTextDirection(
-          _activeController.text,
-          fallback: fallback,
+    collect(document.blocks);
+    final revision = documentController.state.revision;
+    final widgets = <Widget>[];
+    for (final node in nodes) {
+      final model = NoteMarkdownMathModel.tryFromNode(
+        source: document.source,
+        revision: revision,
+        node: node,
+      );
+      if (model == null) continue;
+      widgets.add(
+        NoteMarkdownEditableMath(
+          key: ValueKey<String>('interactive-math-${node.stableId}-$revision'),
+          model: model,
+          documentController: documentController,
+          onDocumentChanged: widget.onDocumentChanged,
         ),
-        textAlign: TextAlign.start,
-        minLines: 1,
-        maxLines: null,
-        scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
-        style: const TextStyle(fontSize: 16, height: 1.65),
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
-        ),
-      ),
-    );
+      );
+    }
+    return widgets;
   }
 
-  Widget _renderedBlock(
-    BuildContext context,
-    NoteMarkdownDocument document,
-    NoteMarkdownNode block,
-  ) {
-    final references = document.references
-        .where(
-          (reference) =>
-              reference.range.start >= block.range.start &&
-              reference.range.end <= block.range.end,
-        )
-        .toList(growable: false);
-    final diagnostics = document.diagnostics
-        .where(
-          (diagnostic) =>
-              diagnostic.range.start < block.range.end &&
-              block.range.start < diagnostic.range.end,
-        )
-        .toList(growable: false);
-    final blockDocument = NoteMarkdownDocument(
-      source: _workingSource,
-      blocks: [block],
-      references: references,
-      diagnostics: diagnostics,
-    );
+  List<Widget> _interactiveMermaid() {
+    final document = widget.document;
+    final controller = widget.documentController;
+    if (document == null ||
+        controller == null ||
+        document.source != widget.source)
+      return const [];
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.mermaidBlock) nodes.add(node);
+        collect(node.children);
+      }
+    }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.deferToChild,
-      onTap: () => _activateRange(
-        block.range.start,
-        block.range.end,
-        block.range.end,
-        requestFocus: true,
-        notifyParent: true,
-        rebuild: true,
-      ),
-      // Selectable code blocks, collapsible regions and embedded diagrams may
-      // consume a normal tap. Long-press remains an unambiguous edit gesture.
-      onLongPress: () => _activateRange(
-        block.range.start,
-        block.range.end,
-        block.range.end,
-        requestFocus: true,
-        notifyParent: true,
-        rebuild: true,
-      ),
-      child: Padding(
-        key: ValueKey<Object>((block.range.start, block.range.end, block.type)),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-        child: NoteMarkdownView(
-          document: blockDocument,
-          attachmentBuilder: widget.attachmentBuilder,
+    collect(document.blocks);
+    final revision = controller.state.revision;
+    final widgets = <Widget>[];
+    for (final node in nodes) {
+      final model = NoteMarkdownMermaidModel.tryFromNode(
+        source: document.source,
+        revision: revision,
+        node: node,
+      );
+      if (model == null) continue;
+      widgets.add(
+        NoteMarkdownEditableMermaid(
+          key: ValueKey<String>(
+            'interactive-mermaid-${node.stableId}-$revision',
+          ),
+          model: model,
+          documentController: controller,
+          validator: _mermaidValidator,
+          onDocumentChanged: widget.onDocumentChanged,
         ),
-      ),
-    );
+      );
+    }
+    return widgets;
   }
 
-  void _activateAtEnd() {
-    _activateRange(
-      _workingSource.length,
-      _workingSource.length,
-      _workingSource.length,
-      requestFocus: true,
-      notifyParent: true,
-      rebuild: true,
-    );
+  List<Widget> _interactiveCodeBlocks() {
+    final document = widget.document;
+    final controller = widget.documentController;
+    if (document == null ||
+        controller == null ||
+        document.source != widget.source) {
+      return const [];
+    }
+
+    final nodes = <NoteMarkdownNode>[];
+    void collect(List<NoteMarkdownNode> current) {
+      for (final node in current) {
+        if (node.type == NoteMarkdownNodeType.codeBlock) nodes.add(node);
+        collect(node.children);
+      }
+    }
+
+    collect(document.blocks);
+    final revision = controller.state.revision;
+    final widgets = <Widget>[];
+    for (final node in nodes) {
+      late final NoteMarkdownCodeBlockModel model;
+      try {
+        model = NoteMarkdownCodeBlockSourceMap.map(
+          state: controller.state,
+          node: node,
+        );
+      } on NoteMarkdownCodeBlockMappingException {
+        continue;
+      }
+      widgets.add(
+        NoteMarkdownEditableCodeBlock(
+          key: ValueKey<String>(
+            'interactive-code-${node.stableId}-${revision}',
+          ),
+          model: model,
+          onEditBody: () {
+            if (controller.state.revision != model.revision) return;
+            controller.updateSelection(
+              TextSelection(
+                baseOffset: model.contentRange.start,
+                extentOffset: model.contentRange.end,
+              ),
+            );
+            widget.focusNode.requestFocus();
+          },
+          onChangeLanguage: (language) {
+            if (controller.state.revision != model.revision) return;
+            final codeController = NoteMarkdownCodeBlockController(controller);
+            final session = codeController.begin(node);
+            final result = codeController.changeLanguage(
+              session: session,
+              language: language,
+            );
+            if (result.isApplied) widget.onDocumentChanged?.call();
+          },
+        ),
+      );
+    }
+    return widgets;
   }
 
   @override
-  Widget build(BuildContext context) {
-    final document = _engine.parse(_workingSource);
-    final children = <Widget>[];
-    var activeEditorInserted = false;
-
-    void insertActiveEditor() {
-      if (activeEditorInserted) return;
-      activeEditorInserted = true;
-      children.add(_activeEditor(context));
-    }
-
-    for (final block in document.blocks) {
-      if (!activeEditorInserted && block.range.start >= _activeStart) {
-        insertActiveEditor();
-      }
-      if (_overlapsActiveRange(block)) {
-        insertActiveEditor();
-        continue;
-      }
-      children.add(_renderedBlock(context, document, block));
-    }
-
-    if (!activeEditorInserted) insertActiveEditor();
-
-    children.add(
-      GestureDetector(
-        key: const ValueKey<String>('note-markdown-live-editor-end'),
-        behavior: HitTestBehavior.opaque,
-        onTap: _activateAtEnd,
-        child: const SizedBox(height: 36, width: double.infinity),
-      ),
-    );
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: 10, bottom: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.only(top: 10, bottom: 24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ..._interactiveCallouts(),
+        ..._interactiveTables(),
+        ..._interactiveMath(),
+        ..._interactiveMermaid(),
+        ..._interactiveCodeBlocks(),
+        _editor(context),
+      ],
+    ),
+  );
 
   @override
   void dispose() {
-    _activeController
-      ..removeListener(_activeControllerChanged)
+    _controller
+      ..removeListener(_editingValueChanged)
       ..dispose();
     super.dispose();
   }
+}
+
+class _LivePreviewTextEditingController extends TextEditingController {
+  _LivePreviewTextEditingController({
+    required TextEditingValue value,
+    required this.projection,
+    required this.codeRanges,
+  }) : super.fromValue(value);
+
+  NoteMarkdownLivePreviewProjection? projection;
+  List<TextRange> codeRanges;
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final current = projection;
+    if (current == null || text.isEmpty) {
+      return TextSpan(style: style, text: text);
+    }
+
+    final mappedDecorations = <_MappedPreviewDecoration>[];
+    final boundaries = <int>{0, text.length};
+    var order = 0;
+    for (final decoration in current.decorations.values) {
+      if (decoration.isSyntax ||
+          !NoteMarkdownLivePreviewProjectionStyle.isPreviewStyle(
+            decoration.kind,
+          )) {
+        continue;
+      }
+      final mapped = current.positionMap.sourceRangeToDisplay(
+        TextRange(start: decoration.range.start, end: decoration.range.end),
+        startBias: NoteMarkdownPositionBias.backward,
+        endBias: NoteMarkdownPositionBias.forward,
+      );
+      final start = mapped.start.clamp(0, text.length).toInt();
+      final end = mapped.end.clamp(0, text.length).toInt();
+      if (end <= start) continue;
+      mappedDecorations.add(
+        _MappedPreviewDecoration(decoration, start, end, order++),
+      );
+      boundaries
+        ..add(start)
+        ..add(end);
+    }
+    final mappedCodeRanges = <TextRange>[];
+    for (final range in codeRanges) {
+      final mapped = current.positionMap.sourceRangeToDisplay(
+        range,
+        startBias: NoteMarkdownPositionBias.backward,
+        endBias: NoteMarkdownPositionBias.forward,
+      );
+      final start = mapped.start.clamp(0, text.length).toInt();
+      final end = mapped.end.clamp(0, text.length).toInt();
+      if (end <= start) continue;
+      mappedCodeRanges.add(TextRange(start: start, end: end));
+      boundaries
+        ..add(start)
+        ..add(end);
+    }
+    mappedDecorations.sort((a, b) {
+      final byStart = a.start.compareTo(b.start);
+      return byStart != 0 ? byStart : a.order.compareTo(b.order);
+    });
+    final sorted = boundaries.toList()..sort();
+    final spans = <InlineSpan>[];
+    final active = <_MappedPreviewDecoration>[];
+    var nextDecoration = 0;
+    for (var index = 0; index < sorted.length - 1; index++) {
+      final start = sorted[index];
+      final end = sorted[index + 1];
+      if (end <= start) continue;
+      while (nextDecoration < mappedDecorations.length &&
+          mappedDecorations[nextDecoration].start <= start) {
+        active.add(mappedDecorations[nextDecoration++]);
+      }
+      active.removeWhere((item) => item.end <= start);
+      final sourceOffset = current.positionMap.displayToSource(
+        start,
+        bias: NoteMarkdownPositionBias.forward,
+      );
+      var segmentStyle = style ?? const TextStyle();
+      for (final mappedDecoration in active) {
+        final item = mappedDecoration.decoration;
+        if (item.range.start > sourceOffset || item.range.end <= sourceOffset) {
+          continue;
+        }
+        segmentStyle = segmentStyle.merge(switch (item.kind) {
+          NoteMarkdownDecorationKind.strong => const TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
+          NoteMarkdownDecorationKind.emphasis => const TextStyle(
+            fontStyle: FontStyle.italic,
+          ),
+          NoteMarkdownDecorationKind.strikethrough => const TextStyle(
+            decoration: TextDecoration.lineThrough,
+          ),
+          NoteMarkdownDecorationKind.inlineCode => const TextStyle(
+            fontFamily: 'monospace',
+          ),
+          NoteMarkdownDecorationKind.link => const TextStyle(
+            decoration: TextDecoration.underline,
+          ),
+          NoteMarkdownDecorationKind.heading => TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: switch (item.level) {
+              1 => 30,
+              2 => 26,
+              3 => 23,
+              4 => 20,
+              5 => 18,
+              _ => 16,
+            },
+          ),
+          NoteMarkdownDecorationKind.blockQuote => TextStyle(
+            fontStyle: FontStyle.italic,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          _ => const TextStyle(),
+        });
+      }
+      if (mappedCodeRanges.any(
+        (range) => range.start <= start && range.end >= end,
+      )) {
+        segmentStyle = segmentStyle.merge(
+          const TextStyle(fontFamily: 'monospace'),
+        );
+      }
+      if (withComposing &&
+          value.composing.isValid &&
+          value.composing.start < end &&
+          value.composing.end > start) {
+        segmentStyle = segmentStyle.merge(
+          const TextStyle(decoration: TextDecoration.underline),
+        );
+      }
+      spans.add(
+        TextSpan(text: text.substring(start, end), style: segmentStyle),
+      );
+    }
+    return TextSpan(style: style, children: spans);
+  }
+}
+
+class _MappedPreviewDecoration {
+  const _MappedPreviewDecoration(
+    this.decoration,
+    this.start,
+    this.end,
+    this.order,
+  );
+  final NoteMarkdownDecoration decoration;
+  final int start;
+  final int end;
+  final int order;
+}
+
+class NoteMarkdownLivePreviewProjectionStyle {
+  static bool isInline(NoteMarkdownDecorationKind kind) => switch (kind) {
+    NoteMarkdownDecorationKind.strong ||
+    NoteMarkdownDecorationKind.emphasis ||
+    NoteMarkdownDecorationKind.strikethrough ||
+    NoteMarkdownDecorationKind.inlineCode ||
+    NoteMarkdownDecorationKind.link => true,
+    _ => false,
+  };
+
+  static bool isStructural(NoteMarkdownDecorationKind kind) => switch (kind) {
+    NoteMarkdownDecorationKind.heading ||
+    NoteMarkdownDecorationKind.listItem ||
+    NoteMarkdownDecorationKind.blockQuote => true,
+    _ => false,
+  };
+
+  static bool isPreviewStyle(NoteMarkdownDecorationKind kind) =>
+      isInline(kind) || isStructural(kind);
+}
+
+class _OpenMarkdownReferenceIntent extends Intent {
+  const _OpenMarkdownReferenceIntent();
+}
+
+class _UndoMarkdownIntent extends Intent {
+  const _UndoMarkdownIntent();
+}
+
+class _RedoMarkdownIntent extends Intent {
+  const _RedoMarkdownIntent();
+}
+
+class _NextTableCellIntent extends Intent {
+  const _NextTableCellIntent();
+}
+
+class _PreviousTableCellIntent extends Intent {
+  const _PreviousTableCellIntent();
 }

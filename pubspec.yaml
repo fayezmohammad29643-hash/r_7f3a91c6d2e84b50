@@ -20,7 +20,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.2
+  characters: ^1.4.0
   markdown: ^7.3.1
+  dart_markdown: ^3.1.7
   crypto: ^3.0.8
   archive: ^4.7.1
 
@@ -63,10 +65,12 @@ dependencies:
 
   cupertino_icons: ^1.0.8
   material_symbols_icons: ^4.2960.0
+  flutter_svg: ^2.6.0
 
   # Rich document rendering: TeX mathematics and native Mermaid diagrams/charts.
   flutter_math_fork: ^0.7.4
   mermaid_flutter: ^0.5.0
+  mermaid_core: ^0.5.0
 
 dev_dependencies:
   flutter_test:
@@ -82,6 +86,7 @@ flutter:
   assets:
     - assets/data/
     - assets/audio/
+    - assets/icons/
 
   # خط واجهة التطبيق المتغير؛ ملف واحد يدعم الأوزان 100–800
   fonts:

@@ -18,6 +18,7 @@ import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
+import 'package:observant/features/notes/widgets/note_markdown_live_editor.dart';
 
 void main() {
   setUpAll(sqfliteFfiInit);
@@ -109,9 +110,8 @@ void main() {
       debugPrint('PHASE10 E2E: target page created');
       const originalMarkdown =
           '# Original source\n\nThis saved revision must be restorable.';
-      // Live Preview activates the block under the caret. The initial caret
-      // is at the end, so this journey replaces the final paragraph and keeps
-      // the preceding heading block intact.
+      // The unified editing surface submits the complete canonical source.
+      // Keep the existing heading and append the new journey content.
       final originalBlockBoundary = originalMarkdown.lastIndexOf('\n\n') + 2;
       final sourcePrefix = originalMarkdown.substring(0, originalBlockBoundary);
       final source = await _runOutsideFakeAsync(
@@ -155,6 +155,14 @@ void main() {
         '#e2e-tag',
       ].join('\n\n');
       final journeyMarkdown = sourcePrefix + markdown;
+      final journeyDisplay = journeyMarkdown
+          .replaceAllMapped(
+            RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+            (match) => match.group(1)!,
+          )
+          .replaceFirst('# Original source', 'Original source')
+          .replaceFirst('# رحلة Markdown-first', 'رحلة Markdown-first')
+          .replaceFirst('- [ ] مراجعة الملاحظة', '• [ ] مراجعة الملاحظة');
 
       Future<void> openEditor(NotePage page, {bool attachFile = false}) async {
         // Store the selected test file through the production NoteFileStore
@@ -239,8 +247,14 @@ void main() {
       final editor = find.byKey(
         const ValueKey<String>('note-markdown-content-field'),
       );
-      await tester.enterText(editor, markdown);
-      debugPrint('PHASE10 E2E: Markdown entered in editor');
+      await tester.enterText(editor, journeyMarkdown);
+      await tester.pump();
+      final enteredSource = tester.widget<TextField>(editor).controller!.text;
+      final liveEditor = tester.widget<NoteMarkdownLiveEditor>(
+        find.byType(NoteMarkdownLiveEditor),
+      );
+      expect(enteredSource, journeyDisplay);
+      expect(liveEditor.source, journeyMarkdown);
 
       // Change Metadata while the source buffer is dirty. The subsequent
       // content autosave must not write stale title/summary values back.
@@ -303,19 +317,33 @@ void main() {
       );
       expect(searchResults.map((entry) => entry.page.id), contains(source.id));
 
-      // Move the caret into the trailing editor region. The previous block
-      // is rendered in place while the editor remains open.
-      await tester.tap(
-        find.byKey(const ValueKey<String>('note-markdown-live-editor-end')),
-      );
-      await tester.pump();
-      final trailingEditor = tester.widget<TextField>(
+      // The unified surface keeps the entire source in one persistent field.
+      // Moving the caret does not switch to a block-local editor or renderer.
+      final unifiedEditor = tester.widget<TextField>(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
       );
-      expect(trailingEditor.controller!.text, isEmpty);
-      expect(find.byType(Table), findsOneWidget);
+      final unifiedController = unifiedEditor.controller!;
+      expect(unifiedController.text, journeyDisplay);
+      expect(
+        find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        findsOneWidget,
+      );
+      expect(find.byType(Table), findsNothing);
+      unifiedController.selection = TextSelection.collapsed(
+        offset: journeyDisplay.length,
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey<String>('note-markdown-content-field')),
+            )
+            .controller,
+        same(unifiedController),
+      );
+      expect(unifiedController.text, journeyDisplay);
       debugPrint(
-        'PHASE10 E2E: live preview rendered while editor remains open',
+        'PHASE10 E2E: unified source editor retained across caret movement',
       );
 
       // Dispose the editor before restoring the historical source, then
@@ -353,7 +381,7 @@ void main() {
       await openEditor(restored, attachFile: true);
       await tester.enterText(
         find.byKey(const ValueKey<String>('note-markdown-content-field')),
-        markdown,
+        journeyMarkdown,
       );
       await _waitForEditorSavedState(
         tester,

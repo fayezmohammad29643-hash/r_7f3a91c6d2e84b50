@@ -236,8 +236,8 @@ void main() {
         updatedAt: now,
       );
       const markdown =
-          '![Image](observant-attachment://code-sample-asset)\\n\\n'
-          '```text\\nobservant-attachment://code-sample-asset\\n```\\n\\n'
+          '![Image](observant-attachment://code-sample-asset)\n\n'
+          '```text\nobservant-attachment://code-sample-asset\n```\n\n'
           '`observant-attachment://code-sample-asset`';
       final saved = await repository.saveMarkdownContent(
         pageId: page.id,
@@ -263,7 +263,7 @@ void main() {
       expect(refs[2], 'code-sample-asset');
       expect(
         imported.page.contentMd,
-        contains('```text\\nobservant-attachment://code-sample-asset'),
+        contains('```text\nobservant-attachment://code-sample-asset'),
       );
       expect(
         imported.page.contentMd,

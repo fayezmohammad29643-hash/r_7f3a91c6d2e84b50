@@ -1,8 +1,89 @@
+import 'package:dart_markdown/dart_markdown.dart' as source_md;
 import 'package:markdown/markdown.dart' as md;
 
 import '../services/note_link_reference_codec.dart';
+import 'editor/note_markdown_ast_reuse.dart';
+import 'editor/note_markdown_line_index.dart';
+import 'editor/note_markdown_reparse_planner.dart';
 import 'note_markdown_ast.dart';
+import 'note_markdown_ast_metadata.dart';
 import 'note_markdown_safety.dart';
+
+/// Optional, content-free instrumentation for parser verification and benchmarks.
+/// Counters are recorded at each concrete parser invocation, including nested
+/// Observant blocks. UTF-16 lengths use Dart String.length.
+class NoteMarkdownParseMetrics {
+  String path = 'full';
+  String fallbackReason = '';
+  int indexingMicros = 0;
+  int planningMicros = 0;
+  int pipelineMicros = 0;
+  int semanticParserInputUtf16Units = 0;
+  int sourceSpanParserInputUtf16Units = 0;
+  int semanticParserInvocations = 0;
+  int sourceSpanParserInvocations = 0;
+  int semanticParserMicros = 0;
+  int sourceSpanParserMicros = 0;
+  int reusedNodeCount = 0;
+  int rebuiltNodeCount = 0;
+
+  int get totalParserInputUtf16Units =>
+      semanticParserInputUtf16Units + sourceSpanParserInputUtf16Units;
+
+  int get derivedAndReconciliationMicros {
+    final elapsed =
+        pipelineMicros -
+        indexingMicros -
+        planningMicros -
+        semanticParserMicros -
+        sourceSpanParserMicros;
+    return elapsed < 0 ? 0 : elapsed;
+  }
+
+  void reset() {
+    path = 'full';
+    fallbackReason = '';
+    indexingMicros = 0;
+    planningMicros = 0;
+    pipelineMicros = 0;
+    semanticParserInputUtf16Units = 0;
+    sourceSpanParserInputUtf16Units = 0;
+    semanticParserInvocations = 0;
+    sourceSpanParserInvocations = 0;
+    semanticParserMicros = 0;
+    sourceSpanParserMicros = 0;
+    reusedNodeCount = 0;
+    rebuiltNodeCount = 0;
+  }
+
+  void recordReuse(
+    List<NoteMarkdownNode> previous,
+    List<NoteMarkdownNode> current,
+  ) {
+    final oldNodes = Set<NoteMarkdownNode>.identity();
+    void index(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        oldNodes.add(node);
+        index(node.children);
+      }
+    }
+
+    var currentCount = 0;
+    var reused = 0;
+    void count(List<NoteMarkdownNode> nodes) {
+      for (final node in nodes) {
+        currentCount++;
+        if (oldNodes.contains(node)) reused++;
+        count(node.children);
+      }
+    }
+
+    index(previous);
+    count(current);
+    reusedNodeCount = reused;
+    rebuiltNodeCount = currentCount - reused;
+  }
+}
 
 /// Parses Observant Markdown into one ephemeral AST.
 ///
@@ -12,7 +93,112 @@ import 'note_markdown_safety.dart';
 class NoteMarkdownEngine {
   const NoteMarkdownEngine();
 
-  NoteMarkdownDocument parse(String contentMd) {
+  NoteMarkdownDocument parse(
+    String contentMd, {
+    NoteMarkdownDocument? previousDocument,
+    NoteMarkdownSourceRange? previousEditRange,
+    int? insertedLength,
+    NoteMarkdownParseMetrics? metrics,
+  }) {
+    metrics?.reset();
+    final pipelineWatch = Stopwatch()..start();
+    if (previousDocument != null &&
+        previousEditRange != null &&
+        insertedLength != null) {
+      final indexingWatch = Stopwatch()..start();
+      final before = NoteMarkdownStructuralIndex.build(previousDocument.source);
+      final after = NoteMarkdownStructuralIndex.build(contentMd);
+      indexingWatch.stop();
+      if (metrics != null) {
+        metrics.indexingMicros += indexingWatch.elapsedMicroseconds;
+      }
+      final planningWatch = Stopwatch()..start();
+      final plan = const NoteMarkdownReparsePlanner().plan(
+        before: before,
+        after: after,
+        editRange: previousEditRange,
+        insertedLength: insertedLength,
+      );
+      planningWatch.stop();
+      if (metrics != null) {
+        metrics.planningMicros += planningWatch.elapsedMicroseconds;
+      }
+      // Container continuation, multiline math/HTML, tables and fenced code
+      // need parser state that this line scanner cannot serialize safely.
+      // Keep those documents on the authoritative full-parse path.
+      if (!before.requiresFullParse &&
+          !after.requiresFullParse &&
+          plan.boundariesVerified &&
+          _canParseIncrementalWindow(previousDocument, contentMd, plan)) {
+        final diagnostics = <NoteMarkdownDiagnostic>[];
+        final prepared = _prepare(
+          contentMd.substring(plan.newRange.start, plan.newRange.end),
+          diagnostics,
+          baseOffset: plan.newRange.start,
+        );
+        final parsed = _parsePrepared(
+          prepared,
+          rootSource: contentMd,
+          diagnostics: diagnostics,
+          depth: 0,
+          metrics: metrics,
+        );
+        if (metrics != null) metrics.path = 'partial';
+        final windowBlocks = _attachAnchors(parsed, diagnostics, contentMd);
+        final merged = <NoteMarkdownNode>[
+          ...previousDocument.blocks.where(
+            (node) => node.range.end <= plan.oldRange.start,
+          ),
+          ...windowBlocks,
+          if (plan.converged)
+            ...previousDocument.blocks
+                .where((node) => node.range.start >= plan.oldRange.end)
+                .map(
+                  (node) => _shiftIncrementalNode(
+                    node,
+                    contentMd.length - previousDocument.source.length,
+                  ),
+                ),
+        ];
+        final annotated = NoteMarkdownAstMetadata.annotate(
+          contentMd,
+          merged,
+          previousSource: previousDocument.source,
+          previousNodes: previousDocument.blocks,
+          previousEditRange: previousEditRange,
+          insertedLength: insertedLength,
+        );
+        final blocks = NoteMarkdownAstReuse.reuseBlocks(
+          oldSource: previousDocument.source,
+          newSource: contentMd,
+          oldBlocks: previousDocument.blocks,
+          newBlocks: annotated,
+          editRange: previousEditRange,
+          insertedLength: insertedLength,
+        );
+        metrics?.recordReuse(previousDocument.blocks, blocks);
+        _validateFootnotes(blocks, diagnostics);
+        _addMermaidDiagnostics(blocks, diagnostics);
+        pipelineWatch.stop();
+        if (metrics != null)
+          metrics.pipelineMicros = pipelineWatch.elapsedMicroseconds;
+        return NoteMarkdownDocument(
+          source: contentMd,
+          blocks: blocks,
+          references: _extractReferences(blocks),
+          diagnostics: diagnostics,
+        );
+      } else if (metrics != null) {
+        metrics.fallbackReason = previousDocument.diagnostics.isNotEmpty
+            ? 'previous_document_has_diagnostics'
+            : before.requiresFullParse || after.requiresFullParse
+            ? 'structural_context_requires_full_parse'
+            : !plan.boundariesVerified
+            ? 'unverified_parse_boundaries'
+            : 'incremental_window_ineligible';
+      }
+    }
+
     final diagnostics = <NoteMarkdownDiagnostic>[];
     final prepared = _prepare(contentMd, diagnostics);
     final nodes = _parsePrepared(
@@ -20,16 +206,116 @@ class NoteMarkdownEngine {
       rootSource: contentMd,
       diagnostics: diagnostics,
       depth: 0,
+      metrics: metrics,
     );
-    final blocks = _attachAnchors(nodes, diagnostics, contentMd);
+    final anchoredBlocks = _attachAnchors(nodes, diagnostics, contentMd);
+    var blocks = NoteMarkdownAstMetadata.annotate(
+      contentMd,
+      anchoredBlocks,
+      previousSource: previousDocument?.source,
+      previousNodes: previousDocument?.blocks ?? const [],
+      previousEditRange: previousEditRange,
+      insertedLength: insertedLength,
+    );
+    if (previousDocument != null &&
+        previousEditRange != null &&
+        insertedLength != null) {
+      blocks = NoteMarkdownAstReuse.reuseBlocks(
+        oldSource: previousDocument.source,
+        newSource: contentMd,
+        oldBlocks: previousDocument.blocks,
+        newBlocks: blocks,
+        editRange: previousEditRange,
+        insertedLength: insertedLength,
+      );
+      metrics?.recordReuse(previousDocument.blocks, blocks);
+    } else if (metrics != null) {
+      metrics.recordReuse(const [], blocks);
+    }
     _validateFootnotes(blocks, diagnostics);
     _addMermaidDiagnostics(blocks, diagnostics);
-    final references = _extractReferences(blocks);
+    pipelineWatch.stop();
+    if (metrics != null)
+      metrics.pipelineMicros = pipelineWatch.elapsedMicroseconds;
     return NoteMarkdownDocument(
       source: contentMd,
       blocks: blocks,
-      references: references,
+      references: _extractReferences(blocks),
       diagnostics: diagnostics,
+    );
+  }
+
+  /// Restricts partial parsing to documents without out-of-window definition
+  /// or anchor dependencies. Any uncertainty retains the full-parse path.
+  bool _canParseIncrementalWindow(
+    NoteMarkdownDocument previous,
+    String source,
+    NoteMarkdownReparsePlan plan,
+  ) {
+    if (previous.diagnostics.isNotEmpty || !plan.boundariesVerified) {
+      return false;
+    }
+    final globalConstructs = RegExp(
+      // Observant HTML blocks are extracted as complete source constructs.
+      // A partial window cannot decide whether their closing tags lie beyond
+      // its boundary, so any occurrence keeps the authoritative full parse.
+      r'<\s*/?\s*(?:details|table)\b|'
+      r'^\s{0,3}\[\^|^\s{0,3}\[[^\]]+\]:|'
+      r'\]\s*\[|^\s{0,3}\^[^\n]*$|\^\[',
+      multiLine: true,
+      caseSensitive: false,
+    );
+    if (globalConstructs.hasMatch(previous.source) ||
+        globalConstructs.hasMatch(source)) {
+      return false;
+    }
+    final oldStart = plan.oldRange.start;
+    final oldEnd = plan.oldRange.end;
+    final newStart = plan.newRange.start;
+    final newEnd = plan.newRange.end;
+    if (oldStart < 0 ||
+        oldEnd < oldStart ||
+        oldEnd > previous.source.length ||
+        newStart < 0 ||
+        newEnd < newStart ||
+        newEnd > source.length) {
+      return false;
+    }
+    for (final node in previous.blocks) {
+      if (node.range.start < oldStart && node.range.end > oldStart) {
+        return false;
+      }
+      if (plan.converged &&
+          node.range.start < oldEnd &&
+          node.range.end > oldEnd) {
+        return false;
+      }
+    }
+    final delta = source.length - previous.source.length;
+    return previous.source.substring(0, oldStart) ==
+            source.substring(0, newStart) &&
+        previous.source.substring(oldEnd) == source.substring(newEnd) &&
+        delta == newEnd - oldEnd;
+  }
+
+  NoteMarkdownNode _shiftIncrementalNode(NoteMarkdownNode node, int delta) {
+    NoteMarkdownSourceRange shift(NoteMarkdownSourceRange range) =>
+        NoteMarkdownSourceRange(range.start + delta, range.end + delta);
+    final attributes = Map<String, String>.of(node.attributes);
+    for (final key in const ['referenceRangeStart', 'referenceRangeEnd']) {
+      final offset = int.tryParse(attributes[key] ?? '');
+      if (offset != null) {
+        attributes[key] = (offset + delta).toString();
+      }
+    }
+    return node.copyWith(
+      range: shift(node.range),
+      anchorRange: node.anchorRange == null ? null : shift(node.anchorRange!),
+      syntaxRanges: node.syntaxRanges.map(shift).toList(growable: false),
+      attributes: attributes,
+      children: node.children
+          .map((child) => _shiftIncrementalNode(child, delta))
+          .toList(growable: false),
     );
   }
 
@@ -38,6 +324,7 @@ class NoteMarkdownEngine {
     required String rootSource,
     required List<NoteMarkdownDiagnostic> diagnostics,
     required int depth,
+    NoteMarkdownParseMetrics? metrics,
   }) {
     if (depth > 12) {
       diagnostics.add(
@@ -59,12 +346,47 @@ class NoteMarkdownEngine {
     }
 
     List<md.Node> parsed;
+    List<source_md.Node> sourceParsed;
     try {
       final document = md.Document(
         extensionSet: md.ExtensionSet.gitHubFlavored,
         encodeHtml: false,
       );
-      parsed = document.parse(prepared.text);
+      final semanticWatch = Stopwatch()..start();
+      if (metrics != null) {
+        metrics.semanticParserInvocations++;
+        metrics.semanticParserInputUtf16Units += prepared.text.length;
+      }
+      try {
+        parsed = document.parse(prepared.text);
+      } finally {
+        semanticWatch.stop();
+        if (metrics != null) {
+          metrics.semanticParserMicros += semanticWatch.elapsedMicroseconds;
+        }
+      }
+      final sourceDocument = source_md.Markdown(
+        enableFencedBlockquote: false,
+        enableEmoji: false,
+        enableSubscript: false,
+        enableSuperscript: false,
+        enableHighlight: false,
+        enableFootnote: false,
+        enableTaskList: true,
+      );
+      final sourceSpanWatch = Stopwatch()..start();
+      if (metrics != null) {
+        metrics.sourceSpanParserInvocations++;
+        metrics.sourceSpanParserInputUtf16Units += prepared.text.length;
+      }
+      try {
+        sourceParsed = sourceDocument.parse(prepared.text);
+      } finally {
+        sourceSpanWatch.stop();
+        if (metrics != null) {
+          metrics.sourceSpanParserMicros += sourceSpanWatch.elapsedMicroseconds;
+        }
+      }
     } catch (_) {
       diagnostics.add(
         NoteMarkdownDiagnostic(
@@ -84,7 +406,7 @@ class NoteMarkdownEngine {
       ];
     }
 
-    final mapper = _SourceMapper(prepared, rootSource);
+    final mapper = _SourceMapper(prepared, rootSource, sourceParsed);
     final blocks = <NoteMarkdownNode>[];
     for (final node in parsed) {
       final markerText = node.textContent.trim();
@@ -98,6 +420,7 @@ class NoteMarkdownEngine {
                   rootSource: rootSource,
                   diagnostics: diagnostics,
                   depth: depth + 1,
+                  metrics: metrics,
                 );
           blocks.add(
             NoteMarkdownNode(
@@ -136,6 +459,7 @@ class NoteMarkdownEngine {
                   rootSource: rootSource,
                   diagnostics: diagnostics,
                   depth: depth + 1,
+                  metrics: metrics,
                 )
               : const <NoteMarkdownNode>[];
           blocks.add(
@@ -164,6 +488,16 @@ class NoteMarkdownEngine {
         diagnostics,
       );
       if (converted != null) blocks.add(converted);
+    }
+    for (final range in mapper.unmappedRanges) {
+      diagnostics.add(
+        NoteMarkdownDiagnostic(
+          code: 'markdown-source-range-unmapped',
+          message: 'A semantic Markdown node could not be matched to an exact parser source span; its enclosing source range was retained.',
+          range: range,
+          isError: true,
+        ),
+      );
     }
     return blocks;
   }
@@ -753,14 +1087,15 @@ class NoteMarkdownEngine {
           final htmlRange = _expandHtmlElementRange(source, range, tag);
           return _rawHtmlNode(htmlRange, _slice(source, htmlRange));
         }
+        final htmlRange = _expandHtmlElementRange(source, range, tag);
         return NoteMarkdownNode(
           type: tag == 'u'
               ? NoteMarkdownNodeType.underline
               : tag == 'sup'
               ? NoteMarkdownNodeType.superscript
               : NoteMarkdownNodeType.subscript,
-          range: range,
-          rawSource: raw,
+          range: htmlRange,
+          rawSource: _slice(source, htmlRange),
           children: children,
         );
       case 'br':
@@ -841,10 +1176,10 @@ class NoteMarkdownEngine {
     final result = <NoteMarkdownNode>[];
     for (final node in nodes) {
       if (node is md.Text) {
-        final range = mapper.inlineRange(node.text, parentRange);
+        final range = mapper.inlineRange(node, parentRange);
         result.addAll(_parseInlineText(node.text, range, source, diagnostics));
       } else if (node is md.Element && _isBlockTag(node.tag)) {
-        final range = mapper.inlineRange(node.textContent, parentRange);
+        final range = mapper.blockRange(node, parentRange);
         final converted = _convertBlock(
           node,
           range,
@@ -854,7 +1189,7 @@ class NoteMarkdownEngine {
         );
         if (converted != null) result.add(converted);
       } else {
-        final range = mapper.inlineRange(node.textContent, parentRange);
+        final range = mapper.inlineRange(node, parentRange);
         result.add(
           _convertInlineElement(
             node,
@@ -1034,14 +1369,15 @@ class NoteMarkdownEngine {
           final htmlRange = _expandHtmlElementRange(source, range, tag);
           return _rawHtmlNode(htmlRange, _slice(source, htmlRange));
         }
+        final htmlRange = _expandHtmlElementRange(source, range, tag);
         return NoteMarkdownNode(
           type: tag == 'u'
               ? NoteMarkdownNodeType.underline
               : tag == 'sup'
               ? NoteMarkdownNodeType.superscript
               : NoteMarkdownNodeType.subscript,
-          range: range,
-          rawSource: raw,
+          range: htmlRange,
+          rawSource: _slice(source, htmlRange),
           children: children,
         );
       case 'br':
@@ -2312,6 +2648,10 @@ class NoteMarkdownEngine {
       } on FormatException {
         return _Validation.invalid('invalid-local-anchor');
       }
+      if (fragment.isEmpty ||
+          fragment.contains(RegExp(r'[\u0000-\u001F\u007F]'))) {
+        return _Validation.invalid('invalid-local-anchor');
+      }
       if (fragment.startsWith('^')) {
         final anchor = fragment.substring(1);
         if (!RegExp(r'^[A-Za-z][A-Za-z0-9-]{0,63}$').hasMatch(anchor)) {
@@ -2324,6 +2664,11 @@ class NoteMarkdownEngine {
           anchorId: anchor,
         );
       }
+      return _Validation(
+        type: NoteMarkdownReferenceType.anchor,
+        status: NoteMarkdownReferenceStatus.unresolved,
+        targetId: fragment,
+      );
     }
 
     Uri uri;
@@ -2715,7 +3060,48 @@ class NoteMarkdownEngine {
 }
 
 class _PreparedMarkdown {
-  _PreparedMarkdown({
+  factory _PreparedMarkdown({
+    required String text,
+    required List<int> offsetMap,
+    required Map<String, _SpecialBlock> specialBlocks,
+    int baseOffset = 0,
+  }) {
+    if (offsetMap.length != text.length + 1) {
+      throw StateError('Markdown parser source map has an invalid length.');
+    }
+
+    // Both Markdown parsers report offsets against LF-normalized input.
+    // Normalize CRLF (and lone CR) before parsing while retaining a boundary
+    // map back to the exact original source. Otherwise every source span
+    // after a CRLF pair drifts by one UTF-16 unit and fenced block mapping can
+    // fail closed even though the Markdown itself is valid.
+    final normalizedText = StringBuffer();
+    final normalizedOffsets = <int>[];
+    var index = 0;
+    while (index < text.length) {
+      normalizedOffsets.add(offsetMap[index]);
+      final unit = text.codeUnitAt(index);
+      if (unit == 13) {
+        normalizedText.write('\n');
+        index += index + 1 < text.length && text.codeUnitAt(index + 1) == 10
+            ? 2
+            : 1;
+      } else {
+        normalizedText.write(text[index]);
+        index++;
+      }
+    }
+    normalizedOffsets.add(offsetMap[text.length]);
+
+    return _PreparedMarkdown._(
+      text: normalizedText.toString(),
+      offsetMap: normalizedOffsets,
+      specialBlocks: specialBlocks,
+      baseOffset: baseOffset,
+    );
+  }
+
+  const _PreparedMarkdown._({
     required this.text,
     required this.offsetMap,
     required this.specialBlocks,
@@ -2746,70 +3132,308 @@ class _PreparedMarkdown {
   }
 }
 
+class _SourceNodeLocation {
+  const _SourceNodeLocation({
+    required this.node,
+    required this.range,
+    required this.contentRange,
+    required this.type,
+  });
+
+  final source_md.Node? node;
+  final NoteMarkdownSourceRange range;
+  final NoteMarkdownSourceRange contentRange;
+  final String type;
+
+  String get textContent => node?.textContent ?? '';
+}
+
 class _SourceMapper {
-  _SourceMapper(this.prepared, this.source);
+  _SourceMapper(this.prepared, this.source, List<source_md.Node> nodes) {
+    void indexNode(source_md.Node node) {
+      final range = prepared.range(node.start.offset, node.end.offset);
+      final children = node is source_md.Element
+          ? node.children
+          : const <source_md.Node>[];
+      final contentRange = children.isEmpty
+          ? range
+          : prepared.range(
+              children.first.start.offset,
+              children.last.end.offset,
+            );
+      _locations.add(
+        _SourceNodeLocation(
+          node: node,
+          range: range,
+          contentRange: contentRange,
+          type: node is source_md.Element ? node.type.toLowerCase() : 'text',
+        ),
+      );
+      for (final child in children) {
+        indexNode(child);
+      }
+    }
+
+    for (final node in nodes) {
+      indexNode(node);
+    }
+  }
 
   final _PreparedMarkdown prepared;
   final String source;
-  int _cursor = 0;
-  int _inlineCursor = 0;
+  final List<_SourceNodeLocation> _locations = [];
+  final Map<String, int> _siblingCursors = {};
+  final Map<String, int> _blockquoteParagraphCursors = {};
   final Map<String, int> _destinationCursors = {};
+  final List<NoteMarkdownSourceRange> unmappedRanges = [];
 
-  NoteMarkdownSourceRange blockRange(md.Node node) {
-    final content = node.textContent.trim();
-    final special = prepared.specialBlocks[content];
-    if (special != null) return special.range;
-    final needle = _firstToken(content);
-    if (needle.isEmpty) {
-      final start = _cursor.clamp(0, prepared.text.length);
-      return prepared.range(start, _lineEnd(prepared.text, start));
-    }
-    var found = prepared.text.indexOf(needle, _cursor);
-    if (found < 0) found = prepared.text.indexOf(needle);
-    if (found < 0) {
-      return prepared.range(0, prepared.text.length);
+  List<String> _expectedTypes(md.Node node) {
+    if (node is md.Text) return const ['text'];
+    if (node is! md.Element) return const [];
+
+    final tag = node.tag.toLowerCase();
+    if (tag.length == 2 &&
+        tag.startsWith('h') &&
+        int.tryParse(tag.substring(1)) != null) {
+      return const ['atxheading', 'setextheading'];
     }
 
-    var start = found == 0 ? 0 : prepared.text.lastIndexOf('\n', found - 1) + 1;
-    var end = _lineEnd(prepared.text, found + needle.length);
-    final tag = node is md.Element ? node.tag.toLowerCase() : '';
-    if (const {
-      'p',
-      'blockquote',
-      'ul',
-      'ol',
-      'table',
-      'details',
-    }.contains(tag)) {
-      var cursor = end;
-      while (cursor < prepared.text.length) {
-        final nextStart = cursor + 1;
-        if (nextStart >= prepared.text.length) break;
-        final nextEnd = _lineEnd(prepared.text, nextStart);
-        if (prepared.text.substring(nextStart, nextEnd).trim().isEmpty) break;
-        cursor = nextEnd;
+    return switch (tag) {
+      'p' => const ['paragraph'],
+      'blockquote' => const ['blockquote'],
+      'ul' => const ['bulletlist'],
+      'ol' => const ['orderedlist'],
+      'li' => const ['listitem'],
+      'pre' => const ['fencedcodeblock', 'indentedcodeblock'],
+      'hr' => const ['thematicbreak'],
+      'table' => const ['table'],
+      'thead' => const ['tablehead'],
+      'tbody' => const ['tablebody'],
+      'tr' => const ['tablerow'],
+      'th' => const ['tableheadcell'],
+      'td' => const ['tablebodycell'],
+      'strong' => const ['strongemphasis'],
+      'em' => const ['emphasis'],
+      'del' => const ['strikethrough'],
+      'code' => const ['codespan'],
+      'a' => const ['link'],
+      'img' => const ['image'],
+      'br' => const ['hardlinebreak', 'rawhtml'],
+      'details' => const ['htmlblock', 'rawhtml'],
+      'input' => const [],
+      _ => const [],
+    };
+  }
+
+  String _cursorKey(
+    NoteMarkdownSourceRange parent,
+    List<String> expectedTypes,
+    String text,
+  ) =>
+      parent.start.toString() +
+      ':' +
+      parent.end.toString() +
+      ':' +
+      expectedTypes.join(',') +
+      ':' +
+      text;
+
+  bool _within(
+    NoteMarkdownSourceRange candidate,
+    NoteMarkdownSourceRange parent,
+  ) => candidate.start >= parent.start && candidate.end <= parent.end;
+
+  _SourceNodeLocation? _findLocation(
+    md.Node node,
+    NoteMarkdownSourceRange parent, {
+    required bool allowTextContentFallback,
+  }) {
+    final expectedTypes = _expectedTypes(node);
+    final text = node.textContent;
+    if (expectedTypes.isEmpty && node is md.Element && node.tag == 'input') {
+      return null;
+    }
+
+    final key = _cursorKey(parent, expectedTypes, text);
+    final cursor = _siblingCursors[key] ?? parent.start;
+
+    for (final candidate in _locations) {
+      if (candidate.range.start < cursor ||
+          !_within(candidate.range, parent) ||
+          !expectedTypes.contains(candidate.type)) {
+        continue;
       }
-      end = cursor;
+      if (candidate.textContent == text) {
+        _siblingCursors[key] = candidate.range.end;
+        return candidate;
+      }
     }
-    if (tag == 'pre') {
-      final ticks = String.fromCharCode(96) * 3;
-      final backtick = prepared.text.lastIndexOf(ticks, found);
-      final tilde = prepared.text.lastIndexOf('~~~', found);
-      final open = backtick > tilde ? backtick : tilde;
-      if (open >= 0) start = prepared.text.lastIndexOf('\n', open) + 1;
-      final closeBacktick = prepared.text.indexOf(ticks, found + needle.length);
-      final closeTilde = prepared.text.indexOf('~~~', found + needle.length);
-      final close = closeBacktick < 0
-          ? closeTilde
-          : closeTilde < 0
-          ? closeBacktick
-          : closeBacktick < closeTilde
-          ? closeBacktick
-          : closeTilde;
-      if (close >= 0) end = _lineEnd(prepared.text, close + 3);
+
+    // The semantic and source-span parsers can expose different inline
+    // textContent for a multi-line blockquote paragraph: one parser strips
+    // quote continuation markers and nested Markdown delimiters while the
+    // other retains them in its source-oriented node text. In that narrowly
+    // scoped case, align paragraph nodes by their parser-authored structural
+    // order inside the already-matched blockquote. The returned range still
+    // comes exclusively from the source-span parser; no token search or
+    // estimated line range is introduced.
+    if (node is md.Element && node.tag.toLowerCase() == 'p') {
+      _SourceNodeLocation? blockquote;
+      for (final location in _locations) {
+        if (location.type == 'blockquote' &&
+            (_within(parent, location.range) ||
+                _within(location.range, parent))) {
+          blockquote = location;
+          break;
+        }
+      }
+      if (blockquote != null) {
+        final structuralParent = blockquote.range;
+        final structuralKey =
+            structuralParent.start.toString() +
+            ':' +
+            structuralParent.end.toString() +
+            ':blockquote-p';
+        final structuralCursor =
+            _blockquoteParagraphCursors[structuralKey] ??
+            structuralParent.start;
+        for (final candidate in _locations) {
+          if (candidate.type != 'paragraph' ||
+              candidate.range.start < structuralCursor ||
+              !_within(candidate.range, structuralParent)) {
+            continue;
+          }
+          _blockquoteParagraphCursors[structuralKey] = candidate.range.end;
+          return candidate;
+        }
+      }
     }
-    _cursor = end;
-    return prepared.range(start, end);
+
+    if (allowTextContentFallback && text.isNotEmpty) {
+      if (node is md.Text) {
+        _SourceNodeLocation? blockquote;
+        for (final location in _locations) {
+          if (location.type == 'blockquote' &&
+              (_within(parent, location.range) ||
+                  _within(location.range, parent))) {
+            blockquote = location;
+            break;
+          }
+        }
+        if (blockquote != null) {
+          var accumulated = '';
+          var fragmentStart = -1;
+          var fragmentEnd = -1;
+          final fragmentCursor = _siblingCursors[key] ?? parent.start;
+          for (final candidate in _locations) {
+            if (candidate.type != 'text' ||
+                candidate.range.start < fragmentCursor ||
+                !_within(candidate.range, parent)) {
+              continue;
+            }
+            final next = accumulated + candidate.textContent;
+            if (!text.startsWith(next)) {
+              if (accumulated.isNotEmpty) break;
+              continue;
+            }
+            if (fragmentStart < 0) fragmentStart = candidate.range.start;
+            fragmentEnd = candidate.range.end;
+            accumulated = next;
+            if (accumulated == text) {
+              _siblingCursors[key] = fragmentEnd;
+              final range = NoteMarkdownSourceRange(fragmentStart, fragmentEnd);
+              return _SourceNodeLocation(
+                node: null,
+                range: range,
+                contentRange: range,
+                type: 'text',
+              );
+            }
+          }
+        }
+      }
+
+      for (final candidate in _locations) {
+        if (candidate.range.start < parent.start ||
+            !_within(candidate.range, parent) ||
+            candidate.type == 'rawhtml' ||
+            candidate.textContent != text) {
+          continue;
+        }
+        _siblingCursors[key] = candidate.range.end;
+        return candidate;
+      }
+
+      // Some semantic extensions (for example a single-tilde subscript)
+      // are intentionally not enabled in the source-span parser. In that
+      // case, map only an exact literal content occurrence inside the
+      // already-matched parent. Never widen it to a line or parent range.
+      var searchFrom = _siblingCursors[key] ?? parent.start;
+      while (searchFrom <= parent.end - text.length) {
+        final found = source.indexOf(text, searchFrom);
+        if (found < parent.start || found + text.length > parent.end) break;
+        final candidateRange = NoteMarkdownSourceRange(
+          found,
+          found + text.length,
+        );
+        final overlapsOpaqueSyntax = _locations.any(
+          (location) =>
+              const {
+                'codespan',
+                'rawhtml',
+                'fencedcodeblock',
+                'indentedcodeblock',
+              }.contains(location.type) &&
+              location.range.overlaps(candidateRange),
+        );
+        if (!overlapsOpaqueSyntax) {
+          _siblingCursors[key] = candidateRange.end;
+          return _SourceNodeLocation(
+            node: null,
+            range: candidateRange,
+            contentRange: candidateRange,
+            type: 'text',
+          );
+        }
+        searchFrom = found + text.length;
+      }
+    }
+
+    return null;
+  }
+
+  void _recordUnmapped(NoteMarkdownSourceRange parent) {
+    if (!unmappedRanges.contains(parent)) unmappedRanges.add(parent);
+  }
+
+  NoteMarkdownSourceRange blockRange(
+    md.Node node, [
+    NoteMarkdownSourceRange? parent,
+  ]) {
+    final boundary = parent ?? NoteMarkdownSourceRange(0, source.length);
+    final location = _findLocation(
+      node,
+      boundary,
+      allowTextContentFallback: false,
+    );
+    if (location != null) return location.range;
+    _recordUnmapped(boundary);
+    return boundary;
+  }
+
+  NoteMarkdownSourceRange inlineRange(
+    md.Node node,
+    NoteMarkdownSourceRange parent,
+  ) {
+    const allowTextContentFallback = true;
+    final location = _findLocation(
+      node,
+      parent,
+      allowTextContentFallback: allowTextContentFallback,
+    );
+    if (location != null) return location.contentRange;
+    _recordUnmapped(parent);
+    return parent;
   }
 
   NoteMarkdownSourceRange destinationRange(
@@ -2843,57 +3467,7 @@ class _SourceMapper {
       return NoteMarkdownSourceRange(found, found + candidate.length);
     }
 
-    // Parser-normalized destinations (for example, encoded URI fragments)
-    // may not appear verbatim in the original source. Retain the individual
-    // link node range instead of collapsing multiple references to the parent
-    // paragraph range, which would make distinct references conflict in the
-    // disposable reference index.
     return hint;
-  }
-
-  NoteMarkdownSourceRange inlineRange(
-    String value,
-    NoteMarkdownSourceRange parent,
-  ) {
-    if (value.isEmpty) return parent;
-    final searchFrom = _inlineCursor < parent.start
-        ? parent.start
-        : _inlineCursor;
-    var exact = source.indexOf(value, searchFrom);
-    if (exact < parent.start || exact + value.length > parent.end) {
-      exact = source.indexOf(value, parent.start);
-    }
-    if (exact >= parent.start && exact + value.length <= parent.end) {
-      _inlineCursor = exact + value.length;
-      return NoteMarkdownSourceRange(exact, exact + value.length);
-    }
-    final needle = _firstToken(value);
-    if (needle.isEmpty) return parent;
-    var start = source.indexOf(needle, searchFrom);
-    if (start < parent.start || start >= parent.end) {
-      start = source.indexOf(needle, parent.start);
-    }
-    if (start < parent.start || start >= parent.end) return parent;
-    _inlineCursor = start + needle.length;
-    final lineStart = start == 0 ? 0 : source.lastIndexOf('\n', start - 1) + 1;
-    final lineEnd = source.indexOf('\n', start + needle.length);
-    final end = lineEnd < 0 ? source.length : lineEnd;
-    return NoteMarkdownSourceRange(
-      lineStart < parent.start ? parent.start : lineStart,
-      end > parent.end ? parent.end : end,
-    );
-  }
-
-  String _firstToken(String value) {
-    for (final item in value.split(RegExp(r'\s+'))) {
-      if (item.length >= 2 && item != 'true' && item != 'false') return item;
-    }
-    return value;
-  }
-
-  int _lineEnd(String value, int start) {
-    final newline = value.indexOf('\n', start);
-    return newline < 0 ? value.length : newline;
   }
 }
 

@@ -1,0 +1,99 @@
+name: Markdown editor rebuild — Phase 1 validation
+
+on:
+  pull_request:
+    branches:
+      - ci/phase-8-validation-20261211
+      - work/phase-1-markdown-editor-foundation-20261212
+    types: [opened, synchronize, reopened, edited]
+    paths:
+      - 'lib/features/notes/markdown/**'
+      - 'test/features/notes/markdown/**'
+      - 'test/performance/**'
+      - 'docs/architecture/markdown-editor-phase-2-implementation-log.md'
+      - 'docs/architecture/markdown-editor-phase-4-7-1-integration-acceptance-matrix.md'
+      - 'test/features/notes/note_markdown_editor_screen_test.dart'
+      - '.github/workflows/markdown-editor-phase1-validation.yml'
+      - '.github/workflows/build_apk.yml'
+  push:
+    branches:
+      - work/phase-1-markdown-editor-foundation-20261212
+      - work/phase-4-7-1-integration-acceptance-20261217
+    paths:
+      - 'lib/features/notes/markdown/**'
+      - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
+      - 'lib/features/notes/widgets/note_markdown_live_editor.dart'
+      - 'test/features/notes/markdown/**'
+      - 'test/performance/**'
+      - 'test/features/notes/note_markdown_*_test.dart'
+      - 'test/features/notes/note_markdown_live_editor_integration_test.dart'
+      - 'test/features/notes/note_transfer_service_test.dart'
+      - 'pubspec.yaml'
+      - 'lib/features/main_navigation/screens/main_navigation_screen.dart'
+      - 'assets/icons/**'
+      - 'docs/architecture/markdown-editor-phase-1-baseline.md'
+      - 'docs/architecture/markdown-editor-phase-1-implementation-audit.md'
+      - 'docs/architecture/markdown-editor-phase-4-7-1-integration-acceptance-matrix.md'
+      - '.github/workflows/markdown-editor-phase1-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: markdown-editor-phase1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Format, analyze and test the complete Flutter application
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify formatting of changed Dart files
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || 'ci/phase-8-validation-20261211' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$BASE_REF"
+          changed_dart_files="$(git diff --name-only --diff-filter=ACMRT "origin/$BASE_REF...HEAD" -- '*.dart' | awk '$0 != "lib/features/schedule/screens/schedule_screen.dart"')"
+          if [[ -n "$changed_dart_files" ]]; then
+            while IFS= read -r file; do
+              [[ -z "$file" ]] && continue
+              formatted_file="$(mktemp)"
+              dart format --output=show "$file" | sed '$d' > "$formatted_file"
+              if ! cmp -s "$file" "$formatted_file"; then
+                diff -u "$file" "$formatted_file" || true
+                rm -f "$formatted_file"
+                exit 1
+              fi
+              rm -f "$formatted_file"
+            done <<< "$changed_dart_files"
+          fi
+
+      - name: Analyze the complete Flutter application
+        run: flutter analyze --no-pub
+
+      - name: Test the on-device Markdown performance recorder
+        run: >-
+          flutter test test/features/notes/markdown/editor/note_markdown_performance_recorder_test.dart
+          --no-pub --reporter expanded
+
+      - name: Run the complete Flutter test suite
+        run: flutter test --no-pub --reporter expanded
