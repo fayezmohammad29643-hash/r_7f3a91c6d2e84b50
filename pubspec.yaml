@@ -73,7 +73,7 @@ dependencies:
   mermaid_flutter: ^0.5.0
 
   # Isolated CodeMirror 6 WebView spike; not used by production Notes routes.
-  webview_flutter: ^4.14.1
+  webview_flutter: 4.10.0
 
 dev_dependencies:
   flutter_test:
@@ -81,6 +81,10 @@ dev_dependencies:
   flutter_lints: ^5.0.0
   sqflite_common_ffi: ^2.4.7
 
+
+dependency_overrides:
+  # Keep the Android implementation on API 21; 4.10.2+ requires API 24.
+  webview_flutter_android: 4.10.1
 
 flutter:
   uses-material-design: true

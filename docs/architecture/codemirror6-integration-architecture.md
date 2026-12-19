@@ -19,7 +19,7 @@ The repository already has a Markdown-first application architecture. On the ins
 - The body persisted by the notes repository is `note_pages.content_md`; the screen loads that source and saves it through the repository.
 - `NoteMarkdownEngine` parses the source into an ephemeral Observant AST, including Observant-specific preprocessing and reference extraction.
 - `NoteMarkdownAutosaveCoordinator` serializes debounced in-memory snapshots; the repository uses content versions and can reject stale writes with `NoteContentConflictException`.
-- The current Flutter dependency list does not contain `webview_flutter`; the app has Android and iOS project directories. This is a repository observation, not proof that every target is currently built or supported.
+- The baseline Flutter dependency list did not contain `webview_flutter`. The checked-in Android CI workflow generates `android/app/build.gradle.kts` with `minSdk = 21`; the repository does not check in a complete Android Gradle project or an iOS Podfile, so iOS deployment-target compatibility cannot be established from the checked-in platform files. The app has an Android manifest and an iOS Runner Info.plist, but that alone does not prove a supported/buildable iOS target.
 
 The experiment in this branch is deliberately isolated. It adds a developer-only spike screen and local CodeMirror assets, not a production route or a replacement editor. It does not change the Markdown parser, renderer, repository schema, autosave behavior, or the user's existing editor entry points.
 
@@ -49,7 +49,7 @@ The old Quill dependency is still listed in `pubspec.yaml` on this baseline. Its
 
 - Bundle official `codemirror` and `@codemirror/lang-markdown` modules using a JavaScript bundler.
 - Package the generated bundle as Flutter assets. Do not fetch runtime scripts, styles, language packages, or fonts from a CDN.
-- Use `webview_flutter` to host the local page. Its documented platform implementations use Android WebView and iOS WKWebView; the current package listing documents Android, iOS, and macOS support.
+- Use `webview_flutter` to host the local page. The root project currently generates Android `minSdk = 21` in `.github/workflows/build_apk.yml`. The latest `webview_flutter` 4.14.1 requires `webview_flutter_android: ^4.12.0`, while the Android implementation removed support for API levels below 24 in 4.10.2. To avoid silently raising the app's minimum Android version, this spike pins `webview_flutter: 4.10.0` and overrides `webview_flutter_android: 4.10.1` (the release immediately before the API-24 minimum change). This is a deliberate compatibility pin that must be validated by dependency resolution and the Android CI build. The official plugin maps to Android WebView and iOS WKWebView; the actual iOS deployment target remains unverified in this repository.
 - Use a narrowly-scoped JavaScript channel for JS → Dart messages and `runJavaScript` for Dart → JS commands.
 - Restrict navigation to the local editor page and do not load user-authored HTML as an executable page.
 
@@ -201,8 +201,10 @@ Primary/official references:
 2. CodeMirror System Guide — modular architecture, state, transactions, extensions, and bundling: https://codemirror.net/docs/guide/
 3. CodeMirror Markdown language package: https://www.npmjs.com/package/@codemirror/lang-markdown
 4. Flutter `webview_flutter` package and supported platforms: https://pub.dev/packages/webview_flutter
-5. `WebViewController` API — `loadFlutterAsset`, `addJavaScriptChannel`, `runJavaScript`: https://pub.dev/documentation/webview_flutter/latest/webview_flutter/WebViewController-class.html
-6. Flutter WebView codelab — local HTML assets and JavaScript channels: https://codelabs.developers.google.com/codelabs/flutter-webview
-7. `codemirror_flutter` package documentation (alternative native Dart implementation; not the official JS runtime): https://pub.dev/packages/codemirror_flutter
+5. `webview_flutter` 4.14.1 dependency metadata (requires Android implementation `^4.12.0`): https://github.com/flutter/packages/blob/main/packages/webview_flutter/webview_flutter/pubspec.yaml
+6. Android implementation changelog (4.10.2 removes support for SDK below 24; 4.10.1 is the preceding release): https://pub.dev/packages/webview_flutter_android/changelog
+7. `WebViewController` API — `loadFlutterAsset`, `addJavaScriptChannel`, `runJavaScript`: https://pub.dev/documentation/webview_flutter/latest/webview_flutter/WebViewController-class.html
+8. Flutter WebView codelab — local HTML assets and JavaScript channels: https://codelabs.developers.google.com/codelabs/flutter-webview
+9. `codemirror_flutter` package documentation (alternative native Dart implementation; not the official JS runtime): https://pub.dev/packages/codemirror_flutter
 
 Repository evidence is linked by path in Section 2 and is pinned to the baseline commit above.
