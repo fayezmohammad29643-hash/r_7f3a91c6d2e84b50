@@ -154,7 +154,6 @@ class NoteMarkdownDocumentCheckpoint {
   final List<_DocumentHistoryEntry> _redoStack;
 }
 
-
 /// Content-free timings for one synchronous source-edit transaction.
 /// Values are diagnostic observations, not performance budgets.
 class NoteMarkdownEditDiagnostics {
