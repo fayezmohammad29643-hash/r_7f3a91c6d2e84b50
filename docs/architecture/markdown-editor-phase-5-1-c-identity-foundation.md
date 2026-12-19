@@ -30,3 +30,8 @@ NoteMarkdownViewportIdentityReconciliation.between(previous, current) returns im
 ## Scope boundary
 
 No production Render Tree, Sliver list, scheduler, cache, scroll anchor or widget lifecycle manager is created here. The unified TextField is not detached.
+
+
+## Validation evidence
+
+The identity foundation tests passed in CI run 50450295747, alongside complete Flutter analysis and the full test suite. The layout-key invalidation case is explicitly covered: identity may remain preserved while geometry is discarded when layout configuration changes. This distinction prevents a correct semantic identity from being mistaken for reusable pixel geometry.

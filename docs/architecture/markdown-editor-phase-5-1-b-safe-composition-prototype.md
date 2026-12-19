@@ -20,3 +20,8 @@ The production editor remains unchanged: its single document-wide TextField reta
 - Undo/redo, copy/paste, accessibility and RTL/bidi behavior.
 - Device Profile and lifecycle/disposal evidence.
 - Bounded mount counts under a large viewport workload.
+
+
+## Validation evidence
+
+The widget prototype's source-order and tap activation test passed as part of the complete Flutter suite in CI run 50450295747. This confirms only the isolated harness contract; it does not waive the IME, selection, accessibility, RTL or physical-device gates above.

@@ -54,9 +54,9 @@ Adopt a derived, source-ordered viewport composition model around the existing c
 | Gate | Result in this increment |
 |---|---|
 | 5.0.B-I initial approval | Approved |
-| 5.1.A viewport model | Implementation completed; CI pending |
-| 5.1.C identity foundation | Implemented; CI pending |
-| 5.1.B limited prototype | Isolated read-only interactive harness; CI pending |
+| 5.1.A viewport model | Implementation completed; CI passed in run 50450295747 |
+| 5.1.C identity foundation | Implemented; CI passed in run 50450295747 |
+| 5.1.B limited prototype | Isolated read-only interactive harness; widget test passed in run 50450295747 |
 | 5.0.B-F final ADR | Not approved; requires device/IME evidence |
 
 ## Explicit non-goals
