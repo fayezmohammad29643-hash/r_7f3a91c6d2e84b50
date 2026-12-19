@@ -203,3 +203,20 @@ The added benchmark ran successfully in Markdown editor Phase 1 validation workf
 The measurement times only the explicit `TextPainter.layout` call for the full projected display string. It excludes TextSpan construction, widget build, EditableText/RenderEditable integration, rasterization, GPU resources, device memory and physical keyboard/IME latency. It is a useful reproducible text-layout proxy, not a substitute for Profile traces from the reference handset.
 
 **Updated package status:** 5.0.A feasibility audit and ownership documentation are complete. 5.6.A now includes parser/controller VM observations, structural render-tree counts and a dedicated TextPainter layout proxy. Its physical-device Profile evidence remains pending and must not be reported as complete until the reference-device JSON capture is reviewed.
+
+
+## 8. Repeatability note from the final PR validation
+
+The final documentation-bearing commit was also measured in workflow **50447042819**, job **155656375849**, commit `65a157a60b9d3c2f95f6685bbadf5e3ad255af98`. It ran the same fixture, style, width, warmup count and sample count:
+
+| Metric | First capture (run 50446688640) | Final validation (run 50447042819) |
+|---|---:|---:|
+| Source / projected UTF-16 | 34,343 / 31,902 | 34,343 / 31,902 |
+| Line count / height | 2,428 / 63,128 | 2,428 / 63,128 |
+| TextPainter.layout min | 1,894 µs | 2,686 µs |
+| P50 | 2,085 µs | 2,771 µs |
+| P95 / max | 2,643 µs | 3,514 µs |
+| Mean | 2,240 µs | 3,034 µs |
+| Raw samples | 2,643; 2,085; 2,618; 2,281; 1,921; 1,894 | 3,100; 2,710; 2,686; 3,425; 3,514; 2,771 |
+
+The variation confirms why these CI numbers are observations rather than acceptance thresholds or cross-run performance claims. Both runs agree on the structural result (same source/projection lengths, line count and geometry); timing differences are runner/runtime noise until measured on a matched device.

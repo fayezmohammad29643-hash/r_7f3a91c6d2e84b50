@@ -214,3 +214,20 @@ Captured CI evidence:
 This isolates only the TextPainter layout call for one complete projected text string. It is not the RenderEditable's full layout path, not physical-device typing latency, not a frame-time series and not memory evidence. The test-VM result must not be compared numerically with Android Profile results.
 
 **5.6.A remains partially complete:** deterministic VM/text-layout and structural evidence are now broader, but the realme C11 2021 Profile capture, physical scroll/edit observations and device memory evidence still require a handset run. Phase 3 remains accepted and is not reopened.
+
+
+## 12. Repeat capture on the final documentation commit
+
+The final PR validation repeated the TextPainter test on commit `65a157a60b9d3c2f95f6685bbadf5e3ad255af98`, workflow **50447042819**, job **155656375849**. It used the same fixture, projection, width, font, line height, two warmups and six samples.
+
+| Metric | First capture (run 50446688640) | Final validation (run 50447042819) |
+|---|---:|---:|
+| Source / projected UTF-16 | 34,343 / 31,902 | 34,343 / 31,902 |
+| Line count / height | 2,428 / 63,128 | 2,428 / 63,128 |
+| TextPainter.layout min | 1,894 µs | 2,686 µs |
+| P50 | 2,085 µs | 2,771 µs |
+| P95 / max | 2,643 µs | 3,514 µs |
+| Mean | 2,240 µs | 3,034 µs |
+| Raw samples | 2,643; 2,085; 2,618; 2,281; 1,921; 1,894 | 3,100; 2,710; 2,686; 3,425; 3,514; 2,771 |
+
+The repeated run preserves the same geometry but has different wall-clock timings. This is expected for a shared CI runner and is not evidence of a source regression. Keep both captures as separate observations; do not average them into a device baseline or establish a performance gate from them.
