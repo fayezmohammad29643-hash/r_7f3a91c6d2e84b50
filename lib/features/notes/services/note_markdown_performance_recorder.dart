@@ -243,6 +243,7 @@ class NoteMarkdownPerformanceRecorder {
         'dropped_sample_count': _droppedDocumentUpdateSamples,
         'transaction_duration_us': _distribution(documentUpdates),
         'count_by_origin': originCounts,
+        'stage_timings': _stageTimingSummary(),
       },
       'privacy': <String, Object?>{
         'note_content_included': false,
