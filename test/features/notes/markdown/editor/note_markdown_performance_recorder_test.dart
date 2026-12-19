@@ -91,8 +91,7 @@ void main() {
     final textUpdates = report['text_input_updates'] as Map<String, dynamic>;
     final latency =
         textUpdates['transaction_duration_us'] as Map<String, dynamic>;
-    final stageTimings =
-        textUpdates['stage_timings'] as Map<String, dynamic>;
+    final stageTimings = textUpdates['stage_timings'] as Map<String, dynamic>;
     final privacy = report['privacy'] as Map<String, dynamic>;
 
     expect(report['schema_version'], 1);
