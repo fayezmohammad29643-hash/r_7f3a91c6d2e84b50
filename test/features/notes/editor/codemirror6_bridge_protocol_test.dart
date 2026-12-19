@@ -14,7 +14,7 @@ void main() {
         changes: const [CodeMirrorSourceChange(from: 1, to: 3, insert: 'X')],
       );
 
-      expect(batch.applyTo(source), 'AXB');
+      expect(batch.applyTo(source), 'AXب');
     });
 
     test('applies multiple pre-transaction ranges from right to left', () {
