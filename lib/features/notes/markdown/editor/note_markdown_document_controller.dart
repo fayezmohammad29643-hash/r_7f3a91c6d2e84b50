@@ -154,6 +154,45 @@ class NoteMarkdownDocumentCheckpoint {
   final List<_DocumentHistoryEntry> _redoStack;
 }
 
+
+/// Content-free timings for one synchronous source-edit transaction.
+/// Values are diagnostic observations, not performance budgets.
+class NoteMarkdownEditDiagnostics {
+  int graphemeDiffMicros = 0;
+  int validationAndNormalizationMicros = 0;
+  int sourceMutationMicros = 0;
+  int parseMicros = 0;
+  int decorationsMicros = 0;
+  int positionMapMicros = 0;
+  int stateAssemblyMicros = 0;
+  int totalTransactionMicros = 0;
+  final NoteMarkdownParseMetrics parse = NoteMarkdownParseMetrics();
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'grapheme_diff_us': graphemeDiffMicros,
+    'validation_and_normalization_us': validationAndNormalizationMicros,
+    'source_mutation_us': sourceMutationMicros,
+    'parse_pipeline_us': parseMicros,
+    'parse_path': parse.path,
+    'parse_fallback_reason': parse.fallbackReason,
+    'parse_indexing_us': parse.indexingMicros,
+    'parse_planning_us': parse.planningMicros,
+    'semantic_parser_us': parse.semanticParserMicros,
+    'source_span_parser_us': parse.sourceSpanParserMicros,
+    'semantic_parser_input_utf16_units': parse.semanticParserInputUtf16Units,
+    'source_span_parser_input_utf16_units': parse.sourceSpanParserInputUtf16Units,
+    'semantic_parser_invocations': parse.semanticParserInvocations,
+    'source_span_parser_invocations': parse.sourceSpanParserInvocations,
+    'parse_derived_and_reconciliation_us': parse.derivedAndReconciliationMicros,
+    'reused_ast_nodes': parse.reusedNodeCount,
+    'rebuilt_ast_nodes': parse.rebuiltNodeCount,
+    'decorations_us': decorationsMicros,
+    'position_map_us': positionMapMicros,
+    'state_assembly_us': stateAssemblyMicros,
+    'total_transaction_us': totalTransactionMicros,
+  };
+}
+
 /// The single source-centric editing state for a Markdown document.
 ///
 /// Parsing is intentionally full and synchronous in Phase 1. Phase 2 may
@@ -188,6 +227,10 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
   _DocumentHistoryEntry? _compositionBaseline;
   late NoteMarkdownDocumentState _state;
   String _savedSource;
+  Map<String, Object?> _lastEditDiagnostics = const <String, Object?>{};
+
+  /// Last content-free edit breakdown, suitable for an opt-in performance capture.
+  Map<String, Object?> get lastEditDiagnostics => _lastEditDiagnostics;
 
   NoteMarkdownDocumentState get state => _state;
   bool get canUndo => _state.canUndo;
@@ -221,6 +264,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       return _state;
     }
 
+    final diffWatch = Stopwatch()..start();
+    final diagnostics = NoteMarkdownEditDiagnostics();
     final oldClusters = current.characters.toList(growable: false);
     final newClusters = value.text.characters.toList(growable: false);
     var prefixCount = 0;
@@ -243,6 +288,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     final newFrom = _clusterOffset(newClusters, prefixCount);
     final newTo = _clusterOffset(newClusters, newClusters.length - suffixCount);
     final inserted = value.text.substring(newFrom, newTo);
+    diffWatch.stop();
+    diagnostics.graphemeDiffMicros = diffWatch.elapsedMicroseconds;
 
     final transaction = NoteEditTransaction(
       from: from,
@@ -260,11 +307,12 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
         transaction,
         recordHistory: false,
         clearRedo: false,
+        diagnostics: diagnostics,
       );
       if (!isComposing) _finishComposition();
       return nextState;
     }
-    return apply(transaction);
+    return _apply(transaction, recordHistory: transaction.addToHistory, clearRedo: true, diagnostics: diagnostics);
   }
 
   /// Updates caret, selection, and IME composition without changing source or
@@ -463,7 +511,11 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     NoteEditTransaction transaction, {
     required bool recordHistory,
     required bool clearRedo,
+    NoteMarkdownEditDiagnostics? diagnostics,
   }) {
+    final transactionWatch = Stopwatch()..start();
+    final editDiagnostics = diagnostics ?? NoteMarkdownEditDiagnostics();
+    final validationWatch = Stopwatch()..start();
     final before = _state;
     if (transaction.expectedRevision != before.revision) {
       throw StateError(
@@ -484,6 +536,9 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       );
     }
 
+    validationWatch.stop();
+    editDiagnostics.validationAndNormalizationMicros += validationWatch.elapsedMicroseconds;
+    final mutationWatch = Stopwatch()..start();
     final replaced = NoteMarkdownPositionMap.snapRangeToGraphemes(
       before.source,
       NoteMarkdownSourceRange(transaction.from, transaction.to),
@@ -494,6 +549,8 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       transaction.insert,
     );
 
+    mutationWatch.stop();
+    editDiagnostics.sourceMutationMicros = mutationWatch.elapsedMicroseconds;
     final nextUndoDepth = recordHistory
         ? (_undoStack.length < historyLimit
               ? _undoStack.length + 1
@@ -528,6 +585,7 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
       previousDocument: before.document,
       previousEditRange: NoteMarkdownSourceRange(replaced.start, replaced.end),
       insertedLength: transaction.insert.length,
+      editDiagnostics: editDiagnostics,
     );
     if (!identical(_state, before)) {
       throw StateError(
@@ -542,6 +600,9 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     }
     if (clearRedo) _redoStack.clear();
     _state = nextState;
+    transactionWatch.stop();
+    editDiagnostics.totalTransactionMicros = transactionWatch.elapsedMicroseconds;
+    _lastEditDiagnostics = Map<String, Object?>.unmodifiable(editDiagnostics.toJson());
     notifyListeners();
     return _state;
   }
@@ -590,23 +651,35 @@ class NoteMarkdownDocumentController extends ChangeNotifier {
     NoteMarkdownDocument? previousDocument,
     NoteMarkdownSourceRange? previousEditRange,
     int? insertedLength,
+    NoteMarkdownEditDiagnostics? editDiagnostics,
   }) {
+    final parseWatch = Stopwatch()..start();
     final document = _engine.parse(
       source,
       previousDocument: previousDocument,
       previousEditRange: previousEditRange,
       insertedLength: insertedLength,
+      metrics: editDiagnostics?.parse,
     );
+    parseWatch.stop();
+    if (editDiagnostics != null) editDiagnostics.parseMicros = parseWatch.elapsedMicroseconds;
     if (document.source != source) {
       throw StateError(
         'Markdown parse result source does not match the requested document revision.',
       );
     }
+    final decorationsWatch = Stopwatch()..start();
     final decorations = NoteMarkdownDecorations.fromDocument(document);
+    decorationsWatch.stop();
+    if (editDiagnostics != null) editDiagnostics.decorationsMicros = decorationsWatch.elapsedMicroseconds;
+    final positionMapWatch = Stopwatch()..start();
     final positionMap = NoteMarkdownPositionMap.fromDocument(
       document,
       decorations,
     );
+    positionMapWatch.stop();
+    if (editDiagnostics != null) editDiagnostics.positionMapMicros = positionMapWatch.elapsedMicroseconds;
+    if (editDiagnostics != null) editDiagnostics.stateAssemblyMicros = editDiagnostics.parseMicros + editDiagnostics.decorationsMicros + editDiagnostics.positionMapMicros;
     return NoteMarkdownDocumentState(
       document: document,
       revision: revision,
