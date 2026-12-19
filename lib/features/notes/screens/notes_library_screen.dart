@@ -1070,31 +1070,6 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
     );
   }
 
-  Widget _buildNoResults(bool isArabic, Color foreground) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 64, 24, 30),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.search_off_rounded,
-            size: 34,
-            color: foreground.withValues(alpha: .35),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            _t('لا توجد نتائج', 'No results found', isArabic),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: foreground.withValues(alpha: .65),
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildErrorState(bool isArabic) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
