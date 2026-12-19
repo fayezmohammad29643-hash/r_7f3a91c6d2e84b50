@@ -28,11 +28,17 @@ class NoteMarkdownViewportCompositionPrototype extends StatelessWidget {
           slotBuilder(
             context,
             entry,
-            plan.source.substring(entry.sourceRange.start, entry.sourceRange.end),
+            plan.source.substring(
+              entry.sourceRange.start,
+              entry.sourceRange.end,
+            ),
           )
         else
           Text(
-            plan.source.substring(entry.sourceRange.start, entry.sourceRange.end),
+            plan.source.substring(
+              entry.sourceRange.start,
+              entry.sourceRange.end,
+            ),
             key: ValueKey('viewport-text-${entry.sourceRange.start}'),
           ),
     ],
