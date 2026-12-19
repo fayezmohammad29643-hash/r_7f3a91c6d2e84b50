@@ -121,21 +121,9 @@ void main() {
       current: current,
     );
 
-    expect(
-      () => result.preservedIds.add('mutated'),
-      throwsUnsupportedError,
-    );
-    expect(
-      () => result.addedIds.add('mutated'),
-      throwsUnsupportedError,
-    );
-    expect(
-      () => result.removedIds.add('mutated'),
-      throwsUnsupportedError,
-    );
-    expect(
-      () => result.invalidatedIds.add('mutated'),
-      throwsUnsupportedError,
-    );
+    expect(() => result.preservedIds.add('mutated'), throwsUnsupportedError);
+    expect(() => result.addedIds.add('mutated'), throwsUnsupportedError);
+    expect(() => result.removedIds.add('mutated'), throwsUnsupportedError);
+    expect(() => result.invalidatedIds.add('mutated'), throwsUnsupportedError);
   });
 }
