@@ -21,6 +21,7 @@ import '../models/note_attachment.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
 import '../models/note_revision.dart';
+import '../services/note_log_service.dart';
 import '../utils/note_text_direction.dart';
 
 typedef NoteMarkdownImagePicker = Future<XFile?> Function();
