@@ -2,6 +2,7 @@ import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { automaticLineDirection } from './bidi.js';
 import './style.css';
 
 const protocolVersion = 1;
@@ -43,8 +44,9 @@ function createEditor() {
         basicSetup,
         markdown(),
         EditorView.lineWrapping,
-        // Detect direction independently for every rendered line: Arabic RTL,
-        // English LTR, while preserving mixed-script bidi ordering within a line.
+        // Add native dir=auto to rendered lines, then let CodeMirror use each
+        // line's computed direction for bidi-aware cursor and selection logic.
+        automaticLineDirection,
         EditorView.perLineTextDirection.of(true),
         EditorView.contentAttributes.of({
           'aria-label': 'محرر Markdown التجريبي',

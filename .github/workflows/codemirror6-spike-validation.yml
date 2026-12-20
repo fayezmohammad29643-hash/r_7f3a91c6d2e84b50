@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   spike:
-    name: Bundle CodeMirror and test Dart bridge
+    name: Bundle CodeMirror and test RTL/LTR direction plus Dart bridge
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -48,6 +48,10 @@ jobs:
           set -euo pipefail
           test -s assets/codemirror6_spike/generated/editor.bundle.js
           test -s assets/codemirror6_spike/generated/editor.css
+
+      - name: Run automatic RTL/LTR direction tests
+        working-directory: tool/codemirror6_spike
+        run: npm test
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

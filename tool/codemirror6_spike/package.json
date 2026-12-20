@@ -4,12 +4,14 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --test src/bidi.test.js"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/state": "^6.7.6",
-    "codemirror": "^6.0.2"
+    "codemirror": "^6.0.2",
+    "@codemirror/view": "^6.44.3"
   },
   "devDependencies": {
     "vite": "^6.0.0"

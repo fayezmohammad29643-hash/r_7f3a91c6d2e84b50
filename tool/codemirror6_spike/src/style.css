@@ -13,8 +13,8 @@ body,
   margin: 0;
 }
 
-/* Keep the editor's neutral/default direction LTR. CodeMirror's
-   perLineTextDirection extension assigns RTL/LTR independently per line. */
+/* Keep a neutral LTR fallback for blank/number-only lines. Visible content
+   lines receive dir="auto" through CodeMirror Line Decorations. */
 html,
 body,
 #editor,
@@ -39,6 +39,10 @@ body {
 .cm-content {
   font-family: monospace;
   line-height: 1.65;
+}
+
+/* Resolve start against each line's own computed dir=auto direction. */
+.cm-line {
   text-align: start;
 }
 

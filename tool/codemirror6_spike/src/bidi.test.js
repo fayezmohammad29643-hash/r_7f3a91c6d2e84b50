@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { Text } from '@codemirror/state';
+
+import { AutomaticLineDirectionPlugin } from './bidi.js';
+
+function createView(lines, visibleRanges) {
+  return {
+    state: { doc: Text.of(lines) },
+    visibleRanges,
+  };
+}
+
+function collectDirections(plugin, documentLength) {
+  const result = [];
+  plugin.decorations.between(0, documentLength, (from, to, decoration) => {
+    result.push({
+      from,
+      to,
+      dir: decoration.spec.attributes.dir,
+    });
+  });
+  return result;
+}
+
+test('marks every rendered paragraph with native dir=auto', () => {
+  const lines = [
+    'السلام عليكم',
+    '',
+    'Hello world',
+    'مرحبا Hello',
+    'Hello مرحبا',
+    '؟ مرحبا',
+    '12345',
+  ];
+  const view = createView(lines, [{ from: 0, to: Text.of(lines).length }]);
+  const plugin = new AutomaticLineDirectionPlugin(view);
+  const actual = collectDirections(plugin, view.state.doc.length);
+
+  assert.deepEqual(
+    actual.map(({ from, dir }) => ({ from, dir })),
+    lines.map((_, index) => ({
+      from: view.state.doc.line(index + 1).from,
+      dir: 'auto',
+    })),
+  );
+});
+
+test('decorates only lines intersecting visible ranges and deduplicates them', () => {
+  const lines = ['first', 'second', 'third', 'fourth'];
+  const document = Text.of(lines);
+  const second = document.line(2);
+  const fourth = document.line(4);
+  const view = createView(lines, [
+    { from: second.from + 1, to: second.to - 1 },
+    { from: fourth.from, to: fourth.to },
+  ]);
+  const plugin = new AutomaticLineDirectionPlugin(view);
+
+  assert.deepEqual(
+    collectDirections(plugin, document.length).map(({ from, dir }) => ({
+      from,
+      dir,
+    })),
+    [
+      { from: second.from, dir: 'auto' },
+      { from: fourth.from, dir: 'auto' },
+    ],
+  );
+});
+
+test('rebuilds line attributes after document edits', () => {
+  const initialDocument = Text.of(['English', 'second']);
+  const view = {
+    state: { doc: initialDocument },
+    visibleRanges: [{ from: 0, to: initialDocument.length }],
+  };
+  const plugin = new AutomaticLineDirectionPlugin(view);
+  const previous = plugin.decorations;
+  const nextDocument = Text.of(['العربية', 'English first', 'third']);
+  view.state.doc = nextDocument;
+  view.visibleRanges = [{ from: 0, to: nextDocument.length }];
+
+  plugin.update({
+    docChanged: true,
+    viewportChanged: false,
+    view,
+  });
+
+  assert.notStrictEqual(plugin.decorations, previous);
+  assert.deepEqual(
+    collectDirections(plugin, nextDocument.length).map(({ from, dir }) => ({
+      from,
+      dir,
+    })),
+    [1, 2, 3].map((lineNumber) => ({
+      from: nextDocument.line(lineNumber).from,
+      dir: 'auto',
+    })),
+  );
+});
+
+test('rebuilds decorations when the viewport changes', () => {
+  const lines = ['one', 'two', 'three', 'four'];
+  const document = Text.of(lines);
+  const view = createView(lines, [{ from: 0, to: document.line(1).to }]);
+  const plugin = new AutomaticLineDirectionPlugin(view);
+
+  view.visibleRanges = [
+    { from: document.line(3).from, to: document.line(4).to },
+  ];
+  plugin.update({
+    docChanged: false,
+    viewportChanged: true,
+    view,
+  });
+
+  assert.deepEqual(
+    collectDirections(plugin, document.length).map(({ from, dir }) => ({
+      from,
+      dir,
+    })),
+    [
+      { from: document.line(3).from, dir: 'auto' },
+      { from: document.line(4).from, dir: 'auto' },
+    ],
+  );
+});
+
+test('keeps the existing decoration set when neither document nor viewport changed', () => {
+  const document = Text.of(['unchanged']);
+  const view = createView(['unchanged'], [{ from: 0, to: document.length }]);
+  const plugin = new AutomaticLineDirectionPlugin(view);
+  const previous = plugin.decorations;
+
+  plugin.update({
+    docChanged: false,
+    viewportChanged: false,
+    view,
+  });
+
+  assert.strictEqual(plugin.decorations, previous);
+});
