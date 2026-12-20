@@ -1,7 +1,7 @@
 # P01.4 — اختبار دورة حياة CodeMirror WebView
 
 **تاريخ التنفيذ البرمجي:** 20 ديسمبر 2026  
-**الحالة:** `IMPLEMENTED — CI VERIFICATION PENDING / PHYSICAL DEVICE RUN PENDING`  
+**الحالة:** `IMPLEMENTED — CI VERIFIED / PHYSICAL DEVICE RUN PENDING`  
 **النطاق:** شاشة Spike فقط؛ لا تغيير في محرر الإنتاج أو NotesRepository أو SQLite.  
 **الجهاز المخصص للتحقق الميداني:** realme C11 2021 / RMX3231 / Android 11.
 
@@ -77,6 +77,28 @@
 | ذاكرة البداية | Pending | Host process RSS: — MiB ؛ JS heap: — / N/A |
 | الكتابة السريعة وSnapshot قبل الإغلاق | Pending | النتيجة: PASS / RECOVERED / FAILED ؛ revision: — |
 | توقف أمامي مشتبه | Pending | Maximum heartbeat gap: — ms ؛ Suspected stalls: — |
+
+## 7. تحقق CI للشفرة وأدوات الاختبار
+
+تم التحقق من الشفرة على commit
+`28356392027ebc22f2a7f4c58f0b1e0df11cf02d`، على الفرع نفسه وPR #13.
+
+| التحقق | النتيجة |
+|---|---|
+| CodeMirror JavaScript bundle | Success |
+| اختبارات اتجاه RTL/LTR JavaScript | 5/5 passed |
+| Dart Bridge + Lifecycle unit tests | 13/13 passed |
+| Flutter static analysis للمصادر التجريبية | No issues found |
+| Full Flutter static analysis | No issues found |
+| Full Flutter test suite | 514/514 passed |
+| Android 32-bit Release APK | Success; artifact uploaded |
+
+**GitHub Actions:**
+- CodeMirror validation: `50670286016` — Success.
+- Notes consolidated validation: `50670285974` — Success.
+- Android APK build: `50670286001` — Success.
+
+هذه النتائج تثبت بناء الاختبار ونجاح التحليل والاختبارات الآلية. لا تثبت تنفيذ تدوير الهاتف أو background/foreground أو WebView recreation فعلياً؛ يظل هذا الجزء Pending إلى حين تشغيل سيناريوهات القسم 4 على الجهاز المحدد.
 
 ## 7. قرار P01.4
 

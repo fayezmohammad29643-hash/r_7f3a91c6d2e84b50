@@ -1585,3 +1585,19 @@ Mermaid محرك رسم، وليس مجرد تلوين Code Block. قد ينشئ
 أضيفت اختبارات وحدة لعدادات دورة الحياة وعزل الجلسات والـheartbeat. تبقى تجربة الهاتف الفعلية شرطاً مستقلاً؛ لا يستطيع CI أو اختبار وحدة إثبات سلوك Android WebView عند الخلفية أو تدوير الجهاز. كما لا يمثل Flutter-host RSS ذاكرة WebView renderer.
 
 **الحالة عند إضافة السجل:** `IMPLEMENTED / AUTOMATED TESTS TO RUN IN CI / PHYSICAL DEVICE SMOKE PENDING`.
+
+
+### نتيجة تحقق CI اللاحقة لـP01.4 — 2026-12-20
+
+تم تشغيل التحقق على commit
+`28356392027ebc22f2a7f4c58f0b1e0df11cf02d` بعد تثبيت تنسيق Dart:
+
+- CodeMirror bundle + 5 JavaScript RTL/LTR tests: Success.
+- CodeMirror Bridge + Lifecycle unit tests: 13/13 passed.
+- Targeted Dart analyze and full Flutter analyze: no issues.
+- Full Flutter test suite: 514/514 passed.
+- Android 32-bit Release APK: built and uploaded successfully.
+
+Runs: `50670286016` (CodeMirror), `50670285974` (Notes), `50670286001` (APK).
+
+**الحالة المحدثة:** `P01.4 implementation and CI = PASS; physical-device lifecycle smoke = PENDING`. يظل قبول P01.4 الميداني معلقاً حتى تسجيل دورات الخلفية/العودة وإعادة إنشاء WebView والتدوير/تغيير قياس النافذة على الهاتف.
