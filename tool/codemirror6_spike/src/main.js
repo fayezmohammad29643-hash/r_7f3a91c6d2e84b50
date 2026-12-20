@@ -49,6 +49,8 @@ function createEditor() {
         automaticLineDirection,
         EditorView.perLineTextDirection.of(true),
         EditorView.contentAttributes.of({
+          // A semantic LTR fallback for lines with no strong directional text.
+          dir: 'ltr',
           'aria-label': 'محرر Markdown التجريبي',
           'aria-multiline': 'true',
         }),

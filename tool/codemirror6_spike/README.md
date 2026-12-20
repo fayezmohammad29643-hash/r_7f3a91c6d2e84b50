@@ -57,7 +57,7 @@ The plugin only decorates lines intersecting CodeMirror's visible ranges and
 rebuilds its decorations after document or viewport changes. It does not mutate
 CodeMirror-managed DOM directly. `EditorView.perLineTextDirection` then reads
 the computed direction for CodeMirror's bidi-aware cursor and selection logic.
-Blank or number/punctuation-only lines inherit the editor's neutral LTR fallback.
+Blank or number/punctuation-only lines inherit the editor's explicit `dir="ltr"` fallback on `.cm-content`.
 
 Run `npm test` from this directory to verify line coverage, visible-range
 handling, updates after edits, and viewport refresh behavior.
