@@ -9,6 +9,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../settings/screens/settings_hub_screen.dart';
 import '../data/notes_repository.dart';
+import '../dev/codemirror6_webview_spike.dart';
 import '../models/note_category.dart';
 import '../widgets/note_category_editor_sheet.dart';
 import '../widgets/note_archive_view_banner.dart';
@@ -18,6 +19,10 @@ import 'note_knowledge_graph_screen.dart';
 import 'notes_explore_screen.dart';
 import 'notes_logs_screen.dart';
 import '../services/note_log_service.dart';
+
+const bool _codeMirrorP01SpikeEnabled = bool.fromEnvironment(
+  'OBSERVANT_ENABLE_CODEMIRROR_P01',
+);
 
 /// The single notes library shared by Observant.
 /// Categories use long-press editing and horizontal archive/delete gestures.
@@ -230,6 +235,15 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: '/notes/diagnostics'),
         builder: (_) => const NotesLogsScreen(),
+      ),
+    );
+  }
+
+  void _openCodeMirrorP01Spike() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/notes/dev/codemirror6-p01'),
+        builder: (_) => const CodeMirror6WebViewSpike(),
       ),
     );
   }
@@ -609,6 +623,17 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
               onPressed: _openDiagnostics,
               icon: Icon(Icons.bug_report_outlined, color: foreground),
             ),
+            if (_codeMirrorP01SpikeEnabled)
+              IconButton(
+                key: const ValueKey('codemirror6-p01-test-launcher'),
+                tooltip: _t(
+                  'اختبار CodeMirror 6 (P01)',
+                  'CodeMirror 6 P01 device test',
+                  isArabic,
+                ),
+                onPressed: _openCodeMirrorP01Spike,
+                icon: Icon(Icons.science_outlined, color: foreground),
+              ),
             IconButton(
               tooltip: _t('البحث في الأقسام', 'Search sections', isArabic),
               onPressed: _toggleSearch,

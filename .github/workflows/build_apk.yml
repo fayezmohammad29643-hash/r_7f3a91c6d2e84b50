@@ -12,6 +12,20 @@ on:
     branches:
       - updates
 
+  # Build an installable CodeMirror P01 test APK for Notes PRs.
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'lib/features/notes/**'
+      - 'test/features/notes/**'
+      - 'tool/codemirror6_spike/**'
+      - 'assets/codemirror6_spike/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'android/**'
+      - '.github/workflows/build_apk.yml'
+
   # Keep manual runs available for ad-hoc builds and verification.
   workflow_dispatch:
 
@@ -27,6 +41,25 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tool/codemirror6_spike/package.json
+
+      - name: Build local CodeMirror P01 test bundle
+        working-directory: tool/codemirror6_spike
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Verify local CodeMirror P01 assets
+        run: |
+          set -euo pipefail
+          test -s assets/codemirror6_spike/generated/editor.bundle.js
+          test -s assets/codemirror6_spike/generated/editor.css
 
       # Free space before Android SDK/NDK setup. This APK build does not use
       # emulators or Android system images; preserve platforms, build-tools and NDKs.
@@ -364,16 +397,22 @@ jobs:
       # أعد محاولة البناء بتأخير تصاعدي فقط عند أخطاء الشبكة المؤقتة؛ أما أخطاء Dart/Gradle الحقيقية فتفشل مباشرة.
       - name: Build 32-bit ARM APK (retry transient Maven errors)
         shell: bash
+        env:
+          ENABLE_CODEMIRROR_P01_TEST: ${{ github.event_name == 'pull_request' || github.ref_name == 'research/codemirror6-integration-architecture-20261219' }}
         run: |
           set -uo pipefail
           max_attempts=4
+          build_args=(apk --release --target-platform android-arm)
+          if [[ "$ENABLE_CODEMIRROR_P01_TEST" == "true" ]]; then
+            build_args+=(--dart-define=OBSERVANT_ENABLE_CODEMIRROR_P01=true)
+          fi
 
           for attempt in $(seq 1 "$max_attempts"); do
             log_file="$RUNNER_TEMP/flutter-build-attempt-${attempt}.log"
             echo "Building release APK (attempt ${attempt}/${max_attempts})..."
 
             set +e
-            flutter build apk --release --target-platform android-arm 2>&1 | tee "$log_file"
+            flutter build "${build_args[@]}" 2>&1 | tee "$log_file"
             build_status=${PIPESTATUS[0]}
             set -e
 
@@ -410,7 +449,7 @@ jobs:
       # 1. إرسال ملف الـ APK أولاً ومباشرة إلى تليجرام فور انتهاء البناء
       # -----------------------------------------------------------------------
       - name: Send APK to Telegram
-        if: success()
+        if: success() && github.ref_name == 'updates'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -433,11 +472,11 @@ jobs:
       # 2. رفع الـ Artifact بعد التليجرام مع الحماية التامة ضد أي توقف
       # -----------------------------------------------------------------------
       - name: Upload APK Artifact to GitHub
-        continue-on-error: true
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Observant-Release-32bit
           path: build/app/outputs/flutter-apk/Observant-Release-32bit.apk
-          if-no-files-found: ignore
-          retention-days: 1
+          if-no-files-found: error
+          retention-days: 7
