@@ -14,7 +14,7 @@ class NoteExportService {
 
   final Future<Directory> Function()? exportDirectoryProvider;
 
-
+  /// Returns the canonical source stored on the page.
   String toMarkdown({required NotePage page}) => page.contentMd;
 
   /// Projects legacy structured NoteBlocks to a readable Markdown view.
@@ -38,12 +38,15 @@ class NoteExportService {
     var numberedIndex = 0;
 
     for (final block in ordered) {
+      if (block.type == 'numbered') {
+        numberedIndex++;
+      } else {
+        numberedIndex = 0;
+      }
       final markdown = _projectBlock(
         block,
         sourceProjection: sourceProjection,
-        numberedIndex: block.type == 'numbered'
-            ? ++numberedIndex
-            : numberedIndex = 0,
+        numberedIndex: numberedIndex,
       );
       onBlockRendered?.call(block, markdown);
       if (markdown.isNotEmpty) renderedBlocks.add(markdown);
@@ -59,64 +62,62 @@ class NoteExportService {
   }) {
     final data = block.data;
     final text = data['text']?.toString() ?? '';
-    final indent = (_asInt(data['indent']) ?? 0).clamp(0, 8);
+    final indent = (_asInt(data['indent']) ?? 0).clamp(0, 8).toInt();
     final indentation = '  ' * indent;
 
     switch (block.type) {
       case 'paragraph':
+        return text;
       case 'markdown_source':
-        return block.type == 'markdown_source' && !sourceProjection
-            ? text.trim()
-            : text;
+        return sourceProjection ? text : text.trim();
       case 'heading':
-        final level = (_asInt(data['level']) ?? 1).clamp(1, 6);
-        return '${'#' * level} $text';
+        final level = (_asInt(data['level']) ?? 1).clamp(1, 6).toInt();
+        return List<String>.filled(level, '#').join() + ' ' + text;
       case 'bullet':
-        return '$indentation- $text';
+        return indentation + '- ' + text;
       case 'numbered':
-        return '$indentation$numberedIndex. $text';
+        return indentation + numberedIndex.toString() + '. ' + text;
       case 'checklist':
         final checked = data['checked'] == true;
-        return '$indentation- [${checked ? 'x' : ' '}] $text';
+        return indentation + (checked ? '- [x] ' : '- [ ] ') + text;
       case 'quote':
         return text
             .split('\n')
-            .map((line) => line.isEmpty ? '>' : '> $line')
+            .map((line) => line.isEmpty ? '>' : '> ' + line)
             .join('\n');
       case 'footnote_definition':
         final id = data['footnote_id']?.toString().trim() ?? '';
-        return id.isEmpty ? text : '[^$id]: $text';
+        return id.isEmpty ? text : '[^' + id + ']: ' + text;
       case 'code':
         final rawLanguage = data['code_language']?.toString().trim() ?? '';
         final language = rawLanguage.replaceAll(
           RegExp(r'[^A-Za-z0-9_+-]'),
           '',
         );
-        const fence = '\x60\x60\x60';
-        return '$fence${language.isEmpty ? '' : language}\n$text\n$fence';
+        final fence = String.fromCharCodes(List<int>.filled(3, 96));
+        return fence + language + '\n' + text + '\n' + fence;
       case 'callout':
-        final kind = (data['callout_type']?.toString().trim().isNotEmpty ?? false)
-            ? data['callout_type'].toString().trim().toUpperCase()
-            : 'NOTE';
+        final rawKind = data['callout_type']?.toString().trim() ?? '';
+        final kind = rawKind.isEmpty ? 'NOTE' : rawKind.toUpperCase();
         final title = data['callout_title']?.toString().trim() ?? '';
-        final header = '> [!$kind]${title.isEmpty ? '' : ' $title'}';
+        final header = '> [!' + kind + ']' + (title.isEmpty ? '' : ' ' + title);
         final body = text
             .split('\n')
-            .map((line) => line.isEmpty ? '>' : '> $line')
+            .map((line) => line.isEmpty ? '>' : '> ' + line)
             .join('\n');
-        return body.isEmpty ? header : '$header\n$body';
+        return body.isEmpty ? header : header + '\n' + body;
       case 'math':
         final latex = data['latex']?.toString() ?? text;
-        const delimiter = '\x24\x24';
-        return latex.isEmpty ? '' : '$delimiter\n$latex\n$delimiter';
+        final delimiter = String.fromCharCode(36) + String.fromCharCode(36);
+        return latex.isEmpty ? '' : delimiter + '\n' + latex + '\n' + delimiter;
       case 'diagram':
         final source = data['source']?.toString() ?? text;
-        const fence = '\x60\x60\x60';
-        return source.isEmpty ? '' : '${fence}mermaid\n$source\n$fence';
+        final fence = String.fromCharCodes(List<int>.filled(3, 96));
+        return source.isEmpty ? '' : fence + 'mermaid\n' + source + '\n' + fence;
       case 'chart':
         final source = data['source']?.toString() ?? text;
-        const fence = '\x60\x60\x60';
-        return source.isEmpty ? '' : '${fence}chart\n$source\n$fence';
+        final fence = String.fromCharCodes(List<int>.filled(3, 96));
+        return source.isEmpty ? '' : fence + 'chart\n' + source + '\n' + fence;
       case 'properties':
         final rawProperties = data['properties'];
         if (rawProperties is! Map || rawProperties.isEmpty) return '';
@@ -125,50 +126,56 @@ class NoteExportService {
               left.key.toString().compareTo(right.key.toString()));
         return entries
             .map((entry) =>
-                '${_yamlKey(entry.key.toString())}: ${_yamlScalar(entry.value)}')
+                _yamlKey(entry.key.toString()) + ': ' + _yamlScalar(entry.value))
             .join('\n');
       case 'tags':
         final rawTags = data['tags'];
         final tags = rawTags is Iterable
             ? rawTags.map((tag) => tag.toString().trim()).where((tag) => tag.isNotEmpty)
             : const <String>[];
-        return tags.map((tag) => '#$tag').join(' ');
+        return tags.map((tag) => '#' + tag).join(' ');
       case 'page_link':
       case 'note_embed':
         final blockId = data['wiki_block_id']?.toString().trim() ?? '';
-        final alias = (data['wiki_alias']?.toString().trim().isNotEmpty ?? false)
-            ? data['wiki_alias'].toString().trim()
-            : text;
+        final rawAlias = data['wiki_alias']?.toString().trim() ?? '';
+        final alias = rawAlias.isEmpty ? text : rawAlias;
         final pageTitle = data['target_page_title']?.toString().trim() ?? '';
         final target = data['wiki_self_reference'] == true && blockId.isNotEmpty
-            ? '#^$blockId'
+            ? '#^' + blockId
             : pageTitle;
         if (target.isEmpty) return alias;
-        final destination = alias.isEmpty ? target : '$target|$alias';
+        final destination = alias.isEmpty ? target : target + '|' + alias;
         final embed = block.type == 'note_embed' || data['wiki_embed'] == true;
-        return embed ? '![[$destination]]' : '[[$destination]]';
+        return embed ? '! [[' + destination + ']]'.replaceFirst(' ', '') : '[[' + destination + ']]';
       case 'link':
-        final label = text.isEmpty
-            ? (data['label']?.toString() ?? '')
-            : text;
+        final rawLabel = data['label']?.toString() ?? '';
+        final label = text.isEmpty ? rawLabel : text;
         final uri = data['url']?.toString().trim() ?? '';
         if (label.isEmpty) return '';
-        return uri.isEmpty ? label : '[$label]($uri)';
+        final parsedUri = Uri.tryParse(uri);
+        final safeUri = parsedUri != null &&
+                (parsedUri.scheme == 'https' || parsedUri.scheme == 'http')
+            ? uri
+            : '';
+        return safeUri.isEmpty ? label : '[' + label + '](' + safeUri + ')';
       case 'image':
         // Never serialize local paths, attachment IDs, checksums, or file URLs.
         final name = data['file_name']?.toString().trim() ?? '';
-        return name.isEmpty ? '![Image]' : '![$name]';
+        return name.isEmpty ? '![Image]' : '![' + name + ']';
       case 'file':
         // A filename is a user-visible label; storage metadata stays in Dart.
         final name = data['file_name']?.toString().trim() ?? '';
-        return name.isEmpty ? '[Attachment]' : '[$name]';
+        return name.isEmpty ? '[Attachment]' : '[' + name + ']';
       case 'divider':
         return '---';
       case 'toggle':
         final title = data['title']?.toString().trim() ?? '';
-        return title.isEmpty
-            ? text
-            : '> $title\n>\n${text.split('\n').map((line) => '> $line').join('\n')}';
+        if (title.isEmpty) return text;
+        final body = text
+            .split('\n')
+            .map((line) => '> ' + line)
+            .join('\n');
+        return '> ' + title + '\n>\n' + body;
       case 'table':
         return _tableMarkdown(data['table_rows']);
       default:
@@ -202,8 +209,13 @@ class NoteExportService {
         row.add('');
       }
     }
-    String renderRow(List<String> row) =>
-        '| ${row.map((cell) => cell.replaceAll('|', r'\|').replaceAll('\n', '<br>')).join(' | ')} |';
+    String renderRow(List<String> row) {
+      final cells = row
+          .map((cell) => cell.replaceAll('|', r'\|').replaceAll('\n', '<br>'))
+          .join(' | ');
+      return '| ' + cells + ' |';
+    }
+
     return [
       renderRow(rows.first),
       renderRow(List<String>.filled(columns, '---')),
@@ -219,26 +231,8 @@ class NoteExportService {
   }
 
   static String _yamlKey(String value) {
-    if (RegExp(r'^[A-Za-z_][A-Za-z0-9_-]*
-  Future<File> writeMarkdown({required NotePage page}) async {
-    final directory = await (exportDirectoryProvider ??
-        getApplicationDocumentsDirectory)();
-    await directory.create(recursive: true);
-    final file = File(p.join(directory.path, '${_safeName(page.title)}.md'));
-    await file.writeAsString(page.contentMd, encoding: utf8, flush: true);
-    return file;
-  }
-
-  static String _safeName(String value) {
-    final normalized = value.trim().isEmpty ? 'observant-note' : value.trim();
-    final safe = normalized
-        .replaceAll(RegExp(r'[\\/:*?"<>|\u0000-\u001f]'), '-')
-        .replaceAll(RegExp(r'\s+'), '_');
-    return safe.length > 70 ? safe.substring(0, 70) : safe;
-  }
-}
-).hasMatch(value)) return value;
-    return jsonEncode(value);
+    final plainKey = RegExp(r'^[A-Za-z_][A-Za-z0-9_-]*').matchAsPrefix(value);
+    return plainKey?.group(0) == value ? value : jsonEncode(value);
   }
 
   static String _yamlScalar(Object? value) {
@@ -258,7 +252,7 @@ class NoteExportService {
     final directory = await (exportDirectoryProvider ??
         getApplicationDocumentsDirectory)();
     await directory.create(recursive: true);
-    final file = File(p.join(directory.path, '${_safeName(page.title)}.md'));
+    final file = File(p.join(directory.path, _safeName(page.title) + '.md'));
     await file.writeAsString(page.contentMd, encoding: utf8, flush: true);
     return file;
   }
