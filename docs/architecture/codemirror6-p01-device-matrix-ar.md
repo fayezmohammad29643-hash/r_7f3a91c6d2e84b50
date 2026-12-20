@@ -142,33 +142,28 @@
 **البوابة المتبقية:** إتمام التحقق الميداني من `P01.4 — WebView Lifecycle Smoke`، ثم `P01.5 — Go / No-Go Review`.
 
 
-## 10. P01.4 — جاهزية تنفيذ Lifecycle Smoke
+## 10. P01.4 — نتيجة Lifecycle Smoke
 
-**الحالة:** `IMPLEMENTED — CI VERIFIED / PHYSICAL DEVICE RUN PENDING`
+**الحالة:** `IMPLEMENTED — CI VERIFIED / OWNER-REPORTED PHYSICAL DEVICE PASS (QUALITATIVE)`
 
-أضيفت شاشة قياس معزولة في `CodeMirror6WebViewSpike` لتغطية دورة حياة WebView دون توصيلها بمحرر الإنتاج أو `NotesRepository`:
+أضيفت شاشة قياس معزولة في CodeMirror6WebViewSpike لتغطية دورة حياة WebView، دون توصيلها بمحرر الإنتاج أو NotesRepository:
 
-- عداد جلسات WebView وإعادة إنشائها مع تبديل `WebViewWidget` ذي مفتاح جديد.
-- Fence برقم جيل لكل جلسة؛ رسائل الجلسة القديمة تُهمل ولا تُطبّق على جلسة المحرر الجديدة.
+- عداد جلسات WebView وإعادة إنشائها مع تبديل WebViewWidget ذي مفتاح جديد.
+- Fence برقم جيل لكل جلسة؛ رسائل الجلسة القديمة تُهمل ولا تُطبق على جلسة المحرر الجديدة.
 - رصد انتقال التطبيق إلى الخلفية والعودة، ثم طلب Snapshot كامل بعد الاستئناف.
 - رصد تغير قياسات النافذة/الدوران بواسطة logical viewport وDPR.
-- قياس زمن جاهزية صفحة WebView وزمن تهيئة CodeMirror من بداية إعداد الجلسة.
-- قياس Flutter-host process RSS، وJavaScript heap عند توفر `performance.memory`.
-- heartbeat كل ثانية، مع تسجيل أكبر فجوة والإبلاغ عن توقف أمامي مشتبه بعد أربع ثوانٍ.
-- Snapshot أخير قبل إغلاق الشاشة، مع تمييز المزامنة القائمة عن استعادة تغييرات Bridge متأخرة.
+- قياس زمن جاهزية صفحة WebView وزمن تهيئة CodeMirror.
+- قياس Flutter-host process RSS وJavaScript heap عند توفر performance.memory.
+- heartbeat أمامي لاكتشاف فجوات زمنية مشتبه بها، مع استبعاد مؤقتات الخلفية.
+- Snapshot أخير قبل إغلاق الشاشة.
 
-**حدود القياس:** RSS يقيس عملية Flutter المضيفة ولا يمثل PSS لعملية WebView renderer المنفصلة. قد لا تكشف بعض إصدارات WebView قيمة JS heap؛ تسجل حينها N/A. heartbeat مؤشر smoke لا يغني عن قياس Android profiler أو تتبع ANR.
+**النتيجة الميدانية:** أفاد المالك بنجاح خمس دورات فتح/إغلاق، وثلاث دورات Background/Foreground، وخمس عمليات WebView recreation، مع بقاء نص الاختبار وعدم ملاحظة فشل في مسار Snapshot النهائي. هذه نتيجة owner-reported وليست تحققاً مستقلاً.
 
-**الاختبارات الآلية:** أضيفت اختبارات وحدة لـsession fencing، وعداد الخلفية/العودة، وتغير قياسات النافذة، وكشف فجوات heartbeat، واستبعاد تأخير مؤقتات الخلفية.
+**القيود:** قيم Page/Editor ready وHost RSS وJS heap وMaximum heartbeat gap وSuspected stalls وStale messages dropped غير مرفقة. لا نستنتج أن أي عداد يساوي صفراً، ولا نثبت نوع نتيجة Snapshot التفصيلية PASS أو RECOVERED. قياس RSS يخص عملية Flutter المضيفة لا ذاكرة renderer مستقلة.
 
-**التحقق الميداني المطلوب:** خمس دورات فتح/إغلاق، وثلاث دورات background/foreground، وخمس عمليات WebView recreation، وتدوير/تغيير قياس النافذة إن أمكن، ثم كتابة سريعة وإغلاق عبر تقرير Snapshot النهائي.
+**نتيجة CI:** على commit `28356392027ebc22f2a7f4c58f0b1e0df11cf02d` نجحت 5 اختبارات JavaScript للاتجاه، و13 اختبار Dart للـBridge/Lifecycle، والتحليل الكامل، و514 اختبار Flutter، وبناء Android 32-bit APK. وبعد تسجيل P01.5 أعيد تشغيل التحققات الثلاثة على commit التوثيق `590723de49bec5e5665173668046e99a10350cad` ونجحت جميعها؛ تفاصيلها في تقرير P01.5.
 
-لا تعتبر P01.4 مكتملة ميدانياً قبل تسجيل هذه النتائج على `realme C11 2021 / RMX3231 / Android 11`. لا تُختبر ديمومة النص بعد الخروج؛ Spike لا يكتب إلى SQLite، والاختبار هنا يتحقق من سلامة Snapshot قبل إغلاق WebView فقط.
-
-**نتيجة CI:** على commit `28356392027ebc22f2a7f4c58f0b1e0df11cf02d` نجحت 5 اختبارات JavaScript للاتجاه، و13 اختبار Dart للـBridge/Lifecycle، وتحليل Dart الكامل، ومجموعة Flutter ذات 514 اختباراً، وبناء Android 32-bit APK. Runs: `50670286016`, `50670285974`, `50670286001`.
-
-**النتيجة الحالية:** أدوات الاختبار واجتياز CI مثبتان؛ `P01.4 physical-device verification = PENDING`.
-
+**قرار P01.4:** `PASS — OWNER-REPORTED / QUALITATIVE`. لا تُختبر ديمومة النص بعد الخروج؛ Spike لا يكتب إلى SQLite، والاختبار يثبت Snapshot قبل إغلاق WebView فقط.
 
 ## 11. P01.5 — قرار Go/No-Go النهائي
 
