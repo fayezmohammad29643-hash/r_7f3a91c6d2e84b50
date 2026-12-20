@@ -50,6 +50,7 @@ Use the WebView's native long-press/context menu for word/paragraph selection, s
 1. Build the JS bundle before running Flutter.
 2. Confirm the page loads without network access.
 3. Type Arabic, English, emoji, and Markdown.
+   Arabic-first lines should use RTL/right alignment; English-first lines should use LTR/left alignment. CodeMirror detects direction per rendered line, while mixed Arabic/English text within one line follows the Unicode bidirectional algorithm.
 4. Confirm the read-only Dart mirror updates after each CodeMirror document transaction.
 5. Force a snapshot request and verify the mirror matches the editor.
 6. Run `flutter test test/features/notes/editor/codemirror6_bridge_protocol_test.dart`.
