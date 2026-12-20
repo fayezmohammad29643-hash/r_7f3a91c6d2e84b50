@@ -146,7 +146,7 @@ class NoteExportService {
         if (target.isEmpty) return alias;
         final destination = alias.isEmpty ? target : target + '|' + alias;
         final embed = block.type == 'note_embed' || data['wiki_embed'] == true;
-        return embed ? '! [[' + destination + ']]'.replaceFirst(' ', '') : '[[' + destination + ']]';
+        return embed ? '! [['.replaceFirst(' ', '') + destination + ']]' : '[[' + destination + ']]';
       case 'link':
         final rawLabel = data['label']?.toString() ?? '';
         final label = text.isEmpty ? rawLabel : text;
