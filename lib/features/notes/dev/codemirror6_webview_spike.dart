@@ -483,12 +483,17 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
         snapshotData != null &&
         snapshotData['sequence'] == previousSequence &&
         snapshotData['document'] == previousMirror;
-    final snapshotText = !snapshotValid
-        ? 'FAILED — no valid final snapshot was received within 5 seconds.'
-        : alreadySynchronized
-        ? 'PASS — the Dart mirror already matched the editor.'
-        : 'RECOVERED — the final editor snapshot restored newer bridge data '
-            'before the WebView was closed.';
+    late final String snapshotText;
+    if (!snapshotValid) {
+      snapshotText =
+          'FAILED — no valid final snapshot was received within 5 seconds.';
+    } else if (alreadySynchronized) {
+      snapshotText = 'PASS — the Dart mirror already matched the editor.';
+    } else {
+      snapshotText =
+          'RECOVERED — the final editor snapshot restored newer bridge data '
+          'before the WebView was closed.';
+    }
 
     final shouldClose = await showDialog<bool>(
       context: context,
