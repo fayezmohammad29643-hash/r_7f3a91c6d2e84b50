@@ -1566,3 +1566,22 @@ Mermaid محرك رسم، وليس مجرد تلوين Code Block. قد ينشئ
 - لا يعتمد على Quill، ولا يحتاج ST أو Render Tree أو Viewport subsystem موازياً.
 
 **الإصدار 3.1 توسعة تنفيذية للخطة المرجعية v3.0، وليس تغييراً في ترتيب الحزم أو قرار الملكية المعماري.**
+
+---
+
+### سجل تنفيذ P01.4 — 2026-12-20
+
+تم تجهيز Lifecycle Smoke داخل شاشة Spike المعزولة، دون تغيير محرر الإنتاج أو Repository أو SQLite:
+
+- إعادة إنشاء WebView بمتحكم وPlatform View جديدين، مع إعادة تهيئة المستند من Snapshot.
+- فصل جلسات JavaScript عن طريق session-generation fence وإهمال رسائل الجلسات المتقاعدة.
+- رصد background/foreground والتحقق من Snapshot بعد العودة.
+- رصد تغير window metrics.
+- قياس page-ready وeditor-ready latency.
+- تسجيل Flutter-host RSS وJS heap عند توفره.
+- heartbeat أمامي لاكتشاف فجوات زمنية مشتبه بها، مع استبعاد فترات الخلفية.
+- Snapshot أخير قبل إغلاق الشاشة بعد الكتابة السريعة.
+
+أضيفت اختبارات وحدة لعدادات دورة الحياة وعزل الجلسات والـheartbeat. تبقى تجربة الهاتف الفعلية شرطاً مستقلاً؛ لا يستطيع CI أو اختبار وحدة إثبات سلوك Android WebView عند الخلفية أو تدوير الجهاز. كما لا يمثل Flutter-host RSS ذاكرة WebView renderer.
+
+**الحالة عند إضافة السجل:** `IMPLEMENTED / AUTOMATED TESTS TO RUN IN CI / PHYSICAL DEVICE SMOKE PENDING`.

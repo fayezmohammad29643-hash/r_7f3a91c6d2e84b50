@@ -22,6 +22,18 @@ function post(message) {
   }));
 }
 
+function readRuntimeDiagnostics() {
+  const memory = performance.memory;
+  return {
+    jsHeapUsedBytes: memory && Number.isFinite(memory.usedJSHeapSize)
+      ? Math.round(memory.usedJSHeapSize)
+      : null,
+    jsHeapTotalBytes: memory && Number.isFinite(memory.totalJSHeapSize)
+      ? Math.round(memory.totalJSHeapSize)
+      : null,
+  };
+}
+
 function postSelection() {
   if (!view || !editorId) return;
   const selection = view.state.selection.main;
@@ -115,7 +127,11 @@ window.ObservantCodeMirror = {
       selection: { anchor: payload.document.length },
     });
     suppressOutboundChanges = false;
-    post({ type: 'initialized', sequence: revision });
+    post({
+      type: 'initialized',
+      sequence: revision,
+      ...readRuntimeDiagnostics(),
+    });
     postSelection();
   },
 
@@ -159,6 +175,14 @@ window.ObservantCodeMirror = {
 
   setFontSize,
 };
+
+const heartbeatTimer = window.setInterval(() => {
+  if (editorId) {
+    post({ type: 'heartbeat', timestamp: Date.now() });
+  }
+}, 1000);
+
+window.addEventListener('pagehide', () => window.clearInterval(heartbeatTimer));
 
 createEditor();
 post({ type: 'ready' });

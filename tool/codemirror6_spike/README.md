@@ -62,6 +62,38 @@ Blank or number/punctuation-only lines inherit the editor's explicit `dir="ltr"`
 Run `npm test` from this directory to verify line coverage, visible-range
 handling, updates after edits, and viewport refresh behavior.
 
+
+## P01.4 lifecycle diagnostics
+
+The isolated screen now exposes a lifecycle smoke harness:
+
+- **Recreate WebView** requests a snapshot, replaces the keyed
+  `WebViewWidget` with a fresh controller/platform view, and initializes a new
+  editor ID from the last document and revision. Messages captured by retired
+  sessions are rejected by a generation fence and counted.
+- Background/foreground transitions are counted. After resume, the harness
+  requests a complete CodeMirror snapshot and records a pass, timeout, or
+  recovery from a newer document revision.
+- Window metric changes are counted with logical viewport dimensions and DPR.
+- Startup timing records WebView page-ready and CodeMirror initialized latency
+  for every session, including the first session.
+- Memory records Flutter-host process RSS and, when exposed by Chromium,
+  JavaScript heap used/total. Host RSS is not WebView renderer PSS; JS heap can
+  be unavailable on some WebView builds.
+- A one-second JavaScript heartbeat tracks the maximum gap and flags a
+  suspected foreground stall after four seconds. Background timer throttling
+  is excluded from stall classification.
+- Android/system Back and the close button request a final snapshot before
+  allowing the test route to close. The report distinguishes an already-synced
+  Dart mirror from data recovered by that final snapshot.
+
+On the physical Android device, repeat route open/close at least five times,
+background/resume at least three times, rotate/resize where available, recreate
+the WebView at least five times, then type rapidly and close through the final
+snapshot dialog. The screen remains a non-persistent spike: it does not save to
+NotesRepository or SQLite, and these counters do not substitute for production
+autosave tests.
+
 ## What to verify
 
 1. Build the JS bundle before running Flutter.
