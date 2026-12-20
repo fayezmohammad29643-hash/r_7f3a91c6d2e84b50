@@ -20,6 +20,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
   static const _initialSource =
       '# اختبار CodeMirror 6\n\n'
       'نص عربي مع English و emoji 🙂\n\n'
+      'This English paragraph should start at the left edge.\n\n'
       '- [ ] تحرير المصدر\n'
       'فقرة عربية طويلة لاختبار التحديد والنسخ واللصق وتحريك مقابض التحديد.\n\n'
       'Mixed text: العربية 123 https://example.com';
