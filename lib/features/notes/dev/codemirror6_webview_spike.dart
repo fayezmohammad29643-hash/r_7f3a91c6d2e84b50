@@ -71,8 +71,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
           });
           break;
         case 'selection':
-          final selection =
-              CodeMirrorSelectionSnapshot.decode(message.message);
+          final selection = CodeMirrorSelectionSnapshot.decode(message.message);
           if (selection.editorId != _editorId) {
             throw const FormatException('selection_editor_mismatch');
           }
@@ -147,9 +146,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
     const allowedActions = {'selectAll', 'focusEditor', 'blurEditor'};
     if (!_ready || !allowedActions.contains(action)) return;
     try {
-      await _webView.runJavaScript(
-        'window.ObservantCodeMirror.$action();',
-      );
+      await _webView.runJavaScript('window.ObservantCodeMirror.$action();');
     } catch (error) {
       if (!mounted) return;
       setState(() => _status = 'Editor action failed: $error');
@@ -233,7 +230,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
             child: Semantics(
               liveRegion: true,
-              label: 'موضع التحديد من $_selectionAnchor إلى $_selectionHead، '
+              label:
+                  'موضع التحديد من $_selectionAnchor إلى $_selectionHead، '
                   'التركيز ${_editorFocused ? 'داخل المحرر' : 'خارج المحرر'}، '
                   'لوحة المفاتيح ${keyboardVisible ? 'ظاهرة' : 'مخفية'}',
               child: Text(
