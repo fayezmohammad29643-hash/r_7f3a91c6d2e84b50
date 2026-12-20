@@ -13,12 +13,14 @@ body,
   margin: 0;
 }
 
+/* Keep the editor's neutral/default direction LTR. CodeMirror's
+   perLineTextDirection extension assigns RTL/LTR independently per line. */
 html,
 body,
 #editor,
 .cm-editor,
 .cm-content {
-  direction: rtl;
+  direction: ltr;
 }
 
 body {
