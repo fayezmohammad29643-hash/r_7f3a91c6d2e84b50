@@ -10,9 +10,8 @@ class CodeMirrorLifecycleDiagnostics {
   String? _lastViewport;
 
   int get sessionGeneration => _sessionGeneration;
-  int get webViewRecreations => _sessionGeneration > 0
-      ? _sessionGeneration - 1
-      : 0;
+  int get webViewRecreations =>
+      _sessionGeneration > 0 ? _sessionGeneration - 1 : 0;
   int get backgroundTransitions => _backgroundTransitions;
   int get resumeTransitions => _resumeTransitions;
   int get viewportChanges => _viewportChanges;

@@ -154,8 +154,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
 
     try {
       final decoded = jsonDecode(message.message);
-      if (decoded is! Map<String, dynamic> ||
-          decoded['protocolVersion'] != 1) {
+      if (decoded is! Map<String, dynamic> || decoded['protocolVersion'] != 1) {
         throw const FormatException('invalid_protocol_message');
       }
 
@@ -196,8 +195,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           _lifecycle.recordHeartbeat(DateTime.now());
           break;
         case 'selection':
-          final selection =
-              CodeMirrorSelectionSnapshot.decode(message.message);
+          final selection = CodeMirrorSelectionSnapshot.decode(message.message);
           if (selection.editorId != _editorId) {
             throw const FormatException('selection_editor_mismatch');
           }
@@ -324,7 +322,9 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       _recreating = true;
       _status = 'Taking a final snapshot before WebView recreation…';
     });
-    final snapshot = await _requestSnapshot(timeout: const Duration(seconds: 5));
+    final snapshot = await _requestSnapshot(
+      timeout: const Duration(seconds: 5),
+    );
     if (!_isCurrentSession(previousGeneration) || !mounted) return;
 
     if (snapshot == null || snapshot['document'] is! String) {
@@ -357,7 +357,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     );
     if (!_isCurrentSession(generation) || !mounted) return;
 
-    final passed = snapshot != null &&
+    final passed =
+        snapshot != null &&
         snapshot['document'] is String &&
         snapshot['sequence'] is int &&
         (snapshot['sequence'] as int) >= previousSequence;
@@ -366,7 +367,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       _resumeSnapshotChecks += 1;
       if (!passed) {
         _resumeSnapshotFailures += 1;
-        _status = 'Resume check failed: WebView snapshot timed out or regressed.';
+        _status =
+            'Resume check failed: WebView snapshot timed out or regressed.';
       } else {
         if ((snapshot['sequence'] as int) > previousSequence) {
           _resumeSnapshotRecoveries += 1;
@@ -421,8 +423,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     if (!_ready || _lifecycle.isBackgrounded || !mounted) return;
     if (_lifecycle.detectStall(DateTime.now(), _heartbeatTimeout)) {
       setState(() {
-        _status =
-            'Possible foreground WebView/UI stall detected; verify responsiveness.';
+        _status = 'Possible foreground WebView/UI stall detected; verify responsiveness.';
       });
     }
   }
@@ -431,9 +432,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     const allowedActions = {'selectAll', 'focusEditor', 'blurEditor'};
     if (!_ready || !allowedActions.contains(action)) return;
     try {
-      await _webView.runJavaScript(
-        'window.ObservantCodeMirror.$action();',
-      );
+      await _webView.runJavaScript('window.ObservantCodeMirror.$action();');
     } catch (error) {
       if (!mounted) return;
       setState(() => _status = 'Editor action failed: $error');
@@ -475,19 +474,21 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     if (!mounted || !_isCurrentSession(generation)) return;
 
     final snapshotData = snapshot;
-    final snapshotValid = snapshotData != null &&
+    final snapshotValid =
+        snapshotData != null &&
         snapshotData['document'] is String &&
         snapshotData['sequence'] is int &&
         (snapshotData['sequence'] as int) >= previousSequence;
-    final alreadySynchronized = snapshotData != null &&
+    final alreadySynchronized =
+        snapshotData != null &&
         snapshotData['sequence'] == previousSequence &&
         snapshotData['document'] == previousMirror;
     final snapshotText = !snapshotValid
         ? 'FAILED — no valid final snapshot was received within 5 seconds.'
         : alreadySynchronized
-            ? 'PASS — the Dart mirror already matched the editor.'
-            : 'RECOVERED — the final editor snapshot restored newer bridge data '
-                'before the WebView was closed.';
+        ? 'PASS — the Dart mirror already matched the editor.'
+        : 'RECOVERED — the final editor snapshot restored newer bridge data '
+            'before the WebView was closed.';
 
     final shouldClose = await showDialog<bool>(
       context: context,

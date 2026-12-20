@@ -102,7 +102,9 @@ void main() {
         ),
         isFalse,
       );
-      diagnostics.recordHeartbeat(start.add(const Duration(minutes: 2, seconds: 1)));
+      diagnostics.recordHeartbeat(
+        start.add(const Duration(minutes: 2, seconds: 1)),
+      );
       expect(
         diagnostics.detectStall(
           start.add(const Duration(minutes: 2, seconds: 5)),
