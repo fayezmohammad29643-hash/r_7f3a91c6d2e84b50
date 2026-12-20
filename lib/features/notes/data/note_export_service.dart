@@ -63,7 +63,7 @@ class NoteExportService {
     final data = block.data;
     final text = data['text']?.toString() ?? '';
     final indent = (_asInt(data['indent']) ?? 0).clamp(0, 8).toInt();
-    final indentation = '  ' * indent;
+    final indentation = List<String>.filled(indent, '  ').join();
 
     switch (block.type) {
       case 'paragraph':
@@ -146,7 +146,7 @@ class NoteExportService {
         if (target.isEmpty) return alias;
         final destination = alias.isEmpty ? target : target + '|' + alias;
         final embed = block.type == 'note_embed' || data['wiki_embed'] == true;
-        return embed ? '! [['.replaceFirst(' ', '') + destination + ']]' : '[[' + destination + ']]';
+        return embed ? '![[' + destination + ']]' : '[[' + destination + ']]';
       case 'link':
         final rawLabel = data['label']?.toString() ?? '';
         final label = text.isEmpty ? rawLabel : text;
