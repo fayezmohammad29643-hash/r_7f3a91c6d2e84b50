@@ -60,23 +60,18 @@ jobs:
         run: flutter pub get
 
       - name: Verify spike Dart formatting
-        shell: bash
         run: |
           set -euo pipefail
-          dart format --output=show \
-            lib/features/notes/dev/codemirror6_webview_spike.dart \
-            > "$RUNNER_TEMP/codemirror6_webview_spike.formatted.dart"
-          if ! diff -u \
-            lib/features/notes/dev/codemirror6_webview_spike.dart \
-            "$RUNNER_TEMP/codemirror6_webview_spike.formatted.dart"; then
-            echo "::error::Dart formatting differs. The unified diff above shows the required source formatting."
-            exit 1
-          fi
-          dart format --output=none --set-exit-if-changed \
+          dart format \
             lib/features/notes/dev/codemirror6_bridge_protocol.dart \
             lib/features/notes/dev/codemirror6_webview_spike.dart \
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart
-
+          # Format in the checkout, then fail with the exact source diff if the
+          # committed Dart files were not already formatted.
+          git diff --exit-code -- \
+            lib/features/notes/dev/codemirror6_bridge_protocol.dart \
+            lib/features/notes/dev/codemirror6_webview_spike.dart \
+            test/features/notes/editor/codemirror6_bridge_protocol_test.dart
       - name: Analyze spike Dart sources
         run: |
           flutter analyze --no-pub \
