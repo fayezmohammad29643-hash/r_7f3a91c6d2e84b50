@@ -43,6 +43,9 @@ function createEditor() {
         basicSetup,
         markdown(),
         EditorView.lineWrapping,
+        // Detect direction independently for every rendered line: Arabic RTL,
+        // English LTR, while preserving mixed-script bidi ordering within a line.
+        EditorView.perLineTextDirection.of(true),
         EditorView.contentAttributes.of({
           'aria-label': 'محرر Markdown التجريبي',
           'aria-multiline': 'true',
