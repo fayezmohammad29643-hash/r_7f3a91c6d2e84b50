@@ -83,6 +83,23 @@ GitHub Actions:
 
 هذه نتائج آلية على الشفرة التجريبية؛ لا تستبدل التحقق الميداني، ولا تثبت التوافق مع أجهزة غير الجهاز المسجل. أحدث commit مصدر برمجي اجتاز هذه التحققات هو 2835639...؛ التغييرات اللاحقة المذكورة أعلاه توثيقية.
 
+### إعادة تشغيل التحققات على PR #13
+
+شغّلت GitHub Actions التحققات الثلاثة على PR head commit 590723de49bec5e5665173668046e99a10350cad، واكتملت جميعها بنجاح:
+
+| Workflow | Run | النتيجة |
+|---|---:|---|
+| CodeMirror 6 spike validation | 50675474276 | Success — bundle وRTL/LTR وDart format/analyze وBridge/Lifecycle tests |
+| Observant Notes consolidated validation | 50675474260 | Success — formatting وfull Flutter analysis وfull Flutter tests |
+| Build Observant APK | 50675474290 | Success — Android 32-bit Release APK built and uploaded |
+
+رابط بناء APK: [Build Observant APK — run 50675474290](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/50675474290).  
+اسم Artifact: Observant-Release-32bit؛ الحجم المضغوط 24,795,094 bytes؛ تنتهي صلاحيته في 27 ديسمبر 2026 الساعة 20:28:05 UTC.  
+هذه إعادة تحقق على commit توثيقي؛ لم يتغير مصدر التطبيق عن commit الشفرة 28356392027ebc22f2a7f4c58f0b1e0df11cf02d.
+
+تم بعد ذلك إنشاء commit توثيقي إضافي 13a138debd37ec1e202e54b553be6f902c113d29 لتسوية وصف P01.4 في مصفوفة الجهاز. لم يُشغّل Actions على هذا commit؛ لم تتغير فيه ملفات مصدر أو workflow، ولم يظهر له أي run في GitHub Actions.
+
+
 ## 5. العيوب والمخاطر وتصنيف الشدة
 
 لا يوجد عيب P01 قابل لإعادة الإنتاج أبلغ عنه المالك على الجهاز المسجل. هذا يعني No known reproducible blocker ضمن النطاق المختبر، ولا يعني خلو المنتج من العيوب خارج هذا النطاق.
