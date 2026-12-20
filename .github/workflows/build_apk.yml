@@ -111,9 +111,26 @@ jobs:
             widget_test_preexisted=true
           fi
 
+          # Flutter create may synthesize a default analysis_options.yaml when
+          # this project intentionally has no repository-level analyzer policy.
+          # Preserve an existing project file exactly; otherwise remove only
+          # the generated file so APK CI analyzes the same source policy as the
+          # Notes validation workflow rather than adding 200+ default lint infos.
+          analysis_options_preexisted=false
+          if [[ -f analysis_options.yaml ]]; then
+            cp analysis_options.yaml /tmp/analysis_options.yaml
+            analysis_options_preexisted=true
+          fi
+
           # --empty skips Flutter's default app widget-test template. The
           # project owns its own ObservantApp entry point and test suite.
           flutter create --empty --platforms=android .
+
+          if [[ "$analysis_options_preexisted" == "true" ]]; then
+            cp /tmp/analysis_options.yaml analysis_options.yaml
+          else
+            rm -f analysis_options.yaml
+          fi
 
           # Guard against Flutter recreating the historical MyApp template
           # test in a checkout that does not contain that file.
