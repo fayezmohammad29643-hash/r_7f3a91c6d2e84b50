@@ -84,3 +84,42 @@ class CodeMirrorChangeBatch {
     return result;
   }
 }
+
+/// Read-only selection/focus state reported by the isolated device-test editor.
+class CodeMirrorSelectionSnapshot {
+  const CodeMirrorSelectionSnapshot({
+    required this.editorId,
+    required this.anchor,
+    required this.head,
+    required this.hasFocus,
+  });
+
+  final String editorId;
+  final int anchor;
+  final int head;
+  final bool hasFocus;
+
+  int get selectedLength => (head - anchor).abs();
+
+  factory CodeMirrorSelectionSnapshot.decode(String message) {
+    final decoded = jsonDecode(message);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['type'] != 'selection' ||
+        decoded['protocolVersion'] != 1 ||
+        decoded['editorId'] is! String ||
+        decoded['anchor'] is! int ||
+        decoded['head'] is! int ||
+        decoded['hasFocus'] is! bool ||
+        (decoded['anchor'] as int) < 0 ||
+        (decoded['head'] as int) < 0) {
+      throw const FormatException('invalid_selection_snapshot');
+    }
+
+    return CodeMirrorSelectionSnapshot(
+      editorId: decoded['editorId'] as String,
+      anchor: decoded['anchor'] as int,
+      head: decoded['head'] as int,
+      hasFocus: decoded['hasFocus'] as bool,
+    );
+  }
+}

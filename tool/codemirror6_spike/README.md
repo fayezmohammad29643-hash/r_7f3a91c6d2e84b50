@@ -34,6 +34,17 @@ The screen opens `CodeMirror6WebViewSpike` from
 editor remains the existing TextField fallback throughout P01.
 
 
+## P01.3 mobile interaction controls
+
+The isolated test screen includes controls for:
+
+- Select all: checks whole-document selection and reports the UTF-16 anchor/head.
+- Focus / hide keyboard: checks whether editor focus and the Android IME return after a Flutter toolbar action.
+- A− / A+: changes the WebView editor font size from 14px to 32px to check wrapping and readability.
+- A live interaction line reports selection offsets, focus state, and Android keyboard visibility to Flutter.
+
+Use the WebView's native long-press/context menu for word/paragraph selection, selection handles, Copy, Cut, and Paste. These OS/WebView interactions must be exercised on the physical phone; the Dart bridge unit tests cannot prove them.
+
 ## What to verify
 
 1. Build the JS bundle before running Flutter.

@@ -20,13 +20,19 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
   static const _initialSource =
       '# اختبار CodeMirror 6\n\n'
       'نص عربي مع English و emoji 🙂\n\n'
-      '- [ ] تحرير المصدر\n';
+      '- [ ] تحرير المصدر\n'
+      'فقرة عربية طويلة لاختبار التحديد والنسخ واللصق وتحريك مقابض التحديد.\n\n'
+      'Mixed text: العربية 123 https://example.com';
 
   late final WebViewController _webView;
   final String _editorId = 'spike-${DateTime.now().microsecondsSinceEpoch}';
   String _mirror = _initialSource;
   String _status = 'Loading local editor assets…';
   int _lastSequence = 0;
+  int _selectionAnchor = 0;
+  int _selectionHead = 0;
+  int _fontSize = 16;
+  bool _editorFocused = false;
   bool _ready = false;
 
   @override
@@ -62,6 +68,19 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
           setState(() {
             _ready = true;
             _status = 'CodeMirror ready; local assets loaded.';
+          });
+          break;
+        case 'selection':
+          final selection =
+              CodeMirrorSelectionSnapshot.decode(message.message);
+          if (selection.editorId != _editorId) {
+            throw const FormatException('selection_editor_mismatch');
+          }
+          if (!mounted) return;
+          setState(() {
+            _selectionAnchor = selection.anchor;
+            _selectionHead = selection.head;
+            _editorFocused = selection.hasFocus;
           });
           break;
         case 'change':
@@ -124,13 +143,110 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
     );
   }
 
+  Future<void> _invokeEditorAction(String action) async {
+    const allowedActions = {'selectAll', 'focusEditor', 'blurEditor'};
+    if (!_ready || !allowedActions.contains(action)) return;
+    try {
+      await _webView.runJavaScript(
+        'window.ObservantCodeMirror.$action();',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _status = 'Editor action failed: $error');
+    }
+  }
+
+  Future<void> _changeFontSize(int delta) async {
+    final nextSize = (_fontSize + delta).clamp(14, 32);
+    if (!_ready || nextSize == _fontSize) return;
+    try {
+      await _webView.runJavaScript(
+        'window.ObservantCodeMirror.setFontSize($nextSize);',
+      );
+      if (!mounted) return;
+      setState(() => _fontSize = nextSize);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _status = 'Font scaling failed: $error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final selectionLength = (_selectionHead - _selectionAnchor).abs();
+
     return Scaffold(
       appBar: AppBar(title: const Text('CodeMirror 6 — isolated spike')),
       body: Column(
         children: [
           Padding(padding: const EdgeInsets.all(8), child: Text(_status)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 2,
+              runSpacing: 0,
+              children: [
+                IconButton(
+                  tooltip: 'تحديد المستند بالكامل',
+                  onPressed: _ready
+                      ? () => _invokeEditorAction('selectAll')
+                      : null,
+                  icon: const Icon(Icons.select_all),
+                ),
+                IconButton(
+                  tooltip: 'إعادة التركيز وإظهار لوحة المفاتيح',
+                  onPressed: _ready
+                      ? () => _invokeEditorAction('focusEditor')
+                      : null,
+                  icon: const Icon(Icons.keyboard),
+                ),
+                IconButton(
+                  tooltip: 'إخفاء لوحة المفاتيح',
+                  onPressed: _ready
+                      ? () => _invokeEditorAction('blurEditor')
+                      : null,
+                  icon: const Icon(Icons.keyboard_hide),
+                ),
+                IconButton(
+                  tooltip: 'تصغير خط المحرر',
+                  onPressed: _ready ? () => _changeFontSize(-2) : null,
+                  icon: const Icon(Icons.text_decrease),
+                ),
+                Semantics(
+                  label: 'حجم الخط $_fontSize بكسل',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text('A $_fontSize'),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'تكبير خط المحرر',
+                  onPressed: _ready ? () => _changeFontSize(2) : null,
+                  icon: const Icon(Icons.text_increase),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            child: Semantics(
+              liveRegion: true,
+              label: 'موضع التحديد من $_selectionAnchor إلى $_selectionHead، '
+                  'التركيز ${_editorFocused ? 'داخل المحرر' : 'خارج المحرر'}، '
+                  'لوحة المفاتيح ${keyboardVisible ? 'ظاهرة' : 'مخفية'}',
+              child: Text(
+                'Selection: $_selectionAnchor → $_selectionHead '
+                '($selectionLength)  •  '
+                '${_editorFocused ? 'Focus: yes' : 'Focus: no'}  •  '
+                '${keyboardVisible ? 'Keyboard: visible' : 'Keyboard: hidden'}',
+                textDirection: TextDirection.ltr,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ),
+          ),
           Expanded(flex: 3, child: WebViewWidget(controller: _webView)),
           const Divider(height: 1),
           Expanded(
@@ -139,7 +255,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
               padding: const EdgeInsets.all(12),
               child: SelectableText(
                 'Dart mirror (read-only)\n\n$_mirror',
-                textDirection: TextDirection.ltr,
+                textDirection: TextDirection.rtl,
               ),
             ),
           ),

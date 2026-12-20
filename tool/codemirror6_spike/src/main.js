@@ -9,6 +9,7 @@ let editorId = null;
 let revision = 0;
 let suppressOutboundChanges = false;
 let view = null;
+let editorFontSize = 16;
 
 function post(message) {
   const channel = window.ObservantBridge;
@@ -18,6 +19,17 @@ function post(message) {
     editorId,
     ...message,
   }));
+}
+
+function postSelection() {
+  if (!view || !editorId) return;
+  const selection = view.state.selection.main;
+  post({
+    type: 'selection',
+    anchor: selection.anchor,
+    head: selection.head,
+    hasFocus: view.hasFocus,
+  });
 }
 
 function createEditor() {
@@ -31,31 +43,48 @@ function createEditor() {
         basicSetup,
         markdown(),
         EditorView.lineWrapping,
+        EditorView.contentAttributes.of({
+          'aria-label': 'محرر Markdown التجريبي',
+          'aria-multiline': 'true',
+        }),
         EditorView.updateListener.of((update) => {
-          if (!update.docChanged || suppressOutboundChanges) return;
-
-          const changes = [];
-          update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-            changes.push({
-              from: fromA,
-              to: toA,
-              insert: inserted.toString(),
+          if (update.docChanged && !suppressOutboundChanges) {
+            const changes = [];
+            update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+              changes.push({
+                from: fromA,
+                to: toA,
+                insert: inserted.toString(),
+              });
             });
-          });
 
-          const baseRevision = revision;
-          revision += 1;
-          post({
-            type: 'change',
-            sequence: revision,
-            baseRevision,
-            changes,
-          });
+            const baseRevision = revision;
+            revision += 1;
+            post({
+              type: 'change',
+              sequence: revision,
+              baseRevision,
+              changes,
+            });
+          }
+
+          if (update.selectionSet || update.focusChanged) {
+            postSelection();
+          }
         }),
       ],
     }),
     parent: mount,
   });
+}
+
+function setFontSize(nextSize) {
+  if (!Number.isFinite(nextSize)) return;
+  editorFontSize = Math.max(14, Math.min(32, Math.round(nextSize)));
+  document.documentElement.style.setProperty(
+    '--cm-font-size',
+    `${editorFontSize}px`,
+  );
 }
 
 window.ObservantCodeMirror = {
@@ -80,6 +109,7 @@ window.ObservantCodeMirror = {
     });
     suppressOutboundChanges = false;
     post({ type: 'initialized', sequence: revision });
+    postSelection();
   },
 
   requestSnapshot(requestId) {
@@ -95,6 +125,32 @@ window.ObservantCodeMirror = {
       },
     });
   },
+
+  selectAll() {
+    if (!view) return;
+    view.dispatch({
+      selection: {
+        anchor: 0,
+        head: view.state.doc.length,
+      },
+    });
+    view.focus();
+    postSelection();
+  },
+
+  focusEditor() {
+    if (!view) return;
+    view.focus();
+    postSelection();
+  },
+
+  blurEditor() {
+    if (!view) return;
+    view.contentDOM.blur();
+    postSelection();
+  },
+
+  setFontSize,
 };
 
 createEditor();

@@ -66,6 +66,41 @@ void main() {
       expect(() => overlapping.applyTo('abcdef'), throwsFormatException);
     });
 
+    test('decodes selection and focus state for mobile interaction checks', () {
+      final selection = CodeMirrorSelectionSnapshot.decode(
+        jsonEncode({
+          'protocolVersion': 1,
+          'type': 'selection',
+          'editorId': 'editor-rtl',
+          'anchor': 42,
+          'head': 7,
+          'hasFocus': true,
+        }),
+      );
+
+      expect(selection.editorId, 'editor-rtl');
+      expect(selection.anchor, 42);
+      expect(selection.head, 7);
+      expect(selection.selectedLength, 35);
+      expect(selection.hasFocus, isTrue);
+    });
+
+    test('rejects invalid selection state', () {
+      expect(
+        () => CodeMirrorSelectionSnapshot.decode(
+          jsonEncode({
+            'protocolVersion': 1,
+            'type': 'selection',
+            'editorId': 'editor-rtl',
+            'anchor': -1,
+            'head': 7,
+            'hasFocus': true,
+          }),
+        ),
+        throwsFormatException,
+      );
+    });
+
     test('rejects an invalid message shape', () {
       expect(
         () => CodeMirrorChangeBatch.decode('{"type":"change"}'),
