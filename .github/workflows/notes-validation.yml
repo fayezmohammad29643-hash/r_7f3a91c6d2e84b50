@@ -13,6 +13,8 @@ on:
       - 'docs/phase-7-qa-matrix.md'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      - 'tool/codemirror6_spike/**'
+      - 'assets/codemirror6_spike/**'
       - '.github/workflows/notes-validation.yml'
   workflow_dispatch:
 
@@ -30,6 +32,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tool/codemirror6_spike/package.json
+
+      - name: Build local CodeMirror asset bundle
+        working-directory: tool/codemirror6_spike
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Verify local CodeMirror assets
+        run: |
+          set -euo pipefail
+          test -s assets/codemirror6_spike/generated/editor.bundle.js
+          test -s assets/codemirror6_spike/generated/editor.css
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
