@@ -202,7 +202,11 @@ The repository now contains an isolated spike scaffold, bridge protocol tests, a
 
 The separate repository-wide Notes validation run `50473504328` failed before analysis/tests in its existing formatting step because `lib/features/notes/data/note_transfer_service.dart` has syntax errors around lines 553–556 (and related parser errors around line 395). That file is outside this change and was not modified. This pre-existing repository issue does not invalidate the passing, scoped CodeMirror spike checks, but it does prevent claiming that the full Notes suite is green.
 
-No Android APK build, iOS build, WebView-on-device round-trip, or physical-device IME/RTL test has been executed. Therefore the accurate status is **JS bundle and Dart bridge protocol validated in CI; native WebView runtime and device behavior still pending**—not “CodeMirror production integration proven” and not “editor replaced”.
+**Device update — 2026-12-20:** A 32-bit ARM release APK containing the generated local CodeMirror bundle was built successfully in GitHub Actions (run `50615382563`). The owner then reported that the isolated editor loaded and that the available P01.2 Arabic/RTL/IME scenarios behaved normally on the physical `realme C11 2021 / RMX3231 / Android 11` using `Microsoft Keyboard 9.12.19.14`, with no notable anomaly observed.
+
+Record P01.2 as **owner-reported field pass with single-device/single-IME limitations**. A second keyboard run (for example Gboard or a distinct OEM keyboard) was not performed, no raw before/after source capture was supplied for independent character-level comparison, and no second OEM device was available. This is not a cross-device compatibility claim or a Go decision.
+
+P01.3 (selection, clipboard, and mobile interaction), P01.4 (WebView lifecycle), and P01.5 (evidence review and Go/conditional-Go/No-Go) remain pending. No iOS test/build is claimed; iOS remains outside this release's target scope. The production Notes editor remains the existing Flutter TextField and has not been replaced.
 
 ## 12. Sources
 
