@@ -89,10 +89,12 @@ dependency_overrides:
 flutter:
   uses-material-design: true
 
-  # Flutter directory assets are not recursive; list the generated child directory too.
+  # Include the HTML page and each generated WebView asset explicitly.
+  # Build tool/codemirror6_spike before flutter pub get / flutter build.
   assets:
     - assets/codemirror6_spike/
-    - assets/codemirror6_spike/generated/
+    - assets/codemirror6_spike/generated/editor.bundle.js
+    - assets/codemirror6_spike/generated/editor.css
     - assets/data/
     - assets/audio/
 
