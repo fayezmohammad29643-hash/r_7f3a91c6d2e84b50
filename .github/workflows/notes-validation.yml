@@ -50,6 +50,23 @@ jobs:
             lib/features/notes/screens/note_markdown_editor_screen.dart \
             test/features/notes/note_transfer_service_test.dart
 
+      # On formatter failure, show the exact Dart-generated patch in Actions logs.
+      # This changes only the ephemeral runner checkout, never the PR working tree.
+      - name: Print exact formatter diff for failed gate
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            lib/features/notes/data/note_transfer_service.dart
+            lib/features/notes/data/notes_repository.dart
+            lib/features/notes/screens/note_category_screen.dart
+            lib/features/notes/screens/note_markdown_editor_screen.dart
+            test/features/notes/note_transfer_service_test.dart
+          )
+          dart format "${files[@]}"
+          git --no-pager diff -- "${files[@]}"
+
       - name: Analyze the complete Flutter application
         run: flutter analyze --no-pub
 
