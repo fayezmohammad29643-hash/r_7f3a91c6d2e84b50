@@ -1,7 +1,7 @@
 # P01.4 — اختبار دورة حياة CodeMirror WebView
 
 **تاريخ التنفيذ البرمجي:** 20 ديسمبر 2026  
-**الحالة:** `IMPLEMENTED — CI VERIFIED / PHYSICAL DEVICE RUN PENDING`  
+**الحالة:** `IMPLEMENTED — CI VERIFIED / OWNER-REPORTED PHYSICAL DEVICE PASS (QUALITATIVE)`  
 **النطاق:** شاشة Spike فقط؛ لا تغيير في محرر الإنتاج أو NotesRepository أو SQLite.  
 **الجهاز المخصص للتحقق الميداني:** realme C11 2021 / RMX3231 / Android 11.
 
@@ -64,19 +64,21 @@
 
 ## 6. سجل النتائج الميدانية
 
-لم تُنفذ هذه السيناريوهات من بيئة CI؛ يجب تسجيلها بعد تثبيت APK المحدّث على الجهاز الفعلي.
+**إفادة المالك:** بتاريخ 20 ديسمبر 2026 أفاد المالك بأنه نفّذ سيناريوهات P01.4 الموضحة في القسم 4، وأنها نجحت دون مشكلة ملحوظة. نسجل النتيجة كـ **PASS وفق إفادة المالك** على الجهاز المسجل، ولا نصفها بأنها تحقق مستقل أو سجل Telemetry قابل لإعادة المراجعة؛ لم تُرفق لقطة شاشة للعدادات أو قيم القياس.
 
 | السيناريو | النتيجة | الأدلة/القيم |
 |---|---|---|
-| خمس دورات فتح/إغلاق الشاشة | Pending | عدد الدورات: — |
-| ثلاث دورات Background/Resume | Pending | Background/Resume: — ؛ Resume checks: — |
-| خمس عمليات WebView recreation | Pending | Recreated: — ؛ Stale messages dropped: — |
-| الحفاظ على المستند والـrevision بعد إعادة الإنشاء | Pending | آخر revision قبل/بعد: — |
-| تدوير الجهاز أو تغيير قياس النافذة | Pending | Resize count / Viewport: — |
-| زمن جاهزية أول WebView/CodeMirror | Pending | Page ready: — ms ؛ Editor ready: — ms |
-| ذاكرة البداية | Pending | Host process RSS: — MiB ؛ JS heap: — / N/A |
-| الكتابة السريعة وSnapshot قبل الإغلاق | Pending | النتيجة: PASS / RECOVERED / FAILED ؛ revision: — |
-| توقف أمامي مشتبه | Pending | Maximum heartbeat gap: — ms ؛ Suspected stalls: — |
+| خمس دورات فتح/إغلاق الشاشة | PASS — إفادة المالك | اكتملت الدورات الخمس حسب الإفادة؛ أزمنة الدورات غير مسجلة |
+| ثلاث دورات Background/Foreground | PASS — إفادة المالك | اكتملت 3 دورات حسب الإفادة؛ قيم Background/Resume وResume checks غير مرفقة |
+| خمس عمليات WebView recreation | PASS — إفادة المالك | اكتملت 5 عمليات حسب الإفادة؛ قيمة Recreated النهائية غير مرفقة |
+| بقاء المستند والـrevision بعد إعادة الإنشاء | PASS — إفادة المالك | لم يُبلّغ عن فقد النص؛ قيم revision قبل/بعد غير مرفقة |
+| تدوير الجهاز/تغيير قياس النافذة | PASS — إفادة المالك | لم يُبلّغ عن قص أو تعطل؛ Resize count وViewport النهائي غير مرفقين |
+| زمن جاهزية الصفحة والمحرر | لم تُسجل القيم | Page ready: غير متاح؛ Editor ready: غير متاح |
+| ذاكرة البداية | لم تُسجل القيم | Host process RSS: غير متاح؛ JS heap: غير متاح أو لم يُذكر إن كان N/A |
+| الكتابة السريعة وSnapshot قبل الإغلاق | نجاح وفق إفادة المالك | لم يذكر المالك هل كانت النتيجة التفصيلية PASS أم RECOVERED؛ لم يُرفق final sequence |
+| رسائل الجلسات القديمة والتوقف الأمامي المشتبه | لم تُسجل العدادات | Stale messages dropped وMaximum heartbeat gap وSuspected stalls غير متاحة؛ لا نستنتج أنها صفر |
+
+**قراءة النتيجة:** نجاح السيناريو الوظيفي مسجل وفق إفادة المالك، لكن عدم توفر لقطة القياسات يعني أننا لا نستطيع تأكيد أرقام العدادات أو إثبات أن Stale messages dropped أو Suspected stalls تساوي صفراً. لا يوجد عيب Lifecycle قابل لإعادة الإنتاج أبلغ عنه المالك.
 
 ## 7. تحقق CI للشفرة وأدوات الاختبار
 
@@ -98,10 +100,10 @@
 - Notes consolidated validation: `50670285974` — Success.
 - Android APK build: `50670286001` — Success.
 
-هذه النتائج تثبت بناء الاختبار ونجاح التحليل والاختبارات الآلية. لا تثبت تنفيذ تدوير الهاتف أو background/foreground أو WebView recreation فعلياً؛ يظل هذا الجزء Pending إلى حين تشغيل سيناريوهات القسم 4 على الجهاز المحدد.
+نتائج CI تثبت بناء الاختبار ونجاح التحليل والاختبارات الآلية. أما نتائج الهاتف فهي PASS وفق إفادة المالك، وليست تحققاً مستقلاً. لا تتوفر قياسات Page/Editor ready أو RSS/JS heap أو heartbeat أو stale-message counters، لذلك تبقى هذه القيم غير موثقة ولا يجوز استنتاجها من نجاح السيناريو الوظيفي.
 
 ## 7. قرار P01.4
 
 **القرار البرمجي:** أداة lifecycle smoke منفذة ومعزولة، وتتضمن session fencing وSnapshot recovery ومقاييس startup/memory/heartbeat.  
-**قرار القبول الميداني:** Pending حتى تُنفذ سيناريوهات القسم 4 على الجهاز المحدد وتُملأ نتائج القسم 6.  
-**البوابة التالية:** لا يصدر Go/Go بقيود/No-Go قبل تجميع P01.1–P01.4 في P01.5.
+**قرار القبول الميداني:** `PASS — OWNER-REPORTED / QUALITATIVE`; القيم الرقمية واللقطات غير مرفقة.  
+**البوابة التالية:** اكتمل تجميع الأدلة في P01.5، وصدر القرار `GO WITH RESTRICTIONS` للانتقال إلى P02 فقط.
