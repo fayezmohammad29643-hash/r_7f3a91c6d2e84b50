@@ -48,8 +48,6 @@ dependencies:
   # مواقيت الصلاة والتقويم الهجري
   adhan: ^2.0.0-nullsafety.1
   hijri: ^3.0.0
-
-  # الموقع الجغرافي وحساس البوصلة
   geolocator: ^13.0.4
   geocoding: ^5.0.0
   flutter_compass: ^0.8.1
@@ -89,9 +87,10 @@ dependency_overrides:
 flutter:
   uses-material-design: true
 
-  # مسارات الأصول المحلية للبيانات الثابتة والصوتيات
+  # Flutter directory assets are not recursive; list the generated child directory too.
   assets:
     - assets/codemirror6_spike/
+    - assets/codemirror6_spike/generated/
     - assets/data/
     - assets/audio/
 
