@@ -157,7 +157,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike> {
   }
 
   Future<void> _changeFontSize(int delta) async {
-    final nextSize = (_fontSize + delta).clamp(14, 32);
+    final nextSize = (_fontSize + delta).clamp(14, 32).toInt();
     if (!_ready || nextSize == _fontSize) return;
     try {
       await _webView.runJavaScript(
