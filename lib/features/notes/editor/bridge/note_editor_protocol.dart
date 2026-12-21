@@ -79,6 +79,8 @@ class NoteEditorProtocol {
     'keyboardVisible',
   };
 
+  /// Validates the wire envelope. Editor-originated messages carry a
+  /// per-page-generation sequence (starting with ready=0); host commands do not.
   static NoteEditorProtocolMessage decode(
     String raw, {
     required NoteEditorProtocolDirection direction,
@@ -100,15 +102,16 @@ class NoteEditorProtocol {
   }) {
     if (!_hasOnlyKeys(
       message,
-      requiredKeys: const {
+      requiredKeys: {
         'protocolVersion',
         'messageType',
         'documentId',
         'sessionId',
         'editorId',
         'payload',
+        if (_editorToHost.contains(message['messageType'])) 'sequence',
       },
-      optional: const {'requestId', 'batchId'},
+      optional: const {'requestId', 'batchId', 'sequence'},
     )) {
       _fail('invalid_envelope_shape');
     }
@@ -127,6 +130,11 @@ class NoteEditorProtocol {
         : NoteEditorProtocolDirection.hostToEditor;
     if (direction != expectedDirection) {
       _fail('message_direction_mismatch');
+    }
+    if (expectedDirection == NoteEditorProtocolDirection.editorToHost) {
+      _requireSafeInteger(message['sequence'], 'invalid_sequence');
+    } else if (message.containsKey('sequence')) {
+      _fail('unexpected_sequence');
     }
 
     if (type == 'ready') {

@@ -355,6 +355,10 @@ function validatePayload(messageType, payload) {
   }
 }
 
+/**
+ * Editor-originated messages carry a per-page-generation sequence (ready=0).
+ * Host-to-editor commands omit it; it is distinct from document revision.
+ */
 export function validateProtocolMessage(message, { direction } = {}) {
   if (!isRecord(message)) fail('invalid_envelope');
   const required = [
@@ -365,7 +369,8 @@ export function validateProtocolMessage(message, { direction } = {}) {
     'editorId',
     'payload',
   ];
-  if (!hasExactKeys(message, required, ['requestId', 'batchId'])) {
+  if (EDITOR_TO_HOST.has(message.messageType)) required.push('sequence');
+  if (!hasExactKeys(message, required, ['requestId', 'batchId', 'sequence'])) {
     fail('invalid_envelope_shape');
   }
   if (message.protocolVersion !== 2) fail('protocol_mismatch');
@@ -380,6 +385,11 @@ export function validateProtocolMessage(message, { direction } = {}) {
     ? 'editorToHost'
     : 'hostToEditor';
   if (direction !== expectedDirection) fail('message_direction_mismatch');
+  if (expectedDirection === 'editorToHost') {
+    requireInteger(message.sequence, 'invalid_sequence');
+  } else if (Object.hasOwn(message, 'sequence')) {
+    fail('unexpected_sequence');
+  }
 
   if (messageType === 'ready') {
     if (message.documentId !== null ||

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://observant.invalid/schemas/codemirror6-bridge-v2.schema.json",
   "title": "Observant CodeMirror Bridge Protocol v2",
-  "description": "Strict JSON wire shape. Runtime validators additionally enforce UTF-8 byte limits, direction and identifier control-character rules. Revision transition semantics are defined by P04.2.",
+  "description": "Strict JSON wire shape. Every editor-to-host message carries a non-negative safe-integer sequence scoped to one editor page generation (ready starts at 0); host-to-editor messages omit it. Runtime validators additionally enforce UTF-8 byte limits, direction and identifier control-character rules. Revision transition semantics are defined by P04.2.",
   "oneOf": [
     {
       "description": "editorToHost message: ready",
@@ -29,11 +29,15 @@
               "properties": {},
               "required": [],
               "additionalProperties": false
+            },
+            "sequence": {
+              "$ref": "#/$defs/safeInteger"
             }
           },
           "required": [
             "messageType",
-            "payload"
+            "payload",
+            "sequence"
           ],
           "not": {
             "anyOf": [
@@ -115,11 +119,15 @@
                 "revision"
               ],
               "additionalProperties": false
+            },
+            "sequence": {
+              "$ref": "#/$defs/safeInteger"
             }
           },
           "required": [
             "messageType",
-            "payload"
+            "payload",
+            "sequence"
           ],
           "not": {
             "anyOf": [
@@ -215,12 +223,16 @@
                 "changes"
               ],
               "additionalProperties": false
+            },
+            "sequence": {
+              "$ref": "#/$defs/safeInteger"
             }
           },
           "required": [
             "messageType",
             "payload",
-            "batchId"
+            "batchId",
+            "sequence"
           ],
           "not": {
             "required": [
@@ -285,11 +297,15 @@
                 "hasFocus"
               ],
               "additionalProperties": false
+            },
+            "sequence": {
+              "$ref": "#/$defs/safeInteger"
             }
           },
           "required": [
             "messageType",
-            "payload"
+            "payload",
+            "sequence"
           ],
           "not": {
             "anyOf": [
@@ -379,12 +395,16 @@
                 "selection"
               ],
               "additionalProperties": false
+            },
+            "sequence": {
+              "$ref": "#/$defs/safeInteger"
             }
           },
           "required": [
             "messageType",
             "payload",
-            "requestId"
+            "requestId",
+            "sequence"
           ],
           "not": {
             "required": [
@@ -436,11 +456,15 @@
                 "retryable"
               ],
               "additionalProperties": false
+            },
+            "sequence": {
+              "$ref": "#/$defs/safeInteger"
             }
           },
           "required": [
             "messageType",
-            "payload"
+            "payload",
+            "sequence"
           ],
           "not": {
             "required": [
@@ -496,11 +520,15 @@
                 "monotonicMilliseconds"
               ],
               "additionalProperties": false
+            },
+            "sequence": {
+              "$ref": "#/$defs/safeInteger"
             }
           },
           "required": [
             "messageType",
-            "payload"
+            "payload",
+            "sequence"
           ],
           "not": {
             "anyOf": [
@@ -719,6 +747,11 @@
                 "required": [
                   "batchId"
                 ]
+              },
+              {
+                "required": [
+                  "sequence"
+                ]
               }
             ]
           }
@@ -799,8 +832,17 @@
             "requestId"
           ],
           "not": {
-            "required": [
-              "batchId"
+            "anyOf": [
+              {
+                "required": [
+                  "batchId"
+                ]
+              },
+              {
+                "required": [
+                  "sequence"
+                ]
+              }
             ]
           }
         }
@@ -854,6 +896,11 @@
                 "required": [
                   "batchId"
                 ]
+              },
+              {
+                "required": [
+                  "sequence"
+                ]
               }
             ]
           }
@@ -899,8 +946,17 @@
             "requestId"
           ],
           "not": {
-            "required": [
-              "batchId"
+            "anyOf": [
+              {
+                "required": [
+                  "batchId"
+                ]
+              },
+              {
+                "required": [
+                  "sequence"
+                ]
+              }
             ]
           }
         }
@@ -1094,6 +1150,11 @@
                 "required": [
                   "batchId"
                 ]
+              },
+              {
+                "required": [
+                  "sequence"
+                ]
               }
             ]
           }
@@ -1149,8 +1210,17 @@
             "requestId"
           ],
           "not": {
-            "required": [
-              "batchId"
+            "anyOf": [
+              {
+                "required": [
+                  "batchId"
+                ]
+              },
+              {
+                "required": [
+                  "sequence"
+                ]
+              }
             ]
           }
         }
@@ -1203,8 +1273,17 @@
             "batchId"
           ],
           "not": {
-            "required": [
-              "requestId"
+            "anyOf": [
+              {
+                "required": [
+                  "requestId"
+                ]
+              },
+              {
+                "required": [
+                  "sequence"
+                ]
+              }
             ]
           }
         }
@@ -1272,8 +1351,17 @@
             "requestId"
           ],
           "not": {
-            "required": [
-              "batchId"
+            "anyOf": [
+              {
+                "required": [
+                  "batchId"
+                ]
+              },
+              {
+                "required": [
+                  "sequence"
+                ]
+              }
             ]
           }
         }
@@ -1362,6 +1450,11 @@
         },
         "payload": {
           "type": "object"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "additionalProperties": false

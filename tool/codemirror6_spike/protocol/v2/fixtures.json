@@ -11,7 +11,8 @@
         "documentId": null,
         "sessionId": null,
         "editorId": null,
-        "payload": {}
+        "payload": {},
+        "sequence": 0
       }
     },
     {
@@ -69,7 +70,8 @@
           "revision": 0,
           "jsHeapUsedBytes": null,
           "jsHeapTotalBytes": null
-        }
+        },
+        "sequence": 2
       }
     },
     {
@@ -93,7 +95,8 @@
               "insert": " 🙂"
             }
           ]
-        }
+        },
+        "sequence": 3
       }
     },
     {
@@ -111,7 +114,8 @@
           "anchor": 7,
           "head": 5,
           "hasFocus": true
-        }
+        },
+        "sequence": 4
       }
     },
     {
@@ -147,7 +151,8 @@
             "anchor": 5,
             "head": 5
           }
-        }
+        },
+        "sequence": 6
       }
     },
     {
@@ -287,7 +292,8 @@
         "payload": {
           "code": "snapshot_timeout",
           "retryable": true
-        }
+        },
+        "sequence": 13
       }
     },
     {
@@ -303,7 +309,8 @@
         "payload": {
           "revision": 1,
           "monotonicMilliseconds": 5000
-        }
+        },
+        "sequence": 14
       }
     },
     {
@@ -329,7 +336,8 @@
         "documentId": null,
         "sessionId": null,
         "editorId": null,
-        "payload": {}
+        "payload": {},
+        "sequence": 0
       }
     },
     {
@@ -343,7 +351,8 @@
         "sessionId": "session-1",
         "editorId": "editor-1",
         "payload": {},
-        "unexpected": true
+        "unexpected": true,
+        "sequence": 0
       }
     },
     {
@@ -356,7 +365,8 @@
         "documentId": null,
         "sessionId": "session-1",
         "editorId": "editor-1",
-        "payload": {}
+        "payload": {},
+        "sequence": 0
       }
     },
     {
@@ -371,7 +381,8 @@
         "editorId": "editor-1",
         "payload": {
           "revision": 0
-        }
+        },
+        "sequence": 19
       }
     },
     {
@@ -428,7 +439,8 @@
         "payload": {
           "revision": 0,
           "rawMarkdown": "must-not-be-present"
-        }
+        },
+        "sequence": 21
       }
     },
     {
@@ -451,7 +463,8 @@
               "insert": "x"
             }
           ]
-        }
+        },
+        "sequence": 22
       }
     },
     {
@@ -466,7 +479,8 @@
         "editorId": "editor-1",
         "payload": {
           "revision": 9007199254740992
-        }
+        },
+        "sequence": 23
       }
     },
     {
@@ -488,7 +502,8 @@
             "anchor": 5,
             "head": 5
           }
-        }
+        },
+        "sequence": 24
       }
     },
     {
@@ -546,7 +561,8 @@
         "payload": {
           "code": "invalid_message",
           "retryable": false
-        }
+        },
+        "sequence": 26
       }
     },
     {
@@ -561,7 +577,8 @@
         "editorId": "editor-1",
         "payload": {
           "revision": 0
-        }
+        },
+        "sequence": 27
       }
     },
     {
@@ -1865,7 +1882,85 @@
               "insert": ""
             }
           ]
+        },
+        "sequence": 28
+      }
+    },
+    {
+      "id": "reject-missing-editor-sequence",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "jsHeapUsedBytes": null,
+          "jsHeapTotalBytes": null
         }
+      }
+    },
+    {
+      "id": "reject-negative-editor-sequence",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "jsHeapUsedBytes": null,
+          "jsHeapTotalBytes": null
+        },
+        "sequence": -1
+      }
+    },
+    {
+      "id": "reject-sequence-on-host-command",
+      "direction": "hostToEditor",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialize",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "document": "hello",
+          "presentation": {
+            "brightness": "light",
+            "languageTag": "en",
+            "fallbackDirection": "ltr",
+            "fontSize": 16,
+            "lineHeight": 1.65,
+            "fontFamily": "monospace",
+            "surface": "#FFFFFF",
+            "foreground": "#202124",
+            "muted": "#5F6368",
+            "accent": "#3659A9",
+            "border": "#DADCE0",
+            "selectionBackground": "#DCE7FF",
+            "activeLineBackground": "#F5F7FA",
+            "gutterBackground": "#F8F9FA",
+            "gutterForeground": "#6B7280",
+            "cursor": "#202124",
+            "viewportWidth": 0,
+            "viewportHeight": 0,
+            "devicePixelRatio": 1,
+            "safeAreaTop": 0,
+            "safeAreaBottom": 0,
+            "keyboardInsetBottom": 0,
+            "keyboardVisible": false
+          }
+        },
+        "sequence": 1
       }
     }
   ]
