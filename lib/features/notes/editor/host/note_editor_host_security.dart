@@ -33,7 +33,12 @@ class NoteEditorHostSecurity {
     }
 
     if (uri.scheme == 'https') {
-      return uri.authority == 'flutter-asset' && uri.path == _entryPath;
+      // Uri normalizes an explicit default :443 port away in authority/port
+      // accessors. Compare the original URL as well, so only the exact
+      // loadFlutterAsset URL is accepted (including its original spelling).
+      return value == 'https://flutter-asset$_entryPath' &&
+          uri.authority == 'flutter-asset' &&
+          uri.path == _entryPath;
     }
 
     if (uri.scheme != 'file' || uri.authority.isNotEmpty) return false;
