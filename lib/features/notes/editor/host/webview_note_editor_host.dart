@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'note_editor_asset_manifest.dart';
 import 'note_editor_host.dart';
 import 'note_editor_host_security.dart';
+import 'note_editor_presentation.dart';
 import 'note_editor_webview_driver.dart';
 
 /// Local-asset production host. Platform WebView objects remain private.
@@ -36,6 +37,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       _revision = 0;
   String? _documentId, _sessionId, _editorId;
   String _markdown = '';
+  NoteEditorPresentation _presentation = NoteEditorPresentation.defaults;
 
   @override
   bool get isReady => _ready && _pageReady && !_disposed;
@@ -235,6 +237,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       'editorId': editorId,
       'document': _markdown,
       'revision': _revision,
+      'presentation': _presentation.toJson(),
     });
     try {
       await driver.runJavaScript(
@@ -559,6 +562,33 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  Future<void> updatePresentation(
+    NoteEditorPresentation presentation,
+  ) async {
+    _check();
+    if (!presentation.isValid) {
+      throw ArgumentError.value(presentation, 'presentation');
+    }
+
+    // Keep the latest presentation even before the page/document is ready.
+    // _sendInitialize applies it before the first document transaction.
+    _presentation = presentation;
+    final driver = _driver;
+    // The local JavaScript API exists as soon as the page emits "ready".
+    // Apply presentation changes during document initialization too; waiting
+    // for editorReady can lose an update that races with the first initialize.
+    if (!_pageReady || driver == null) return;
+
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    final payload = jsonEncode(presentation.toJson());
+    await driver.runJavaScript(
+      'window.ObservantCodeMirror?.setPresentation($payload);',
+    );
+    if (!_currentPage(hostGeneration, pageGeneration)) return;
+  }
+
+  @override
   Future<void> replaceDocument({
     required String markdown,
     required int selectionAnchor,
@@ -774,7 +804,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
-  Widget buildSurface() => _driver?.buildSurface() ?? const SizedBox.shrink();
+  Widget buildSurface() => ClipRect(
+    child: SizedBox.expand(
+      child: _driver?.buildSurface() ?? const SizedBox.shrink(),
+    ),
+  );
 
   @override
   Future<void> dispose() async {

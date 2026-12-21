@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/editor/host/note_editor_host.dart';
 import 'package:observant/features/notes/editor/host/note_editor_webview_driver.dart';
+import 'package:observant/features/notes/editor/host/note_editor_presentation.dart';
 import 'package:observant/features/notes/editor/host/webview_note_editor_host.dart';
 
 class _FakeWebViewDriver implements NoteEditorWebViewDriver {
@@ -394,6 +395,125 @@ void main() {
         isEmpty,
       );
       await subscription.cancel();
+    });
+
+    test('updates presentation without replacing the active editor session', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-presentation',
+        sessionId: 'session-presentation',
+        markdown: '# Keep source and selection',
+      );
+      final initialized = await drivers.single.initializeDocument();
+
+      expect(
+        initialized['presentation'],
+        NoteEditorPresentation.defaults.toJson(),
+      );
+
+      const darkArabic = NoteEditorPresentation(
+        brightness: 'dark',
+        languageTag: 'ar',
+        fallbackDirection: 'rtl',
+        fontSize: 24,
+        lineHeight: 1.7,
+        fontFamily: 'monospace',
+        surface: '#101318',
+        foreground: '#F4F6F8',
+        muted: '#B9C1CC',
+        accent: '#A8C7FA',
+        border: '#424A55',
+        selectionBackground: '#344B70',
+        activeLineBackground: '#202832',
+        gutterBackground: '#171D25',
+        gutterForeground: '#A0AAB8',
+        cursor: '#A8C7FA',
+        viewportWidth: 360,
+        viewportHeight: 280,
+        devicePixelRatio: 2,
+        safeAreaTop: 24,
+        safeAreaBottom: 24,
+        keyboardInsetBottom: 260,
+        keyboardVisible: true,
+      );
+
+      await host.updatePresentation(darkArabic);
+
+      expect(host.isReady, isTrue);
+      expect(host.activeDocumentId, 'note-presentation');
+      expect(host.activeSessionId, 'session-presentation');
+      expect(drivers, hasLength(1));
+      final script = drivers.single.scripts.last;
+      expect(script, startsWith('window.ObservantCodeMirror?.setPresentation('));
+      final match = RegExp(r'setPresentation\((.*)\);').firstMatch(script);
+      expect(match, isNotNull);
+      expect(
+        jsonDecode(match!.group(1)!)['languageTag'],
+        'ar',
+      );
+      expect(
+        jsonDecode(match.group(1)!)['keyboardVisible'],
+        isTrue,
+      );
+    });
+
+    test('applies presentation changes after page-ready but before document-ready', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-presentation-race',
+        sessionId: 'session-presentation-race',
+        markdown: 'Race-safe presentation',
+      );
+
+      // ready creates the JavaScript API and starts initialize(), but the
+      // editor has not sent initialized yet.
+      drivers.single.send({'type': 'ready'});
+      await Future<void>.delayed(Duration.zero);
+      expect(host.isReady, isFalse);
+      final initializePayload = drivers.single.latestInitializePayload;
+
+      const presentation = NoteEditorPresentation(
+        brightness: 'dark',
+        languageTag: 'ar',
+        fallbackDirection: 'rtl',
+        fontSize: 20,
+        lineHeight: 1.65,
+        fontFamily: 'monospace',
+        surface: '#17191D',
+        foreground: '#FFFFFF',
+        muted: '#C4C7CF',
+        accent: '#A8C7FA',
+        border: '#50545C',
+        selectionBackground: '#344B70',
+        activeLineBackground: '#242831',
+        gutterBackground: '#1C2027',
+        gutterForeground: '#B9C1CC',
+        cursor: '#A8C7FA',
+        viewportWidth: 360,
+        viewportHeight: 260,
+        devicePixelRatio: 2,
+        safeAreaTop: 24,
+        safeAreaBottom: 24,
+        keyboardInsetBottom: 280,
+        keyboardVisible: true,
+      );
+      await host.updatePresentation(presentation);
+
+      expect(host.isReady, isFalse);
+      expect(drivers.single.scripts.last, startsWith(
+        'window.ObservantCodeMirror?.setPresentation(',
+      ));
+      expect(initializePayload['presentation'],
+          NoteEditorPresentation.defaults.toJson());
+
+      drivers.single.send({
+        'type': 'initialized',
+        'editorId': initializePayload['editorId'],
+        'sequence': initializePayload['revision'],
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(host.isReady, isTrue);
+      expect(drivers, hasLength(1));
     });
 
     test('retires snapshot requests when the page is replaced', () async {

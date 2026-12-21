@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'note_editor_host.dart';
 import 'note_editor_host_security.dart';
+import 'note_editor_presentation.dart';
 
 /// Deterministic in-memory host for widget and state-machine tests.
 class FakeNoteEditorHost implements NoteEditorHost {
@@ -15,9 +16,12 @@ class FakeNoteEditorHost implements NoteEditorHost {
   int _revision = 0;
   int _selectionAnchor = 0, _selectionHead = 0;
   int snapshotRequests = 0, replaceDocumentRequests = 0, resumeChecks = 0;
+  int presentationUpdates = 0;
+  NoteEditorPresentation _presentation = NoteEditorPresentation.defaults;
   final commands = <NoteEditorCommand>[];
 
   String get currentMarkdown => _markdown;
+  NoteEditorPresentation get currentPresentation => _presentation;
 
   @override
   bool get isReady => _ready && !_disposed;
@@ -140,6 +144,18 @@ class FakeNoteEditorHost implements NoteEditorHost {
         sessionId: s,
       ),
     );
+  }
+
+  @override
+  Future<void> updatePresentation(
+    NoteEditorPresentation presentation,
+  ) async {
+    _check();
+    if (!presentation.isValid) {
+      throw ArgumentError.value(presentation, 'presentation');
+    }
+    _presentation = presentation;
+    presentationUpdates++;
   }
 
   @override

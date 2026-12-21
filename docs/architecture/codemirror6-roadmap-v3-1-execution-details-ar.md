@@ -410,6 +410,8 @@ P03.1: أُضيف عقد NoteEditorHost وFake Host وWebView Host وواجهة 
 
 P03.2: نقلت حزمة التشغيل من assets/codemirror6_spike إلى assets/notes_editor/codemirror6، مع إبقاء مصدر JavaScript في tool/codemirror6_spike. أضيف build.mjs حتمي لتوليد manifest.json بلا timestamps، يتضمن package/schema/protocol versions وأحجام الملفات وبصمات SHA-256 لـ index.html وeditor.bundle.js وeditor.css. أضيف verify-assets.mjs للتحقق من allowlist ونسخ الحزمة وhash/size ومراجع HTML/CSP، ومدقق Dart يتحقق مجدداً من الأصول داخل Flutter AssetBundle قبل تهيئة WebView. نتائج CI التفصيلية مرتبطة بـPR #13؛ بقي P03.5 واختبارات Android WebView الفعلية خارج هذه الحزمة.
 
+P03.5 — Theme and Layout Contract: أضيف DTO `NoteEditorPresentation` محدوداً يعكس Theme/ColorScheme وLocale وDirectionality وTextScaler ومقاييس مساحة المحرر/DPR/Safe Area/IME، مع Allowlist دقيقة للحقول وأنواع الخطوط وألوان Hex وحدود رقمية. أضيف `NoteEditorHost.updatePresentation`؛ يحفظ المضيف آخر إعداد قبل جاهزية الصفحة ويرسله ضمن Initialize، ثم يحدّث الصفحة الجاهزة عبر `setPresentation`. يستخدم CodeMirror Compartment لإعادة تهيئة Theme وContent Attributes مع إبقاء EditorView ومحتوى المستند وSelection وحقول حالة المحرر/History دون إعادة إنشاء المحرر من الصفر. استبدلت CSS ارتفاعات `60vh` بقياس يملأ الحاوية، مع ResizeObserver وvisualViewport وrequestMeasure. أصبحت شاشة Flutter صريحة في `resizeToAvoidBottomInset` وSafeArea وClipRect/SizedBox.expand، وترسل قيود LayoutBuilder في Queue متسلسلة، وتبقي العنوان والملخص والـToolbar خارج WebView. أضيفت اختبارات Node/Dart/Host/Screen. هذه الاختبارات لا تدعي قبول IME أو Safe Areas على جهاز فعلي؛ يظل هذا مطلوباً في مصفوفة الأجهزة.
+
 التقرير: codemirror6-p03-host-implementation-ar.md.
 ## كيف يصبح المحرر بعد P03؟
 

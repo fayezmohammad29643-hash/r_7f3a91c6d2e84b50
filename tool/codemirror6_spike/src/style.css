@@ -1,44 +1,95 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: system-ui, sans-serif;
   --cm-font-size: 16px;
+  --cm-line-height: 1.65;
+  --cm-surface: #FFFFFF;
+  --cm-foreground: #202124;
+  --cm-muted: #5F6368;
+  --cm-accent: #3659A9;
+  --cm-border: #DADCE0;
+  --cm-selection: #DCE7FF;
+  --cm-active-line: #F5F7FA;
+  --cm-gutter-background: #F8F9FA;
+  --cm-gutter-foreground: #6B7280;
+  --cm-cursor: #202124;
+  --cm-flutter-viewport-width: 0px;
+  --cm-flutter-viewport-height: 0px;
 }
 
 html,
-body,
-#editor {
+body {
   box-sizing: border-box;
   width: 100%;
-  min-height: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--cm-surface);
+  color: var(--cm-foreground);
 }
 
-/* Keep a neutral LTR fallback for blank/number-only lines. Visible content
-   lines receive dir="auto" through CodeMirror Line Decorations. */
-html,
 body,
 #editor,
-.cm-editor,
-.cm-content {
+.cm-editor {
   direction: ltr;
 }
 
-body {
-  padding: 8px;
-}
-
 #editor {
-  min-height: 60vh;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--cm-surface);
 }
 
 .cm-editor {
-  min-height: 60vh;
-  font-size: var(--cm-font-size, 16px);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  font-size: var(--cm-font-size);
+  line-height: var(--cm-line-height);
+  background: var(--cm-surface);
+  color: var(--cm-foreground);
+}
+
+.cm-scroller {
+  min-height: 0;
+  overscroll-behavior: contain;
 }
 
 .cm-content {
-  font-family: monospace;
-  line-height: 1.65;
+  box-sizing: border-box;
+  min-height: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: var(--cm-line-height);
+  caret-color: var(--cm-cursor);
+}
+
+.cm-gutters {
+  background: var(--cm-gutter-background);
+  color: var(--cm-gutter-foreground);
+  border-right: 1px solid var(--cm-border);
+}
+
+.cm-activeLine,
+.cm-activeLineGutter {
+  background: var(--cm-active-line);
+}
+
+.cm-cursor,
+.cm-dropCursor {
+  border-left-color: var(--cm-cursor);
+}
+
+.cm-selectionBackground,
+.cm-focused .cm-selectionBackground {
+  background: var(--cm-selection);
 }
 
 /* Resolve start against each line's own computed dir=auto direction. */
@@ -47,6 +98,6 @@ body {
 }
 
 .cm-editor.cm-focused {
-  outline: 2px solid currentColor;
-  outline-offset: 1px;
+  outline: 2px solid var(--cm-accent);
+  outline-offset: -2px;
 }

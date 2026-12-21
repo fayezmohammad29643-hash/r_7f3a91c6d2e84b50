@@ -1,11 +1,16 @@
 import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { automaticLineDirection } from './bidi.js';
 import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
+import {
+  createPresentationExtensions,
+  DEFAULT_PRESENTATION,
+  normalizePresentation,
+} from './presentation.js';
 
 const protocolVersion = packageMetadata.observantProtocolVersion;
 window.ObservantCodeMirrorProtocolVersion = protocolVersion;
@@ -14,6 +19,10 @@ let revision = 0;
 let suppressOutboundChanges = false;
 let view = null;
 let editorFontSize = 16;
+let activePresentation = DEFAULT_PRESENTATION;
+const presentationCompartment = new Compartment();
+let editorResizeObserver = null;
+let resizeFrame = null;
 
 function post(message) {
   const channel = window.ObservantBridge;
@@ -35,6 +44,109 @@ function readRuntimeDiagnostics() {
       ? Math.round(memory.totalJSHeapSize)
       : null,
   };
+}
+
+function requestEditorMeasure() {
+  if (!view || resizeFrame !== null) return;
+  resizeFrame = window.requestAnimationFrame(() => {
+    resizeFrame = null;
+    if (view) view.requestMeasure();
+  });
+}
+
+function startEditorSizeObservation(mount) {
+  stopEditorSizeObservation();
+  if (typeof ResizeObserver === 'function') {
+    editorResizeObserver = new ResizeObserver(requestEditorMeasure);
+    editorResizeObserver.observe(mount);
+    editorResizeObserver.observe(view.dom);
+  }
+  window.addEventListener('resize', requestEditorMeasure, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', requestEditorMeasure, {
+      passive: true,
+    });
+    window.visualViewport.addEventListener('scroll', requestEditorMeasure, {
+      passive: true,
+    });
+  }
+}
+
+function stopEditorSizeObservation() {
+  if (editorResizeObserver) {
+    editorResizeObserver.disconnect();
+    editorResizeObserver = null;
+  }
+  window.removeEventListener('resize', requestEditorMeasure);
+  if (window.visualViewport) {
+    window.visualViewport.removeEventListener('resize', requestEditorMeasure);
+    window.visualViewport.removeEventListener('scroll', requestEditorMeasure);
+  }
+  if (resizeFrame !== null) {
+    window.cancelAnimationFrame(resizeFrame);
+    resizeFrame = null;
+  }
+}
+
+function applyPresentation(value) {
+  const next = normalizePresentation(value);
+  if (!next) return false;
+
+  activePresentation = next;
+  editorFontSize = next.fontSize;
+  const root = document.documentElement;
+  const fontFamily = next.fontFamily === 'system'
+    ? 'system-ui, sans-serif'
+    : 'ui-monospace, SFMono-Regular, Menlo, monospace';
+
+  root.lang = next.languageTag;
+  root.dir = next.fallbackDirection;
+  root.dataset.theme = next.brightness;
+  root.dataset.keyboardVisible = next.keyboardVisible ? 'true' : 'false';
+  root.style.colorScheme = next.brightness;
+  root.style.setProperty('--cm-font-size', `${next.fontSize}px`);
+  root.style.setProperty('--cm-line-height', String(next.lineHeight));
+  root.style.setProperty('--cm-font-family', fontFamily);
+  root.style.setProperty('--cm-surface', next.surface);
+  root.style.setProperty('--cm-foreground', next.foreground);
+  root.style.setProperty('--cm-muted', next.muted);
+  root.style.setProperty('--cm-accent', next.accent);
+  root.style.setProperty('--cm-border', next.border);
+  root.style.setProperty('--cm-selection', next.selectionBackground);
+  root.style.setProperty('--cm-active-line', next.activeLineBackground);
+  root.style.setProperty('--cm-gutter-background', next.gutterBackground);
+  root.style.setProperty('--cm-gutter-foreground', next.gutterForeground);
+  root.style.setProperty('--cm-cursor', next.cursor);
+  root.style.setProperty(
+    '--cm-flutter-viewport-width',
+    `${next.viewportWidth}px`,
+  );
+  root.style.setProperty(
+    '--cm-flutter-viewport-height',
+    `${next.viewportHeight}px`,
+  );
+  root.style.setProperty('--cm-flutter-device-pixel-ratio', String(next.devicePixelRatio));
+  root.style.setProperty('--cm-safe-area-top', `${next.safeAreaTop}px`);
+  root.style.setProperty('--cm-safe-area-bottom', `${next.safeAreaBottom}px`);
+  root.style.setProperty(
+    '--cm-keyboard-inset-bottom',
+    `${next.keyboardInsetBottom}px`,
+  );
+
+  if (view) {
+    view.contentDOM.lang = next.languageTag;
+    view.contentDOM.dir = next.fallbackDirection;
+    // Reconfigure only the presentation compartment. The document,
+    // selection, history, focus and active IME composition remain in the
+    // existing EditorView.
+    view.dispatch({
+      effects: presentationCompartment.reconfigure(
+        createPresentationExtensions(next),
+      ),
+    });
+    requestEditorMeasure();
+  }
+  return true;
 }
 
 function postSelection() {
@@ -59,16 +171,13 @@ function createEditor() {
         basicSetup,
         markdown(),
         EditorView.lineWrapping,
+        presentationCompartment.of(
+          createPresentationExtensions(activePresentation),
+        ),
         // Add native dir=auto to rendered lines, then let CodeMirror use each
         // line's computed direction for bidi-aware cursor and selection logic.
         automaticLineDirection,
         EditorView.perLineTextDirection.of(true),
-        EditorView.contentAttributes.of({
-          // A semantic LTR fallback for lines with no strong directional text.
-          dir: 'ltr',
-          'aria-label': 'محرر Markdown التجريبي',
-          'aria-multiline': 'true',
-        }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !suppressOutboundChanges) {
             const changes = [];
@@ -98,15 +207,13 @@ function createEditor() {
     }),
     parent: mount,
   });
+  startEditorSizeObservation(mount);
 }
 
 function setFontSize(nextSize) {
   if (!Number.isFinite(nextSize)) return;
-  editorFontSize = Math.max(14, Math.min(32, Math.round(nextSize)));
-  document.documentElement.style.setProperty(
-    '--cm-font-size',
-    `${editorFontSize}px`,
-  );
+  const bounded = Math.max(14, Math.min(32, Math.round(nextSize)));
+  applyPresentation({ ...activePresentation, fontSize: bounded });
 }
 
 const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
@@ -121,6 +228,11 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     }
 
     editorId = payload.editorId;
+    if (!applyPresentation(payload.presentation ?? DEFAULT_PRESENTATION)) {
+      post({ type: 'error', code: 'invalid_presentation' });
+      editorId = null;
+      return;
+    }
     revision = payload.revision;
     suppressOutboundChanges = true;
     view.dispatch({
@@ -207,6 +319,12 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
 
   setFontSize,
 
+  setPresentation(presentation) {
+    if (!applyPresentation(presentation)) {
+      post({ type: 'error', code: 'invalid_presentation' });
+    }
+  },
+
   closeDocument() {
     if (!view) return;
     editorId = null;
@@ -230,6 +348,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   disposeEditor() {
     editorId = null;
     revision = 0;
+    stopEditorSizeObservation();
     if (heartbeatTimer !== null) {
       window.clearInterval(heartbeatTimer);
       heartbeatTimer = null;

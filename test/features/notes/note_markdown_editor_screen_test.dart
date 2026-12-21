@@ -235,6 +235,86 @@ void main() {
       expect(host.resumeChecks, 1);
     });
 
+    testWidgets(
+      'updates WebView theme and typography while the IME resizes only the editor area',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        var theme = ThemeData.light();
+        var locale = const Locale('en');
+        var textScale = 1.0;
+        var keyboardInset = 0.0;
+        late StateSetter updateShell;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            supportedLocales: const [Locale('en'), Locale('ar')],
+            builder: (context, child) => StatefulBuilder(
+              builder: (context, setState) {
+                updateShell = setState;
+                final media = MediaQuery.of(context);
+                return MediaQuery(
+                  data: media.copyWith(
+                    textScaler: TextScaler.linear(textScale),
+                    viewInsets: EdgeInsets.only(bottom: keyboardInset),
+                  ),
+                  child: Theme(
+                    data: theme,
+                    child: Localizations.override(
+                      context: context,
+                      locale: locale,
+                      child: Directionality(
+                        textDirection: locale.languageCode == 'ar'
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
+                        child: child!,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            home: NoteMarkdownEditorScreen(
+              category: category,
+              repository: repository,
+              editorHost: host,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        final lightPresentation = host.currentPresentation;
+        expect(lightPresentation.brightness, 'light');
+        expect(lightPresentation.languageTag, 'en');
+        expect(lightPresentation.keyboardVisible, isFalse);
+        expect(lightPresentation.viewportHeight, greaterThan(0));
+
+        updateShell(() {
+          theme = ThemeData.dark();
+          locale = const Locale('ar');
+          textScale = 1.5;
+          keyboardInset = 280;
+        });
+        await tester.pumpAndSettle();
+
+        final darkPresentation = host.currentPresentation;
+        expect(darkPresentation.brightness, 'dark');
+        expect(darkPresentation.languageTag, 'ar');
+        expect(darkPresentation.fallbackDirection, 'rtl');
+        expect(darkPresentation.fontSize, 24);
+        expect(darkPresentation.keyboardVisible, isTrue);
+        expect(darkPresentation.keyboardInsetBottom, 280);
+        expect(
+          darkPresentation.viewportHeight,
+          lessThan(lightPresentation.viewportHeight),
+        );
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        expect(find.byTooltip('Bold'), findsOneWidget);
+        expect(host.activeDocumentId, isNotNull);
+        expect(host.presentationUpdates, greaterThan(1));
+      },
+    );
+
     testWidgets('offers Markdown and bundle transfer actions', (tester) async {
       await openEditor(tester);
       await tester.tap(find.byTooltip('Import and export'));

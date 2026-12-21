@@ -15,6 +15,7 @@ import '../data/note_markdown_autosave_coordinator.dart';
 import '../data/note_transfer_service.dart';
 import '../data/notes_repository.dart';
 import '../editor/host/note_editor_host.dart';
+import '../editor/host/note_editor_presentation.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../markdown/note_markdown_engine.dart';
 import '../markdown/note_markdown_renderer.dart';
@@ -121,6 +122,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   late final String _hostSessionId = NoteIdGenerator.create('editor_session');
   StreamSubscription<NoteEditorHostEvent>? _hostSubscription;
   Future<void> _hostUpdateQueue = Future<void>.value();
+  Future<void> _presentationUpdateQueue = Future<void>.value();
+  int _presentationGeneration = 0;
+  NoteEditorPresentation? _lastPresentation;
   int _hostRevision = 0;
   bool _hostEventMutation = false;
   final _bodyUndo = UndoHistoryController();
@@ -163,6 +167,44 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   bool get _rtl =>
       (Directionality.maybeOf(context) ?? TextDirection.ltr) ==
       TextDirection.rtl;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _queueHostPresentation(NoteEditorPresentation.fromContext(context));
+  }
+
+  void _queueHostPresentation(NoteEditorPresentation presentation) {
+    final host = widget.editorHost;
+    if (host == null || !presentation.isValid || _lastPresentation == presentation) {
+      return;
+    }
+    _lastPresentation = presentation;
+    final generation = ++_presentationGeneration;
+
+    _presentationUpdateQueue = _presentationUpdateQueue.then((_) async {
+      if (!mounted ||
+          !identical(widget.editorHost, host) ||
+          generation != _presentationGeneration) {
+        return;
+      }
+      try {
+        await host.updatePresentation(presentation);
+      } catch (error, stackTrace) {
+        // Appearance/viewport updates must not reset or disable the active
+        // document. Keep the last accepted presentation and record a bounded
+        // diagnostic without logging note content or bridge payloads.
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.screens.note_markdown_editor_screen.presentation',
+          event: 'editor_presentation_update_failed',
+          level: 'warning',
+          message: 'The editor presentation could not be updated.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -1299,12 +1341,35 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
     final editorHost = widget.editorHost;
     if (editorHost != null) {
-      return _ready
-          ? Semantics(
-              label: _rtl ? 'محرر Markdown' : 'Markdown editor',
-              child: editorHost.buildSurface(),
-            )
-          : const Center(child: CircularProgressIndicator());
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final media = MediaQuery.of(context);
+          final width = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : media.size.width;
+          final height = constraints.maxHeight.isFinite
+              ? constraints.maxHeight
+              : media.size.height;
+          _queueHostPresentation(
+            NoteEditorPresentation.fromContext(
+              context,
+              viewportWidth: width,
+              viewportHeight: height,
+            ),
+          );
+
+          return _ready
+              ? ClipRect(
+                  child: SizedBox.expand(
+                    child: Semantics(
+                      label: _rtl ? 'محرر Markdown' : 'Markdown editor',
+                      child: editorHost.buildSurface(),
+                    ),
+                  ),
+                )
+              : const Center(child: CircularProgressIndicator());
+        },
+      );
     }
 
     return TextField(
@@ -1773,6 +1838,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         if (!didPop) unawaited(_close());
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: true,
         appBar: AppBar(
           leading: IconButton(
             tooltip: 'Back',
@@ -1858,100 +1924,108 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             ),
           ],
         ),
-        body: _loading && widget.editorHost != null
-            ? Stack(
-                fit: StackFit.expand,
-                children: [
-                  widget.editorHost!.buildSurface(),
-                  const Center(child: CircularProgressIndicator()),
-                ],
-              )
-            : _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _loadError != null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.error_outline_rounded, size: 34),
-                      const SizedBox(height: 10),
-                      Text(_loadError!, textAlign: TextAlign.center),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: () {
-                          setState(() {
-                            _loading = true;
-                            _loadError = null;
-                          });
-                          _retryLoad();
-                        },
-                        child: const Text('Retry'),
+        body: SafeArea(
+          top: false,
+          bottom: true,
+          child: _loading && widget.editorHost != null
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRect(
+                      child: SizedBox.expand(
+                        child: widget.editorHost!.buildSurface(),
                       ),
-                    ],
+                    ),
+                    const Center(child: CircularProgressIndicator()),
+                  ],
+                )
+              : _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _loadError != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline_rounded, size: 34),
+                        const SizedBox(height: 10),
+                        Text(_loadError!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: () {
+                            setState(() {
+                              _loading = true;
+                              _loadError = null;
+                            });
+                            _retryLoad();
+                          },
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
                   ),
+                )
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+                      child: TextField(
+                        key: const ValueKey<String>('note-markdown-title-field'),
+                        controller: _title,
+                        undoController: _titleUndo,
+                        textInputAction: TextInputAction.next,
+                        maxLines: 1,
+                        textDirection: resolveNoteTextDirection(
+                          _title.text,
+                          fallback:
+                              Directionality.maybeOf(context) ??
+                              TextDirection.ltr,
+                        ),
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                        decoration: InputDecoration(
+                          hintText: _rtl ? 'عنوان الملاحظة' : 'Note title',
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: TextField(
+                        key: const ValueKey<String>(
+                          'note-markdown-summary-field',
+                        ),
+                        controller: _summary,
+                        textDirection: resolveNoteTextDirection(
+                          _summary.text,
+                          fallback:
+                              Directionality.maybeOf(context) ??
+                              TextDirection.ltr,
+                        ),
+                        minLines: 1,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          hintText: _rtl
+                              ? 'ملخص (اختياري)'
+                              : 'Summary (optional)',
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                    if (!_preview)
+                      SizedBox(
+                        height: 48,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(children: _toolbar()),
+                        ),
+                      ),
+                    const Divider(height: 1),
+                    Expanded(child: _bodyView()),
+                  ],
                 ),
-              )
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-                    child: TextField(
-                      key: const ValueKey<String>('note-markdown-title-field'),
-                      controller: _title,
-                      undoController: _titleUndo,
-                      textInputAction: TextInputAction.next,
-                      maxLines: 1,
-                      textDirection: resolveNoteTextDirection(
-                        _title.text,
-                        fallback:
-                            Directionality.maybeOf(context) ??
-                            TextDirection.ltr,
-                      ),
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                      decoration: InputDecoration(
-                        hintText: _rtl ? 'عنوان الملاحظة' : 'Note title',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: TextField(
-                      key: const ValueKey<String>(
-                        'note-markdown-summary-field',
-                      ),
-                      controller: _summary,
-                      textDirection: resolveNoteTextDirection(
-                        _summary.text,
-                        fallback:
-                            Directionality.maybeOf(context) ??
-                            TextDirection.ltr,
-                      ),
-                      minLines: 1,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        hintText: _rtl
-                            ? 'ملخص (اختياري)'
-                            : 'Summary (optional)',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  if (!_preview)
-                    SizedBox(
-                      height: 48,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(children: _toolbar()),
-                      ),
-                    ),
-                  const Divider(height: 1),
-                  Expanded(child: _bodyView()),
-                ],
-              ),
+        ),
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import 'note_editor_presentation.dart';
+
 enum NoteEditorHostEventType {
   ready,
   documentChanged,
@@ -77,6 +79,10 @@ abstract interface class NoteEditorHost {
   });
 
   Future<void> closeDocument();
+
+  /// Applies theme, locale, text-scale and viewport metrics without replacing
+  /// the active document, selection, focus or editor session.
+  Future<void> updatePresentation(NoteEditorPresentation presentation);
 
   /// Replaces the live document through the editor transaction API. The
   /// editor remains the source of truth and reports the resulting change.

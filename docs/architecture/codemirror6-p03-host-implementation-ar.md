@@ -1,6 +1,6 @@
 # P03 — تنفيذ طبقة NoteEditorHost وحزمة CodeMirror المحلية
 
-**الحالة:** P03.1 وP03.2 مكتملتان على HEAD السابق؛ أضيف تنفيذ P03.3 Lifecycle واختباراته إلى الفرع. تظل بوابة P03.3 مشروطة بتحقق Android renderer الفعلي، ولا يُعلن اكتمال P03 قبل P03.4 وP03.5 واختبارات الأجهزة.
+**الحالة:** تنفيذ P03.1–P03.5 مكتمل على فرع البحث، مع نجاح بوابات CI للـHost والأصول وLifecycle والأمان والمظهر/التخطيط. تأكيد P03.3 على جهاز فعلي مسجل كتأكيد مالك (RECOVERY PASS). لا يُعد نجاح CI بديلاً عن مصفوفة الأجهزة النهائية، بما فيها اختبار Theme/Keyboard/Safe Areas والاختبار الأمني العدائي.
 **النطاق:** عقد Host اختياري وطبقة أصول WebView محلية ذات إصدار وبصمات؛ لا تغيير في مخطط SQLite أو ملكية التخزين الدائم.
 **بوابة الدخول:** اعتمدنا تأكيد المالك في 21 ديسمبر 2026 أن سيناريوهات P01.4 اكتملت بنجاح، بما فيها دورات الفتح والإغلاق ونجاح Snapshot النهائي.
 
@@ -61,14 +61,54 @@
 - أضيف اختبار QA مستقل يعمل عبر `tool/codemirror6_spike/renderer_lifecycle_qa_main.dart`، ويستعمل معرّف تطبيق منفصلاً. زر المحاكاة متاح فقط في APK debuggable وعلى API 26+، ويستعمل `chrome://crash` لاختبار إشعار Renderer الأصلي. شاشة QA لا تقرأ أو تكتب NotesRepository أو SQLite، ولا تغير إعداد المحرر الافتراضي.
 - يجب تسجيل Snapshot مرجعي قبل التعطيل، ثم مقارنة النص المستعاد به بعد إعادة الإنشاء. هذا الاختبار يثبت استعادة المرآة التي وصلت إلى Dart؛ لا يثبت حفظ نص لم يرسل CodeMirror عنه أي حدث أو لم يصل إلى المضيف بعد.
 
+## 4. P03.4 — Security Boundary
+
+- **CSP:** `verify-assets.mjs` يفرض توجيهات CSP ومصادرها المسموحة حرفياً، ويرفض التوجيهات المكررة أو المصادر الإضافية؛ تُمنع الشبكة والـFrames والـObjects والـForms والـremote images/fonts والـinline scripts و`unsafe-eval`.
+- **Navigation:** Flutter يسمح بعنوان نقطة الدخول المحلية المحددة كـmain frame فقط. Android يطبق Origin/Path allowlist مستقلة على التنقل الرئيسي والموارد الفرعية، ويرفض credentials وports وquery/fragment والتلاعب بالمسارات.
+- **Android WebView:** تعطيل network loads وfile/content access وfile-URL cross-origin access وmixed content والنوافذ المنبثقة. واجهة JavaScript الأصلية محدودة برسالة `postMessage(String)` ذات حد حجم، ولا تعرض Native command API عامة.
+- **Bridge:** التحقق من protocol/type/exact keys وهوية Editor ID وأرقام Revision وUTF-16 Changes غير المتداخلة وحدود Selection وSnapshot correlation ومعرفات Error. تُرفض الرسائل غير الصالحة دون تعديل المرآة المقبولة أو تسجيل نص المستند.
+- **Markdown:** يظل CodeMirror محرراً لمصدر Markdown؛ يعرض Flutter raw HTML nodes كنص غير منفذ، مع Regression Test على `<script>`.
+- **حدود التخزين:** لم يتغير NotesRepository أو SQLite أو `content_md`. يبقى TextField المسار الإنتاجي الافتراضي وCodeMirror خلف Host الاختياري.
+- اجتازت اختبارات CSP/الأصول وNavigation/Bridge والتحليل والاختبارات المستهدفة؛ اختبار أمني عدائي على جهاز Android فعلي ما زال جزءاً من مصفوفة الأجهزة النهائية.
+
+## 5. P03.5 — Theme and Layout Contract
+
+### عقد العرض المحدود
+
+- أضيف `note_editor_presentation.dart` بوصفه DTO مستقلاً ومحدوداً؛ يحمل السطوع، Locale/Language Tag، اتجاه fallback، حجم النص، تباعد الأسطر، عائلة خط من Allowlist، لوحة ألوان Hex، أبعاد مساحة WebView، DPR، Safe Area Insets، وKeyboard View Insets/visibility.
+- لا يقبل العقد CSS أو HTML أو أسماء Classes أو مسارات. تتحقق Dart وJavaScript من مجموعة المفاتيح الدقيقة، الأنواع، القيم والحدود الرقمية/اللغوية/اللونية قبل استعمالها.
+- يقرأ Flutter قيم `ThemeData` و`ColorScheme` و`Localizations` و`Directionality` و`MediaQuery.textScaler`، إضافة إلى القياسات الفعلية التي يوفرها `LayoutBuilder`.
+
+### تحديث Theme دون إعادة إنشاء المحرر
+
+- أضيف `NoteEditorHost.updatePresentation` إلى العقد. يخزن WebView Host أحدث Presentation حتى قبل جاهزية الصفحة، ويرسلها مع Initialize. بعد الجاهزية يرسل تحديثاً محدوداً عبر `setPresentation`.
+- يستخدم CodeMirror `Compartment` واحداً يجمع Theme وContent Attributes الدلالية. إعادة الضبط تعيد تهيئة Extensions الخاصة بالمظهر واللغة/الاتجاه فقط؛ لا تنشئ EditorView أو EditorState جديدة، ولا تستبدل النص أو Selection أو History.
+- يبقى خط RTL/LTR التلقائي لكل سطر قائماً، بينما يتغير اتجاه fallback والـ`lang` وفق Locale/Directionality من Flutter.
+- أزيل اعتماد Spike على ارتفاع `60vh`؛ أصبحت مساحة الصفحة والمحرر تملأ الحاوية المحدودة، ويظل التمرير داخل CodeMirror. يراقب JavaScript الحاوية و`visualViewport` عبر ResizeObserver، ثم يطلب `EditorView.requestMeasure()` في Animation Frame واحد مع إزالة المراقبين عند Dispose.
+
+### هندسة Flutter والكيبورد
+
+- يرسل `NoteMarkdownEditorScreen` تغييرات Theme/Locale/Directionality/Scale من `didChangeDependencies`، ويرسل العرض والارتفاع الفعليين من `LayoutBuilder`. التحديثات متسلسلة، وتُهمل القيم القديمة قبل وصولها للمضيف.
+- يصرح Scaffold بـ`resizeToAvoidBottomInset: true`، ويحد SafeArea مساحة المحتوى، ويُقص سطح WebView داخل `ClipRect` و`SizedBox.expand`. العنوان والملخص وToolbar تبقى عناصر Flutter خارج WebView ولا تُغطى بمساحة المحرر عند ظهور لوحة المفاتيح.
+- Android Manifest يحتفظ بـ`windowSoftInputMode="adjustResize"`; ولا يضيف WebView Safe Padding ثانية، لأن Flutter يملك Safe Area. تُرسل Insets إلى طبقة العرض للقياس والتشخيص، بينما تحدد قيود Flutter الحجم المرئي الفعلي.
+- لا يبدل تغيير Theme الجلسة أو Editor ID ولا يطلب Snapshot/إعادة فتح مستند ولا يكتب إلى Repository/SQLite.
+
+### الاختبارات
+
+- Node: التحقق من المخطط الدقيق ورفض حقول إضافية، Locale/font/CSS غير آمنة، والقيم غير المحدودة؛ واختبار إعادة تهيئة Compartment مع الحفاظ على هوية النص وموضع Selection.
+- Dart: تحويل Theme/Locale/RTL/TextScaler/Safe Area/IME إلى العقد والتحقق من حدود الحجم/DPR/Insets.
+- WebView Host: التأكد من إرسال Default Presentation عند Initialize ومن إرسال التحديثات اللاحقة دون إعادة إنشاء WebView أو إنهاء جلسة المستند.
+- Screen: تغيير Theme وLocale وحجم النص وKeyboard Insets في Widget Test، والتحقق من استمرار المحرر وToolbar وتقلص مساحة WebView.
+- هذه اختبارات كود/Widget/CI؛ لا تدعي إثبات سلوك Gboard أو اختيار IME أو مقابض التحديد أو OEM-specific resize على هاتف فعلي.
+
 ### ما تبقى بعد التنفيذ البرمجي
 
-- **تحقق الجهاز الفعلي:** تجربة APK QA على Android API 26+، ولا سيما Android 11، والتأكد من ظهور RECOVERY PASS بعد محاكاة Renderer، ثم تكرار السيناريو والتحقق من background/resume. هذه النتيجة تحتاج الهاتف ولا يمكن استنتاجها من Fake Driver أو بناء CI.
-- P03.4: مراجعة Security Boundary مستقلة واختبارات navigation/bridge/HTML policy.
-- P03.5: عقد Theme/Layout/keyboard resize وإعدادات اللغة والثيم.
-- لا يتم تفعيل CodeMirror للمستخدمين افتراضياً قبل اجتياز جميع بوابات P03 واختبارات الأجهزة ومراجعة قرار المنتج.
+- **مصفوفة الجهاز الفعلي:** إعادة اختبار Theme light/dark، تكبير النص، Arabic/English، ظهور/إخفاء لوحة المفاتيح، التدوير/تغيير النافذة، Safe Areas والتمرير على Android 11 والجهاز/الإصدارات المستهدفة الأخرى.
+- **Security smoke على الجهاز:** اختبار رفض التنقل والرسائل غير الصالحة وHTML غير الموثوق عملياً؛ CI لا يحل محل هذا الاختبار.
+- P03.3 لديه تأكيد مالك **RECOVERY PASS**؛ ذلك لا يثبت تغطية جميع أجهزة Android/OEM.
+- لا يتم تفعيل CodeMirror للمستخدمين افتراضياً قبل اجتياز مصفوفة الأجهزة ومراجعة قرار المنتج.
 
-## 5. اختبارات القبول المضافة
+## 6. اختبارات القبول المضافة
 
 - webview_note_editor_host_test.dart: تهيئة idempotent، readiness gating، تبديل المستند دون إنشاء WebView ثانية، رفض الأحداث القديمة وبعد Dispose، تعافي main-frame failure وحدث renderer-gone الأصلي مع استعادة آخر مرآة وEditor ID جديد، تقاعد Snapshot المعلقة، health check عند Resume، تنظيف close/dispose، وحدّ إعادة المحاولة التلقائية مع السماح بإعادة Retry صريحة.
 - Android CI: تجميع Android PlatformView الأصلي ونسخة QA منفصلة ARM32 تتضمن زر محاكاة انتهاء Renderer؛ نجاح CI يثبت التجميع والاختبارات فقط ولا يثبت تجربة WebView على جهاز.
@@ -77,4 +117,4 @@
 - note_markdown_editor_screen_test.dart: يثبت تمرير App Resume إلى Host الاختياري.
 - اختبارات Node/Dart وFlutter والتحليل وبناء APK تظل أدلة CI المطلوبة لكل Commit.
 
-**القرار:** تنفيذ P03.3 يغطي ملكية صفحة WebView والأحداث وإعادة التحميل وإعادة تهيئة الصفحة مع الحفاظ على آخر Mirror مقبولة. لا يثبت بعد الكشف الأصلي الفوري عن Renderer termination ولا اجتياز اختبارات Android WebView على جهاز فعلي، ولذلك لا يساوي اكتمال P03.
+**القرار:** تنفيذ P03.3 يغطي ملكية صفحة WebView والأحداث وإعادة التحميل وإعادة تهيئة الصفحة مع الحفاظ على آخر Mirror مقبولة. أكد المالك اجتياز اختبار Renderer recovery على الجهاز الفعلي بنتيجة RECOVERY PASS؛ هذا تأكيد مالك وليس تسجيل فيديو مستقل أو تغطية لمصفوفة OEM كاملة. P03.4 وP03.5 لهما تنفيذ واختبارات CI ناجحة، بينما تظل اختبارات القبول الميدانية النهائية موضحة في قسم P03.5 أعلاه.
