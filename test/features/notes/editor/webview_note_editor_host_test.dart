@@ -287,7 +287,11 @@ void main() {
           'sequence': 1,
           'baseRevision': 0,
           'changes': [
-            {'from': 0, 'to': 20, 'insert': 'latest accepted mirror'},
+            {
+              'from': 0,
+              'to': 'before renderer death'.length,
+              'insert': 'latest accepted mirror',
+            },
           ],
         });
         final events = <NoteEditorHostEvent>[];
