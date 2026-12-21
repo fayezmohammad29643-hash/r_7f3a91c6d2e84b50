@@ -41,3 +41,19 @@
 الاختبارات الآلية تغطي Fake Host، جاهزية الأوامر، تغييرات المستند، Snapshot، حدود التنقل، Allowlist، وأحجام الرسائل. نجاحها لا يثبت وحده سلوك WebView على جهاز فعلي أو جاهزية P03 بالكامل.
 
 **القرار:** P03 قيد التنفيذ. لا يُعلن اكتماله حتى إنهاء P03.2 وP03.5 واختبارات Android lifecycle/security المطلوبة.
+
+## 6. نتائج CI — 21 ديسمبر 2026
+
+التحقق النهائي على commit a31884db4bc93d6067281c9592a8d3c61e944fcd:
+
+- CodeMirror 6 validation — run 50767474442: SUCCESS؛ تنسيق Dart، تحليل مصادر Host، واختبارات الجسر/lifecycle/Host: 22 اختباراً ناجحاً.
+- Observant Notes consolidated validation — run 50767474462: SUCCESS؛ تحليل Flutter الكامل، P02.3 harness tests، ومجموعة Flutter الكاملة: 529 اختباراً ناجحاً.
+- Android APK — run 50767474771: SUCCESS؛ static analysis وFlutter tests وquality gate وبناء APK ‏32-bit ARM وP02.3 TextField baseline profile APK.
+
+Artifacts المنشورة:
+- Observant-Release-32bit — artifact 17422834131؛ APK اختبار P01 الحالي، وليس حزمة اختبار Host P03.
+- Observant-TextField-Baseline-Profile — artifact 17422694764.
+- تنتهي صلاحية كلا الـArtifacts في 28 ديسمبر 2026.
+- خطوة Telegram notification تخطت اختيارياً؛ رفع GitHub artifacts نجح.
+
+ملاحظة: أول CodeMirror run على commit e0e2911 توقف عند بوابة التنسيق لأن ملفات Dart الجديدة لم تكن منسقة. أُصلح ذلك، ثم نجحت CodeMirror validation وNotes validation وAPK build على الـHEAD النهائي. لا توجد حالة CI فاشلة متبقية على هذا الـHEAD.

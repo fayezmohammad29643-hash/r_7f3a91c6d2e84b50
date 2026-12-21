@@ -393,7 +393,7 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 
 ### سجل التنفيذ — 21 ديسمبر 2026
 
-بدأ تنفيذ P03.1 وP03.3 وP03.4 في طبقة مستقلة تحت lib/features/notes/editor/host/: عقد NoteEditorHost، Fake Host، مضيف WebView محلي، سياسة تنقل/Bridge، ومحول Widget. أضيفت اختبارات Fake Host والأمان. بقيت P03.2 (فصل/Manifest/Hash للـBundle) وP03.5 (Theme/Layout) واختبارات Android renderer/lifecycle الفعلية مفتوحة. لا يوجد ربط بمحرر الإنتاج أو تغيير في NotesRepository/SQLite.
+P03.1 وP03.3 وP03.4: أُضيفت طبقة مستقلة تحت lib/features/notes/editor/host/ تشمل عقد NoteEditorHost، Fake Host، مضيف WebView محلياً، سياسة تنقل/Bridge، ومحول Widget. اجتازت الملفات التنسيق والتحليل واختبارات Host (22) ضمن CI، كما اجتاز تحليل التطبيق الكامل ومجموعة Flutter (529 اختباراً) وبناء Android 32-bit APK. بقيت P03.2 (فصل/Manifest/Hash للـBundle) وP03.5 (Theme/Layout) واختبارات Android renderer/lifecycle/security الفعلية مفتوحة. لا يوجد ربط بمحرر الإنتاج أو تغيير في NotesRepository/SQLite.
 
 التقرير: codemirror6-p03-host-implementation-ar.md.
 ## كيف يصبح المحرر بعد P03؟
