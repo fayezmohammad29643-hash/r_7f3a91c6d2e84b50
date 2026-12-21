@@ -554,14 +554,76 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   int? _observedRevisionFromChange(Map<String, dynamic> decoded) {
+    if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+      'protocolVersion',
+      'editorId',
+      'type',
+      'sequence',
+      'baseRevision',
+      'changes',
+    })) {
+      return null;
+    }
+
     final sequence = decoded['sequence'];
     final baseRevision = decoded['baseRevision'];
+    final rawChanges = decoded['changes'];
     if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(sequence) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(baseRevision) ||
         baseRevision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger ||
-        sequence != baseRevision + 1) {
+        sequence != baseRevision + 1 ||
+        rawChanges is! List ||
+        rawChanges.isEmpty ||
+        rawChanges.length > NoteEditorHostSecurity.maxChangesPerBatch) {
       return null;
     }
+
+    var previousFrom = -1;
+    var previousTo = -1;
+    var insertedByteLength = 0;
+    try {
+      for (var index = 0; index < rawChanges.length; index += 1) {
+        final item = rawChanges[index];
+        if (item is! Map<String, dynamic> ||
+            !NoteEditorHostSecurity.hasOnlyKeys(item, {
+              'from',
+              'to',
+              'insert',
+            }) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(item['from']) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(item['to']) ||
+            item['insert'] is! String) {
+          return null;
+        }
+
+        final from = item['from'] as int;
+        final to = item['to'] as int;
+        final insert = item['insert'] as String;
+        if (to < from ||
+            from > NoteEditorHostSecurity.maxDocumentBytes ||
+            to > NoteEditorHostSecurity.maxDocumentBytes ||
+            (from == to && insert.isEmpty) ||
+            (index > 0 && (from <= previousFrom || from < previousTo))) {
+          return null;
+        }
+
+        final fingerprint = NoteEditorChangeSet.inspectDocument(
+          document: insert,
+        );
+        insertedByteLength += fingerprint.utf8ByteLength;
+        if (insertedByteLength > NoteEditorHostSecurity.maxDocumentBytes) {
+          return null;
+        }
+        previousFrom = from;
+        previousTo = to;
+      }
+    } on NoteEditorChangeException {
+      return null;
+    }
+
+    // Only structurally sound, ordered and bounded batches may advance the
+    // resync high-water mark. Their ranges are not applied here because the
+    // missing base revision is exactly what the snapshot is repairing.
     return sequence as int;
   }
 
