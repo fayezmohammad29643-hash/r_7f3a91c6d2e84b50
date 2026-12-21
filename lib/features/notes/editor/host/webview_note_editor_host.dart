@@ -195,11 +195,32 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               throw const FormatException('invalid_change_item');
             }
           }
+          final typedChanges = changes
+              .map(
+                (item) => NoteEditorDocumentChange(
+                  from: item['from'] as int,
+                  to: item['to'] as int,
+                  insert: item['insert'] as String,
+                ),
+              )
+              .toList(growable: false);
+          for (final change in typedChanges.reversed) {
+            if (change.from < 0 ||
+                change.to < change.from ||
+                change.to > _markdown.length) {
+              throw const FormatException('change_out_of_bounds');
+            }
+            _markdown = _markdown.replaceRange(
+              change.from,
+              change.to,
+              change.insert,
+            );
+          }
           _revision = seq;
           _emit(
             NoteEditorHostEventType.documentChanged,
             revision: _revision,
-            payload: {'changes': changes},
+            changes: typedChanges,
           );
           break;
         case 'selection':
@@ -260,6 +281,35 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         errorCode: 'bridge_message_rejected',
       );
     }
+  }
+
+  @override
+  Future<void> replaceDocument({
+    required String markdown,
+    required int selectionAnchor,
+    required int selectionHead,
+  }) async {
+    _readyCheck();
+    if (utf8.encode(markdown).length >
+        NoteEditorHostSecurity.maxDocumentBytes) {
+      throw ArgumentError('document_too_large');
+    }
+    if (selectionAnchor < 0 ||
+        selectionHead < 0 ||
+        selectionAnchor > markdown.length ||
+        selectionHead > markdown.length) {
+      throw RangeError('selection_out_of_bounds');
+    }
+    final payload = jsonEncode({
+      'document': markdown,
+      'selection': {
+        'anchor': selectionAnchor,
+        'head': selectionHead,
+      },
+    });
+    await _controller.runJavaScript(
+      'window.ObservantCodeMirror.replaceDocument($payload);',
+    );
   }
 
   @override
@@ -339,6 +389,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     int? revision,
     String? errorCode,
     Map<String, Object?>? payload,
+    List<NoteEditorDocumentChange>? changes,
   }) {
     if (_disposed || _events.isClosed) return;
     _events.add(
@@ -349,6 +400,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         revision: revision,
         errorCode: errorCode,
         payload: payload,
+        changes: changes,
       ),
     );
   }

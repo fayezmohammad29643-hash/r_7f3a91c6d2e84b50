@@ -13,6 +13,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
   String? _documentId, _sessionId;
   String _markdown = '';
   int _revision = 0;
+  int _selectionAnchor = 0, _selectionHead = 0;
+  int snapshotRequests = 0, replaceDocumentRequests = 0;
   final commands = <NoteEditorCommand>[];
 
   @override
@@ -58,19 +60,57 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _sessionId = sessionId;
     _markdown = markdown;
     _revision = 0;
+    _selectionAnchor = markdown.length;
+    _selectionHead = markdown.length;
     _ready = true;
-    _emit(NoteEditorHostEventType.ready);
+    _emit(NoteEditorHostEventType.ready, revision: _revision);
+    emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: false);
   }
 
   void emitDocumentChange(String markdown) {
     _readyCheck();
+    if (_markdown == markdown) return;
+    final previousLength = _markdown.length;
     _markdown = markdown;
     _revision++;
+    _selectionAnchor = _selectionAnchor.clamp(0, markdown.length).toInt();
+    _selectionHead = _selectionHead.clamp(0, markdown.length).toInt();
     _emit(
       NoteEditorHostEventType.documentChanged,
       revision: _revision,
-      payload: {'document': markdown},
+      changes: [
+        NoteEditorDocumentChange(
+          from: 0,
+          to: previousLength,
+          insert: markdown,
+        ),
+      ],
     );
+  }
+
+  void emitSelectionChange(
+    int anchor,
+    int head, {
+    required bool hasFocus,
+  }) {
+    _readyCheck();
+    if (anchor < 0 ||
+        head < 0 ||
+        anchor > _markdown.length ||
+        head > _markdown.length) {
+      throw RangeError('selection_out_of_bounds');
+    }
+    _selectionAnchor = anchor;
+    _selectionHead = head;
+    _emit(
+      NoteEditorHostEventType.selectionChanged,
+      payload: {'anchor': anchor, 'head': head, 'hasFocus': hasFocus},
+    );
+  }
+
+  void setDocumentWithoutEvent(String markdown) {
+    _readyCheck();
+    _markdown = markdown;
   }
 
   @override
@@ -82,6 +122,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _sessionId = null;
     _markdown = '';
     _revision = 0;
+    _selectionAnchor = 0;
+    _selectionHead = 0;
     _events.add(
       NoteEditorHostEvent(
         type: NoteEditorHostEventType.terminated,
@@ -92,9 +134,38 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  Future<void> replaceDocument({
+    required String markdown,
+    required int selectionAnchor,
+    required int selectionHead,
+  }) async {
+    _readyCheck();
+    if (utf8.encode(markdown).length >
+        NoteEditorHostSecurity.maxDocumentBytes) {
+      throw ArgumentError('document_too_large');
+    }
+    if (selectionAnchor < 0 ||
+        selectionHead < 0 ||
+        selectionAnchor > markdown.length ||
+        selectionHead > markdown.length) {
+      throw RangeError('selection_out_of_bounds');
+    }
+    replaceDocumentRequests++;
+    emitDocumentChange(markdown);
+    _selectionAnchor = selectionAnchor;
+    _selectionHead = selectionHead;
+    emitSelectionChange(selectionAnchor, selectionHead, hasFocus: true);
+  }
+
+  @override
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
     commands.add(command);
+    if (command == NoteEditorCommand.selectAll) {
+      _selectionAnchor = 0;
+      _selectionHead = _markdown.length;
+      emitSelectionChange(0, _markdown.length, hasFocus: true);
+    }
   }
 
   @override
@@ -102,6 +173,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     Duration timeout = const Duration(seconds: 5),
   }) async {
     _readyCheck();
+    snapshotRequests++;
     return NoteEditorSnapshot(
       documentId: _documentId!,
       sessionId: _sessionId!,
@@ -130,6 +202,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     NoteEditorHostEventType t, {
     int? revision,
     Map<String, Object?>? payload,
+    List<NoteEditorDocumentChange>? changes,
   }) => _events.add(
     NoteEditorHostEvent(
       type: t,
@@ -137,6 +210,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
       sessionId: _sessionId,
       revision: revision,
       payload: payload,
+      changes: changes,
     ),
   );
 

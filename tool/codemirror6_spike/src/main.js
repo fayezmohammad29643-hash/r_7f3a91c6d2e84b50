@@ -135,6 +135,33 @@ window.ObservantCodeMirror = {
     postSelection();
   },
 
+  replaceDocument(payload) {
+    if (!view || !editorId || !payload ||
+        typeof payload.document !== 'string' ||
+        !payload.selection ||
+        !Number.isInteger(payload.selection.anchor) ||
+        !Number.isInteger(payload.selection.head) ||
+        payload.selection.anchor < 0 ||
+        payload.selection.head < 0 ||
+        payload.selection.anchor > payload.document.length ||
+        payload.selection.head > payload.document.length) {
+      post({ type: 'error', code: 'invalid_replace_document_payload' });
+      return;
+    }
+
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: payload.document,
+      },
+      selection: {
+        anchor: payload.selection.anchor,
+        head: payload.selection.head,
+      },
+    });
+  },
+
   requestSnapshot(requestId) {
     if (typeof requestId !== 'string' || !view || !editorId) return;
     post({

@@ -14,6 +14,7 @@ import '../data/note_id_generator.dart';
 import '../data/note_markdown_autosave_coordinator.dart';
 import '../data/note_transfer_service.dart';
 import '../data/notes_repository.dart';
+import '../editor/host/note_editor_host.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../markdown/note_markdown_engine.dart';
 import '../markdown/note_markdown_renderer.dart';
@@ -67,6 +68,7 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
     this.pickFile,
     this.storeImage,
     this.storePlatformFile,
+    this.editorHost,
     this.initialHeading,
     this.initialBlockId,
     this.initialAnchorId,
@@ -81,6 +83,10 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
   final NoteMarkdownFilePicker? pickFile;
   final NoteMarkdownImageStore? storeImage;
   final NoteMarkdownPlatformFileStore? storePlatformFile;
+
+  /// Optional host seam used by the staged CodeMirror migration.
+  /// Normal routes keep this null and continue using the TextField fallback.
+  final NoteEditorHost? editorHost;
 
   /// Optional benchmark hook called after the editor's ready state is laid out.
   /// Normal application routes leave this null and are unaffected.
@@ -110,6 +116,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   late final TextEditingController _body;
   late final TextEditingController _title;
   late final TextEditingController _summary;
+  late final String _hostDocumentId =
+      widget.page?.id ?? NoteIdGenerator.create('note_draft');
+  late final String _hostSessionId = NoteIdGenerator.create('editor_session');
+  StreamSubscription<NoteEditorHostEvent>? _hostSubscription;
+  Future<void> _hostUpdateQueue = Future<void>.value();
+  int _hostRevision = 0;
+  bool _hostEventMutation = false;
   final _bodyUndo = UndoHistoryController();
   final _titleUndo = UndoHistoryController();
   final _bodyFocus = FocusNode();
@@ -171,6 +184,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       },
     );
     _body.addListener(_bodyChanged);
+    final editorHost = widget.editorHost;
+    if (editorHost != null) {
+      _hostSubscription = editorHost.events.listen(_handleHostEvent);
+    }
     _title.addListener(_metadataChanged);
     _summary.addListener(_metadataChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -217,20 +234,28 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _title.text = _savedTitle;
       _summary.text = _savedSummary;
       if (!mounted) return;
-      setState(() {
-        _ready = true;
-        _loading = false;
-      });
-      final onEditorReady = widget.onEditorReady;
-      if (onEditorReady != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) onEditorReady(_body);
+      final editorHost = widget.editorHost;
+      if (editorHost != null) {
+        await editorHost.initialize();
+        if (!mounted) return;
+        await editorHost.openDocument(
+          documentId: _hostDocumentId,
+          sessionId: _hostSessionId,
+          markdown: _savedBody,
+        );
+        // editorReady arrives through the host event stream. WebView load
+        // completion alone must not unblock editing or autosave.
+      } else {
+        setState(() {
+          _ready = true;
+          _loading = false;
         });
-      }
-      if (requestedAnchor.isNotEmpty) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _bodyFocus.requestFocus();
-        });
+        _notifyEditorReady();
+        if (requestedAnchor.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _bodyFocus.requestFocus();
+          });
+        }
       }
     } catch (error) {
       if (!mounted) return;
@@ -239,6 +264,163 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         _loadError = error.toString();
       });
     }
+  }
+
+  void _notifyEditorReady() {
+    final callback = widget.onEditorReady;
+    if (callback == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) callback(_body);
+    });
+  }
+
+  void _handleHostEvent(NoteEditorHostEvent event) {
+    if (!mounted ||
+        event.documentId != _hostDocumentId ||
+        event.sessionId != _hostSessionId) {
+      return;
+    }
+
+    switch (event.type) {
+      case NoteEditorHostEventType.ready:
+        _hostRevision = event.revision ?? 0;
+        setState(() {
+          _ready = true;
+          _loading = false;
+          _loadError = null;
+        });
+        _notifyEditorReady();
+        break;
+      case NoteEditorHostEventType.documentChanged:
+        final revision = event.revision;
+        if (revision == null || revision <= _hostRevision) return;
+        if (revision != _hostRevision + 1 || event.changes == null) {
+          unawaited(_refreshHostSnapshot());
+          return;
+        }
+        try {
+          var updated = _body.text;
+          final changes = [...event.changes!]
+            ..sort((a, b) => b.from.compareTo(a.from));
+          for (final change in changes) {
+            if (change.from < 0 ||
+                change.to < change.from ||
+                change.to > updated.length) {
+              throw const FormatException('host_change_out_of_bounds');
+            }
+            updated = updated.replaceRange(
+              change.from,
+              change.to,
+              change.insert,
+            );
+          }
+          _hostRevision = revision;
+          _setHostMirror(updated);
+          _scheduleSave();
+        } catch (_) {
+          unawaited(_refreshHostSnapshot());
+        }
+        break;
+      case NoteEditorHostEventType.selectionChanged:
+        final anchor = event.payload?['anchor'];
+        final head = event.payload?['head'];
+        if (anchor is! int ||
+            head is! int ||
+            anchor < 0 ||
+            head < 0 ||
+            anchor > _body.text.length ||
+            head > _body.text.length) {
+          return;
+        }
+        _hostEventMutation = true;
+        _body.value = _body.value.copyWith(
+          selection: TextSelection(baseOffset: anchor, extentOffset: head),
+        );
+        _hostEventMutation = false;
+        _lastBodyValue = _body.value;
+        break;
+      case NoteEditorHostEventType.snapshot:
+        break;
+      case NoteEditorHostEventType.error:
+        if (!_ready) {
+          setState(() {
+            _loading = false;
+            _loadError = event.errorCode ?? 'editor_host_initialization_failed';
+          });
+        } else {
+          setState(
+            () => _saveError = event.errorCode ?? 'editor_host_error',
+          );
+        }
+        break;
+      case NoteEditorHostEventType.terminated:
+        if (!_closing) {
+          setState(() {
+            _ready = false;
+            _saveError ??= 'editor_host_terminated';
+          });
+        }
+        break;
+    }
+  }
+
+  void _setHostMirror(String markdown) {
+    final currentSelection = _body.selection;
+    final base = currentSelection.isValid
+        ? currentSelection.baseOffset.clamp(0, markdown.length).toInt()
+        : markdown.length;
+    final extent = currentSelection.isValid
+        ? currentSelection.extentOffset.clamp(0, markdown.length).toInt()
+        : markdown.length;
+    _hostEventMutation = true;
+    _body.value = TextEditingValue(
+      text: markdown,
+      selection: TextSelection(baseOffset: base, extentOffset: extent),
+    );
+    _hostEventMutation = false;
+    _lastBodyValue = _body.value;
+  }
+
+  Future<bool> _refreshHostSnapshot() async {
+    final host = widget.editorHost;
+    if (host == null || !host.isReady) return false;
+    try {
+      final snapshot = await host.requestSnapshot();
+      if (!mounted ||
+          snapshot.documentId != _hostDocumentId ||
+          snapshot.sessionId != _hostSessionId ||
+          snapshot.revision < _hostRevision) {
+        return false;
+      }
+      _hostRevision = snapshot.revision;
+      _setHostMirror(snapshot.document);
+      _scheduleSave();
+      return true;
+    } catch (error) {
+      if (mounted) setState(() => _saveError = error.toString());
+      return false;
+    }
+  }
+
+  void _queueHostReplacement(TextEditingValue value) {
+    final host = widget.editorHost;
+    if (host == null || !host.isReady) return;
+    final markdown = value.text;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: markdown.length);
+    _hostUpdateQueue = _hostUpdateQueue
+        .then((_) async {
+          if (!mounted || !host.isReady) return;
+          await host.replaceDocument(
+            markdown: markdown,
+            selectionAnchor: selection.baseOffset,
+            selectionHead: selection.extentOffset,
+          );
+        })
+        .catchError((Object error) {
+          if (mounted) setState(() => _saveError = error.toString());
+        });
   }
 
   _MarkdownEditorSaveSnapshot _captureSaveSnapshot() =>
@@ -253,7 +435,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   void _bodyChanged() {
     final currentValue = _body.value;
-    if (!_applyingMarkdownHistory && currentValue.text != _lastBodyValue.text) {
+    final textChanged = currentValue.text != _lastBodyValue.text;
+    if (!_hostEventMutation &&
+        !_applyingMarkdownHistory &&
+        textChanged) {
       _markdownUndoStack.add(_lastBodyValue);
       if (_markdownUndoStack.length > _maximumMarkdownHistory) {
         _markdownUndoStack.removeAt(0);
@@ -264,6 +449,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
     if (!_ready || !mounted || _suppressEditorChanges) return;
     setState(() => _saveError = null);
+    if (!_hostEventMutation && textChanged && widget.editorHost != null) {
+      _queueHostReplacement(currentValue);
+    }
     _scheduleSave();
   }
 
@@ -369,6 +557,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   Future<bool> _flush() async {
     try {
+      final host = widget.editorHost;
+      if (host != null && host.isReady) {
+        if (!await _refreshHostSnapshot()) return false;
+      }
+      await _hostUpdateQueue;
       await _autosave.flush();
       return !_dirty;
     } catch (_) {
@@ -400,16 +593,41 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       unawaited(
-        _autosave.flush().catchError((Object error) {
-          if (mounted) setState(() => _saveError = error.toString());
+        _flush().then((saved) {
+          if (!saved && mounted) {
+            setState(() => _saveError ??= 'lifecycle_flush_failed');
+          }
         }),
       );
+    }
+  }
+
+  Future<void> _disposeEditorHost() async {
+    final host = widget.editorHost;
+    if (host == null) return;
+    try {
+      await _hostUpdateQueue;
+    } catch (_) {}
+    try {
+      await host.closeDocument();
+    } catch (_) {}
+    await host.dispose();
+  }
+
+  void _focusEditor() {
+    final host = widget.editorHost;
+    if (host != null && host.isReady) {
+      unawaited(host.executeCommand(NoteEditorCommand.focus));
+    } else {
+      _bodyFocus.requestFocus();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_hostSubscription?.cancel());
+    unawaited(_disposeEditorHost());
     _autosave.dispose();
     _body
       ..removeListener(_bodyChanged)
@@ -482,7 +700,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             )
           : TextSelection.collapsed(offset: start + insertion.length),
     );
-    _bodyFocus.requestFocus();
+    _focusEditor();
   }
 
   void _prefixLine(String prefix) {
@@ -496,7 +714,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       text: text.replaceRange(lineStart, lineStart, prefix),
       selection: TextSelection.collapsed(offset: cursor + prefix.length),
     );
-    _bodyFocus.requestFocus();
+    _focusEditor();
   }
 
   void _insertAtCursor(String value) {
@@ -510,7 +728,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       text: text.replaceRange(start, end, value),
       selection: TextSelection.collapsed(offset: start + value.length),
     );
-    _bodyFocus.requestFocus();
+    _focusEditor();
   }
 
   void _insertLink() {
@@ -533,7 +751,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         extentOffset: start + prefix.length + destination.length,
       ),
     );
-    _bodyFocus.requestFocus();
+    _focusEditor();
   }
 
   void _insertBlock(String markdown) {
@@ -1012,6 +1230,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           attachmentBuilder: _attachmentPlaceholder,
         ),
       );
+    }
+
+    final editorHost = widget.editorHost;
+    if (editorHost != null) {
+      return _ready
+          ? Semantics(
+              label: _rtl ? 'محرر Markdown' : 'Markdown editor',
+              child: editorHost.buildSurface(),
+            )
+          : const Center(child: CircularProgressIndicator());
     }
 
     return TextField(

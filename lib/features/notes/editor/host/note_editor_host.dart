@@ -23,6 +23,18 @@ class NoteEditorSnapshot {
   final int revision;
 }
 
+class NoteEditorDocumentChange {
+  const NoteEditorDocumentChange({
+    required this.from,
+    required this.to,
+    required this.insert,
+  });
+
+  final int from;
+  final int to;
+  final String insert;
+}
+
 class NoteEditorHostEvent {
   const NoteEditorHostEvent({
     required this.type,
@@ -31,12 +43,14 @@ class NoteEditorHostEvent {
     this.revision,
     this.payload,
     this.errorCode,
+    this.changes,
   });
 
   final NoteEditorHostEventType type;
   final String? documentId, sessionId, errorCode;
   final int? revision;
   final Map<String, Object?>? payload;
+  final List<NoteEditorDocumentChange>? changes;
 }
 
 /// Narrow boundary; platform controllers and generic native execution stay private.
@@ -61,6 +75,15 @@ abstract interface class NoteEditorHost {
   });
 
   Future<void> closeDocument();
+
+  /// Replaces the live document through the editor transaction API. The
+  /// editor remains the source of truth and reports the resulting change.
+  Future<void> replaceDocument({
+    required String markdown,
+    required int selectionAnchor,
+    required int selectionHead,
+  });
+
   Future<void> executeCommand(NoteEditorCommand command);
   Future<NoteEditorSnapshot> requestSnapshot({
     Duration timeout = const Duration(seconds: 5),
