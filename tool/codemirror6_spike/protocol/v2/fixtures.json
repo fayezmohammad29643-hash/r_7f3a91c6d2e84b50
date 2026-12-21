@@ -2232,6 +2232,74 @@
         },
         "sequence": 65
       }
+    },
+    {
+      "id": "snapshot-response-unicode-exact-utf8-checksum",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "snapshotResponse",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "snapshot-1",
+        "payload": {
+          "revision": 1,
+          "document": "سَلَامٌ 😀\n\né",
+          "checksum": "a35394afa58bbbb9bc2abe634a0d2f50181c77e378dba9f395b73f1fe8fbdcfb",
+          "selection": {
+            "anchor": 14,
+            "head": 14
+          }
+        },
+        "sequence": 25
+      }
+    },
+    {
+      "id": "reject-snapshot-response-without-request-id",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "snapshotResponse",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 1,
+          "document": "hello",
+          "checksum": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+          "selection": {
+            "anchor": 5,
+            "head": 5
+          }
+        },
+        "sequence": 26
+      }
+    },
+    {
+      "id": "reject-snapshot-response-malformed-utf16",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "snapshotResponse",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "snapshot-1",
+        "payload": {
+          "revision": 1,
+          "document": "\ud800",
+          "checksum": "0000000000000000000000000000000000000000000000000000000000000000",
+          "selection": {
+            "anchor": 5,
+            "head": 5
+          }
+        },
+        "sequence": 27
+      }
     }
   ],
   "revisionScenarios": [

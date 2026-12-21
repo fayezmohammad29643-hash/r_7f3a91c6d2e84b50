@@ -31,7 +31,7 @@ function isValidIdentity(value) {
   return typeof value === 'string' &&
     value.length > 0 &&
     value.length <= 256 &&
-    !/[\\u0000-\\u001f\\u007f]/.test(value);
+    !/[\x00-\x1f\x7f]/.test(value);
 }
 
 function post(message) {

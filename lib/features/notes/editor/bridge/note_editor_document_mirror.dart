@@ -186,7 +186,8 @@ class NoteEditorDocumentMirror {
       return _result(NoteEditorDocumentMirrorDisposition.rejected, error.code);
     }
 
-    if (!RegExp(r'^[a-f0-9]{64}
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum) ||
+        checksum != snapshotDocument.sha256) {
       return _result(
         NoteEditorDocumentMirrorDisposition.rejected,
         'snapshot_checksum_mismatch',

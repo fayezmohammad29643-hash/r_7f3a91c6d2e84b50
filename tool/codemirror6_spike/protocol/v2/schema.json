@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://observant.invalid/schemas/codemirror6-bridge-v2.schema.json",
   "title": "Observant CodeMirror Bridge Protocol v2",
-  "description": "Strict JSON wire shape. Every editor-to-host message carries a non-negative safe-integer sequence scoped to one editor page generation (ready starts at 0); host-to-editor messages omit it. Runtime validators additionally enforce UTF-8 byte limits, direction and identifier control-character rules. Revision transition semantics are defined by P04.2.",
+  "description": "Strict JSON wire shape. Every editor-to-host message carries a non-negative safe-integer sequence scoped to one editor page generation (ready starts at 0); host-to-editor messages omit it. Snapshot requests and responses use the same single-use requestId and echo documentId, sessionId and editorId. Snapshot checksum is lowercase hexadecimal SHA-256 over exact UTF-8 bytes of payload.document, without Unicode normalization. Runtime validators enforce UTF-8 byte limits, well-formed UTF-16, direction and identifier control-character rules. Revision transition semantics are defined by P04.2.",
   "oneOf": [
     {
       "description": "editorToHost message: ready",
@@ -369,7 +369,8 @@
                 },
                 "checksum": {
                   "type": "string",
-                  "pattern": "^[a-f0-9]{64}$"
+                  "pattern": "^[a-f0-9]{64}$",
+                  "description": "Lowercase hexadecimal SHA-256 of exact UTF-8 bytes of payload.document; no Unicode normalization is applied."
                 },
                 "selection": {
                   "type": "object",
