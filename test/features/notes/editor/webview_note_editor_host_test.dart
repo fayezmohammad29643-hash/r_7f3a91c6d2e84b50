@@ -270,7 +270,6 @@ void main() {
       await subscription.cancel();
     });
 
-
     test(
       'recovers after the native Android renderer termination callback',
       () async {
