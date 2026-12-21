@@ -24,6 +24,8 @@ on:
       - 'test/performance/**'
       - 'tool/notes_editor_benchmark/**'
       - 'tool/codemirror6_spike/**'
+      - 'lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart'
+      - 'android/app/src/main/kotlin/**'
       - 'assets/codemirror6_spike/**' # transitional deletion path
       - 'assets/notes_editor/codemirror6/**'
       - 'pubspec.yaml'
@@ -109,6 +111,10 @@ jobs:
           touch assets/audio/.gitkeep assets/data/.gitkeep
 
           cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml || true
+          main_activity_path="android/app/src/main/kotlin/com/example/observant/MainActivity.kt"
+          renderer_view_path="android/app/src/main/kotlin/com/example/observant/NotesEditorWebViewPlatformView.kt"
+          cp "$main_activity_path" /tmp/ObservantMainActivity.kt
+          cp "$renderer_view_path" /tmp/NotesEditorWebViewPlatformView.kt
           widget_test_preexisted=false
           if [[ -f test/widget_test.dart ]]; then
             widget_test_preexisted=true
@@ -143,6 +149,8 @@ jobs:
           fi
 
           cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml || true
+          cp /tmp/ObservantMainActivity.kt "$main_activity_path"
+          cp /tmp/NotesEditorWebViewPlatformView.kt "$renderer_view_path"
 
           # Pin Android build tool versions for a reproducible Flutter release build.
           python3 - <<'PY'
@@ -494,6 +502,41 @@ jobs:
           cp build/app/outputs/flutter-apk/app-profile.apk \
             build/app/outputs/flutter-apk/Observant-TextField-Baseline-Profile.apk
 
+
+      # Build a separate, debuggable Android QA app that can request a real
+      # Chromium renderer crash through chrome://crash. It has a distinct
+      # applicationId and is not the production APK or TextField baseline.
+      - name: Build P03.3 Android renderer lifecycle QA APK
+        if: success() && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          gradle_text = gradle_file.read_text(encoding="utf-8")
+          old_app_id = 'applicationId = "com.example.observant.baseline"'
+          new_app_id = 'applicationId = "com.example.observant.codemirror6qa"'
+          if gradle_text.count(old_app_id) != 1:
+              raise SystemExit("Could not uniquely locate the baseline applicationId before QA build")
+          gradle_file.write_text(gradle_text.replace(old_app_id, new_app_id, 1), encoding="utf-8")
+
+          manifest_file = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_text = manifest_file.read_text(encoding="utf-8")
+          old_label = 'android:label="Observant P02.3 Baseline"'
+          new_label = 'android:label="Observant CodeMirror Renderer QA"'
+          if manifest_text.count(old_label) != 1:
+              raise SystemExit("Could not uniquely locate the baseline application label before QA build")
+          manifest_file.write_text(manifest_text.replace(old_label, new_label, 1), encoding="utf-8")
+          PY
+
+          flutter build apk --debug --target-platform android-arm \
+            --target=tool/codemirror6_spike/renderer_lifecycle_qa_main.dart \
+            --dart-define=OBSERVANT_ENABLE_RENDERER_TEST_HOOK=true
+          cp build/app/outputs/flutter-apk/app-debug.apk \
+            build/app/outputs/flutter-apk/Observant-CodeMirror-Renderer-QA-32bit.apk
+
       # تجهيز ملف الـ APK
       - name: Prepare APK File
         run: |
@@ -545,3 +588,13 @@ jobs:
           path: build/app/outputs/flutter-apk/Observant-TextField-Baseline-Profile.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload P03.3 Android renderer lifecycle QA APK
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Observant-CodeMirror-Renderer-QA-32bit
+          path: build/app/outputs/flutter-apk/Observant-CodeMirror-Renderer-QA-32bit.apk
+          if-no-files-found: error
+          retention-days: 7
+

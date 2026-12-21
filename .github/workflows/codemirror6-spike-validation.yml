@@ -10,6 +10,9 @@ on:
       - 'assets/notes_editor/codemirror6/**'
       - 'lib/features/notes/dev/codemirror6_*.dart'
       - 'lib/features/notes/editor/host/**'
+      - 'lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart'
+      - 'android/app/src/main/kotlin/**'
+      - 'tool/codemirror6_spike/renderer_lifecycle_qa_main.dart'
       - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
       - 'test/features/notes/note_markdown_editor_screen_test.dart'
       - 'test/features/notes/editor/note_editor_host_test.dart'
@@ -83,6 +86,8 @@ jobs:
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_webview_driver.dart \
+            lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart \
+            tool/codemirror6_spike/renderer_lifecycle_qa_main.dart \
             test/features/notes/editor/webview_note_editor_host_test.dart \
             lib/features/notes/editor/host/fake_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_security.dart \
@@ -103,6 +108,8 @@ jobs:
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_webview_driver.dart \
+            lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart \
+            tool/codemirror6_spike/renderer_lifecycle_qa_main.dart \
             test/features/notes/editor/webview_note_editor_host_test.dart \
             lib/features/notes/editor/host/fake_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_security.dart \
@@ -123,6 +130,8 @@ jobs:
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_webview_driver.dart \
+            lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart \
+            tool/codemirror6_spike/renderer_lifecycle_qa_main.dart \
             test/features/notes/editor/webview_note_editor_host_test.dart \
             lib/features/notes/editor/host/fake_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_security.dart \

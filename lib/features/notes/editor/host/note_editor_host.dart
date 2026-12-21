@@ -8,6 +8,7 @@ enum NoteEditorHostEventType {
   error,
   terminated,
   recovering,
+  surfaceChanged,
 }
 
 enum NoteEditorCommand { selectAll, focus, blur }

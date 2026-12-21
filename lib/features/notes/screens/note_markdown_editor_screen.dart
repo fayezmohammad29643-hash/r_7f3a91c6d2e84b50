@@ -301,13 +301,23 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _handleHostEvent(NoteEditorHostEvent event) {
-    if (!mounted ||
-        event.documentId != _hostDocumentId ||
+    if (!mounted) return;
+
+    // The first Android PlatformView must be mounted before the driver can
+    // finish loading the local asset, so its initial event has no document ID.
+    if (event.type == NoteEditorHostEventType.surfaceChanged) {
+      setState(() {});
+      return;
+    }
+    if (event.documentId != _hostDocumentId ||
         event.sessionId != _hostSessionId) {
       return;
     }
 
     switch (event.type) {
+      case NoteEditorHostEventType.surfaceChanged:
+        // Handled above before checking document/session identity.
+        break;
       case NoteEditorHostEventType.ready:
         _hostRevision = event.revision ?? 0;
         setState(() {
@@ -1848,7 +1858,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             ),
           ],
         ),
-        body: _loading
+        body: _loading && widget.editorHost != null
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  widget.editorHost!.buildSurface(),
+                  const Center(child: CircularProgressIndicator()),
+                ],
+              )
+            : _loading
             ? const Center(child: CircularProgressIndicator())
             : _loadError != null
             ? Center(

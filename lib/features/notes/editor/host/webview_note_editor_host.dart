@@ -13,9 +13,7 @@ import 'note_editor_webview_driver.dart';
 class WebViewNoteEditorHost implements NoteEditorHost {
   WebViewNoteEditorHost({NoteEditorWebViewDriverFactory? driverFactory})
     : _driverFactory =
-          driverFactory ??
-          (({required Key surfaceKey}) =>
-              FlutterNoteEditorWebViewDriver(surfaceKey: surfaceKey)),
+          driverFactory ?? createDefaultNoteEditorWebViewDriver,
       _events = StreamController<NoteEditorHostEvent>.broadcast(sync: true);
 
   static const _maxAutomaticRecoveries = 1;
@@ -96,13 +94,16 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
     _pageReady = false;
     _ready = false;
+    final previousDriver = _driver;
     _driver = null;
+    if (previousDriver != null) unawaited(previousDriver.dispose());
 
     try {
       final driver = _driverFactory(
         surfaceKey: ValueKey<String>('observant-note-editor-$pageGeneration'),
       );
       _driver = driver;
+      _emit(NoteEditorHostEventType.surfaceChanged);
       await driver.configure(
         onPageStarted: () => _onPageStarted(hostGeneration, pageGeneration),
         onMainFrameError: (code, description) => unawaited(
@@ -111,6 +112,13 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             pageGeneration,
             'local_asset_load_failed',
             details: {'errorCode': code, 'description': description},
+          ),
+        ),
+        onRendererGone: () => unawaited(
+          _handlePageFailure(
+            hostGeneration,
+            pageGeneration,
+            'webview_renderer_terminated',
           ),
         ),
         onMessage: (message) =>
@@ -509,6 +517,17 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
   }
 
+  /// QA-only hook. The native Android driver rejects it outside a debuggable
+  /// application, and production screens never expose this action.
+  Future<void> simulateRendererTerminationForTesting() async {
+    _readyCheck();
+    final driver = _driver;
+    if (driver is! NoteEditorRendererTestHooks) {
+      throw UnsupportedError('renderer_termination_test_hook_unavailable');
+    }
+    await driver.simulateRendererTerminationForTesting();
+  }
+
   @override
   Future<void> handleAppResume() async {
     if (!_ready || _disposed || _driver == null) return;
@@ -654,6 +673,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
     }
     _driver = null;
+    if (driver != null) await driver.dispose();
     await _events.close();
   }
 }

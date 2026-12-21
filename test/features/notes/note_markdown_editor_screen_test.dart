@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -15,6 +16,25 @@ import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/models/note_revision.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
+
+class _DelayedSurfaceNoteEditorHost extends FakeNoteEditorHost {
+  final initializationStarted = Completer<void>();
+  final finishInitialization = Completer<void>();
+  int surfaceBuilds = 0;
+
+  @override
+  Future<void> initialize() async {
+    await super.initialize();
+    if (!initializationStarted.isCompleted) initializationStarted.complete();
+    await finishInitialization.future;
+  }
+
+  @override
+  Widget buildSurface() {
+    surfaceBuilds++;
+    return super.buildSurface();
+  }
+}
 
 void main() {
   group('NoteMarkdownEditorScreen', () {
@@ -59,13 +79,48 @@ void main() {
       );
       final editorFinder = editorHost == null
           ? find.byKey(const ValueKey<String>('note-markdown-content-field'))
-          : find.byKey(const ValueKey<String>('fake-note-editor-surface'));
+          : find.text('Fake editor ready');
       for (var attempt = 0; attempt < 8; attempt++) {
         await tester.pump();
         if (editorFinder.evaluate().isNotEmpty) return;
       }
       fail('Markdown editor did not finish loading.');
     }
+
+
+    testWidgets(
+      'mounts the host surface before initialization can load the WebView page',
+      (tester) async {
+        final host = _DelayedSurfaceNoteEditorHost();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: NoteMarkdownEditorScreen(
+              category: category,
+              repository: repository,
+              editorHost: host,
+            ),
+          ),
+        );
+        await tester.pump();
+        await host.initializationStarted.future;
+        await tester.pump();
+
+        expect(host.surfaceBuilds, greaterThan(0));
+        expect(
+          find.byKey(const ValueKey('fake-note-editor-surface')),
+          findsOneWidget,
+        );
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+        host.finishInitialization.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
 
     testWidgets(
       'uses the host abstraction, mirrors editor changes, and flushes a final snapshot',

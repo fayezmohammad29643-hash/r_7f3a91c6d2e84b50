@@ -9,6 +9,7 @@ import 'package:observant/features/notes/editor/host/webview_note_editor_host.da
 class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   VoidCallback? _onPageStarted;
   void Function(int errorCode, String description)? _onMainFrameError;
+  VoidCallback? _onRendererGone;
   ValueChanged<String>? _onMessage;
 
   final scripts = <String>[];
@@ -18,10 +19,12 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   Future<void> configure({
     required VoidCallback onPageStarted,
     required void Function(int errorCode, String description) onMainFrameError,
+    required VoidCallback onRendererGone,
     required ValueChanged<String> onMessage,
   }) async {
     _onPageStarted = onPageStarted;
     _onMainFrameError = onMainFrameError;
+    _onRendererGone = onRendererGone;
     _onMessage = onMessage;
   }
 
@@ -40,6 +43,9 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       healthCheckResult;
 
   @override
+  Future<void> dispose() async {}
+
+  @override
   Widget buildSurface() => const SizedBox.shrink();
 
   void send(Map<String, Object?> message) {
@@ -49,6 +55,8 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   void failMainFrame() {
     _onMainFrameError?.call(-2, 'main frame load failed');
   }
+
+  void terminateRenderer() => _onRendererGone?.call();
 
   Map<String, dynamic> get latestInitializePayload {
     final script = scripts.lastWhere(
@@ -258,6 +266,59 @@ void main() {
           {'from': 0, 'to': 12, 'insert': 'stale callback'},
         ],
       });
+      expect(events, hasLength(eventCountAfterRecovery));
+      await subscription.cancel();
+    });
+
+
+    test('recovers after the native Android renderer termination callback', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-renderer',
+        sessionId: 'session-renderer',
+        markdown: 'before renderer death',
+      );
+      final firstPayload = await drivers.single.initializeDocument();
+
+      drivers.single.send({
+        'type': 'change',
+        'editorId': firstPayload['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 0, 'to': 20, 'insert': 'latest accepted mirror'},
+        ],
+      });
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+
+      drivers.single.terminateRenderer();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(drivers, hasLength(2));
+      expect(host.isReady, isFalse);
+      expect(
+        events.map((event) => event.errorCode),
+        contains('webview_renderer_terminated'),
+      );
+      final recovered = await drivers[1].initializeDocument();
+      expect(recovered['document'], 'latest accepted mirror');
+      expect(recovered['revision'], 1);
+      expect(recovered['editorId'], isNot(firstPayload['editorId']));
+      expect(host.isReady, isTrue);
+
+      final eventCountAfterRecovery = events.length;
+      drivers.first.terminateRenderer();
+      drivers.first.send({
+        'type': 'change',
+        'editorId': firstPayload['editorId'],
+        'sequence': 2,
+        'baseRevision': 1,
+        'changes': [
+          {'from': 0, 'to': 22, 'insert': 'stale renderer text'},
+        ],
+      });
+      expect(drivers, hasLength(2));
       expect(events, hasLength(eventCountAfterRecovery));
       await subscription.cancel();
     });

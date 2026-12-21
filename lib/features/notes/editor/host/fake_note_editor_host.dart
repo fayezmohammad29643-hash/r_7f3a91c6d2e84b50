@@ -35,6 +35,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
   Future<void> initialize() async {
     _check();
     _initialized = true;
+    emitSurfaceChanged();
     // The WebView may be initialized while no document is open. Do not emit
     // "ready" here: ready is reserved for an initialized document session.
   }
@@ -72,6 +73,15 @@ class FakeNoteEditorHost implements NoteEditorHost {
   void simulatePageFailure(String errorCode) {
     _ready = false;
     _emit(NoteEditorHostEventType.error, errorCode: errorCode);
+  }
+
+  /// Signals that the host surface must be mounted/replaced independently
+  /// of whether a document session has become ready.
+  void emitSurfaceChanged() {
+    if (_disposed || _events.isClosed) return;
+    _events.add(
+      const NoteEditorHostEvent(type: NoteEditorHostEventType.surfaceChanged),
+    );
   }
 
   void emitDocumentChange(String markdown) {

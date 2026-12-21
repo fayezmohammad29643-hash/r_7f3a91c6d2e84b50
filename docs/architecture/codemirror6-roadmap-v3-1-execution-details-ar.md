@@ -1758,3 +1758,17 @@ Runs: `50670286016` (CodeMirror), `50670285974` (Notes), `50670286001` (APK).
 
 **قرار المرحلة:** أُغلقت بوابة جمع خط أساس TextField على الجهاز المرجعي. لا تعمم النتيجة خارج هذا الطراز/النظام/الوضع. القياس Controller-to-frame ليس keypress/IME latency؛ تظل كتابة العربية الفعلية وIME/Composition/Autocorrect وقيود Lifecycle اختبارات قبول منفصلة. المقارنة الأولى مع CodeMirror يجب أن تعيد استخدام الجهاز نفسه وProfile mode وFixture hashes وتعريفات القياس وأحجام العينات، وأن تعرض p50/p95 لكل Fixture وموضع تحرير.
 
+
+
+---
+
+## P03.3 — Android Renderer callback والاختبار الميداني (21 ديسمبر 2026)
+
+**حالة التنفيذ البرمجي: أضيف الربط الأصلي وخطة APK QA إلى PR #13؛ التحقق الفعلي على الجهاز بانتظار نتيجة المالك.**
+
+- أضيف Android PlatformView مملوك للمشروع لمحرر CodeMirror، لأنه لا يوجد callback مباشر مكافئ في API Dart للنسخة المقفلة من webview_flutter_android.
+- Native WebViewClient يتعامل مع `onRenderProcessGone` (API 26+) ويزيل الـWebView المتضررة من hierarchy ثم يدمرها ويرجع `true`. المضيف ينشئ PlatformView/WebView جديدتين، ويستعيد آخر Markdown/Revision مقبولين في Dart مع Editor ID جديد.
+- حدث `surfaceChanged` يفصل تغييرات إنشاء PlatformView عن document/session IDs، حتى يمكن تركيب AndroidView الأول قبل انتهاء تحميل الصفحة المحلية.
+- أضيفت اختبارات Host على callback renderer-gone، ورسالة قديمة من الصفحة السابقة، ومقارنة نص QA قبل وبعد الاستعادة. أضيف workflow artifact مستقل باسم `Observant-CodeMirror-Renderer-QA-32bit` ومعرّف تطبيق منفصل.
+- APK QA debuggable ولا يغيّر تثبيت التطبيق الاعتيادي؛ شاشة الاختبار معزولة عن NotesRepository وSQLite. يجب أن يجتاز اختبار الجهاز RECOVERY PASS مرتين، مع إعادة background/resume، ثم حفظ Snapshot النهائي قبل إعلان P03.3 مغلقة.
+- TextField يظل مسار الإنتاج الافتراضي. لا يتغير هذا القرار في هذه الحزمة.

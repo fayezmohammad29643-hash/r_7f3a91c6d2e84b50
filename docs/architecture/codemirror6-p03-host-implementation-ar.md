@@ -51,20 +51,27 @@
 - أصبحت Changes تُطبق على نسخة مؤقتة ثم تُعتمد ذرياً بعد التحقق من كامل الدفعة، حتى لا تتلوث مرآة التعافي عند وصول دفعة غير صالحة.
 - أضيف حارس JavaScript ensureSingletonRuntime واختبارات Node لإثبات عدم إنشاء EditorView ثانية في سياق الصفحة نفسه.
 
-### الحد المتبقي — Android renderer termination
+### ربط Android Renderer وتنفيذ الاستعادة
 
-إعادة التحميل الرئيسي وفشل JavaScript/health check أصبحا قابلين للتعافي داخل طبقة Flutter. لكن إصدار webview_flutter_android المقفل حالياً لا يعرّض إلى واجهة Dart العامة Callback الأصلي WebViewClient.onRenderProcessGone. لا نعامل onWebResourceError كأنه إشعار موثوق لانتهاء Renderer؛ لذلك الكشف الفوري عن قتل العملية من النظام ما زال يحتاج ربطاً Android أصلياً أو تحديثاً مدروساً لطبقة الإضافة. فحص healthCheck عند resumed يوفر كشفاً لاحقاً لبعض حالات الصفحة غير المستجيبة، وليس بديلاً كاملاً عن Callback الأصلي.
+- أضيف Android PlatformView مخصصاً للمحرر بدلاً من الاعتماد على واجهة webview_flutter_android العامة، لأنها لا تعرض onRenderProcessGone إلى Dart. يسجل MainActivity مصنع المنصة؛ وتبقى واجهة المضيف Dart محايدة ولا تكشف WebView أو MethodChannel.
+- يراقب Native WebViewClient الإطار الرئيسي ويعترض موارد الحزمة المحلية من Flutter AssetManager وفق allowlist ثابتة. لا يُسمح بالتنقل إلى أصل أو مسار خارج الحزمة.
+- يعيد Native callback `onRendererGone` نتيجة Android إلى Driver؛ ثم يبدل Host Driver/PlatformView بمفتاح جديد، ويزيل الـWebView القديمة ويدمرها. ينشأ WebView جديدة ولا يعاد استخدام كائن Renderer المنتهي. يدعم callback API 26+؛ وما دون ذلك يبقى مسار health check عند العودة إلى foreground.
+- يرسل Host آخر Markdown/Revision تم قبولهما من أحداث CodeMirror إلى الصفحة الجديدة، ويغير Editor ID، ولا يرفع حالة Ready حتى تأكيد `initialized` من Runtime الجديدة.
+- يركب سطح AndroidView أثناء حالة التحميل أيضاً؛ إذ يجب أن تنشأ PlatformView قبل أن يستطيع Driver تحميل ملف HTML المحلي.
+- أضيف اختبار QA مستقل يعمل عبر `tool/codemirror6_spike/renderer_lifecycle_qa_main.dart`، ويستعمل معرّف تطبيق منفصلاً. زر المحاكاة متاح فقط في APK debuggable وعلى API 26+، ويستعمل `chrome://crash` لاختبار إشعار Renderer الأصلي. شاشة QA لا تقرأ أو تكتب NotesRepository أو SQLite، ولا تغير إعداد المحرر الافتراضي.
+- يجب تسجيل Snapshot مرجعي قبل التعطيل، ثم مقارنة النص المستعاد به بعد إعادة الإنشاء. هذا الاختبار يثبت استعادة المرآة التي وصلت إلى Dart؛ لا يثبت حفظ نص لم يرسل CodeMirror عنه أي حدث أو لم يصل إلى المضيف بعد.
 
-## 4. ما لم يكتمل بعد
+### ما تبقى بعد التنفيذ البرمجي
 
-- P03.3: إثبات إعادة الإنشاء عند قتل Android WebView renderer فعلياً عبر الجهاز/Callback الأصلي، والتحقق من حفظ أحدث نص غير مؤكد الحفظ في SQLite.
-- P03.4: مراجعة Security Boundary مستقلة واختبار navigation/bridge/HTML policy.
+- **تحقق الجهاز الفعلي:** تجربة APK QA على Android API 26+، ولا سيما Android 11، والتأكد من ظهور RECOVERY PASS بعد محاكاة Renderer، ثم تكرار السيناريو والتحقق من background/resume. هذه النتيجة تحتاج الهاتف ولا يمكن استنتاجها من Fake Driver أو بناء CI.
+- P03.4: مراجعة Security Boundary مستقلة واختبارات navigation/bridge/HTML policy.
 - P03.5: عقد Theme/Layout/keyboard resize وإعدادات اللغة والثيم.
 - لا يتم تفعيل CodeMirror للمستخدمين افتراضياً قبل اجتياز جميع بوابات P03 واختبارات الأجهزة ومراجعة قرار المنتج.
 
 ## 5. اختبارات القبول المضافة
 
-- webview_note_editor_host_test.dart: تهيئة idempotent، readiness gating، تبديل المستند دون إنشاء WebView ثانية، رفض الأحداث القديمة وبعد Dispose، تعافي main-frame failure مع استعادة آخر مرآة وEditor ID جديد، تقاعد Snapshot المعلقة، health check عند Resume، تنظيف close/dispose، وحدّ إعادة المحاولة التلقائية مع السماح بإعادة Retry صريحة.
+- webview_note_editor_host_test.dart: تهيئة idempotent، readiness gating، تبديل المستند دون إنشاء WebView ثانية، رفض الأحداث القديمة وبعد Dispose، تعافي main-frame failure وحدث renderer-gone الأصلي مع استعادة آخر مرآة وEditor ID جديد، تقاعد Snapshot المعلقة، health check عند Resume، تنظيف close/dispose، وحدّ إعادة المحاولة التلقائية مع السماح بإعادة Retry صريحة.
+- Android CI: تجميع Android PlatformView الأصلي ونسخة QA منفصلة ARM32 تتضمن زر محاكاة انتهاء Renderer؛ نجاح CI يثبت التجميع والاختبارات فقط ولا يثبت تجربة WebView على جهاز.
 - note_markdown_editor_screen_test.dart: يثبت أن Retry بعد فشل Host يعيد أحدث Markdown معتمدة في ذاكرة الشاشة بدلاً من استبدالها بنسخة قاعدة البيانات الأقدم.
 - runtime_singleton.test.js: يمنع إنشاء Runtime ثانية لنفس الصفحة والبروتوكول ويفرغ Runtime غير المتوافق قبل استبداله.
 - note_markdown_editor_screen_test.dart: يثبت تمرير App Resume إلى Host الاختياري.
