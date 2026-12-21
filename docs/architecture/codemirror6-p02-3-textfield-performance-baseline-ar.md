@@ -89,7 +89,7 @@ DEVICE_ID='<adb-device-id>' tool/notes_editor_benchmark/run_android_baseline.sh
 
 نجح CI في بناء APK Profile ورفع Artifact مستقل، لكن ذلك يثبت قابلية البناء والرفع فقط ولا يثبت التشغيل على هاتف فعلي.
 
-**لم تُسجل أرقام أداء فعلية بعد.** تظل قيم p50/p95 وFrameTiming/RSS في حالة PENDING إلى أن تُشغل الأداة على RMX3231 ثلاث مرات وتُضاف النتائج الخام وبيانات الجهاز إلى سجل baseline. الحالة الحالية جزئية ومقصودة: الأداة جاهزة، لكن بوابة القياس الميداني لم تُغلق.
+**تحديث الحالة:** الفقرة السابقة عن انتظار نتائج الجهاز أصبحت تاريخية بعد استلام التشغيلات الثلاث. الحالة الحالية موثقة في قسم النتائج الميدانية أدناه: `BASELINE CAPTURED — 3/3 RUNS ACCEPTED`. نجاح بناء APK لا يُستخدم بديلاً عن تلك القياسات الفعلية.
 
 
 ## النتائج الميدانية — ثلاثة تشغيلات Profile على الجهاز المرجعي (21 ديسمبر 2026)
@@ -138,3 +138,43 @@ DEVICE_ID='<adb-device-id>' tool/notes_editor_benchmark/run_android_baseline.sh
 - لا تُغيّر Fixtures أو تخلط تشغيلات Debug/Release مع Profile baseline.
 - P02.3 من ناحية **جمع خط الأساس** مكتملة. تبقى تجربة الكتابة اليدوية/IME واختبارات lifecycle الواردة في بوابات P01 شروط قبول مستقلة، وليست قياسات ضمن JSONL هذا.
 
+
+
+## P02.4 — تثبيت قياس طبقة البيانات وفصلها عن أداء المحرر (21 ديسمبر 2026)
+
+**الحالة: VERIFIED IN CI — EXISTING DATABASE BENCHMARK RETAINED.**
+
+لم نكرر سيناريو قاعدة البيانات ولم نضف Benchmark موازياً. الاختبار القائم:
+`test/performance/notes_performance_benchmark_test.dart`
+ينشئ قاعدة SQLite مؤقتة عبر FFI، ويهيئ `NotesSchema` و`NotesSearchIndex` و`NotesRepository`، ثم يقيس:
+
+- 64 صفحة × 96 فقرة = 6,144 فقرة.
+- ست عمليات حفظ Markdown تدريجية مع التحقق من تغييرات صفوف SQLite.
+- ست عينات بحث FTS، ودفعة معاينات للصفحات الـ64.
+- ثلاث نوافذ تحميل للمجموعة (24 صفحة لكل نافذة).
+- زمن seed والكتابة والبحث والمعاينات والنوافذ، وRSS للعملية.
+
+### نتيجة تشغيل CI الأخير
+
+على Linux GitHub Actions runner، في run `50757924899`، أظهر سجل الاختبار:
+
+| القياس | النتيجة |
+|---|---:|
+| Seed dataset | 504.544 ms |
+| Incremental writes p50 / p95 | 63.117 / 1,078.4 ms |
+| FTS search p50 / p95 | 54.168 / 75.848 ms |
+| Batch previews (64 pages) | 59.834 ms |
+| Collection windows p50 / p95 | 16.668 / 18.351 ms |
+| RSS delta | +29,806,592 bytes |
+| SQLite row changes for six writes | 263 |
+
+**تفسير وحدود:** هذه أرقام تشغيلية للـCI runner فقط؛ ليست خط أساس هاتف، ولا تقارن مباشرةً مع P02.3 Profile على RMX3231، ولا يجوز تحويلها إلى ادعاء أداء للمستخدم. قيم p95 للكتابة متذبذبة بسبب بيئة runner وعدد العينات الصغير؛ تحفظ للتشخيص ولا تتحول إلى budget ثابت. خط أساس واجهة المحرر يظل P02.3، وقياس التخزين يظل هذا الاختبار المستقل.
+
+### قرار P02.4
+
+- أُعيد استخدام Benchmark قاعدة البيانات القائم بدلاً من تكرار 64 صفحة و6,144 فقرة.
+- بقيت SQLite/FTS/Repository خارج قياس Controller-to-frame في P02.3.
+- لا توجد تغييرات على Schema أو Repository أو مسار الحفظ ضمن P02.4.
+- لا تُستخدم أرقام CI لقياس سلاسة WebView أو CodeMirror على الهاتف.
+
+**النتيجة:** يمكن الانتقال إلى الحزمة التالية بعد إبقاء قياسات UI وBridge وPersistence منفصلة. لا تعني هذه الخطوة أن CodeMirror قورن بـTextField؛ المقارنة تحتاج مسار قياس CodeMirror مستقلاً على الجهاز نفسه وبـFixtures وProfile methodology المطابقة.
