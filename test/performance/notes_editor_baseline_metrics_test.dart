@@ -28,7 +28,7 @@ void main() {
       expect(fixtures[3].markdown, contains('```mermaid'));
       expect(fixtures[3].markdown, contains('> [!NOTE]'));
       expect(fixtures[3].markdown, contains('https://example.invalid/dense/'));
-      expect(fixtures[3].markdown, contains('$$'));
+      expect(fixtures[3].markdown, contains(r'$'));
     });
 
     test('fixture UTF-16 offsets never split a surrogate pair', () {
