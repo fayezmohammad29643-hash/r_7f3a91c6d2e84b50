@@ -82,14 +82,14 @@
 ### تحديث Theme دون إعادة إنشاء المحرر
 
 - أضيف `NoteEditorHost.updatePresentation` إلى العقد. يخزن WebView Host أحدث Presentation حتى قبل جاهزية الصفحة، ويرسلها مع Initialize. بعد الجاهزية يرسل تحديثاً محدوداً عبر `setPresentation`.
-- يستخدم CodeMirror `Compartment` واحداً يجمع Theme وContent Attributes الدلالية. إعادة الضبط تعيد تهيئة Extensions الخاصة بالمظهر واللغة/الاتجاه فقط؛ لا تنشئ EditorView أو EditorState جديدة، ولا تستبدل النص أو Selection أو History.
+- يستخدم CodeMirror `Compartment` واحداً يجمع Theme وContent Attributes الدلالية. إعادة الضبط ترسل Transaction تعيد تهيئة Extensions الخاصة بالمظهر واللغة/الاتجاه؛ لا تعيد إنشاء EditorView أو تستبدل محتوى المستند أو Selection أو History، وتُختبر المحافظة على حقول StateField مستقلة.
 - يبقى خط RTL/LTR التلقائي لكل سطر قائماً، بينما يتغير اتجاه fallback والـ`lang` وفق Locale/Directionality من Flutter.
 - أزيل اعتماد Spike على ارتفاع `60vh`؛ أصبحت مساحة الصفحة والمحرر تملأ الحاوية المحدودة، ويظل التمرير داخل CodeMirror. يراقب JavaScript الحاوية و`visualViewport` عبر ResizeObserver، ثم يطلب `EditorView.requestMeasure()` في Animation Frame واحد مع إزالة المراقبين عند Dispose.
 
 ### هندسة Flutter والكيبورد
 
 - يرسل `NoteMarkdownEditorScreen` تغييرات Theme/Locale/Directionality/Scale من `didChangeDependencies`، ويرسل العرض والارتفاع الفعليين من `LayoutBuilder`. التحديثات متسلسلة، وتُهمل القيم القديمة قبل وصولها للمضيف.
-- يصرح Scaffold بـ`resizeToAvoidBottomInset: true`، ويحد SafeArea مساحة المحتوى، ويُقص سطح WebView داخل `ClipRect` و`SizedBox.expand`. العنوان والملخص وToolbar تبقى عناصر Flutter خارج WebView ولا تُغطى بمساحة المحرر عند ظهور لوحة المفاتيح.
+- يصرح Scaffold بـ`resizeToAvoidBottomInset: true`، ويحد SafeArea مساحة المحتوى، ويُقص سطح WebView داخل `ClipRect` و`SizedBox.expand`. يمرر Host إعدادات لوحة المفاتيح وSafe Area من لقطة `MediaQuery` على مستوى الشاشة؛ لا يعتمد على سياق Body الذي قد يزيل Scaffold منه viewInsets بعد تطبيق resize. العنوان والملخص وToolbar تبقى عناصر Flutter خارج WebView. رأس الصفحة قابل للتمرير ويخصص مساحة محرر لا تقل عن 120 logical px عندما تسمح القيود، لتجنب overflow عند فتح IME أو تكبير النص.
 - Android Manifest يحتفظ بـ`windowSoftInputMode="adjustResize"`; ولا يضيف WebView Safe Padding ثانية، لأن Flutter يملك Safe Area. تُرسل Insets إلى طبقة العرض للقياس والتشخيص، بينما تحدد قيود Flutter الحجم المرئي الفعلي.
 - لا يبدل تغيير Theme الجلسة أو Editor ID ولا يطلب Snapshot/إعادة فتح مستند ولا يكتب إلى Repository/SQLite.
 
@@ -98,7 +98,7 @@
 - Node: التحقق من المخطط الدقيق ورفض حقول إضافية، Locale/font/CSS غير آمنة، والقيم غير المحدودة؛ واختبار إعادة تهيئة Compartment مع الحفاظ على هوية النص وموضع Selection.
 - Dart: تحويل Theme/Locale/RTL/TextScaler/Safe Area/IME إلى العقد والتحقق من حدود الحجم/DPR/Insets.
 - WebView Host: التأكد من إرسال Default Presentation عند Initialize ومن إرسال التحديثات اللاحقة دون إعادة إنشاء WebView أو إنهاء جلسة المستند.
-- Screen: تغيير Theme وLocale وحجم النص وKeyboard Insets في Widget Test، والتحقق من استمرار المحرر وToolbar وتقلص مساحة WebView.
+- Screen: تغيير Theme وLocale وحجم النص وKeyboard Insets في Widget Test، والتحقق من استمرار المحرر وToolbar وتقلص مساحة WebView، وعدم overflow عند مساحة Body قصيرة. تُختبر Locale العربية مع Material/Cupertino localization delegates، وتُقرأ أبعاد MediaQuery الفعلية دون افتراض ارتفاع Spike ثابت.
 - هذه اختبارات كود/Widget/CI؛ لا تدعي إثبات سلوك Gboard أو اختيار IME أو مقابض التحديد أو OEM-specific resize على هاتف فعلي.
 
 ### ما تبقى بعد التنفيذ البرمجي
