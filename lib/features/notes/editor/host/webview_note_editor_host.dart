@@ -1066,8 +1066,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     } catch (error) {
       final superseded =
           error is StateError &&
-              (error.message == 'snapshot_superseded' ||
-                  error.message == 'snapshot_checksum_failed');
+          (error.message == 'snapshot_superseded' ||
+              error.message == 'snapshot_checksum_failed');
       if (!superseded &&
           _currentPage(hostGeneration, pageGeneration) &&
           documentGeneration == _documentGeneration &&

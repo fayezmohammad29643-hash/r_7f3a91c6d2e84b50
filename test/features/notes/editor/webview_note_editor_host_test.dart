@@ -923,7 +923,6 @@ void main() {
       },
     );
 
-
     test('ignores an unknown snapshot request ID without consuming the pending request', () async {
       await host.initialize();
       await host.openDocument(
