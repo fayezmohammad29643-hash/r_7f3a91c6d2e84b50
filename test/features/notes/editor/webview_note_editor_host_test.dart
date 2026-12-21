@@ -932,9 +932,7 @@ void main() {
       );
       final initialized = await drivers.single.initializeDocument();
 
-      final pending = host.requestSnapshot(
-        timeout: const Duration(seconds: 1),
-      );
+      final pending = host.requestSnapshot(timeout: const Duration(seconds: 1));
       await Future<void>.delayed(Duration.zero);
       final actualRequestId = drivers.single.latestSnapshotRequestId;
 
@@ -959,7 +957,6 @@ void main() {
       expect(host.documentMirrorSnapshot!.document, 'correlated response');
       expect(host.documentMirrorSnapshot!.revision, 1);
     });
-
 
     test(
       'retries a correlated snapshot checksum error with a fresh request ID',
