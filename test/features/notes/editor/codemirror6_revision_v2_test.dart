@@ -21,12 +21,10 @@ void main() {
       test(id, () {
         final tracker = NoteEditorRevisionLedger(
           initialRevision: scenario['initialRevision'] as int,
-          batchHistoryLimit:
-              (scenario['batchHistoryLimit'] as int?) ?? 256,
+          batchHistoryLimit: (scenario['batchHistoryLimit'] as int?) ?? 256,
         );
 
-        for (final rawOperation
-            in scenario['operations'] as List<dynamic>) {
+        for (final rawOperation in scenario['operations'] as List<dynamic>) {
           final operation = rawOperation as Map<String, dynamic>;
           final batchId = operation['batchId'] as String;
           final baseRevision = operation['baseRevision'] as int;
@@ -45,10 +43,7 @@ void main() {
 
           expect(result.disposition.name, operation['expectedDisposition']);
           expect(result.reasonCode, operation['expectedReasonCode']);
-          expect(
-            tracker.currentRevision,
-            operation['expectedCurrentRevision'],
-          );
+          expect(tracker.currentRevision, operation['expectedCurrentRevision']);
         }
       });
     }
@@ -95,9 +90,8 @@ void main() {
   });
 
   test('protocol schema keeps durable storage versions out of the bridge', () {
-    final schema = File(
-      'tool/codemirror6_spike/protocol/v2/schema.json',
-    ).readAsStringSync();
+    final schema = File('tool/codemirror6_spike/protocol/v2/schema.json')
+        .readAsStringSync();
     expect(schema, isNot(contains('content_version')));
     expect(schema, isNot(contains('revision_number')));
   });

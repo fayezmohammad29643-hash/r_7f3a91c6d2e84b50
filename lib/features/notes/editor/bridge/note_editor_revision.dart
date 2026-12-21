@@ -205,15 +205,11 @@ class NoteEditorRevisionDecision {
   bool get canCommit =>
       disposition == NoteEditorRevisionDisposition.readyToCommit;
 
-  bool get wasAccepted =>
-      disposition == NoteEditorRevisionDisposition.accepted;
+  bool get wasAccepted => disposition == NoteEditorRevisionDisposition.accepted;
 }
 
 class _AcceptedBatch {
-  const _AcceptedBatch({
-    required this.baseRevision,
-    required this.revision,
-  });
+  const _AcceptedBatch({required this.baseRevision, required this.revision});
 
   final int baseRevision;
   final int revision;
