@@ -1,7 +1,7 @@
 # P01.4 — اختبار دورة حياة CodeMirror WebView
 
 **تاريخ التنفيذ البرمجي:** 20 ديسمبر 2026  
-**الحالة:** `IMPLEMENTED — CI VERIFIED / OWNER-REPORTED PROVISIONAL FIELD PASS`  
+**الحالة:** `IMPLEMENTED — CI VERIFIED / OWNER-CONFIRMED FIELD PASS (21 DECEMBER 2026)`  
 **النطاق:** شاشة Spike فقط؛ لا تغيير في محرر الإنتاج أو NotesRepository أو SQLite.  
 **الجهاز المخصص للتحقق الميداني:** realme C11 2021 / RMX3231 / Android 11.
 
@@ -107,3 +107,27 @@
 **القرار البرمجي:** أداة lifecycle smoke منفذة ومعزولة، وتتضمن session fencing وSnapshot recovery ومقاييس startup/memory/heartbeat.  
 **قرار القبول الميداني:** `PROVISIONAL PASS — OWNER ASSESSMENT`; يلزم تأكيد أعداد الدورات ونوع نتيجة Snapshot قبل بدء P03.  
 **البوابة التالية:** يسمح قرار P01.5 ببدء P02 فقط مع بقاء هذا القيد موثقاً.
+
+## 8. ملحق تأكيد المالك — 21 ديسمبر 2026
+
+أرسل المالك قراءة شاشة P01.4، وأكد أن اختبار الفتح/الإغلاق وSnapshot النهائي نجحا. القيم أدناه من لقطة الشاشة كما ظهرت:
+
+| القياس | القيمة المبلّغ عنها |
+|---|---:|
+| WebView recreation | 5 |
+| Background / Resume | 9 / 9 |
+| Resume checks | 9؛ failed 0؛ recovered 0 |
+| Resize events | 0 |
+| Maximum heartbeat gap | 1,392 ms |
+| Suspected stalls | 0 |
+| Stale messages dropped | 22 |
+| Page ready | 347 ms |
+| Editor ready | 416 ms |
+| First editor ready | 389 ms |
+| Host process RSS | 109.5 MiB |
+| WebView JS heap | 9.5 / 9.5 MiB |
+| Viewport | 320 × 667 @ 2.25 |
+
+كما أكد المالك إكمال خمس دورات فتح/إغلاق وثلاث دورات انتقال للخلفية والعودة، وأن Snapshot النهائي نجح. لم يتذكر المالك هل صنّف مربع النتيجة النهائي الحالة PASS أم RECOVERED؛ لذلك نسجل نجاح Snapshot وفق إفادته ولا نخترع التصنيف. قيمة recovered 0 في Resume checks ليست تصنيف Final Snapshot.
+
+**قرار P01.4:** OWNER-CONFIRMED FIELD PASS — ACCEPTED FOR P03 ENTRY. هذا تأكيد مالك وليس تسجيل شاشة أو تحققاً مستقلاً. وتظل قيود الجهاز والمنصة المذكورة في التقرير قائمة.

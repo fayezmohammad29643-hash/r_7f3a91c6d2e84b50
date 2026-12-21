@@ -330,7 +330,7 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 
 # P03 — WebView Host والإقلاع المحلي والأمان
 
-**بوابة الدخول:** لا يبدأ التنفيذ قبل إغلاق شرط P01.4 الموضح في تقرير P02.5. يمكن تحضير خطة التنفيذ ومراجعة الكود، لكن لا يتم إدخال Production Host أو تعديل NoteMarkdownEditorScreen/NotesRepository حتى يؤكد المالك أعداد 5/3/5 ونتيجة Snapshot النهائية، أو يعيد اختبار P01.4 على الجهاز المرجعي.
+**بوابة الدخول:** أُغلقت في 21 ديسمبر 2026 بتأكيد المالك إكمال 5 دورات فتح/إغلاق و3 دورات Background/Resume و5 عمليات WebView recreation، مع نجاح Snapshot النهائي. لقطة القياس المرسلة تسجل Recreated 5 وBackground/Resume 9/9 وResume checks 9 (failed 0, recovered 0)، و0 suspected stalls و22 stale messages dropped. تصنيف Final Snapshot التفصيلي PASS أو RECOVERED لم يعد المالك يتذكره؛ سُجل النجاح دون اختلاق التصنيف. راجع ملحق P01.4.
 
 **الأولوية:** 3  
 **نوع الحزمة:** إنشاء الغلاف التقني الذي يحتوي CodeMirror ويعزله عن بقية التطبيق.
@@ -391,6 +391,11 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 3. دعم تغيير الثيم دون إعادة تعيين نص المستند أو المؤشر.
 4. اختبار keyboard resize وsafe areas على الهاتف.
 
+### سجل التنفيذ — 21 ديسمبر 2026
+
+بدأ تنفيذ P03.1 وP03.3 وP03.4 في طبقة مستقلة تحت lib/features/notes/editor/host/: عقد NoteEditorHost، Fake Host، مضيف WebView محلي، سياسة تنقل/Bridge، ومحول Widget. أضيفت اختبارات Fake Host والأمان. بقيت P03.2 (فصل/Manifest/Hash للـBundle) وP03.5 (Theme/Layout) واختبارات Android renderer/lifecycle الفعلية مفتوحة. لا يوجد ربط بمحرر الإنتاج أو تغيير في NotesRepository/SQLite.
+
+التقرير: codemirror6-p03-host-implementation-ar.md.
 ## كيف يصبح المحرر بعد P03؟
 
 يبقى TextField هو مسار الكتابة الرئيسي. لكن التطبيق أصبح قادراً على استضافة صفحة CodeMirror محلية داخل WebView، ويوجد Fake Host للاختبارات. لا يُعرض للمستخدم بعد مسار تجريبي أو شاشة Spike منفصلة.
