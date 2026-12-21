@@ -725,6 +725,11 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.20.3"
+  integration_test:
+    dependency: "direct dev"
+    description: flutter
+    source: sdk
+    version: "0.0.0"
   is_ios_simulator:
     dependency: transitive
     description:

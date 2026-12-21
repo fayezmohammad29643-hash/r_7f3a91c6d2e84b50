@@ -245,6 +245,19 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 6. تكرار القياس بما يكفي لتقليل أثر القياس العابر، وتسجيل نوع الجهاز ووضع الطاقة.
 7. عدم الادعاء أن عدد Widgets وحده يثبت تحسن تجربة الكتابة؛ يستخدم فقط إذا كانت أداة القياس موثوقة.
 
+### نتيجة تنفيذ P02.3 — 21 ديسمبر 2026
+
+**الحالة: INSTRUMENTATION READY — PHYSICAL DEVICE RUN PENDING.**
+
+- أضيفت Fixtures ثابتة صغيرة ومتوسطة وكبيرة وكثيفة مع SHA-256 وأحجام UTF-8/UTF-16.
+- أضيفت أداة Profile-mode تفتح NoteMarkdownEditorScreen الحالي على SQLite فعلي، وتنتظر ظهور TextField وEditableText وإطار الجاهزية.
+- تعريف العينة: 3 warm-ups ثم 20 فتحاً مقاساً لكل Fixture، و20 تغيير متحكم عند بداية/وسط/نهاية كل Fixture.
+- تسجل FrameTiming Build/Raster وRSS للعملية، وتفصل زمن UI عن الكتابة الدائمة في Repository؛ لا تغير مسار المحرر أو Schema.
+- أضيف مشغل Android يتحقق من realme RMX3231 / Android 11 افتراضياً، ويسجل IME ونسخته وحالة الطاقة والعرض والحرارة، ويبني Android Gradle scaffold داخل Git worktree مؤقت.
+- لا توجد أرقام p50/p95 أو ذاكرة معتمدة بعد؛ لا يتوفر اتصال بالهاتف الفعلي من بيئة تنفيذ المستودع. يجب تشغيل الأداة 3 مرات على الجهاز المرجعي قبل إغلاق P02.3.
+- الأداة تقيس controller-to-next-frame ولا تدعي أنها تقيس physical keystroke/IME latency؛ كما لا تسجل Widgets/Render Objects لعدم توفر عداد موثوق منخفض الكلفة.
+
+التقرير التفصيلي: docs/architecture/codemirror6-p02-3-textfield-performance-baseline-ar.md.
 ### P02.4 — استخدام Benchmark قاعدة البيانات الموجود
 
 1. الاحتفاظ باختبار notes_performance_benchmark_test.dart بوصفه قياساً لطبقة البيانات.

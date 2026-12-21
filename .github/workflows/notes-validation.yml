@@ -9,6 +9,11 @@ on:
       - 'lib/features/notes/**'
       - 'test/core/database/**'
       - 'test/features/notes/**'
+      - 'integration_test/**'
+      - 'test_driver/**'
+      - 'test/performance/**'
+      - 'tool/notes_editor_benchmark/**'
+      - 'docs/architecture/codemirror6-p02-3-*.md'
       - 'docs/notes-*.md'
       - 'docs/phase-7-qa-matrix.md'
       - 'pubspec.yaml'
@@ -70,6 +75,17 @@ jobs:
             lib/features/notes/screens/note_category_screen.dart \
             lib/features/notes/screens/note_markdown_editor_screen.dart \
             test/features/notes/note_transfer_service_test.dart
+
+      - name: Verify P02.3 baseline harness formatting and script syntax
+        run: |
+          set -euo pipefail
+          dart format --output=none --set-exit-if-changed \
+            integration_test/notes_textfield_baseline_test.dart \
+            test/performance/notes_editor_baseline_fixtures.dart \
+            test/performance/notes_editor_baseline_metrics.dart \
+            test/performance/notes_editor_baseline_metrics_test.dart \
+            test_driver/integration_test.dart
+          bash -n tool/notes_editor_benchmark/run_android_baseline.sh
 
       - name: Analyze the complete Flutter application
         run: flutter analyze --no-pub
