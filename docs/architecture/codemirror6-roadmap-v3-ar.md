@@ -377,7 +377,8 @@ Cache والمهام غير المتزامنة:
 - عدم إرسال Commands قبل editorReady.
 - منع تطبيق Events بعد Dispose أو من Page/Editor Generation أقدم.
 - فصل دورة حياة صفحة WebView عن دورة المستند؛ فتح مستند جديد لا ينشئ EditorView ثانية.
-- إعادة بناء الصفحة عند فشل main-frame أو فشل فحص الصحة بعد Resume، مع استعادة آخر Mirror مقبولة.
+- إعادة بناء الصفحة عند فشل main-frame أو فشل فحص الصحة بعد Resume، مع استعادة آخر Mirror مقبولة وتدوير Editor ID.
+- يسمح Retry اليدوي بعد نفاد المحاولة التلقائية بإعادة إنشاء Controller وإرسال `_body.text` الحالي دون الرجوع إلى نسخة SQLite قديمة.
 - إغلاق المستند يمسح النص الحي، وDispose يحرر EditorView والموارد.
 - يتطلب Android renderer termination الفوري Callback أصلياً onRenderProcessGone؛ لا يستعاض عنه بأخطاء الموارد العامة.
 

@@ -37,7 +37,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       _snapshotCounter = 0,
       _recoveryAttempts = 0,
       _revision = 0;
-  String? _documentId, _sessionId, _editorId, _lastPageFailureCode;
+  String? _documentId, _sessionId, _editorId;
   String _markdown = '';
 
   @override
@@ -55,6 +55,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   @override
   Future<void> initialize() {
     _check();
+    if (_recovering) return _initialization ?? Future<void>.value();
     final pendingInitialization = _initialization;
     if (pendingInitialization != null) return pendingInitialization;
 
@@ -64,6 +65,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   Future<void> _initialize() async {
+    _recoveryAttempts = 0;
     final generation = _generation;
     try {
       await NoteEditorAssetManifest.verify(rootBundle);
@@ -86,6 +88,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Future<void> _createDriverAndLoad(int hostGeneration) async {
     if (!_current(hostGeneration)) return;
     final pageGeneration = ++_pageGeneration;
+    if (pageGeneration > 1 && _documentId != null && _sessionId != null) {
+      // A replacement JavaScript realm gets a fresh editor identity even when
+      // it restores the same document and accepted revision.
+      _documentGeneration++;
+      _editorId = 'observant-$_sessionId-$_documentGeneration';
+    }
     _pageReady = false;
     _ready = false;
     _driver = null;
@@ -146,7 +154,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _pageReady = false;
     _ready = false;
     _recovering = false;
-    _lastPageFailureCode = errorCode;
     _retirePending('editor_page_unavailable');
     _emit(
       NoteEditorHostEventType.error,
@@ -195,15 +202,13 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _editorId = 'observant-$sessionId-$_documentGeneration';
     _markdown = markdown;
     _revision = 0;
-    if (_pageReady || _lastPageFailureCode == null) {
+    if (_pageReady || !_recovering) {
       _recoveryAttempts = 0;
     }
     _retirePending('editor_session_replaced');
 
     if (_pageReady) {
       await _sendInitialize(_generation, _pageGeneration);
-    } else if (!_recovering && _lastPageFailureCode != null) {
-      _emit(NoteEditorHostEventType.error, errorCode: _lastPageFailureCode);
     }
   }
 
@@ -283,7 +288,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           }
           _ready = true;
           _recovering = false;
-          _lastPageFailureCode = null;
           _recoveryAttempts = 0;
           _emit(NoteEditorHostEventType.ready, revision: _revision);
           break;

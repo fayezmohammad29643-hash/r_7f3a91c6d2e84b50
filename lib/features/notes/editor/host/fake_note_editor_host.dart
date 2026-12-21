@@ -17,6 +17,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
   int snapshotRequests = 0, replaceDocumentRequests = 0, resumeChecks = 0;
   final commands = <NoteEditorCommand>[];
 
+  String get currentMarkdown => _markdown;
+
   @override
   bool get isReady => _ready && !_disposed;
 
@@ -65,6 +67,11 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _ready = true;
     _emit(NoteEditorHostEventType.ready, revision: _revision);
     emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: false);
+  }
+
+  void simulatePageFailure(String errorCode) {
+    _ready = false;
+    _emit(NoteEditorHostEventType.error, errorCode: errorCode);
   }
 
   void emitDocumentChange(String markdown) {
@@ -199,6 +206,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
   void _emit(
     NoteEditorHostEventType t, {
     int? revision,
+    String? errorCode,
     Map<String, Object?>? payload,
     List<NoteEditorDocumentChange>? changes,
   }) => _events.add(
@@ -207,6 +215,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
       documentId: _documentId,
       sessionId: _sessionId,
       revision: revision,
+      errorCode: errorCode,
       payload: payload,
       changes: changes,
     ),

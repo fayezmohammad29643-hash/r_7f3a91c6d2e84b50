@@ -144,6 +144,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   String _savedTitle = '';
   String _savedSummary = '';
   bool _ready = false;
+  bool _documentDataLoaded = false;
   bool _loading = true;
   bool _preview = false;
   bool _saving = false;
@@ -229,6 +230,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
       }
       _lastBodyValue = _body.value;
+      _documentDataLoaded = true;
       _markdownUndoStack.clear();
       _markdownRedoStack.clear();
       _title.text = _savedTitle;
@@ -257,6 +259,30 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           });
         }
       }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = error.toString();
+      });
+    }
+  }
+
+  Future<void> _retryLoad() async {
+    final editorHost = widget.editorHost;
+    if (editorHost == null || !_documentDataLoaded) {
+      await _load();
+      return;
+    }
+
+    try {
+      await editorHost.initialize();
+      if (!mounted) return;
+      await editorHost.openDocument(
+        documentId: _hostDocumentId,
+        sessionId: _hostSessionId,
+        markdown: _body.text,
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -1841,7 +1867,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                             _loading = true;
                             _loadError = null;
                           });
-                          _load();
+                          _retryLoad();
                         },
                         child: const Text('Retry'),
                       ),

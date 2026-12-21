@@ -133,6 +133,41 @@ void main() {
     );
 
     testWidgets(
+      'host retry restores the latest in-memory Markdown, not the older database copy',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-host-retry-page',
+          categoryId: category.id,
+          title: 'Retry recovery',
+          contentMd: 'Persisted version',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final host = FakeNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+
+        const latestMarkdown = 'Latest accepted but not yet persisted';
+        host.emitDocumentChange(latestMarkdown);
+        host.simulatePageFailure('main_frame_failed');
+        await tester.pump();
+
+        expect(find.text('Retry'), findsOneWidget);
+        expect(repository.page!.contentMd, 'Persisted version');
+
+        await tester.tap(find.text('Retry'));
+        await tester.pump();
+
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        expect(host.currentMarkdown, latestMarkdown);
+        expect(repository.page!.contentMd, 'Persisted version');
+      },
+    );
+
+    testWidgets(
       'checks the injected host when the app resumes',
       (tester) async {
         final host = FakeNoteEditorHost();

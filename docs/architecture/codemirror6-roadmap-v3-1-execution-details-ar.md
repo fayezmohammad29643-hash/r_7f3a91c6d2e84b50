@@ -368,19 +368,19 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 
 1. تعريف متى تنشأ WebView ومتى يعاد استخدامها ومتى يتم Dispose.
 2. منع Commands قبل editorReady.
-3. تجاهل وإسقاط أي Event يرد من session غير الجلسة الحالية.
-4. معالجة فشل تحميل الصفحة أو انتهاء عملية WebView.
+3. تجاهل وإسقاط أي Event يرد من session أو Page Generation غير الحالية؛ تدوير Editor ID عند إعادة إنشاء صفحة WebView.
+4. معالجة فشل تحميل الصفحة أو انتهاء عملية WebView. واجهة webview_flutter المقفلة لا تكشف onRenderProcessGone؛ لذلك لا نعتبر هذه النقطة مكتملة قبل ربط callback Android الأصلي والتحقق على جهاز.
 5. منع إنشاء EditorView ثانية لنفس الجلسة عند إعادة بناء Widget في Flutter.
 6. فصل إعادة تحميل الصفحة المحلية عن فتح مستند آخر.
 
 ### سجل التنفيذ — P03.3 Lifecycle Ownership
 
-أظهر الفحص الأولي أن المضيف لا يميز Generation الصفحة عن Generation المستند، ويعالج الأخطاء دون فلترة main-frame، ولا يملك health check عند العودة للتطبيق، كما أن إغلاق المستند لا يمسح EditorView في JavaScript. لذلك أضيف Driver قابل للحقن واختبارات مباشرة لـWebView Host، مع أجيال منفصلة للمضيف والصفحة والمستند، وإعادة إنشاء محدودة بعد فشل التحميل، واستعادة النص من آخر Mirror قبلت في Dart، وعمليات JS صريحة لـclose/health/dispose، وحارس Singleton للـEditorView.
+أظهر الفحص الأولي أن المضيف لا يميز Generation الصفحة عن Generation المستند، ويعالج الأخطاء دون فلترة main-frame، ولا يملك health check عند العودة للتطبيق، كما أن إغلاق المستند لا يمسح EditorView في JavaScript. لذلك أضيف Driver قابل للحقن واختبارات مباشرة لـWebView Host، مع أجيال منفصلة للمضيف والصفحة والمستند، وتدوير Editor ID مع كل Page Recreation، وإعادة إنشاء تلقائية محدودة مع Retry يدوي، واستعادة النص من آخر Mirror قبلت في Dart، وعمليات JS صريحة لـclose/health/dispose، وحارس Singleton للـEditorView. مسار Retry في الشاشة يعيد إرسال نص `_body.text` الحالي دون إعادة تحميل قاعدة البيانات.
 
 أضيفت الاختبارات:
 - WebView Host: readiness، idempotent initialize، تبديل الجلسات، رفض الرسائل القديمة وبعد Dispose، main-frame failure/recovery، pending Snapshot retirement، Resume health check، close/dispose، وbounded retry.
 - Node: منع إنشاء Runtime ثانية في صفحة واحدة واستبدال النسخة غير المتوافقة بعد تنظيفها.
-- Screen: توجيه resumed إلى handleAppResume.
+- Screen: توجيه resumed إلى handleAppResume، واختبار Retry بعد فشل Host مع وجود تغييرات غير محفوظة في SQLite، للتأكد من استعادة نص الذاكرة لا النسخة القديمة.
 
 قيد المنصة الموثق: API webview_flutter_android المقفل لا يعرّض Callback Android الأصلي onRenderProcessGone إلى Dart. إعادة التحميل وفحص الصحة لا يغطيان القتل الفوري للـRenderer؛ يتطلب هذا الجزء ربطاً Android أصلياً واختبار جهاز فعلي. لا تسجل هذه الوحدة بوصفها مكتملة قبل إغلاق هذا القيد والتحقق من استرداد النص المحفوظ.
 
