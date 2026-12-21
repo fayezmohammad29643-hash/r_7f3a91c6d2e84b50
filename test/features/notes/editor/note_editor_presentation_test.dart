@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:observant/features/notes/editor/host/note_editor_presentation.dart';
 
 void main() {
@@ -12,6 +13,11 @@ void main() {
         MaterialApp(
           locale: const Locale('ar'),
           supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
           theme: ThemeData.dark(),
           home: MediaQuery(
             data: const MediaQueryData(
@@ -106,11 +112,7 @@ class _PresentationCapture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    latest = NoteEditorPresentation.fromContext(
-      context,
-      viewportWidth: 380,
-      viewportHeight: 300,
-    );
+    latest = NoteEditorPresentation.fromContext(context);
     return const SizedBox.shrink();
   }
 }

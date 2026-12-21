@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:observant/features/notes/data/note_file_store.dart';
 import 'package:observant/features/notes/editor/host/note_editor_host.dart';
@@ -248,6 +249,11 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             supportedLocales: const [Locale('en'), Locale('ar')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             builder: (context, child) => StatefulBuilder(
               builder: (context, setState) {
                 updateShell = setState;
@@ -262,6 +268,11 @@ void main() {
                     child: Localizations.override(
                       context: context,
                       locale: locale,
+                      delegates: const [
+                        GlobalMaterialLocalizations.delegate,
+                        GlobalWidgetsLocalizations.delegate,
+                        GlobalCupertinoLocalizations.delegate,
+                      ],
                       child: Directionality(
                         textDirection: locale.languageCode == 'ar'
                             ? TextDirection.rtl
