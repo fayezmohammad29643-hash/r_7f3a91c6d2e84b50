@@ -56,9 +56,11 @@ void main() {
           ),
         ),
       );
-      final editorFinder = find.byKey(
-        const ValueKey<String>('note-markdown-content-field'),
-      );
+      final editorFinder = editorHost == null
+          ? find.byKey(
+              const ValueKey<String>('note-markdown-content-field'),
+            )
+          : find.byKey(const ValueKey<String>('fake-note-editor-surface'));
       for (var attempt = 0; attempt < 8; attempt++) {
         await tester.pump();
         if (editorFinder.evaluate().isNotEmpty) return;
