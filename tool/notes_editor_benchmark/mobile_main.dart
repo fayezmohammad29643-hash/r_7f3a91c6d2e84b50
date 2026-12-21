@@ -725,6 +725,10 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
                   ),
                   SizedBox(height: 6),
                   Text('realme C11 2021 — RMX3231 — Android 11'),
+                  Text(
+                    'تحقق يدوياً من الطراز وإصدار Android ولوحة المفاتيح؛ '
+                    'هذه قيم مسبقة من P01 وليست قراءة تلقائية للجهاز.',
+                  ),
                   Text('نفّذ ثلاث تشغيلات منفصلة على الهاتف نفسه.'),
                   Text('أغلق التطبيق تماماً بين كل تشغيل والذي يليه.'),
                 ],

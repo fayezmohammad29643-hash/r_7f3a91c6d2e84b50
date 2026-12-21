@@ -3,7 +3,7 @@
 This tool measures the existing `NoteMarkdownEditorScreen` TextField on a
 physical Android device in Flutter **profile** mode. It is the comparison
 harness for the same fixed Markdown inputs when CodeMirror is introduced.
-It does not change the production editor or notes persistence.
+It does not change normal production editing behavior or notes persistence. The screen exposes an optional readiness callback used only by the benchmark runner.
 
 The runner expects the same pinned toolchain used by Notes CI: Flutter 3.47.5
 stable, Dart 3.13.4, Node.js 22, npm, JDK 17, Android SDK command-line tools,
@@ -19,7 +19,7 @@ asset resolution. It installs/validates Android 36 platform, Build Tools
   has completed rasterization. The measurement includes the real NotesSchema /
   SQLite page lookup and NotesRepository initialization.
 - Warm open p50/p95: 20 measured reopens per fixture after 3 warm-ups. A
-  separate first-open sample is recorded as `cold_open_ms`.
+  separate first screen-open sample is recorded as `first_open_ms`; it is not a cold application-launch measurement.
 - Edit response: 20 controller-change-to-raster samples at the start, middle,
   and end of each fixture. This exercises the real TextField,
   TextEditingController listener, screen rebuild, layout, and raster path.
@@ -58,7 +58,22 @@ awake, and without unrelated foreground workloads. Do not change global
 animation, accessibility, font-scale, or battery settings merely for the test;
 record the state instead.
 
-## Run on the physical Android device
+## Run directly from the phone (no computer)
+
+Use this path for the P01 reference phone; no Flutter SDK, USB debugging, ADB, terminal, or computer is required:
+
+1. Open PR #13 in the GitHub mobile app or a phone browser, open its latest **Build Observant APK** Actions run, and download the `Observant-TextField-Baseline-Profile` artifact. The artifact is a ZIP and is retained for seven days.
+2. Extract the ZIP with the phone's Files app. Install `Observant-TextField-Baseline-Profile.apk`. Android may ask you to allow installs from the browser or Files app; grant that permission only to the app you used to download/open the APK, then turn it off again after installation.
+3. Launch **Observant P02.3 Baseline**. It is a separate app package (`com.example.observant.baseline`), so it can sit beside Observant and does not replace the production app. It creates its own temporary SQLite database and never opens the production Notes database.
+4. Before starting, verify the prefilled device fields against the phone itself: RMX3231, Android 11, and the active keyboard. These fields are prefilled from P01 but are not automatically read from Android. The reference keyboard recorded in P01 is Microsoft Keyboard; keep that same IME for comparable conditions. Do not start on a different model or Android release.
+5. Keep the benchmark app in the foreground and do not use other apps while a run is in progress. Start run 1. When it finishes, use **Close app**, reopen the benchmark app from its icon, and start run 2. Repeat for run 3. Do not clear the benchmark app's storage or uninstall it between runs.
+6. After run 3, choose **Share JSONL results** and share the file into this ChatGPT conversation (or save it and attach it here). The app keeps the three records in its private app storage until you share or remove the app.
+
+The mobile runner uses the same four fixed Markdown fixtures, 3 warm-ups and 20 measured opens per fixture, plus 60 automated controller-to-frame edit probes per fixture. It records Flutter FrameTiming and app-process RSS. The controller probes are **not** physical keyboard/IME keypress latency, and RSS is not Android PSS. The model, Android release and keyboard fields are user-reviewed labels, not hardware auto-detection.
+
+Do not use the benchmark APK as the production app. The separate package is disposable and contains only the P02.3 measurement interface.
+
+## Run from a computer (developer path)
 
 Connect the phone with USB debugging enabled and verify its ID with
 `adb devices -l`. From the repository root:

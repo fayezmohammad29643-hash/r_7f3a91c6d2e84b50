@@ -255,16 +255,17 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 
 **الحالة: INSTRUMENTATION READY — PHYSICAL DEVICE RUN PENDING.**
 
-- أضيفت Fixtures ثابتة صغيرة ومتوسطة وكبيرة وكثيفة مع SHA-256 وأحجام UTF-8/UTF-16.
-- أضيفت أداة Profile-mode تفتح NoteMarkdownEditorScreen الحالي على SQLite فعلي، وتنتظر ظهور TextField وEditableText وإطار الجاهزية.
-- تعريف العينة: 3 warm-ups ثم 20 فتحاً مقاساً لكل Fixture، و20 تغيير متحكم عند بداية/وسط/نهاية كل Fixture.
-- تسجل FrameTiming Build/Raster وRSS للعملية، وتفصل زمن UI عن الكتابة الدائمة في Repository؛ لا تغير مسار المحرر أو Schema.
-- يبني المشغل حزمة CodeMirror المحلية باستخدام `npm ci` داخل Git worktree مؤقت، ثم ينشئ Android scaffold مؤقتاً ويطابق minSdk 21 / compileSdk 36 / targetSdk 34.
-- يسجل المشغل IME ونسخته وحالة الطاقة والعرض والحرارة؛ ويتحقق افتراضياً من realme RMX3231 / Android 11.
-- لا توجد أرقام p50/p95 أو ذاكرة معتمدة بعد. يجب تشغيل الأداة 3 مرات على الجهاز المرجعي قبل إغلاق P02.3.
-- الأداة تقيس controller-to-next-frame ولا تدعي أنها تقيس physical keystroke/IME latency؛ كما لا تسجل Widgets/Render Objects لعدم توفر عداد موثوق منخفض الكلفة.
+- أضيفت Fixtures ثابتة صغيرة ومتوسطة وكبيرة وكثيفة مع SHA-256 وأحجام UTF-8/UTF-16، وأدوات p50/p95 واختبارات المقاييس.
+- أضيف اختبار تكاملي Profile يقيس `NoteMarkdownEditorScreen` الحالي على قاعدة SQLite مؤقتة، وينتظر ظهور TextField وEditableText وإطار الجاهزية.
+- أضيف مسار تشغيل مستقل على الهاتف `tool/notes_editor_benchmark/mobile_main.dart`، ويصدر CI له APK Profile كـArtifact `Observant-TextField-Baseline-Profile`. لا يحتاج هذا المسار إلى كمبيوتر أو ADB؛ التطبيق بمعرّف `com.example.observant.baseline` منفصل عن Observant وقاعدة بياناته.
+- أضيفت إلى الشاشة نقطة readiness callback اختيارية؛ تبقى غير مفعلة في مسارات التطبيق المعتادة، ولا تغيّر سلوك الكتابة أو الحفظ.
+- يشغّل APK الهاتف أربع Fixtures، وثلاث مرات Warm-up، و20 فتحاً مقاساً، و60 تغييراً آلياً للمتحكم لكل Fixture. يسجل `FrameTiming` وRSS للعملية ويحفظ ثلاث تشغيلات في JSONL قابل للمشاركة من Android.
+- اجتاز CI في SHA `69ff9fc4834c184f8f5ef2ae735069b9b853aa87` تحليل التطبيق والاختبارات وعمليات بناء APK Release وProfile ورفع الـArtifacts. هذه بوابات build/test وليست قياسات أداء على جهاز حقيقي.
+- يظل نطاق الجهاز المرجعي realme C11 2021 / RMX3231 / Android 11 ولوحة Microsoft Keyboard. حقول الطراز وAndroid وIME في APK الهاتف مُسبقة من P01 ويجب مراجعتها يدوياً؛ لا يكتشف التطبيق هذه الخصائص تلقائياً. كما لا يلتقط مسار الهاتف font scale أو درجة الحرارة/البطارية أو IME version تلقائياً، بخلاف مسار ADB للمطورين.
+- لا يقيس Controller-to-frame زمن ضغطات IME الفعلية، ولا يمثل Process RSS ذاكرة Android PSS. لا توجد أرقام p50/p95 أو FrameTiming/RSS معتمدة حتى وصول ثلاث سجلات JSONL من الجهاز نفسه.
 
-التقرير التفصيلي: docs/architecture/codemirror6-p02-3-textfield-performance-baseline-ar.md.
+التقرير التفصيلي: `docs/architecture/codemirror6-p02-3-textfield-performance-baseline-ar.md`.
+
 ### P02.4 — استخدام Benchmark قاعدة البيانات الموجود
 
 1. الاحتفاظ باختبار notes_performance_benchmark_test.dart بوصفه قياساً لطبقة البيانات.

@@ -49,7 +49,21 @@
 
 ينشئ المشغل Android scaffold داخل Git worktree مؤقت عند SHA الجاري؛ يطابق minSdk 21 وcompileSdk 36 وtargetSdk 34 وإصدارات Android Gradle Plugin/Kotlin/Gradle المستخدمة في CI. تزال مساحة العمل المؤقتة ولا تعدل checkout المطور.
 
-## التشغيل
+## التشغيل من الهاتف مباشرةً دون كمبيوتر
+
+أضيفت نقطة تشغيل مستقلة `tool/notes_editor_benchmark/mobile_main.dart`، ويُبنى لها APK بوضع Flutter Profile داخل GitHub Actions كـArtifact باسم `Observant-TextField-Baseline-Profile`. لا يحتاج هذا المسار إلى كمبيوتر أو USB debugging أو ADB أو Flutter SDK محلياً.
+
+1. افتح PR #13 من متصفح الهاتف أو تطبيق GitHub، ثم افتح آخر تشغيل **Build Observant APK** ونزّل Artifact `Observant-TextField-Baseline-Profile` (ZIP؛ مدة الاحتفاظ سبعة أيام). فك الضغط وثبّت ملف APK على الهاتف.
+2. اسم التطبيق **Observant P02.3 Baseline** ومعرّفه `com.example.observant.baseline`؛ فهو تطبيق منفصل لا يستبدل Observant ولا يفتح قاعدة ملاحظات الإنتاج. ينشئ قاعدة SQLite مؤقتة خاصة به ويستخدم بيانات Fixtures الثابتة فقط.
+3. تحقّق من الحقول المسبقة قبل التشغيل: RMX3231 وAndroid 11 ولوحة المفاتيح النشطة. قيم الطراز والإصدار ولوحة المفاتيح مُسبقة من سجل P01 لكنها ليست قراءة تلقائية لخصائص Android؛ لوحة المفاتيح المرجعية المسجلة هي Microsoft Keyboard.
+4. شغّل القياس والهاتف في المقدمة دون الانتقال لتطبيق آخر. بعد التشغيل الأول اختر إغلاق التطبيق ثم افتحه من أيقونته وابدأ الثاني، ثم كرر للثالث. لا تمسح بيانات تطبيق القياس ولا تحذفه بين التشغيلات.
+5. بعد التشغيل الثالث استخدم زر مشاركة JSONL وأرسل الملف إلى هذه المحادثة. يحتفظ التطبيق بسجلات التشغيلات الثلاث في مساحة التطبيق الخاصة حتى المشاركة.
+
+يستخدم هذا المسار Profile على الجهاز نفسه، وأربع Fixtures، وثلاث مرات Warm-up، و20 عملية فتح مقاسة، و60 تغييراً آلياً للمتحكم لكل Fixture. يسجل `FrameTiming` وRSS لعملية التطبيق. بيانات الطراز وAndroid وIME يراجعها المستخدم يدوياً وليست اكتشافاً آلياً. ولا يسجل هذا المسار font scale أو حرارة/بطارية الجهاز أو IME version تلقائياً؛ يبقى مسار ADB للمطورين متاحاً لجمع هذه التشخيصات الإضافية.
+
+**حدود القياس:** تغييرات `TextEditingController` لا تقيس ضغطات لوحة المفاتيح أو زمن IME الفعلي، و`ProcessInfo.currentRss` ليس Android PSS. يبقى فحص الكتابة العربية اليدوية وComposition/Autocorrect منفصلاً. يظل APK أداة قياس فقط ولا يستخدم كنسخة إنتاجية.
+
+## التشغيل من الكمبيوتر (مسار المطور)
 
 على checkout نظيف، بعد تفعيل USB debugging والتحقق من الهاتف عبر adb devices -l:
 
@@ -73,4 +87,6 @@ DEVICE_ID='<adb-device-id>' tool/notes_editor_benchmark/run_android_baseline.sh
 - integration_test/notes_textfield_baseline_test.dart وtest_driver/integration_test.dart: قياس Profile الفعلي.
 - tool/notes_editor_benchmark/: المشغل وتعليماته.
 
-**لم تُسجل أرقام فعلية بعد.** تظل قيم p50/p95 وFrameTiming/RSS في حالة PENDING إلى أن تُشغل الأداة على RMX3231 ثلاث مرات وتُضاف النتائج الخام وبيانات الجهاز إلى سجل baseline. الحالة الحالية جزئية ومقصودة: الأداة جاهزة، لكن بوابة القياس الميداني لم تُغلق.
+نجح CI في بناء APK Profile ورفع Artifact مستقل، لكن ذلك يثبت قابلية البناء والرفع فقط ولا يثبت التشغيل على هاتف فعلي.
+
+**لم تُسجل أرقام أداء فعلية بعد.** تظل قيم p50/p95 وFrameTiming/RSS في حالة PENDING إلى أن تُشغل الأداة على RMX3231 ثلاث مرات وتُضاف النتائج الخام وبيانات الجهاز إلى سجل baseline. الحالة الحالية جزئية ومقصودة: الأداة جاهزة، لكن بوابة القياس الميداني لم تُغلق.
