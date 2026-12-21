@@ -1125,7 +1125,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (driver != null) await driver.dispose();
     await _events.close();
   }
-
 }
 
 class _PendingNoteEditorSnapshot {

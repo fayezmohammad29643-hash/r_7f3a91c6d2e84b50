@@ -183,10 +183,7 @@ class NoteEditorDocumentMirror {
         maxDocumentBytes: maxDocumentBytes,
       );
     } on NoteEditorChangeException catch (error) {
-      return _result(
-        NoteEditorDocumentMirrorDisposition.rejected,
-        error.code,
-      );
+      return _result(NoteEditorDocumentMirrorDisposition.rejected, error.code);
     }
 
     if (expectedSha256 != null &&

@@ -397,7 +397,6 @@ void main() {
       await subscription.cancel();
     });
 
-
     test(
       'keeps accepted mirror atomic and requests a snapshot on a revision gap',
       () async {
