@@ -137,7 +137,7 @@ void main() {
     const base = 'Cafe\u0301 وسَلام';
     final result = NoteEditorChangeSet.apply(
       baseDocument: base,
-      changes: const [NoteEditorChange(from: 4, to: 4, insert: 'ُ')],
+      changes: const [NoteEditorChange(from: 5, to: 5, insert: 'ُ')],
     );
     expect(result.document, 'Cafe\u0301ُ وسَلام');
   });
