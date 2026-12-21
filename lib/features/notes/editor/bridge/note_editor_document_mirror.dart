@@ -247,13 +247,6 @@ class NoteEditorDocumentMirror {
       value.length <= 256 &&
       !value.codeUnits.any((unit) => unit <= 0x1f || unit == 0x7f);
 }
-).hasMatch(checksum) ||
-        checksum != snapshotDocument.sha256) {
-      return _result(
-        NoteEditorDocumentMirrorDisposition.rejected,
-        'snapshot_checksum_mismatch',
-      );
-    }
 
     _revisionLedger.restoreRevision(revision);
     _document = snapshotDocument;

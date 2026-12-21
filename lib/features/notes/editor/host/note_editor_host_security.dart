@@ -77,12 +77,8 @@ class NoteEditorHostSecurity {
   static bool isSafeSnapshotRequestId(Object? value) =>
       value is String &&
       value.length <= maxSnapshotRequestIdLength &&
-      RegExp(r'^host-snapshot-[1-9][0-9]*
-}
-).hasMatch(value);
+      RegExp(r'^host-snapshot-[1-9][0-9]*$').hasMatch(value);
 
   static bool isSafeSnapshotChecksum(Object? value) =>
-      value is String && RegExp(r'^[a-f0-9]{64}
-}
-).hasMatch(value);
+      value is String && RegExp(r'^[a-f0-9]{64}$').hasMatch(value);
 }
