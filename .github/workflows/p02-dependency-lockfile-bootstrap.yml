@@ -1,0 +1,69 @@
+name: P02 dependency lockfile bootstrap (temporary)
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/p02-dependency-lockfile-bootstrap.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p02-lockfile-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate-lockfiles:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Generate npm lockfile using current package manifest
+        working-directory: tool/codemirror6_spike
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+
+      - name: Resolve Flutter dependencies and print SDK versions
+        run: |
+          set -euo pipefail
+          flutter --version
+          dart --version
+          flutter pub get
+          test -s pubspec.lock
+
+      - name: Export generated lockfiles as compressed log chunks
+        run: |
+          python3 - <<'PY'
+          import base64
+          import gzip
+          from pathlib import Path
+
+          paths = [
+              Path("pubspec.lock"),
+              Path("tool/codemirror6_spike/package-lock.json"),
+          ]
+          for path in paths:
+              data = path.read_bytes()
+              encoded = base64.b64encode(
+                  gzip.compress(data, compresslevel=9, mtime=0)
+              ).decode("ascii")
+              chunks = [encoded[i:i + 3000] for i in range(0, len(encoded), 3000)]
+              print(f"LOCKFILE_BEGIN:{path}:{len(data)}:{len(chunks)}")
+              for index, chunk in enumerate(chunks):
+                  print(f"LOCKFILE_CHUNK:{path}:{index}:{chunk}")
+              print(f"LOCKFILE_END:{path}")
+          PY
