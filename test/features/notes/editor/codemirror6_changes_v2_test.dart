@@ -19,16 +19,14 @@ void main() {
       final scenario = rawScenario as Map<String, dynamic>;
       final id = scenario['id'] as String;
       test(id, () {
-        final changes = (scenario['changes'] as List<dynamic>)
-            .map((rawChange) {
-              final change = rawChange as Map<String, dynamic>;
-              return NoteEditorChange(
-                from: change['from'] as int,
-                to: change['to'] as int,
-                insert: change['insert'] as String,
-              );
-            })
-            .toList();
+        final changes = (scenario['changes'] as List<dynamic>).map((rawChange) {
+          final change = rawChange as Map<String, dynamic>;
+          return NoteEditorChange(
+            from: change['from'] as int,
+            to: change['to'] as int,
+            insert: change['insert'] as String,
+          );
+        }).toList();
         final baseDocument = scenario['baseDocument'] as String;
         final maxDocumentBytes =
             (scenario['maxDocumentBytes'] as int?) ??
@@ -139,9 +137,7 @@ void main() {
     const base = 'Cafe\u0301 وسَلام';
     final result = NoteEditorChangeSet.apply(
       baseDocument: base,
-      changes: const [
-        NoteEditorChange(from: 4, to: 4, insert: 'ُ'),
-      ],
+      changes: const [NoteEditorChange(from: 4, to: 4, insert: 'ُ')],
     );
     expect(result.document, 'Cafe\u0301ُ وسَلام');
   });

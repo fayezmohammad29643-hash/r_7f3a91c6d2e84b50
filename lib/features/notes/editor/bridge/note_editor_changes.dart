@@ -114,9 +114,7 @@ class NoteEditorChangeSet {
       }
       if (!_isWellFormedUtf16(change.insert)) _fail('malformed_utf16');
 
-      final removedBytes = utf8
-          .encode(baseDocument.substring(from, to))
-          .length;
+      final removedBytes = utf8.encode(baseDocument.substring(from, to)).length;
       final insertedBytes = utf8.encode(change.insert).length;
       deletedByteLength += removedBytes;
       insertedByteLength += insertedBytes;
@@ -131,8 +129,7 @@ class NoteEditorChangeSet {
     if (resultByteLength < 0 || resultByteLength > maxDocumentBytes) {
       _fail('result_too_large');
     }
-    if (resultUtf16Length < 0 ||
-        resultUtf16Length > maxSafeJavaScriptInteger) {
+    if (resultUtf16Length < 0 || resultUtf16Length > maxSafeJavaScriptInteger) {
       _fail('result_length_out_of_range');
     }
 
