@@ -13,8 +13,7 @@ class NoteEditorHostSecurity {
   static const maxSnapshotRequestIdLength = 64;
   static const maxSafeJavaScriptInteger = 9007199254740991;
 
-  static const _entryPath =
-      '/assets/notes_editor/codemirror6/index.html';
+  static const _entryPath = '/assets/notes_editor/codemirror6/index.html';
   static const _flutterAssetFileSuffix = '/flutter_assets$_entryPath';
 
   /// Allows only the editor entry document loaded from Flutter's asset bundle.
