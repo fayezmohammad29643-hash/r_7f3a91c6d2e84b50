@@ -12,8 +12,7 @@ class NoteEditorAssetManifest {
   static const packageVersion = '0.1.0';
   static const schemaVersion = 1;
   static const protocolVersion = 1;
-  static const manifestAsset =
-      'assets/notes_editor/codemirror6/manifest.json';
+  static const manifestAsset = 'assets/notes_editor/codemirror6/manifest.json';
   static const _assetRoot = 'assets/notes_editor/codemirror6/';
   static const _maxManifestBytes = 32 * 1024;
   static const _maxAssetBytes = 8 * 1024 * 1024;
@@ -92,7 +91,9 @@ class NoteEditorAssetManifest {
           bytes.length != sizeBytes ||
           expectedSha256 is! String ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256)) {
-        throw FormatException('note_editor_manifest_size_or_hash_invalid:$path');
+        throw FormatException(
+          'note_editor_manifest_size_or_hash_invalid:$path',
+        );
       }
       final actualSha256 = sha256.convert(bytes).toString();
       if (actualSha256 != expectedSha256) {

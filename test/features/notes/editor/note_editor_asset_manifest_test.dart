@@ -33,13 +33,16 @@ void main() {
   };
 
   group('NoteEditorAssetManifest', () {
-    test('accepts the exact versioned asset set with matching SHA-256 values', () {
-      final files = bytes();
-      NoteEditorAssetManifest.validate(
-        manifest: manifestFor(files),
-        assetBytes: files,
-      );
-    });
+    test(
+      'accepts the exact versioned asset set with matching SHA-256 values',
+      () {
+        final files = bytes();
+        NoteEditorAssetManifest.validate(
+          manifest: manifestFor(files),
+          assetBytes: files,
+        );
+      },
+    );
 
     test('rejects a protocol version that differs from the host contract', () {
       final files = bytes();
@@ -57,7 +60,9 @@ void main() {
     test('rejects any asset whose bytes do not match its manifest hash', () {
       final files = bytes();
       final manifest = manifestFor(files);
-      files['generated/editor.bundle.js'] = utf8.encode('$editorBundle tampered');
+      files['generated/editor.bundle.js'] = utf8.encode(
+        '$editorBundle tampered',
+      );
 
       expect(
         () => NoteEditorAssetManifest.validate(

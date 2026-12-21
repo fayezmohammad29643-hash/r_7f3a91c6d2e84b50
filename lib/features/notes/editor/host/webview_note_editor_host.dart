@@ -91,7 +91,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       );
       if (!_current(generation)) return;
       // onPageFinished is not editorReady; only the JS ready/initialized messages are.
-      await _controller.loadFlutterAsset('assets/notes_editor/codemirror6/index.html');
+      await _controller.loadFlutterAsset(
+        'assets/notes_editor/codemirror6/index.html',
+      );
     } catch (_) {
       if (_current(generation)) {
         _emit(
