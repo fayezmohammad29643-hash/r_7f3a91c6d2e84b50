@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
 import { encodeUtf8Strict, sha256Bytes, sha256Utf8 } from './snapshot_checksum.js';
@@ -30,4 +31,15 @@ test('malformed UTF-16 is rejected instead of replacement-encoded', async () => 
 
 test('the byte hashing API rejects other input types', () => {
   assert.throws(() => sha256Bytes('hello'), /uint8array/);
+});
+
+test('pure SHA-256 fallback matches Node across padding and block boundaries', () => {
+  for (const length of [0, 1, 55, 56, 63, 64, 65, 127, 128, 129, 4096, 65536, 2097152]) {
+    const bytes = Uint8Array.from(
+      { length },
+      (_, index) => (index * 37 + 11) & 0xff,
+    );
+    const expected = createHash('sha256').update(bytes).digest('hex');
+    assert.equal(sha256Bytes(bytes), expected, 'byte length ' + length);
+  }
 });

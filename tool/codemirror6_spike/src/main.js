@@ -299,6 +299,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
 
   async requestSnapshot(requestId, requestedDocumentId, requestedSessionId) {
     if (typeof requestId !== 'string' ||
+        requestId.length > 64 ||
         !/^host-snapshot-[1-9][0-9]*$/.test(requestId) ||
         !view ||
         !editorId ||
@@ -337,7 +338,17 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         selection,
       });
     } catch {
-      post({ type: 'error', code: 'snapshot_checksum_failed' });
+      if (editorId === snapshotEditorId &&
+          documentId === snapshotDocumentId &&
+          sessionId === snapshotSessionId) {
+        post({
+          type: 'error',
+          requestId,
+          documentId: snapshotDocumentId,
+          sessionId: snapshotSessionId,
+          code: 'snapshot_checksum_failed',
+        });
+      }
     }
   },
 

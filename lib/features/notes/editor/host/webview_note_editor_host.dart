@@ -406,19 +406,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           break;
 
         case 'error':
-          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
-                'protocolVersion',
-                'editorId',
-                'type',
-                'code',
-              }) ||
-              !NoteEditorHostSecurity.isSafeErrorCode(decoded['code'])) {
-            throw const FormatException('invalid_editor_error');
-          }
-          _emit(
-            NoteEditorHostEventType.error,
-            errorCode: decoded['code'] as String,
-          );
+          _handleEditorError(decoded);
           break;
 
         case 'heartbeat':
@@ -694,7 +682,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           // platform bridge. The observed revision is a high-water mark:
           // retry rather than installing a snapshot that predates an event
           // already delivered to the host.
-          if (error.message == 'snapshot_superseded' &&
+          if ((error.message == 'snapshot_superseded' ||
+              error.message == 'snapshot_checksum_failed') &&
               attempt + 1 < _maxSnapshotResyncAttempts &&
               _currentPage(hostGeneration, pageGeneration) &&
               documentGeneration == _documentGeneration) {
@@ -714,6 +703,70 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         );
       }
     }
+  }
+
+  void _handleEditorError(Map<String, dynamic> decoded) {
+    const baseKeys = {
+      'protocolVersion',
+      'editorId',
+      'type',
+      'code',
+    };
+    if (!NoteEditorHostSecurity.isSafeErrorCode(decoded['code'])) {
+      throw const FormatException('invalid_editor_error');
+    }
+
+    final hasRequestId = decoded.containsKey('requestId');
+    final hasDocumentId = decoded.containsKey('documentId');
+    final hasSessionId = decoded.containsKey('sessionId');
+    final hasCorrelation = hasRequestId || hasDocumentId || hasSessionId;
+    if (!hasCorrelation) {
+      if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, baseKeys)) {
+        throw const FormatException('invalid_editor_error');
+      }
+      _emit(
+        NoteEditorHostEventType.error,
+        errorCode: decoded['code'] as String,
+      );
+      return;
+    }
+
+    if (!hasRequestId ||
+        !hasDocumentId ||
+        !hasSessionId ||
+        !NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+          ...baseKeys,
+          'requestId',
+          'documentId',
+          'sessionId',
+        }) ||
+        !NoteEditorHostSecurity.isSafeSnapshotRequestId(decoded['requestId'])) {
+      throw const FormatException('invalid_correlated_snapshot_error');
+    }
+
+    final requestId = decoded['requestId'] as String;
+    final pending = _pending.remove(requestId);
+    // Unknown, duplicated and timed-out correlated errors cannot fail a
+    // different request or alter the active document mirror.
+    if (pending == null) return;
+    if (!_pendingSnapshotMatchesCurrent(pending) ||
+        decoded['documentId'] != pending.documentId ||
+        decoded['sessionId'] != pending.sessionId) {
+      if (!pending.completer.isCompleted) {
+        pending.completer.completeError(
+          StateError('snapshot_error_correlation_mismatch'),
+        );
+      }
+      return;
+    }
+
+    if (!pending.completer.isCompleted) {
+      pending.completer.completeError(StateError(decoded['code'] as String));
+    }
+    _emit(
+      NoteEditorHostEventType.error,
+      errorCode: decoded['code'] as String,
+    );
   }
 
   void _handleSnapshotMessage(Map<String, dynamic> decoded) {
@@ -861,6 +914,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       throw StateError('too_many_pending_snapshot_requests');
     }
 
+    if (_snapshotCounter >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw StateError('snapshot_request_id_exhausted');
+    }
     _snapshotCounter++;
     final requestId = 'host-snapshot-$_snapshotCounter';
     final completer = Completer<NoteEditorSnapshot>();
@@ -1015,8 +1071,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
       throw StateError('snapshot_retry_limit');
     } catch (error) {
-      final superseded =
-          error is StateError && error.message == 'snapshot_superseded';
+      final superseded = error is StateError &&
+          (error.message == 'snapshot_superseded' ||
+              error.message == 'snapshot_checksum_failed');
       if (!superseded &&
           _currentPage(hostGeneration, pageGeneration) &&
           documentGeneration == _documentGeneration &&
