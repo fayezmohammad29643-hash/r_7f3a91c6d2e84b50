@@ -12,6 +12,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   WebViewNoteEditorHost()
     : _controller = WebViewController(),
       _events = StreamController<NoteEditorHostEvent>.broadcast(sync: true);
+
   final WebViewController _controller;
   final StreamController<NoteEditorHostEvent> _events;
   final Map<String, Completer<NoteEditorSnapshot>> _pending = {};
@@ -25,14 +26,19 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       _revision = 0;
   String? _documentId, _sessionId, _editorId;
   String _markdown = '';
+
   @override
   bool get isReady => _ready && !_disposed;
+
   @override
   String? get activeDocumentId => _documentId;
+
   @override
   String? get activeSessionId => _sessionId;
+
   @override
   Stream<NoteEditorHostEvent> get events => _events.stream;
+
   @override
   Future<void> initialize() async {
     _check();
@@ -51,7 +57,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               ? NavigationDecision.navigate
               : NavigationDecision.prevent,
           onWebResourceError: (e) {
-            if (_current(generation))
+            if (_current(generation)) {
               _emit(
                 NoteEditorHostEventType.error,
                 errorCode: 'local_asset_load_failed',
@@ -60,6 +66,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
                   'description': e.description,
                 },
               );
+            }
           },
         ),
       );
@@ -72,11 +79,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       // onPageFinished is not editorReady; only the JS ready/initialized messages are.
       await _controller.loadFlutterAsset('assets/codemirror6_spike/index.html');
     } catch (_) {
-      if (_current(generation))
+      if (_current(generation)) {
         _emit(
           NoteEditorHostEventType.error,
           errorCode: 'webview_initialization_failed',
         );
+      }
     }
   }
 
@@ -91,10 +99,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (documentId.isEmpty ||
         documentId.length > 256 ||
         sessionId.isEmpty ||
-        sessionId.length > 256)
+        sessionId.length > 256) {
       throw ArgumentError('invalid_document_or_session_id');
-    if (utf8.encode(markdown).length > NoteEditorHostSecurity.maxDocumentBytes)
+    }
+    if (utf8.encode(markdown).length > NoteEditorHostSecurity.maxDocumentBytes) {
       throw ArgumentError('document_too_large');
+    }
     _documentGeneration++;
     _ready = false;
     _documentId = documentId;
@@ -141,20 +151,23 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       final data = jsonDecode(raw);
       if (data is! Map<String, dynamic> ||
           data['protocolVersion'] != 1 ||
-          !NoteEditorHostSecurity.isAllowedMessageType(data['type'] as String?))
+          !NoteEditorHostSecurity.isAllowedMessageType(data['type'] as String?)) {
         throw const FormatException('invalid_bridge_envelope');
+      }
       final type = data['type'] as String;
       if (type == 'ready') {
         _pageReady = true;
         if (_documentId != null) unawaited(_sendInitialize());
         return;
       }
-      if (data['editorId'] != _editorId || _editorId == null)
+      if (data['editorId'] != _editorId || _editorId == null) {
         return; // stale document/session event
+      }
       switch (type) {
         case 'initialized':
-          if (data['sequence'] is! int || data['sequence'] != _revision)
+          if (data['sequence'] is! int || data['sequence'] != _revision) {
             throw const FormatException('invalid_initialized_revision');
+          }
           _ready = true;
           _emit(NoteEditorHostEventType.ready, revision: _revision);
           break;
@@ -168,14 +181,16 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               base != _revision ||
               changes is! List ||
               changes.isEmpty ||
-              changes.length > NoteEditorHostSecurity.maxChangesPerBatch)
+              changes.length > NoteEditorHostSecurity.maxChangesPerBatch) {
             throw const FormatException('invalid_change_batch');
+          }
           for (final item in changes) {
             if (item is! Map<String, dynamic> ||
                 item['from'] is! int ||
                 item['to'] is! int ||
-                item['insert'] is! String)
+                item['insert'] is! String) {
               throw const FormatException('invalid_change_item');
+            }
           }
           _revision = seq;
           _emit(
@@ -187,8 +202,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         case 'selection':
           if (data['anchor'] is! int ||
               data['head'] is! int ||
-              data['hasFocus'] is! bool)
+              data['hasFocus'] is! bool) {
             throw const FormatException('invalid_selection');
+          }
           _emit(
             NoteEditorHostEventType.selectionChanged,
             payload: {
@@ -206,8 +222,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               seq is! int ||
               doc is! String ||
               seq < _revision ||
-              utf8.encode(doc).length > NoteEditorHostSecurity.maxDocumentBytes)
+              utf8.encode(doc).length > NoteEditorHostSecurity.maxDocumentBytes) {
             throw const FormatException('invalid_snapshot');
+          }
           final completer = _pending.remove(id);
           if (completer == null) return;
           _revision = seq;
@@ -242,10 +259,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
-  Future<void> executeCommand(
-    NoteEditorCommand command, {
-    int? fontSize,
-  }) async {
+  Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
     final method = switch (command) {
       NoteEditorCommand.selectAll => 'selectAll',
@@ -257,8 +271,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   Future<void> setFontSize(int value) async {
     _readyCheck();
-    if (value < 14 || value > 32)
+    if (value < 14 || value > 32) {
       throw ArgumentError.value(value, 'value', 'must be between 14 and 32');
+    }
     await _controller.runJavaScript(
       'window.ObservantCodeMirror.setFontSize($value);',
     );
@@ -308,12 +323,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final items = _pending.values.toList();
     _pending.clear();
     for (final c in items) {
-      if (!c.isCompleted)
-        c.completeError(StateError('editor_session_replaced'));
+      if (!c.isCompleted) c.completeError(StateError('editor_session_replaced'));
     }
   }
 
   bool _current(int generation) => !_disposed && generation == _generation;
+
   void _emit(
     NoteEditorHostEventType type, {
     int? revision,
@@ -344,6 +359,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   @override
   Widget buildSurface() => WebViewWidget(controller: _controller);
+
   @override
   Future<void> dispose() async {
     if (_disposed) return;

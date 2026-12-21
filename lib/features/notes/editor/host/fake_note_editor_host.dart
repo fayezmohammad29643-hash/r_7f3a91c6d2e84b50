@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 
 import 'note_editor_host.dart';
+import 'note_editor_host_security.dart';
 
 /// Deterministic in-memory host for widget and state-machine tests.
 class FakeNoteEditorHost implements NoteEditorHost {
@@ -12,19 +14,25 @@ class FakeNoteEditorHost implements NoteEditorHost {
   String _markdown = '';
   int _revision = 0;
   final commands = <NoteEditorCommand>[];
+
   @override
   bool get isReady => _ready && !_disposed;
+
   @override
   String? get activeDocumentId => _documentId;
+
   @override
   String? get activeSessionId => _sessionId;
+
   @override
   Stream<NoteEditorHostEvent> get events => _events.stream;
+
   @override
   Future<void> initialize() async {
     _check();
     _initialized = true;
-    _emit(NoteEditorHostEventType.ready);
+    // The WebView may be initialized while no document is open. Do not emit
+    // "ready" here: ready is reserved for an initialized document session.
   }
 
   @override
@@ -35,8 +43,17 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }) async {
     _check();
     if (!_initialized) throw StateError('host_not_initialized');
-    if (documentId.isEmpty || sessionId.isEmpty)
-      throw ArgumentError('document_and_session_ids_required');
+    if (documentId.isEmpty ||
+        documentId.length > 256 ||
+        sessionId.isEmpty ||
+        sessionId.length > 256) {
+      throw ArgumentError('invalid_document_or_session_id');
+    }
+    if (utf8.encode(markdown).length >
+        NoteEditorHostSecurity.maxDocumentBytes) {
+      throw ArgumentError('document_too_large');
+    }
+
     _documentId = documentId;
     _sessionId = sessionId;
     _markdown = markdown;
@@ -75,10 +92,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   @override
-  Future<void> executeCommand(
-    NoteEditorCommand command, {
-    int? fontSize,
-  }) async {
+  Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
     commands.add(command);
   }
@@ -103,6 +117,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
       key: const ValueKey('fake-note-editor-surface'),
     ),
   );
+
   @override
   Future<void> dispose() async {
     if (_disposed) return;
@@ -124,6 +139,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
       payload: payload,
     ),
   );
+
   void _readyCheck() {
     _check();
     if (!isReady) throw StateError('editor_not_ready');
