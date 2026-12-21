@@ -257,33 +257,34 @@ void main() {
     test(
       'retains accepted batch history while moving forward from a snapshot',
       () {
-      final mirror = NoteEditorDocumentMirror.open(
-        documentId: 'note-1',
-        sessionId: 'session-1',
-        document: 'a',
-      );
-      mirror.applyChangeBatch(
-        batchId: 'prior-id',
-        baseRevision: 0,
-        revision: 1,
-        changes: const [NoteEditorChange(from: 1, to: 1, insert: 'b')],
-      );
-      mirror.reconcileSnapshot(
-        documentId: 'note-1',
-        sessionId: 'session-1',
-        revision: 5,
-        document: 'snapshot',
-      );
-      final reused = mirror.applyChangeBatch(
-        batchId: 'prior-id',
-        baseRevision: 5,
-        revision: 6,
-        changes: const [NoteEditorChange(from: 8, to: 8, insert: '!')],
-      );
-      expect(reused.reasonCode, 'batch_id_reused');
-      expect(mirror.revision, 5);
-      expect(mirror.document, 'snapshot');
-    });
+        final mirror = NoteEditorDocumentMirror.open(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          document: 'a',
+        );
+        mirror.applyChangeBatch(
+          batchId: 'prior-id',
+          baseRevision: 0,
+          revision: 1,
+          changes: const [NoteEditorChange(from: 1, to: 1, insert: 'b')],
+        );
+        mirror.reconcileSnapshot(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          revision: 5,
+          document: 'snapshot',
+        );
+        final reused = mirror.applyChangeBatch(
+          batchId: 'prior-id',
+          baseRevision: 5,
+          revision: 6,
+          changes: const [NoteEditorChange(from: 8, to: 8, insert: '!')],
+        );
+        expect(reused.reasonCode, 'batch_id_reused');
+        expect(mirror.revision, 5);
+        expect(mirror.document, 'snapshot');
+      },
+    );
 
     test('creates an independent revision ledger for a new session', () {
       final first = NoteEditorDocumentMirror.open(
