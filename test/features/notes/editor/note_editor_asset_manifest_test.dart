@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/editor/host/note_editor_asset_manifest.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   const editorHtml = '<!doctype html><title>editor</title>';
   const editorBundle = 'window.ObservantCodeMirrorProtocolVersion = 1;';
   const editorCss = ':root { color-scheme: light; }';
@@ -33,6 +35,10 @@ void main() {
   };
 
   group('NoteEditorAssetManifest', () {
+    test('verifies the manifest and hashes from Flutter AssetBundle', () async {
+      await NoteEditorAssetManifest.verify(rootBundle);
+    });
+
     test(
       'accepts the exact versioned asset set with matching SHA-256 values',
       () {

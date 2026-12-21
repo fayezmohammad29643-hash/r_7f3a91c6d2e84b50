@@ -97,6 +97,9 @@ flutter:
   # Run tool/codemirror6_spike: npm ci && npm run build && npm run verify:assets before Flutter builds.
   assets:
     - assets/notes_editor/codemirror6/
+    - assets/notes_editor/codemirror6/manifest.json
+    - assets/notes_editor/codemirror6/generated/editor.bundle.js
+    - assets/notes_editor/codemirror6/generated/editor.css
     - assets/data/
     - assets/audio/
 
