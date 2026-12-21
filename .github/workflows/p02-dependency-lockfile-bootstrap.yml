@@ -8,7 +8,7 @@ on:
       - '.github/workflows/p02-dependency-lockfile-bootstrap.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: p02-lockfile-bootstrap-${{ github.ref }}
@@ -20,6 +20,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -44,26 +47,26 @@ jobs:
           dart --version
           flutter pub get
           test -s pubspec.lock
+          if flutter pub get --help | grep -q -- '--enforce-lockfile'; then
+            echo "PUB_ENFORCE_LOCKFILE_SUPPORTED=true"
+          else
+            echo "PUB_ENFORCE_LOCKFILE_SUPPORTED=false"
+          fi
 
-      - name: Export generated lockfiles as compressed log chunks
+      - name: Commit generated lockfiles to the PR branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          python3 - <<'PY'
-          import base64
-          import gzip
-          from pathlib import Path
-
-          paths = [
-              Path("pubspec.lock"),
-              Path("tool/codemirror6_spike/package-lock.json"),
-          ]
-          for path in paths:
-              data = path.read_bytes()
-              encoded = base64.b64encode(
-                  gzip.compress(data, compresslevel=9, mtime=0)
-              ).decode("ascii")
-              chunks = [encoded[i:i + 3000] for i in range(0, len(encoded), 3000)]
-              print(f"LOCKFILE_BEGIN:{path}:{len(data)}:{len(chunks)}")
-              for index, chunk in enumerate(chunks):
-                  print(f"LOCKFILE_CHUNK:{path}:{index}:{chunk}")
-              print(f"LOCKFILE_END:{path}")
-          PY
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pubspec.lock tool/codemirror6_spike/package-lock.json
+          git diff --cached --check
+          git diff --cached --stat
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit."
+            exit 0
+          fi
+          git commit -m "build(codemirror): lock Flutter and npm dependency graphs"
+          git push origin "HEAD:${HEAD_REF}"
