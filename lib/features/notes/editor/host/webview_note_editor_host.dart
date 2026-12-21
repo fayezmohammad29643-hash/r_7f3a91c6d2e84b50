@@ -356,7 +356,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           }
           _ready = true;
           _resyncRequired = false;
-                _resyncObservedRevision = _revision;
+          _resyncObservedRevision = _revision;
           _recovering = false;
           _recoveryAttempts = 0;
           _emit(NoteEditorHostEventType.ready, revision: _revision);
@@ -528,10 +528,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         case NoteEditorDocumentMirrorDisposition.stale:
           return;
         case NoteEditorDocumentMirrorDisposition.gap:
-          _beginMirrorResync(
-            'mirror_revision_gap',
-            observedRevision: sequence,
-          );
+          _beginMirrorResync('mirror_revision_gap', observedRevision: sequence);
           return;
         case NoteEditorDocumentMirrorDisposition.rejected:
           _beginMirrorResync(
@@ -652,10 +649,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           'editor_resync_failed',
         );
       }
-    } finally {
-      if (documentGeneration == _documentGeneration &&
-          pageGeneration == _pageGeneration) {
-          }
     }
   }
 
@@ -738,7 +731,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final wasResync = pending.isResync || _resyncRequired;
     if (wasResync) {
       _resyncRequired = false;
-        _resyncObservedRevision = mirror.revision;
+      _resyncObservedRevision = mirror.revision;
       _ready = true;
       _recovering = false;
       _recoveryAttempts = 0;
