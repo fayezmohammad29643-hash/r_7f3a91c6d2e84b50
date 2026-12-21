@@ -70,6 +70,7 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
     this.initialHeading,
     this.initialBlockId,
     this.initialAnchorId,
+    this.onEditorReady,
   });
 
   final NoteCategory category;
@@ -80,6 +81,10 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
   final NoteMarkdownFilePicker? pickFile;
   final NoteMarkdownImageStore? storeImage;
   final NoteMarkdownPlatformFileStore? storePlatformFile;
+
+  /// Optional benchmark hook called after the editor's ready state is laid out.
+  /// Normal application routes leave this null and are unaffected.
+  final ValueChanged<TextEditingController>? onEditorReady;
 
   // Legacy navigation hints remain accepted during the staged migration.
   // They are not translated into persistent Block IDs.
@@ -216,6 +221,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         _ready = true;
         _loading = false;
       });
+      final onEditorReady = widget.onEditorReady;
+      if (onEditorReady != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) onEditorReady(_body);
+        });
+      }
       if (requestedAnchor.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _bodyFocus.requestFocus();
