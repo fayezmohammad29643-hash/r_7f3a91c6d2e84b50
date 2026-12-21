@@ -84,7 +84,8 @@ jobs:
             lib/features/notes/editor/host/webview_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_view.dart \
             test/features/notes/editor/note_editor_host_test.dart \
-            lib/features/notes/editor/host/note_editor_asset_manifest.dart \\\n            test/features/notes/editor/note_editor_asset_manifest_test.dart
+            lib/features/notes/editor/host/note_editor_asset_manifest.dart \
+            test/features/notes/editor/note_editor_asset_manifest_test.dart
           # Format in the checkout, then fail with the exact source diff if the
           # committed Dart files were not already formatted.
           git diff --exit-code -- \
@@ -99,7 +100,8 @@ jobs:
             lib/features/notes/editor/host/webview_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_view.dart \
             test/features/notes/editor/note_editor_host_test.dart \
-            lib/features/notes/editor/host/note_editor_asset_manifest.dart \\\n            test/features/notes/editor/note_editor_asset_manifest_test.dart
+            lib/features/notes/editor/host/note_editor_asset_manifest.dart \
+            test/features/notes/editor/note_editor_asset_manifest_test.dart
       - name: Analyze spike Dart sources
         run: |
           flutter analyze --no-pub \
@@ -114,7 +116,8 @@ jobs:
             lib/features/notes/editor/host/webview_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_view.dart \
             test/features/notes/editor/note_editor_host_test.dart \
-            lib/features/notes/editor/host/note_editor_asset_manifest.dart \\\n            test/features/notes/editor/note_editor_asset_manifest_test.dart
+            lib/features/notes/editor/host/note_editor_asset_manifest.dart \
+            test/features/notes/editor/note_editor_asset_manifest_test.dart
 
       - name: Run CodeMirror bridge, lifecycle and host tests
         run: |
