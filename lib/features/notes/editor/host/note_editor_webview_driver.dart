@@ -21,8 +21,9 @@ abstract interface class NoteEditorWebViewDriver {
   Widget buildSurface();
 }
 
-typedef NoteEditorWebViewDriverFactory =
-    NoteEditorWebViewDriver Function({required Key surfaceKey});
+typedef NoteEditorWebViewDriverFactory = NoteEditorWebViewDriver Function({
+  required Key surfaceKey,
+});
 
 class FlutterNoteEditorWebViewDriver implements NoteEditorWebViewDriver {
   FlutterNoteEditorWebViewDriver({required Key surfaceKey})

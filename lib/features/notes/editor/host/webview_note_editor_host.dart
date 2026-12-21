@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'note_editor_asset_manifest.dart';
 import 'note_editor_host.dart';
+import 'note_editor_host_security.dart';
 import 'note_editor_webview_driver.dart';
 
 /// Local-asset production host. Platform WebView objects remain private.
@@ -153,7 +154,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       payload: details,
     );
 
-    if (_recoveryAttempts >= _maxAutomaticRecoveries) return;
+    if (_recoveryAttempts >= _maxAutomaticRecoveries) {
+      // Let the screen's Retry action request a fresh controller explicitly.
+      _initialization = null;
+      return;
+    }
     _recoveryAttempts++;
     _recovering = true;
     _emit(
@@ -198,17 +203,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (_pageReady) {
       await _sendInitialize(_generation, _pageGeneration);
     } else if (!_recovering && _lastPageFailureCode != null) {
-      _emit(
-        NoteEditorHostEventType.error,
-        errorCode: _lastPageFailureCode,
-      );
+      _emit(NoteEditorHostEventType.error, errorCode: _lastPageFailureCode);
     }
   }
 
-  Future<void> _sendInitialize(
-    int hostGeneration,
-    int pageGeneration,
-  ) async {
+  Future<void> _sendInitialize(int hostGeneration, int pageGeneration) async {
     final driver = _driver;
     final editorId = _editorId;
     if (!_currentPage(hostGeneration, pageGeneration) ||
@@ -241,11 +240,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
   }
 
-  void _onMessage(
-    String raw,
-    int hostGeneration,
-    int pageGeneration,
-  ) {
+  void _onMessage(String raw, int hostGeneration, int pageGeneration) {
     if (!_currentPage(hostGeneration, pageGeneration)) return;
     if (utf8.encode(raw).length >
         NoteEditorHostSecurity.maxBridgeMessageBytes) {
@@ -277,9 +272,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         return;
       }
 
-      if (!_pageReady ||
-          data['editorId'] != _editorId ||
-          _editorId == null) {
+      if (!_pageReady || data['editorId'] != _editorId || _editorId == null) {
         return;
       }
 
@@ -584,8 +577,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
   }
 
-  bool _current(int generation) =>
-      !_disposed && generation == _generation;
+  bool _current(int generation) => !_disposed && generation == _generation;
 
   bool _currentPage(int hostGeneration, int pageGeneration) =>
       _current(hostGeneration) && pageGeneration == _pageGeneration;
@@ -621,8 +613,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
-  Widget buildSurface() =>
-      _driver?.buildSurface() ?? const SizedBox.shrink();
+  Widget buildSurface() => _driver?.buildSurface() ?? const SizedBox.shrink();
 
   @override
   Future<void> dispose() async {

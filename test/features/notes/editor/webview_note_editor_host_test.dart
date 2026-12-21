@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -212,59 +211,56 @@ void main() {
       await subscription.cancel();
     });
 
-    test(
-      'recreates the WebView after main-frame failure and restores the accepted mirror',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'note-1',
-          sessionId: 'session-1',
-          markdown: 'before',
-        );
-        final firstPayload = await drivers.single.initializeDocument();
+    test('recreates the WebView after main-frame failure and restores the accepted mirror', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-1',
+        sessionId: 'session-1',
+        markdown: 'before',
+      );
+      final firstPayload = await drivers.single.initializeDocument();
 
-        final events = <NoteEditorHostEvent>[];
-        final subscription = host.events.listen(events.add);
-        drivers.single.send({
-          'type': 'change',
-          'editorId': firstPayload['editorId'],
-          'sequence': 1,
-          'baseRevision': 0,
-          'changes': [
-            {'from': 0, 'to': 6, 'insert': 'latest mirror'},
-          ],
-        });
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+      drivers.single.send({
+        'type': 'change',
+        'editorId': firstPayload['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 0, 'to': 6, 'insert': 'latest mirror'},
+        ],
+      });
 
-        drivers.single.failMainFrame();
-        await Future<void>.delayed(Duration.zero);
-        expect(drivers, hasLength(2));
-        expect(host.isReady, isFalse);
-        expect(host.activeDocumentId, 'note-1');
-        expect(
-          events.map((event) => event.type),
-          contains(NoteEditorHostEventType.recovering),
-        );
+      drivers.single.failMainFrame();
+      await Future<void>.delayed(Duration.zero);
+      expect(drivers, hasLength(2));
+      expect(host.isReady, isFalse);
+      expect(host.activeDocumentId, 'note-1');
+      expect(
+        events.map((event) => event.type),
+        contains(NoteEditorHostEventType.recovering),
+      );
 
-        final recoveredPayload = await drivers[1].initializeDocument();
-        expect(recoveredPayload['document'], 'latest mirror');
-        expect(recoveredPayload['revision'], 1);
-        expect(recoveredPayload['editorId'], isNot(firstPayload['editorId']));
-        expect(host.isReady, isTrue);
+      final recoveredPayload = await drivers[1].initializeDocument();
+      expect(recoveredPayload['document'], 'latest mirror');
+      expect(recoveredPayload['revision'], 1);
+      expect(recoveredPayload['editorId'], isNot(firstPayload['editorId']));
+      expect(host.isReady, isTrue);
 
-        final eventCountAfterRecovery = events.length;
-        drivers.first.send({
-          'type': 'change',
-          'editorId': firstPayload['editorId'],
-          'sequence': 2,
-          'baseRevision': 1,
-          'changes': [
-            {'from': 0, 'to': 12, 'insert': 'stale callback'},
-          ],
-        });
-        expect(events, hasLength(eventCountAfterRecovery));
-        await subscription.cancel();
-      },
-    );
+      final eventCountAfterRecovery = events.length;
+      drivers.first.send({
+        'type': 'change',
+        'editorId': firstPayload['editorId'],
+        'sequence': 2,
+        'baseRevision': 1,
+        'changes': [
+          {'from': 0, 'to': 12, 'insert': 'stale callback'},
+        ],
+      });
+      expect(events, hasLength(eventCountAfterRecovery));
+      await subscription.cancel();
+    });
 
     test('retires snapshot requests when the page is replaced', () async {
       await host.initialize();
@@ -281,10 +277,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       drivers.single.failMainFrame();
 
-      await expectLater(
-        pendingSnapshot,
-        throwsA(isA<StateError>()),
-      );
+      await expectLater(pendingSnapshot, throwsA(isA<StateError>()));
     });
 
     test(
@@ -344,7 +337,7 @@ void main() {
       },
     );
 
-    test('stops retrying after one automatic page recovery', () async {
+    test('bounds automatic recovery and allows an explicit Retry', () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-1',
@@ -361,6 +354,12 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(drivers, hasLength(2));
       expect(host.isReady, isFalse);
+
+      await host.initialize();
+      expect(drivers, hasLength(3));
+      final retryPayload = await drivers[2].initializeDocument();
+      expect(retryPayload['document'], 'safe copy');
+      expect(host.isReady, isTrue);
     });
   });
 }
