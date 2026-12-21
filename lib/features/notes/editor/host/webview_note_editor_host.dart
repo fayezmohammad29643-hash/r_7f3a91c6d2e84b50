@@ -1059,7 +1059,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             isResync: false,
           );
         } on StateError catch (error) {
-          if (error.message == 'snapshot_superseded' &&
+          if ((error.message == 'snapshot_superseded' ||
+              error.message == 'snapshot_checksum_failed') &&
               attempt + 1 < _maxSnapshotResyncAttempts &&
               _currentPage(hostGeneration, pageGeneration) &&
               documentGeneration == _documentGeneration &&
