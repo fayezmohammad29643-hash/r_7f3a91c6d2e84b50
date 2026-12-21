@@ -562,9 +562,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
-  Future<void> updatePresentation(
-    NoteEditorPresentation presentation,
-  ) async {
+  Future<void> updatePresentation(NoteEditorPresentation presentation) async {
     _check();
     if (!presentation.isValid) {
       throw ArgumentError.value(presentation, 'presentation');

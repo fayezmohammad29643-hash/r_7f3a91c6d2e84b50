@@ -45,18 +45,21 @@ void main() {
       expect(presentation.keyboardVisible, isTrue);
 
       final json = presentation.toJson();
-      expect(json.keys, containsAll([
-        'brightness',
-        'languageTag',
-        'fallbackDirection',
-        'fontSize',
-        'surface',
-        'foreground',
-        'viewportWidth',
-        'viewportHeight',
-        'keyboardInsetBottom',
-        'keyboardVisible',
-      ]));
+      expect(
+        json.keys,
+        containsAll([
+          'brightness',
+          'languageTag',
+          'fallbackDirection',
+          'fontSize',
+          'surface',
+          'foreground',
+          'viewportWidth',
+          'viewportHeight',
+          'keyboardInsetBottom',
+          'keyboardVisible',
+        ]),
+      );
       expect(json.length, 23);
       expect(json['surface'], matches(RegExp(r'^#[0-9A-Fa-f]{6}$')));
     },
