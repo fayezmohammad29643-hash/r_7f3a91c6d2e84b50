@@ -177,13 +177,27 @@
 |---|---|
 | جرد WebView/Flutter/Dart/npm بأرقام lockfile | PASS |
 | وجود lockfiles ملتزمة | PASS |
-| npm reproducible install عبر `npm ci` | ينتظر تحقق CI النهائي على commit P02.2 |
-| Flutter reproducible install عبر `--enforce-lockfile` | الخيار مدعوم ومثبت؛ ينتظر تحقق CI النهائي |
+| npm reproducible install عبر `npm ci` | PASS — مثبت في workflows الثلاثة على SHA `2c3f059` |
+| Flutter reproducible install عبر `--enforce-lockfile` | PASS — مثبت في workflows الثلاثة على SHA `2c3f059` |
 | Android minSdk وcompile/target من إعدادات build الفعلية | PASS |
 | iOS deployment target وbuild فعلي | NOT VERIFIED — لا منصة iOS قابلة للبناء |
 | مراجعة تراخيص CodeMirror/Markdown/Math/Mermaid/fonts | PASS WITH FONT REDISTRIBUTION NOTICE |
 | قياس الأصول الحالية قبل التوسع | PASS |
 | توثيق pins/overrides وشروط إزالتها | PASS |
+
+### 9.1 نتائج CI النهائية على commit P02.2
+
+تم فحص Jobs وSteps وLogs للتشغيلات الثلاثة المرتبطة بالـPR على SHA `2c3f059e7225bf915cd4b324212d79a7e9162a09`:
+
+| Workflow | Run ID | النتيجة والتحقق |
+|---|---:|---|
+| CodeMirror 6 spike validation | `50733854793` | Success؛ `npm ci`، bundle تحقق، 5/5 npm tests، `flutter pub get --enforce-lockfile`، Dart analyze بلا مشاكل، و13 Dart tests ناجحة |
+| Observant Notes - consolidated validation | `50733854696` | Success؛ `npm ci`، `flutter pub get --enforce-lockfile`، Flutter analyze بلا مشاكل، و514/514 Flutter tests ناجحة |
+| Build Observant APK | `50733854678` | Success؛ `npm ci`، `flutter pub get --enforce-lockfile`، Flutter analyze بلا مشاكل، 514/514 tests، Android 32-bit Release APK بحجم 40.2 MB، ورفع artifact بنجاح |
+
+Artifact البناء: `Observant-Release-32bit`، ID `17409836725`، ZIP بحجم 24,795,843 bytes. تخطي Telegram notification خطوة اختيارية مرتبطة بفرع `updates` وليس فشلاً في البناء أو الرفع.
+
+ظهرت تحذيرات غير حاجبة من Node `punycode` وبعض استخدامات `url.parse()`، وتحذير GitHub Actions بشأن Actions v4 التي ما زالت تستهدف Node 20 ويُفرض عليها Node 24، إضافة إلى تعارض حفظ npm cache لأن تشغيلًا متوازيًا أنشأ المفتاح نفسه. لم تؤثر هذه التحذيرات على نتائج الاختبارات أو APK؛ تسجل للمراجعة الدورية ولا تستدعي ترقية Actions خارج نطاق القرار الحالي.
 
 **القرار:** إغلاق مخرجات P02.2 على أساس Android/CI مع قيد iOS المعلن. يجوز بدء P02.3 ضمن Android فقط، ولا يجوز تقديم iOS على أنه مدعوم أو مثبت. تبقى قيود P01.4 الميدانية قائمة ويجب إغلاقها قبل P03 وفق P01.5.
 

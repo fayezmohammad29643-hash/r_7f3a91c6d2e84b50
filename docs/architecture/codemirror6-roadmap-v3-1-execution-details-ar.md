@@ -1654,7 +1654,8 @@ Runs: `50670286016` (CodeMirror), `50670285974` (Notes), `50670286001` (APK).
 - أُنشئ `pubspec.lock` باستخدام Flutter 3.47.5 / Dart 3.13.4 من داخل CI، ويحتوي على 202 حزمة (34 مباشرة + override واحد).
 - أُنشئ `tool/codemirror6_spike/package-lock.json` من manifest الحالي، lockfile v3، ويحتوي على 88 حزمة.
 - أصبحت CI تستخدم `npm ci` و`flutter pub get --enforce-lockfile`، مع ربط npm cache بملف lockfile.
-- ثبتت صلاحية خيار `--enforce-lockfile` في Dart 3.13.4 على runner المستخدم.
+- ثبتت صلاحية خيار `--enforce-lockfile` في Dart 3.13.4 على runner المستخدم، ونجح تطبيقه فعلياً في workflows الثلاثة.
+- تحقق CI النهائي على SHA `2c3f059e7225bf915cd4b324212d79a7e9162a09`: CodeMirror Run `50733854793` (5 JS + 13 Dart tests)، Notes Run `50733854696` (514/514)، وAPK Run `50733854678` (514/514 وبناء APK ‏40.2 MB ورفع artifact ID `17409836725`). جميع التشغيلات Success بعد فحص Jobs/Steps/Logs.
 - جرى تثبيت مبرر WebView: `webview_flutter 4.10.0` مع `webview_flutter_android 4.10.1` للحفاظ على `minSdk 21`؛ لا ترقية تلقائية إلى 4.10.2+ أو 4.14.x.
 - أثبت إعداد Build الفعلي Android: `minSdk 21`, `compileSdk 36`, `targetSdk 34`. لا يوجد في المستودع Podfile أو Xcode project/workspace أو iOS build، لذلك لا يمكن إثبات iOS deployment target.
 - تمت مراجعة تراخيص الحزم المطلوبة والخطوط، وأضيف ملف EULA مطابق لبيانات الترخيص المضمنة في خط Uthmanic دون تعديل ملف الخط.
