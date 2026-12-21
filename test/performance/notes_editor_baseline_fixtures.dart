@@ -18,8 +18,7 @@ class NotesEditorBaselineFixture {
   final String markdown;
   final String profile;
 
-  String get sha256 =>
-      crypto.sha256.convert(utf8.encode(markdown)).toString();
+  String get sha256 => crypto.sha256.convert(utf8.encode(markdown)).toString();
 
   int get utf8Bytes => utf8.encode(markdown).length;
 
@@ -132,7 +131,8 @@ final List<NotesEditorBaselineFixture> notesEditorBaselineFixtures =
       NotesEditorBaselineFixture(
         id: 'small',
         label: 'Small note',
-        profile: 'short paragraphs, mixed Arabic/English, short lists, link, code',
+        profile:
+            'short paragraphs, mixed Arabic/English, short lists, link, code',
         markdown: _smallMarkdown(),
       ),
       NotesEditorBaselineFixture(
@@ -150,7 +150,8 @@ final List<NotesEditorBaselineFixture> notesEditorBaselineFixtures =
       NotesEditorBaselineFixture(
         id: 'dense',
         label: 'Dense Markdown note',
-        profile: 'tables, links, code fences, lists, callouts, math and Mermaid',
+        profile:
+            'tables, links, code fences, lists, callouts, math and Mermaid',
         markdown: _denseMarkdown(),
       ),
     ]);

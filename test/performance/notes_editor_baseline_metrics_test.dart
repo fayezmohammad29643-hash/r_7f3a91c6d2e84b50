@@ -19,17 +19,23 @@ void main() {
       }
     });
 
-    test('fixture scale increases and dense input covers rich Markdown syntax', () {
-      final fixtures = notesEditorBaselineFixtures;
-      expect(fixtures[0].utf8Bytes, lessThan(fixtures[1].utf8Bytes));
-      expect(fixtures[1].utf8Bytes, lessThan(fixtures[2].utf8Bytes));
-      expect(fixtures[3].markdown, contains('| Field | Value | Status |'));
-      expect(fixtures[3].markdown, contains('```dart'));
-      expect(fixtures[3].markdown, contains('```mermaid'));
-      expect(fixtures[3].markdown, contains('> [!NOTE]'));
-      expect(fixtures[3].markdown, contains('https://example.invalid/dense/'));
-      expect(fixtures[3].markdown, contains(r'$'));
-    });
+    test(
+      'fixture scale increases and dense input covers rich Markdown syntax',
+      () {
+        final fixtures = notesEditorBaselineFixtures;
+        expect(fixtures[0].utf8Bytes, lessThan(fixtures[1].utf8Bytes));
+        expect(fixtures[1].utf8Bytes, lessThan(fixtures[2].utf8Bytes));
+        expect(fixtures[3].markdown, contains('| Field | Value | Status |'));
+        expect(fixtures[3].markdown, contains('```dart'));
+        expect(fixtures[3].markdown, contains('```mermaid'));
+        expect(fixtures[3].markdown, contains('> [!NOTE]'));
+        expect(
+          fixtures[3].markdown,
+          contains('https://example.invalid/dense/'),
+        );
+        expect(fixtures[3].markdown, contains(r'$'));
+      },
+    );
 
     test('fixture UTF-16 offsets never split a surrogate pair', () {
       const text = 'A🧭B';

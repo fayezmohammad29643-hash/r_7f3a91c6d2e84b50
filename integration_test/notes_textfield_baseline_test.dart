@@ -31,58 +31,68 @@ final IntegrationTestWidgetsFlutterBinding _binding =
     IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
 void main() {
-  testWidgets(
-    'captures the existing TextField editor performance baseline',
-    (tester) async {
-      expect(
-        kProfileMode,
-        isTrue,
-        reason: 'Run this harness with flutter drive --profile.',
+  testWidgets('captures the existing TextField editor performance baseline', (
+    tester,
+  ) async {
+    expect(
+      kProfileMode,
+      isTrue,
+      reason: 'Run this harness with flutter drive --profile.',
+    );
+
+    final databasePath = path.join(
+      await getDatabasesPath(),
+      'observant_textfield_baseline_${DateTime.now().microsecondsSinceEpoch}.db',
+    );
+    await databaseFactory.deleteDatabase(databasePath);
+    final database = await openDatabase(
+      databasePath,
+      version: 1,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+    );
+    final frameTimings = _FrameTimingCollector();
+    frameTimings.start();
+
+    try {
+      await NotesSchema.create(database);
+      final seedRepository = _BaselineNotesRepository(database);
+      await seedRepository.initialize();
+
+      final now = DateTime.utc(2026, 12, 21);
+      final category = NoteCategory(
+        id: NoteCategory.defaultJournalId,
+        name: NoteCategory.defaultJournalName,
+        createdAt: now,
+        updatedAt: now,
       );
 
-      final databasePath = path.join(
-        await getDatabasesPath(),
-        'observant_textfield_baseline_${DateTime.now().microsecondsSinceEpoch}.db',
-      );
-      await databaseFactory.deleteDatabase(databasePath);
-      final database = await openDatabase(
-        databasePath,
-        version: 1,
-        onConfigure: (db) async {
-          await db.execute('PRAGMA foreign_keys = ON');
-        },
-      );
-      final frameTimings = _FrameTimingCollector();
-      frameTimings.start();
-
-      try {
-        await NotesSchema.create(database);
-        final seedRepository = _BaselineNotesRepository(database);
-        await seedRepository.initialize();
-
-        final now = DateTime.utc(2026, 12, 21);
-        final category = NoteCategory(
-          id: NoteCategory.defaultJournalId,
-          name: NoteCategory.defaultJournalName,
+      final fixtureReports = <Map<String, Object?>>[];
+      for (final fixture in notesEditorBaselineFixtures) {
+        final page = NotePage(
+          id: 'textfield-baseline-${fixture.id}',
+          categoryId: category.id,
+          title: 'Baseline ${fixture.label}',
+          summary: 'Fixed P02.3 performance fixture',
+          contentMd: fixture.markdown,
+          contentVersion: 1,
           createdAt: now,
           updatedAt: now,
         );
+        await database.insert('note_pages', page.toMap());
 
-        final fixtureReports = <Map<String, Object?>>[];
-        for (final fixture in notesEditorBaselineFixtures) {
-          final page = NotePage(
-            id: 'textfield-baseline-${fixture.id}',
-            categoryId: category.id,
-            title: 'Baseline ${fixture.label}',
-            summary: 'Fixed P02.3 performance fixture',
-            contentMd: fixture.markdown,
-            contentVersion: 1,
-            createdAt: now,
-            updatedAt: now,
-          );
-          await database.insert('note_pages', page.toMap());
+        final firstOpen = await _openEditor(
+          tester,
+          frameTimings,
+          category: category,
+          page: page,
+          database: database,
+        );
+        await _closeEditor(tester, frameTimings);
 
-          final firstOpen = await _openEditor(
+        for (var warmup = 0; warmup < _warmupOpenCount; warmup++) {
+          await _openEditor(
             tester,
             frameTimings,
             category: category,
@@ -90,136 +100,119 @@ void main() {
             database: database,
           );
           await _closeEditor(tester, frameTimings);
+        }
 
-          for (var warmup = 0; warmup < _warmupOpenCount; warmup++) {
+        final openSamples = <_OpenSample>[];
+        for (var sample = 0; sample < _measuredOpenCount; sample++) {
+          openSamples.add(
             await _openEditor(
               tester,
               frameTimings,
               category: category,
               page: page,
               database: database,
-            );
+            ),
+          );
+          if (sample < _measuredOpenCount - 1) {
             await _closeEditor(tester, frameTimings);
           }
-
-          final openSamples = <_OpenSample>[];
-          for (var sample = 0; sample < _measuredOpenCount; sample++) {
-            openSamples.add(
-              await _openEditor(
-                tester,
-                frameTimings,
-                category: category,
-                page: page,
-                database: database,
-              ),
-            );
-            if (sample < _measuredOpenCount - 1) {
-              await _closeEditor(tester, frameTimings);
-            }
-          }
-
-          final editSamples = await _measureControllerEdits(
-            tester,
-            frameTimings,
-            fixture.markdown,
-          );
-
-          // The edit harness suppresses database writes, but it uses the real
-          // TextField, TextEditingController, widget rebuild and raster path.
-          await Future<void>.delayed(const Duration(milliseconds: 700));
-          await frameTimings.pump(tester);
-          await _closeEditor(tester, frameTimings);
-
-          fixtureReports.add(
-            _buildFixtureReport(
-              fixture: fixture,
-              firstOpen: firstOpen,
-              openSamples: openSamples,
-              editSamples: editSamples,
-            ),
-          );
         }
 
-        final view = WidgetsBinding.instance.platformDispatcher.views.first;
-        final report = <String, Object?>{
-          'schema_version': 1,
-          'benchmark': 'observant_textfield_p02_3',
-          'editor': 'NoteMarkdownEditorScreen / TextField',
-          'build_mode': 'profile',
-          'commit': const String.fromEnvironment(
-            'OBSERVANT_BENCHMARK_GIT_SHA',
+        final editSamples = await _measureControllerEdits(
+          tester,
+          frameTimings,
+          fixture.markdown,
+        );
+
+        // The edit harness suppresses database writes, but it uses the real
+        // TextField, TextEditingController, widget rebuild and raster path.
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        await frameTimings.pump(tester);
+        await _closeEditor(tester, frameTimings);
+
+        fixtureReports.add(
+          _buildFixtureReport(
+            fixture: fixture,
+            firstOpen: firstOpen,
+            openSamples: openSamples,
+            editSamples: editSamples,
+          ),
+        );
+      }
+
+      final view = WidgetsBinding.instance.platformDispatcher.views.first;
+      final report = <String, Object?>{
+        'schema_version': 1,
+        'benchmark': 'observant_textfield_p02_3',
+        'editor': 'NoteMarkdownEditorScreen / TextField',
+        'build_mode': 'profile',
+        'commit': const String.fromEnvironment(
+          'OBSERVANT_BENCHMARK_GIT_SHA',
+          defaultValue: 'not-supplied',
+        ),
+        'device': <String, String>{
+          'manufacturer': const String.fromEnvironment(
+            'OBSERVANT_DEVICE_MANUFACTURER',
             defaultValue: 'not-supplied',
           ),
-          'device': <String, String>{
-            'manufacturer': const String.fromEnvironment(
-              'OBSERVANT_DEVICE_MANUFACTURER',
-              defaultValue: 'not-supplied',
-            ),
-            'model': const String.fromEnvironment(
-              'OBSERVANT_DEVICE_MODEL',
-              defaultValue: 'not-supplied',
-            ),
-            'android_release': const String.fromEnvironment(
-              'OBSERVANT_ANDROID_RELEASE',
-              defaultValue: 'not-supplied',
-            ),
-            'android_api': const String.fromEnvironment(
-              'OBSERVANT_ANDROID_API',
-              defaultValue: 'not-supplied',
-            ),
-            'keyboard_ime': const String.fromEnvironment(
-              'OBSERVANT_DEVICE_IME',
-              defaultValue: 'not-supplied',
-            ),
-            'keyboard_ime_version': const String.fromEnvironment(
-              'OBSERVANT_DEVICE_IME_VERSION',
-              defaultValue: 'not-supplied',
-            ),
-            'os_runtime': Platform.operatingSystemVersion,
-            'dart_runtime': Platform.version,
-          },
-          'display': <String, Object>{
-            'physical_width_px': view.physicalSize.width.round(),
-            'physical_height_px': view.physicalSize.height.round(),
-            'device_pixel_ratio': view.devicePixelRatio,
-            'logical_width': view.physicalSize.width / view.devicePixelRatio,
-            'logical_height': view.physicalSize.height / view.devicePixelRatio,
-          },
-          'methodology': <String, Object>{
-            'warmup_opens_per_fixture': _warmupOpenCount,
-            'measured_warm_opens_per_fixture': _measuredOpenCount,
-            'controller_edits_per_position': _editSamplesPerPosition,
-            'edit_positions': <String>['start', 'middle', 'end'],
-            'open_ready_definition':
-                'The keyed TextField and EditableText are mounted with the exact fixture source, and the frame that exposes them has completed rasterization.',
-            'edit_latency_definition':
-                'Stopwatch from a TextEditingController value change to the next reported Flutter FrameTiming callback. This is a controller-to-raster response proxy, not a physical keyboard/IME end-to-end latency.',
-            'frame_timing_source':
-                'WidgetsBinding.addTimingsCallback: FrameTiming.buildDuration and rasterDuration.',
-            'memory_source':
-                'ProcessInfo.currentRss for the app process; not Android renderer PSS.',
-            'database':
-                'A real temporary SQLite file, NotesSchema and NotesRepository initialization/page lookup. saveMarkdownContent is overridden in-memory during edit probes to isolate UI from repository write latency.',
-            'excluded':
-                'Notes list navigation transition, physical soft-keyboard latency, keyboard composition, user typing cadence, and widget/render-object counts.',
-          },
-          'process_rss_bytes': _tryCurrentRss(),
-          'fixtures': fixtureReports,
-        };
+          'model': const String.fromEnvironment(
+            'OBSERVANT_DEVICE_MODEL',
+            defaultValue: 'not-supplied',
+          ),
+          'android_release': const String.fromEnvironment(
+            'OBSERVANT_ANDROID_RELEASE',
+            defaultValue: 'not-supplied',
+          ),
+          'android_api': const String.fromEnvironment(
+            'OBSERVANT_ANDROID_API',
+            defaultValue: 'not-supplied',
+          ),
+          'keyboard_ime': const String.fromEnvironment(
+            'OBSERVANT_DEVICE_IME',
+            defaultValue: 'not-supplied',
+          ),
+          'keyboard_ime_version': const String.fromEnvironment(
+            'OBSERVANT_DEVICE_IME_VERSION',
+            defaultValue: 'not-supplied',
+          ),
+          'os_runtime': Platform.operatingSystemVersion,
+          'dart_runtime': Platform.version,
+        },
+        'display': <String, Object>{
+          'physical_width_px': view.physicalSize.width.round(),
+          'physical_height_px': view.physicalSize.height.round(),
+          'device_pixel_ratio': view.devicePixelRatio,
+          'logical_width': view.physicalSize.width / view.devicePixelRatio,
+          'logical_height': view.physicalSize.height / view.devicePixelRatio,
+        },
+        'methodology': <String, Object>{
+          'warmup_opens_per_fixture': _warmupOpenCount,
+          'measured_warm_opens_per_fixture': _measuredOpenCount,
+          'controller_edits_per_position': _editSamplesPerPosition,
+          'edit_positions': <String>['start', 'middle', 'end'],
+          'open_ready_definition': 'The keyed TextField and EditableText are mounted with the exact fixture source, and the frame that exposes them has completed rasterization.',
+          'edit_latency_definition': 'Stopwatch from a TextEditingController value change to the next reported Flutter FrameTiming callback. This is a controller-to-raster response proxy, not a physical keyboard/IME end-to-end latency.',
+          'frame_timing_source': 'WidgetsBinding.addTimingsCallback: FrameTiming.buildDuration and rasterDuration.',
+          'memory_source': 'ProcessInfo.currentRss for the app process; not Android renderer PSS.',
+          'database': 'A real temporary SQLite file, NotesSchema and NotesRepository initialization/page lookup. saveMarkdownContent is overridden in-memory during edit probes to isolate UI from repository write latency.',
+          'excluded': 'Notes list navigation transition, physical soft-keyboard latency, keyboard composition, user typing cadence, and widget/render-object counts.',
+        },
+        'process_rss_bytes': _tryCurrentRss(),
+        'fixtures': fixtureReports,
+      };
 
-        _binding.reportData['observant_textfield_baseline'] = report;
-        // One machine-readable line; it deliberately contains fixture
-        // metadata and measurements only, never note body text.
-        // ignore: avoid_print
-        print('OBSERVANT_TEXTFIELD_BASELINE_JSON=${jsonEncode(report)}');
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        frameTimings.stop();
-        await database.close();
-        await databaseFactory.deleteDatabase(databasePath);
-      }
-    },
-  );
+      _binding.reportData['observant_textfield_baseline'] = report;
+      // One machine-readable line; it deliberately contains fixture
+      // metadata and measurements only, never note body text.
+      // ignore: avoid_print
+      print('OBSERVANT_TEXTFIELD_BASELINE_JSON=${jsonEncode(report)}');
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      frameTimings.stop();
+      await database.close();
+      await databaseFactory.deleteDatabase(databasePath);
+    }
+  });
 }
 
 Future<_OpenSample> _openEditor(
@@ -268,15 +261,12 @@ Future<_OpenSample> _openEditor(
   );
 }
 
-bool _editorReady(
-  WidgetTester tester,
-  Finder finder,
-  String expectedMarkdown,
-) {
+bool _editorReady(WidgetTester tester, Finder finder, String expectedMarkdown) {
   if (finder.evaluate().isEmpty) return false;
   final textField = tester.widget<TextField>(finder);
   return textField.controller?.text == expectedMarkdown &&
-      find.descendant(of: finder, matching: find.byType(EditableText))
+      find
+          .descendant(of: finder, matching: find.byType(EditableText))
           .evaluate()
           .isNotEmpty;
 }
@@ -300,10 +290,7 @@ Future<List<_EditSample>> _measureControllerEdits(
     for (var sample = 0; sample < _editSamplesPerPosition; sample++) {
       await frames.prepareForNextSample();
       final originalValue = controller.value;
-      final offset = safeUtf16InsertionOffset(
-        originalValue.text,
-        entry.value,
-      );
+      final offset = safeUtf16InsertionOffset(originalValue.text, entry.value);
       final changedText = originalValue.text.replaceRange(offset, offset, 'x');
       final changedValue = TextEditingValue(
         text: changedText,
