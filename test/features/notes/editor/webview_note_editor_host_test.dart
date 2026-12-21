@@ -1013,17 +1013,20 @@ void main() {
           sessionId: 'session-correlation-timeout',
           markdown: 'last accepted copy',
         );
-        final initialized = await drivers.single.initializeDocument();
+        // Retain the renderer that owns this request. A public snapshot timeout
+        // starts page recovery, so the host may already have created a new one.
+        final driver = drivers.single;
+        final initialized = await driver.initializeDocument();
 
         final pending = host.requestSnapshot(
           timeout: const Duration(milliseconds: 25),
         );
         await Future<void>.delayed(Duration.zero);
-        final requestId = drivers.single.latestSnapshotRequestId;
+        final requestId = driver.latestSnapshotRequestId;
         await expectLater(pending, throwsA(isA<TimeoutException>()));
         await Future<void>.delayed(Duration.zero);
 
-        drivers.single.sendSnapshot(
+        driver.sendSnapshot(
           editorId: initialized['editorId'] as String,
           requestId: requestId,
           revision: 9,
