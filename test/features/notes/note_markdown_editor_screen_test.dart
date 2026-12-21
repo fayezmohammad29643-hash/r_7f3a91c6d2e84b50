@@ -58,9 +58,7 @@ void main() {
         ),
       );
       final editorFinder = editorHost == null
-          ? find.byKey(
-              const ValueKey<String>('note-markdown-content-field'),
-            )
+          ? find.byKey(const ValueKey<String>('note-markdown-content-field'))
           : find.byKey(const ValueKey<String>('fake-note-editor-surface'));
       for (var attempt = 0; attempt < 8; attempt++) {
         await tester.pump();
@@ -87,7 +85,10 @@ void main() {
 
         await openEditor(tester, page: page, editorHost: host);
 
-        expect(find.byKey(const ValueKey('fake-note-editor-surface')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('fake-note-editor-surface')),
+          findsOneWidget,
+        );
         expect(find.text('Fake editor ready'), findsOneWidget);
         expect(host.activeDocumentId, page.id);
         expect(host.activeSessionId, isNotEmpty);
@@ -167,19 +168,18 @@ void main() {
       },
     );
 
-    testWidgets(
-      'checks the injected host when the app resumes',
-      (tester) async {
-        final host = FakeNoteEditorHost();
-        await openEditor(tester, editorHost: host);
+    testWidgets('checks the injected host when the app resumes', (
+      tester,
+    ) async {
+      final host = FakeNoteEditorHost();
+      await openEditor(tester, editorHost: host);
 
-        expect(host.resumeChecks, 0);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-        await tester.pump();
+      expect(host.resumeChecks, 0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
 
-        expect(host.resumeChecks, 1);
-      },
-    );
+      expect(host.resumeChecks, 1);
+    });
 
     testWidgets('offers Markdown and bundle transfer actions', (tester) async {
       await openEditor(tester);
