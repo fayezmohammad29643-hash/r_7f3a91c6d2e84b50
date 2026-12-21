@@ -47,9 +47,7 @@ class _MobileBaselineApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF355C7D),
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF355C7D)),
       ),
       home: const Directionality(
         textDirection: TextDirection.rtl,
@@ -71,9 +69,7 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
     text: 'RMX3231 (realme C11 2021)',
   );
   final _androidController = TextEditingController(text: '11');
-  final _keyboardController = TextEditingController(
-    text: 'Microsoft Keyboard',
-  );
+  final _keyboardController = TextEditingController(text: 'Microsoft Keyboard');
 
   final List<Map<String, dynamic>> _records = <Map<String, dynamic>>[];
   File? _reportFile;
@@ -125,8 +121,7 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
                 device['android_release']?.toString() ??
                 _androidController.text;
             _keyboardController.text =
-                device['keyboard_ime']?.toString() ??
-                _keyboardController.text;
+                device['keyboard_ime']?.toString() ?? _keyboardController.text;
           }
         }
       }
@@ -213,9 +208,11 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
       );
       final fixtureReports = <Map<String, Object?>>[];
 
-      for (var fixtureIndex = 0;
-          fixtureIndex < notesEditorBaselineFixtures.length;
-          fixtureIndex++) {
+      for (
+        var fixtureIndex = 0;
+        fixtureIndex < notesEditorBaselineFixtures.length;
+        fixtureIndex++
+      ) {
         final fixture = notesEditorBaselineFixtures[fixtureIndex];
         final page = NotePage(
           id: 'textfield-baseline-' + fixture.id,
@@ -356,24 +353,17 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
           'logical_height': view.physicalSize.height / view.devicePixelRatio,
         },
         'methodology': <String, Object>{
-          'runner':
-              'standalone on-device Flutter profile application; no ADB/host computer',
+          'runner': 'standalone on-device Flutter profile application; no ADB/host computer',
           'warmup_opens_per_fixture': _warmupOpenCount,
           'measured_warm_opens_per_fixture': _measuredOpenCount,
           'controller_edits_per_position': _editSamplesPerPosition,
           'edit_positions': <String>['start', 'middle', 'end'],
-          'open_ready_definition':
-              'The actual NoteMarkdownEditorScreen reports its ready TextEditingController after the first visible editor frame; the matching Flutter FrameTiming callback is awaited.',
-          'edit_latency_definition':
-              'Stopwatch from a TextEditingController value change to the next reported Flutter FrameTiming callback. This is a controller-to-frame response proxy, not a physical keyboard/IME end-to-end latency.',
-          'frame_timing_source':
-              'WidgetsBinding.addTimingsCallback: FrameTiming.buildDuration and rasterDuration.',
-          'memory_source':
-              'ProcessInfo.currentRss for the app process; not Android PSS or WebView renderer memory.',
-          'database':
-              'A real temporary SQLite file, NotesSchema, NotesRepository initialization and page lookup. saveMarkdownContent is overridden in-memory during edit probes to isolate UI timing from persistence.',
-          'excluded':
-              'Notes list navigation transition, physical soft-keyboard latency, keyboard composition, user typing cadence, and widget/render-object counts.',
+          'open_ready_definition': 'The actual NoteMarkdownEditorScreen reports its ready TextEditingController after the first visible editor frame; the matching Flutter FrameTiming callback is awaited.',
+          'edit_latency_definition': 'Stopwatch from a TextEditingController value change to the next reported Flutter FrameTiming callback. This is a controller-to-frame response proxy, not a physical keyboard/IME end-to-end latency.',
+          'frame_timing_source': 'WidgetsBinding.addTimingsCallback: FrameTiming.buildDuration and rasterDuration.',
+          'memory_source': 'ProcessInfo.currentRss for the app process; not Android PSS or WebView renderer memory.',
+          'database': 'A real temporary SQLite file, NotesSchema, NotesRepository initialization and page lookup. saveMarkdownContent is overridden in-memory during edit probes to isolate UI timing from persistence.',
+          'excluded': 'Notes list navigation transition, physical soft-keyboard latency, keyboard composition, user typing cadence, and widget/render-object counts.',
         },
         'process_rss_bytes': _tryCurrentRss(),
         'fixtures': fixtureReports,
@@ -397,15 +387,21 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
         _status = _records.length >= 3
             ? 'اكتملت التشغيلات الثلاثة. شارك ملف JSONL لإرسال النتائج.'
             : 'نجح التشغيل ' +
-                _records.length.toString() +
-                '/3. أغلق التطبيق كلياً ثم افتحه من جديد للتشغيل التالي.';
+                  _records.length.toString() +
+                  '/3. أغلق التطبيق كلياً ثم افتحه من جديد للتشغيل التالي.';
       });
     } catch (error, stackTrace) {
-      debugPrint('P02.3 mobile benchmark failed: ' + error.toString() + '\n' + stackTrace.toString());
+      debugPrint(
+        'P02.3 mobile benchmark failed: ' +
+            error.toString() +
+            '\n' +
+            stackTrace.toString(),
+      );
       if (mounted) {
         setState(() {
           _error = 'تعذر إكمال القياس: ' + error.toString();
-          _status = 'لم يُحفظ هذا التشغيل. يمكنك إعادة المحاولة بعد معالجة الخطأ.';
+          _status =
+              'لم يُحفظ هذا التشغيل. يمكنك إعادة المحاولة بعد معالجة الخطأ.';
         });
       }
     } finally {
@@ -417,7 +413,10 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
             await databaseFactory.deleteDatabase(databasePath);
           }
         } catch (error) {
-          debugPrint('Could not remove temporary benchmark database: ' + error.toString());
+          debugPrint(
+            'Could not remove temporary benchmark database: ' +
+                error.toString(),
+          );
         }
       }
       if (mounted) setState(() => _running = false);
@@ -534,8 +533,15 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
       for (var sample = 0; sample < _editSamplesPerPosition; sample++) {
         await frames.prepareForNextSample();
         final originalValue = controller.value;
-        final offset = safeUtf16InsertionOffset(originalValue.text, entry.value);
-        final changedText = originalValue.text.replaceRange(offset, offset, 'x');
+        final offset = safeUtf16InsertionOffset(
+          originalValue.text,
+          entry.value,
+        );
+        final changedText = originalValue.text.replaceRange(
+          offset,
+          offset,
+          'x',
+        );
         final changedValue = TextEditingValue(
           text: changedText,
           selection: TextSelection.collapsed(offset: offset + 1),
@@ -562,7 +568,9 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
     }
 
     if (controller.text != markdown) {
-      throw StateError('The controller edit probe did not restore the fixture.');
+      throw StateError(
+        'The controller edit probe did not restore the fixture.',
+      );
     }
     return results;
   }
@@ -678,20 +686,20 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
   Future<void> _shareReport() async {
     final file = _reportFile;
     if (file == null || !await file.exists()) return;
-    await Share.shareXFiles(
-      [XFile(file.path)],
-      text: 'نتائج خط الأساس P02.3 لمحرر TextField (JSONL).',
-    );
+    await Share.shareXFiles([
+      XFile(file.path),
+    ], text: 'نتائج خط الأساس P02.3 لمحرر TextField (JSONL).');
   }
 
   @override
   Widget build(BuildContext context) {
     final canStart =
-        !_loadingHistory && !_running && !_requiresRestart && _nextRunNumber <= 3;
+        !_loadingHistory &&
+        !_running &&
+        !_requiresRestart &&
+        _nextRunNumber <= 3;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('قياس أداء محرر الملاحظات'),
-      ),
+      appBar: AppBar(title: const Text('قياس أداء محرر الملاحظات')),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
