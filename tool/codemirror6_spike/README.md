@@ -7,7 +7,7 @@ This is an isolated developer proof scaffold. It is not connected to production 
 From this directory:
 
 ```sh
-npm install
+npm ci
 npm run build
 ```
 
@@ -106,3 +106,6 @@ autosave tests.
 7. Repeat on physical Android and iOS devices; a widget/unit test is not a substitute for IME/device validation.
 
 The scaffold intentionally does not write to NotesRepository and does not prove production autosave, selection, IME, or lifecycle behavior.
+
+
+Dependency maintenance: use `npm install` only when intentionally changing the dependency graph, review the resulting `package-lock.json`, run the spike tests/build, and commit both the manifest and lockfile. CI always uses `npm ci`.

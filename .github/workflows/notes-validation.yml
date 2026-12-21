@@ -38,12 +38,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: tool/codemirror6_spike/package.json
+          cache-dependency-path: tool/codemirror6_spike/package-lock.json
 
       - name: Build local CodeMirror asset bundle
         working-directory: tool/codemirror6_spike
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run build
 
       - name: Verify local CodeMirror assets
@@ -60,7 +60,7 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Verify changed Phase 8 formatting
         run: |

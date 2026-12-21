@@ -1640,3 +1640,25 @@ Runs: `50670286016` (CodeMirror), `50670285974` (Notes), `50670286001` (APK).
 **شروط استمرار الحزم التالية:** قبل بدء P03، تأكيد عدادات P01.4 المستهدفة (5/3/5) ونوع نتيجة Snapshot النهائي PASS أو RECOVERED، أو إعادة الاختبار عند تعذر التأكيد. ثم تعاد Lifecycle/IME smoke بعد بناء Host الإنتاجي، وتجمع قيم Telemetry، ويضاف جهاز OEM/IME آخر إن أصبح متاحاً قبل توسيع نطاق الإطلاق. يعاد فتح P01 عند ظهور فقد نص أو عيب IME/Lifecycle قابل لإعادة الإنتاج أو توسع نطاق المنصات.
 
 التقرير التفصيلي: `docs/architecture/codemirror6-p01-5-go-no-go-review-ar.md`.
+
+
+---
+
+## P02.2 — Dependency and Platform ADR (21 ديسمبر 2026)
+
+**الحالة: PASS WITH RESTRICTIONS — أساس Android/CI موثق ومقفل؛ منصة iOS غير مهيأة وغير متحققة.**
+
+التنفيذ والتقرير التفصيلي في:
+`docs/architecture/codemirror6-p02-2-dependency-platform-adr-ar.md`
+
+- أُنشئ `pubspec.lock` باستخدام Flutter 3.47.5 / Dart 3.13.4 من داخل CI، ويحتوي على 202 حزمة (34 مباشرة + override واحد).
+- أُنشئ `tool/codemirror6_spike/package-lock.json` من manifest الحالي، lockfile v3، ويحتوي على 88 حزمة.
+- أصبحت CI تستخدم `npm ci` و`flutter pub get --enforce-lockfile`، مع ربط npm cache بملف lockfile.
+- ثبتت صلاحية خيار `--enforce-lockfile` في Dart 3.13.4 على runner المستخدم.
+- جرى تثبيت مبرر WebView: `webview_flutter 4.10.0` مع `webview_flutter_android 4.10.1` للحفاظ على `minSdk 21`؛ لا ترقية تلقائية إلى 4.10.2+ أو 4.14.x.
+- أثبت إعداد Build الفعلي Android: `minSdk 21`, `compileSdk 36`, `targetSdk 34`. لا يوجد في المستودع Podfile أو Xcode project/workspace أو iOS build، لذلك لا يمكن إثبات iOS deployment target.
+- تمت مراجعة تراخيص الحزم المطلوبة والخطوط، وأضيف ملف EULA مطابق لبيانات الترخيص المضمنة في خط Uthmanic دون تعديل ملف الخط.
+- قيس خط أساس الأصول الحالية قبل أي توسعة للغات/Math/Mermaid. لم تُضف حزم لغات أو حزم JavaScript للرسوم/المعادلات.
+- لم تُرفع أي dependency، ولم يُرفع minSdk، ولم يتغير كود المحرر الإنتاجي أو مسار الحفظ.
+
+**شرط الانتقال:** يمكن الانتقال إلى P02.3 على Android وفق minSdk 21. يظل iOS خارج نطاق التحقق حتى إنشاء/استعادة مشروع Xcode وPodfile وتعيين deployment target وتنفيذ build على macOS. ولا تُغلق قيود P01.4 الميدانية بهذه المرحلة؛ تظل مطلوبة قبل P03 وفق قرار P01.5.

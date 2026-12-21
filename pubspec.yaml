@@ -72,7 +72,8 @@ dependencies:
   flutter_math_fork: ^0.7.4
   mermaid_flutter: ^0.5.0
 
-  # Isolated CodeMirror 6 WebView spike; not used by production Notes routes.
+  # API 21 baseline: pair this core package with Android implementation 4.10.1.
+  # Do not raise this pair until the minimum Android API decision is changed deliberately.
   webview_flutter: 4.10.0
 
 dev_dependencies:
@@ -83,7 +84,8 @@ dev_dependencies:
 
 
 dependency_overrides:
-  # Keep the Android implementation on API 21; 4.10.2+ requires API 24.
+  # Keep Android API 21 support: 4.10.2 removed the implementation path for SDK <24.
+  # Remove only after an approved minSdk >=24 migration and device-matrix validation.
   webview_flutter_android: 4.10.1
 
 flutter:

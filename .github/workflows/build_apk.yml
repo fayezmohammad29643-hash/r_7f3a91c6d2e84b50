@@ -47,12 +47,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: tool/codemirror6_spike/package.json
+          cache-dependency-path: tool/codemirror6_spike/package-lock.json
 
       - name: Build local CodeMirror P01 test bundle
         working-directory: tool/codemirror6_spike
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run build
 
       - name: Verify local CodeMirror P01 assets
@@ -354,7 +354,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           # صمام أمان لتصحيح نصوص Proguard في الحزم القديمة لـ AGP 9
           find ~/.pub-cache/ -name "build.gradle" -exec sed -i 's/proguard-android\.txt/proguard-android-optimize\.txt/g' {} + 2>/dev/null || true
 
