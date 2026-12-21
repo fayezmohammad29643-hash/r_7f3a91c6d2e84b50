@@ -10,6 +10,7 @@ on:
       - 'assets/notes_editor/codemirror6/**'
       - 'lib/features/notes/dev/codemirror6_*.dart'
       - 'lib/features/notes/editor/host/**'
+      - 'lib/features/notes/editor/bridge/**'
       - 'lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart'
       - 'android/app/src/main/kotlin/**'
       - 'tool/codemirror6_spike/renderer_lifecycle_qa_main.dart'
@@ -62,7 +63,7 @@ jobs:
         working-directory: tool/codemirror6_spike
         run: npm run verify:assets
 
-      - name: Run automatic RTL/LTR direction tests
+      - name: Run automatic RTL/LTR direction and protocol tests
         working-directory: tool/codemirror6_spike
         run: npm test
 
@@ -84,6 +85,8 @@ jobs:
             lib/features/notes/dev/codemirror6_lifecycle_diagnostics.dart \
             lib/features/notes/dev/codemirror6_webview_spike.dart \
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
+            test/features/notes/editor/codemirror6_protocol_v2_test.dart \
+            lib/features/notes/editor/bridge/note_editor_protocol.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_presentation.dart \
@@ -108,6 +111,7 @@ jobs:
             lib/features/notes/dev/codemirror6_lifecycle_diagnostics.dart \
             lib/features/notes/dev/codemirror6_webview_spike.dart \
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
+            test/features/notes/editor/codemirror6_protocol_v2_test.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_presentation.dart \
@@ -128,6 +132,8 @@ jobs:
       - name: Analyze spike Dart sources
         run: |
           flutter analyze --no-pub \
+            lib/features/notes/editor/bridge/note_editor_protocol.dart \
+            test/features/notes/editor/codemirror6_protocol_v2_test.dart \
             lib/features/notes/dev/codemirror6_bridge_protocol.dart \
             lib/features/notes/dev/codemirror6_lifecycle_diagnostics.dart \
             lib/features/notes/dev/codemirror6_webview_spike.dart \
