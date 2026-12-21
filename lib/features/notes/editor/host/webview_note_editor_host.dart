@@ -12,8 +12,7 @@ import 'note_editor_webview_driver.dart';
 /// Local-asset production host. Platform WebView objects remain private.
 class WebViewNoteEditorHost implements NoteEditorHost {
   WebViewNoteEditorHost({NoteEditorWebViewDriverFactory? driverFactory})
-    : _driverFactory =
-          driverFactory ?? createDefaultNoteEditorWebViewDriver,
+    : _driverFactory = driverFactory ?? createDefaultNoteEditorWebViewDriver,
       _events = StreamController<NoteEditorHostEvent>.broadcast(sync: true);
 
   static const _maxAutomaticRecoveries = 1;

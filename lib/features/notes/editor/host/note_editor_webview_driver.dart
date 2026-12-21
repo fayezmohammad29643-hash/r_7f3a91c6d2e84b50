@@ -178,7 +178,8 @@ class AndroidNoteEditorWebViewDriver
     if (_disposed) throw StateError('webview_driver_disposed');
     return _created.future.timeout(
       const Duration(seconds: 20),
-      onTimeout: () => throw StateError('android_webview_platform_view_timeout'),
+      onTimeout: () =>
+          throw StateError('android_webview_platform_view_timeout'),
     );
   }
 
@@ -197,10 +198,9 @@ class AndroidNoteEditorWebViewDriver
   @override
   Future<Object?> runJavaScriptReturningResult(String source) async {
     final channel = await _requireChannel();
-    return channel.invokeMethod<Object?>(
-      'runJavaScriptReturningResult',
-      {'source': source},
-    );
+    return channel.invokeMethod<Object?>('runJavaScriptReturningResult', {
+      'source': source,
+    });
   }
 
   @override

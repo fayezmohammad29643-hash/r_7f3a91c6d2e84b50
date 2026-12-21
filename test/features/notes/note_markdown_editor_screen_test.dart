@@ -87,7 +87,6 @@ void main() {
       fail('Markdown editor did not finish loading.');
     }
 
-
     testWidgets(
       'mounts the host surface before initialization can load the WebView page',
       (tester) async {

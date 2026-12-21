@@ -271,57 +271,60 @@ void main() {
     });
 
 
-    test('recovers after the native Android renderer termination callback', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'note-renderer',
-        sessionId: 'session-renderer',
-        markdown: 'before renderer death',
-      );
-      final firstPayload = await drivers.single.initializeDocument();
+    test(
+      'recovers after the native Android renderer termination callback',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-renderer',
+          sessionId: 'session-renderer',
+          markdown: 'before renderer death',
+        );
+        final firstPayload = await drivers.single.initializeDocument();
 
-      drivers.single.send({
-        'type': 'change',
-        'editorId': firstPayload['editorId'],
-        'sequence': 1,
-        'baseRevision': 0,
-        'changes': [
-          {'from': 0, 'to': 20, 'insert': 'latest accepted mirror'},
-        ],
-      });
-      final events = <NoteEditorHostEvent>[];
-      final subscription = host.events.listen(events.add);
+        drivers.single.send({
+          'type': 'change',
+          'editorId': firstPayload['editorId'],
+          'sequence': 1,
+          'baseRevision': 0,
+          'changes': [
+            {'from': 0, 'to': 20, 'insert': 'latest accepted mirror'},
+          ],
+        });
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
 
-      drivers.single.terminateRenderer();
-      await Future<void>.delayed(Duration.zero);
+        drivers.single.terminateRenderer();
+        await Future<void>.delayed(Duration.zero);
 
-      expect(drivers, hasLength(2));
-      expect(host.isReady, isFalse);
-      expect(
-        events.map((event) => event.errorCode),
-        contains('webview_renderer_terminated'),
-      );
-      final recovered = await drivers[1].initializeDocument();
-      expect(recovered['document'], 'latest accepted mirror');
-      expect(recovered['revision'], 1);
-      expect(recovered['editorId'], isNot(firstPayload['editorId']));
-      expect(host.isReady, isTrue);
+        expect(drivers, hasLength(2));
+        expect(host.isReady, isFalse);
+        expect(
+          events.map((event) => event.errorCode),
+          contains('webview_renderer_terminated'),
+        );
+        final recovered = await drivers[1].initializeDocument();
+        expect(recovered['document'], 'latest accepted mirror');
+        expect(recovered['revision'], 1);
+        expect(recovered['editorId'], isNot(firstPayload['editorId']));
+        expect(host.isReady, isTrue);
 
-      final eventCountAfterRecovery = events.length;
-      drivers.first.terminateRenderer();
-      drivers.first.send({
-        'type': 'change',
-        'editorId': firstPayload['editorId'],
-        'sequence': 2,
-        'baseRevision': 1,
-        'changes': [
-          {'from': 0, 'to': 22, 'insert': 'stale renderer text'},
-        ],
-      });
-      expect(drivers, hasLength(2));
-      expect(events, hasLength(eventCountAfterRecovery));
-      await subscription.cancel();
-    });
+        final eventCountAfterRecovery = events.length;
+        drivers.first.terminateRenderer();
+        drivers.first.send({
+          'type': 'change',
+          'editorId': firstPayload['editorId'],
+          'sequence': 2,
+          'baseRevision': 1,
+          'changes': [
+            {'from': 0, 'to': 22, 'insert': 'stale renderer text'},
+          ],
+        });
+        expect(drivers, hasLength(2));
+        expect(events, hasLength(eventCountAfterRecovery));
+        await subscription.cancel();
+      },
+    );
 
     test('retires snapshot requests when the page is replaced', () async {
       await host.initialize();

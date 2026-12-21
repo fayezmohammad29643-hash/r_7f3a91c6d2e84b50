@@ -190,9 +190,7 @@ class _CodeMirrorRendererLifecycleQaScreenState
         : 'اختبار Renderer الأصلي غير مفعّل في هذه النسخة';
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('P03.3 — Android Renderer QA'),
-      ),
+      appBar: AppBar(title: const Text('P03.3 — Android Renderer QA')),
       body: SafeArea(
         child: Column(
           children: [
@@ -207,7 +205,11 @@ class _CodeMirrorRendererLifecycleQaScreenState
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'حالة المحرر: ${_ready ? 'READY' : _opening ? 'RECOVERING' : 'NOT READY'}'
+                    'حالة المحرر: ${_ready
+                        ? 'READY'
+                        : _opening
+                        ? 'RECOVERING'
+                        : 'NOT READY'}'
                     '  •  Revision: $_revision  •  Recoveries: $_recoveries',
                     textDirection: TextDirection.ltr,
                     textAlign: TextAlign.center,
