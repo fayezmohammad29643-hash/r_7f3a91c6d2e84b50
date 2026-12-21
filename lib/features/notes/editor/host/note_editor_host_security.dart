@@ -27,6 +27,7 @@ class NoteEditorHostSecurity {
     if (uri == null ||
         uri.hasQuery ||
         uri.hasFragment ||
+        uri.hasPort ||
         uri.userInfo.isNotEmpty) {
       return false;
     }
