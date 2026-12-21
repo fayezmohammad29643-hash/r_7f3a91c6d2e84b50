@@ -16,7 +16,8 @@ class CodeMirrorRendererLifecycleQaScreen extends StatefulWidget {
 }
 
 class _CodeMirrorRendererLifecycleQaScreenState
-    extends State<CodeMirrorRendererLifecycleQaScreen> {
+    extends State<CodeMirrorRendererLifecycleQaScreen>
+    with WidgetsBindingObserver {
   static const _seedDocument =
       '# P03.3 — اختبار استعادة Renderer\n\n'
       'اكتب نصاً عربياً وعدّله قبل اختبار التعطيل.\n\n'
@@ -42,6 +43,7 @@ class _CodeMirrorRendererLifecycleQaScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _subscription = _host.events.listen(_handleHostEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_open());
@@ -177,7 +179,17 @@ class _CodeMirrorRendererLifecycleQaScreenState
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Mirror production screen behavior so background/foreground QA also
+      // exercises the native WebView health/recreation path.
+      unawaited(_host.handleAppResume());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_subscription?.cancel());
     unawaited(_host.dispose());
     super.dispose();
