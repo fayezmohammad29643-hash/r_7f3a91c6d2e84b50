@@ -201,7 +201,9 @@ void main() {
         'fixtures': fixtureReports,
       };
 
-      _binding.reportData['observant_textfield_baseline'] = report;
+      _binding.reportData = <String, dynamic>{
+        'observant_textfield_baseline': report,
+      };
       // One machine-readable line; it deliberately contains fixture
       // metadata and measurements only, never note body text.
       // ignore: avoid_print
@@ -338,7 +340,7 @@ Map<String, Object?> _buildFixtureReport({
       .where((sample) => sample.position == 'end')
       .toList(growable: false);
 
-  List<int> values(Iterable<int> Function(_OpenSample) selector) =>
+  List<int> values(int Function(_OpenSample) selector) =>
       openSamples.map(selector).toList(growable: false);
   List<int> editValues(
     List<_EditSample> samples,
