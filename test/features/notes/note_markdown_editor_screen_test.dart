@@ -37,6 +37,7 @@ void main() {
       NoteMarkdownFilePicker? pickFile,
       NoteMarkdownImageStore? storeImage,
       NoteMarkdownPlatformFileStore? storePlatformFile,
+      NoteEditorHost? editorHost,
       String? initialAnchorId,
     }) async {
       await tester.pumpWidget(
@@ -49,6 +50,7 @@ void main() {
             pickFile: pickFile,
             storeImage: storeImage,
             storePlatformFile: storePlatformFile,
+            editorHost: editorHost,
             initialAnchorId: initialAnchorId,
           ),
         ),
@@ -62,6 +64,55 @@ void main() {
       }
       fail('Markdown editor did not finish loading.');
     }
+
+    testWidgets(
+      'uses the host abstraction, mirrors editor changes, and flushes a final snapshot',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-host-integration-page',
+          categoryId: category.id,
+          title: 'Host integration',
+          contentMd: 'Initial source',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final host = FakeNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+
+        expect(find.byKey(const ValueKey('fake-note-editor-surface')), findsOneWidget);
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        expect(host.activeDocumentId, page.id);
+        expect(host.activeSessionId, isNotEmpty);
+
+        const updatedSource = '# Updated by CodeMirror\n\nمرحبا 🙂';
+        host.emitDocumentChange(updatedSource);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == updatedSource) break;
+        }
+
+        expect(repository.page?.contentMd, updatedSource);
+
+        const finalSnapshot = '# Final snapshot before pause';
+        host.setDocumentWithoutEvent(finalSnapshot);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == finalSnapshot) break;
+        }
+
+        expect(host.snapshotRequests, greaterThan(0));
+        expect(repository.page?.contentMd, finalSnapshot);
+      },
+    );
 
     testWidgets('offers Markdown and bundle transfer actions', (tester) async {
       await openEditor(tester);

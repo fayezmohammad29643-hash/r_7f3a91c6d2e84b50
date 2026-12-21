@@ -435,23 +435,41 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   void _bodyChanged() {
     final currentValue = _body.value;
-    final textChanged = currentValue.text != _lastBodyValue.text;
+    final previousValue = _lastBodyValue;
+    final textChanged = currentValue.text != previousValue.text;
     if (!_hostEventMutation &&
         !_applyingMarkdownHistory &&
         textChanged) {
-      _markdownUndoStack.add(_lastBodyValue);
+      _markdownUndoStack.add(previousValue);
       if (_markdownUndoStack.length > _maximumMarkdownHistory) {
         _markdownUndoStack.removeAt(0);
       }
       _markdownRedoStack.clear();
     }
-    _lastBodyValue = currentValue;
 
-    if (!_ready || !mounted || _suppressEditorChanges) return;
-    setState(() => _saveError = null);
-    if (!_hostEventMutation && textChanged && widget.editorHost != null) {
-      _queueHostReplacement(currentValue);
+    if (!_ready || !mounted || _suppressEditorChanges) {
+      _lastBodyValue = currentValue;
+      return;
     }
+
+    if (!_hostEventMutation &&
+        textChanged &&
+        widget.editorHost != null &&
+        widget.editorHost!.isReady) {
+      // Flutter toolbar/import actions are commands against CodeMirror, not
+      // edits to a competing Dart buffer. Restore the last acknowledged mirror
+      // until the host transaction returns through documentChanged.
+      _queueHostReplacement(currentValue);
+      _hostEventMutation = true;
+      _body.value = previousValue;
+      _hostEventMutation = false;
+      _lastBodyValue = previousValue;
+      setState(() => _saveError = null);
+      return;
+    }
+
+    _lastBodyValue = currentValue;
+    setState(() => _saveError = null);
     _scheduleSave();
   }
 
@@ -557,11 +575,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   Future<bool> _flush() async {
     try {
+      await _hostUpdateQueue;
       final host = widget.editorHost;
       if (host != null && host.isReady) {
         if (!await _refreshHostSnapshot()) return false;
       }
-      await _hostUpdateQueue;
       await _autosave.flush();
       return !_dirty;
     } catch (_) {
@@ -1783,7 +1801,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                       setState(() => _preview = !_preview);
                       if (!_preview) {
                         WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _bodyFocus.requestFocus();
+                          if (mounted) _focusEditor();
                         });
                       }
                     },
