@@ -95,9 +95,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     int head = 0,
   }) {
     final initialized = latestInitializePayload;
-    final fingerprint = NoteEditorChangeSet.inspectDocument(
-      document: document,
-    );
+    final fingerprint = NoteEditorChangeSet.inspectDocument(document: document);
     send({
       'type': 'snapshot',
       'editorId': editorId,
@@ -906,7 +904,6 @@ void main() {
         expect(drivers, hasLength(1));
       },
     );
-
 
     test(
       'rejects a snapshot response echoed from a different session',
