@@ -129,6 +129,41 @@ function requireNumber(value, minimum, maximum, code) {
   }
 }
 
+function isWellFormedUtf16(value) {
+  for (let index = 0; index < value.length;) {
+    const unit = value.charCodeAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      if (index + 1 >= value.length) return false;
+      const next = value.charCodeAt(index + 1);
+      if (next < 0xdc00 || next > 0xdfff) return false;
+      index += 2;
+    } else {
+      if (unit >= 0xdc00 && unit <= 0xdfff) return false;
+      index += 1;
+    }
+  }
+  return true;
+}
+
+function validateChangeRanges(changes) {
+  let previousFrom = -1;
+  let previousTo = -1;
+  for (let index = 0; index < changes.length; index += 1) {
+    const { from, to, insert } = changes[index];
+    if (to < from) fail('invalid_change_range');
+    if (from === to && insert.length === 0) fail('empty_change');
+    if (index > 0) {
+      if (from < previousFrom) fail('changes_not_sorted');
+      if (from === previousFrom) {
+        fail('ambiguous_same_position_changes');
+      }
+      if (from < previousTo) fail('overlapping_changes');
+    }
+    previousFrom = from;
+    previousTo = to;
+  }
+}
+
 function requireDocument(value) {
   if (typeof value !== 'string' || utf8Length(value) > MAX_DOCUMENT_BYTES) {
     fail('invalid_document');
@@ -266,10 +301,12 @@ function validatePayload(messageType, payload) {
         requireInteger(change.from, 'invalid_change_from');
         requireInteger(change.to, 'invalid_change_to');
         if (typeof change.insert !== 'string' ||
+            !isWellFormedUtf16(change.insert) ||
             utf8Length(change.insert) > MAX_DOCUMENT_BYTES) {
           fail('invalid_change_insert');
         }
       }
+      validateChangeRanges(payload.changes);
       return;
     case 'selectionChanged':
       expectExact(payload, ['revision', 'anchor', 'head', 'hasFocus']);

@@ -197,6 +197,49 @@ class NoteEditorProtocol {
     }
   }
 
+  /// Change ranges are ordered and disjoint in the common base document.
+  /// A same-offset pair is rejected because its insertion/replacement order
+  /// would otherwise depend on an undocumented tie-break.
+  static void _validateChangeRanges(List<dynamic> changes) {
+    var previousFrom = -1;
+    var previousTo = -1;
+    for (var index = 0; index < changes.length; index += 1) {
+      final change = changes[index] as Map<String, dynamic>;
+      final from = change['from'] as int;
+      final to = change['to'] as int;
+      final insert = change['insert'] as String;
+
+      if (to < from) _fail('invalid_change_range');
+      if (from == to && insert.isEmpty) _fail('empty_change');
+      if (index > 0) {
+        if (from < previousFrom) _fail('changes_not_sorted');
+        if (from == previousFrom) {
+          _fail('ambiguous_same_position_changes');
+        }
+        if (from < previousTo) _fail('overlapping_changes');
+      }
+      previousFrom = from;
+      previousTo = to;
+    }
+  }
+
+  static bool _isWellFormedUtf16(String value) {
+    var index = 0;
+    while (index < value.length) {
+      final unit = value.codeUnitAt(index);
+      if (unit >= 0xd800 && unit <= 0xdbff) {
+        if (index + 1 >= value.length) return false;
+        final next = value.codeUnitAt(index + 1);
+        if (next < 0xdc00 || next > 0xdfff) return false;
+        index += 2;
+      } else {
+        if (unit >= 0xdc00 && unit <= 0xdfff) return false;
+        index += 1;
+      }
+    }
+    return true;
+  }
+
   static void _validatePayload(String type, Map<String, dynamic> payload) {
     switch (type) {
       case 'ready':
@@ -252,10 +295,12 @@ class NoteEditorProtocol {
           _requireSafeInteger(item['to'], 'invalid_change_to');
           final insert = item['insert'];
           if (insert is! String ||
+              !_isWellFormedUtf16(insert) ||
               utf8.encode(insert).length > maxDocumentBytes) {
             _fail('invalid_change_insert');
           }
         }
+        _validateChangeRanges(changes);
         return;
       case 'selectionChanged':
         _expectKeys(

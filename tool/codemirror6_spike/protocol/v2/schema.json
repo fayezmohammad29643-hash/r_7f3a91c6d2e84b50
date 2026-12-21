@@ -195,17 +195,19 @@
                       "from": {
                         "type": "integer",
                         "minimum": 0,
-                        "maximum": 9007199254740991
+                        "maximum": 9007199254740991,
+                        "description": "Inclusive UTF-16 code-unit offset in the unchanged baseRevision document; must not split a surrogate pair."
                       },
                       "to": {
                         "type": "integer",
                         "minimum": 0,
-                        "maximum": 9007199254740991
+                        "maximum": 9007199254740991,
+                        "description": "Exclusive UTF-16 code-unit offset in the unchanged baseRevision document; must not split a surrogate pair."
                       },
                       "insert": {
                         "type": "string",
                         "maxLength": 2097152,
-                        "description": "The exact UTF-8 byte limit is enforced by both runtime validators."
+                        "description": "Exact inserted Unicode text. No NFC/NFD normalization is performed; exact UTF-8 byte limit is enforced by runtime validators."
                       }
                     },
                     "required": [
@@ -214,7 +216,8 @@
                       "insert"
                     ],
                     "additionalProperties": false
-                  }
+                  },
+                  "description": "Changes are ordered, disjoint UTF-16 code-unit ranges measured against the same baseRevision document. 'to' is exclusive. Runtime validators reject overlaps, unsorted ranges, empty no-ops, and ambiguous same-offset pairs; the applier also checks document bounds and surrogate-pair boundaries."
                 }
               },
               "required": [
@@ -223,7 +226,7 @@
                 "changes"
               ],
               "additionalProperties": false,
-              "description": "Exactly one atomic document transition: revision must equal baseRevision + 1. Runtime validators enforce this cross-field arithmetic invariant. All changes in the batch are relative to the same baseRevision. Transport sequence is independent."
+              "description": "Exactly one atomic document transition: revision must equal baseRevision + 1. Runtime validators enforce this cross-field arithmetic invariant. All changes in the batch are relative to the same baseRevision. Transport sequence is independent. Offsets are UTF-16 code-unit indexes into the original base text, not positions adjusted after earlier changes; ranges are strictly ordered and non-overlapping."
             },
             "sequence": {
               "$ref": "#/$defs/safeInteger"
