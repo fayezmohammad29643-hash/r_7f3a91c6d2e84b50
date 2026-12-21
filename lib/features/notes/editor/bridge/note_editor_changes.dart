@@ -60,6 +60,32 @@ class NoteEditorChangeSet {
   static const defaultMaxDocumentBytes = 2 * 1024 * 1024;
   static const maxSafeJavaScriptInteger = 9007199254740991;
 
+
+  /// Validates and fingerprints an immutable document without applying edits.
+  ///
+  /// The checksum covers the exact UTF-8 bytes. Unicode normalization is never
+  /// performed, so composed and decomposed strings retain distinct hashes.
+  static NoteEditorChangeApplication inspectDocument({
+    required String document,
+    int maxDocumentBytes = defaultMaxDocumentBytes,
+  }) {
+    if (maxDocumentBytes < 0) {
+      throw ArgumentError.value(maxDocumentBytes, 'maxDocumentBytes');
+    }
+    if (!_isWellFormedUtf16(document)) _fail('malformed_utf16');
+    final bytes = utf8.encode(document);
+    if (bytes.length > maxDocumentBytes) _fail('document_too_large');
+    if (document.length > maxSafeJavaScriptInteger) {
+      _fail('document_length_out_of_range');
+    }
+    return NoteEditorChangeApplication(
+      document: document,
+      utf16Length: document.length,
+      utf8ByteLength: bytes.length,
+      sha256: sha256.convert(bytes).toString(),
+    );
+  }
+
   static NoteEditorChangeApplication apply({
     required String baseDocument,
     required List<NoteEditorChange> changes,

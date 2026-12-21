@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../bridge/note_editor_changes.dart';
+import '../bridge/note_editor_document_mirror.dart';
 import 'note_editor_asset_manifest.dart';
 import 'note_editor_host.dart';
 import 'note_editor_host_security.dart';
@@ -17,10 +19,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       _events = StreamController<NoteEditorHostEvent>.broadcast(sync: true);
 
   static const _maxAutomaticRecoveries = 1;
+  static const _maxSnapshotResyncAttempts = 3;
 
   final NoteEditorWebViewDriverFactory _driverFactory;
   final StreamController<NoteEditorHostEvent> _events;
-  final Map<String, Completer<NoteEditorSnapshot>> _pending = {};
+  final Map<String, _PendingNoteEditorSnapshot> _pending = {};
 
   NoteEditorWebViewDriver? _driver;
   Future<void>? _initialization;
@@ -33,11 +36,22 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       _pageGeneration = 0,
       _documentGeneration = 0,
       _snapshotCounter = 0,
-      _recoveryAttempts = 0,
-      _revision = 0;
-  String? _documentId, _sessionId, _editorId;
-  String _markdown = '';
+      _recoveryAttempts = 0;
+  String? _editorId;
+  NoteEditorDocumentMirror? _mirror;
+  bool _resyncRequired = false, _resyncInFlight = false;
+  int _resyncObservedRevision = 0;
   NoteEditorPresentation _presentation = NoteEditorPresentation.defaults;
+
+  String? get _documentId => _mirror?.documentId;
+  String? get _sessionId => _mirror?.sessionId;
+  String get _markdown => _mirror?.document ?? '';
+  int get _revision => _mirror?.revision ?? 0;
+
+  /// Last fully accepted in-memory document state for the active session.
+  /// It is intentionally distinct from the Repository's durable saved copy.
+  NoteEditorDocumentMirrorSnapshot? get documentMirrorSnapshot =>
+      _mirror?.snapshot;
 
   @override
   bool get isReady => _ready && _pageReady && !_disposed;
@@ -163,6 +177,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _pageReady = false;
     _ready = false;
     _recovering = false;
+    _resyncInFlight = false;
     _retirePending('editor_page_unavailable');
     _emit(
       NoteEditorHostEventType.error,
@@ -204,13 +219,18 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       throw ArgumentError('document_too_large');
     }
 
+    final nextMirror = NoteEditorDocumentMirror.open(
+      documentId: documentId,
+      sessionId: sessionId,
+      document: markdown,
+    );
     _documentGeneration++;
     _ready = false;
-    _documentId = documentId;
-    _sessionId = sessionId;
+    _mirror = nextMirror;
     _editorId = 'observant-$sessionId-$_documentGeneration';
-    _markdown = markdown;
-    _revision = 0;
+    _resyncRequired = false;
+    _resyncInFlight = false;
+    _resyncObservedRevision = 0;
     if (_pageReady || !_recovering) {
       _recoveryAttempts = 0;
     }
@@ -337,92 +357,20 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             }
           }
           _ready = true;
+          _resyncRequired = false;
+          _resyncInFlight = false;
+          _resyncObservedRevision = _revision;
           _recovering = false;
           _recoveryAttempts = 0;
           _emit(NoteEditorHostEventType.ready, revision: _revision);
           break;
 
         case 'change':
-          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
-            'protocolVersion',
-            'editorId',
-            'type',
-            'sequence',
-            'baseRevision',
-            'changes',
-          })) {
-            throw const FormatException('invalid_change_message_shape');
-          }
-
-          final sequence = decoded['sequence'];
-          final baseRevision = decoded['baseRevision'];
-          final changes = decoded['changes'];
-          if (!_ready ||
-              !NoteEditorHostSecurity.isSafeJavaScriptInteger(sequence) ||
-              !NoteEditorHostSecurity.isSafeJavaScriptInteger(baseRevision) ||
-              sequence != _revision + 1 ||
-              baseRevision != _revision ||
-              changes is! List ||
-              changes.isEmpty ||
-              changes.length > NoteEditorHostSecurity.maxChangesPerBatch) {
-            throw const FormatException('invalid_change_batch');
-          }
-
-          final typedChanges = <NoteEditorDocumentChange>[];
-          var previousEnd = 0;
-          for (final item in changes) {
-            if (item is! Map<String, dynamic> ||
-                !NoteEditorHostSecurity.hasOnlyKeys(item, {
-                  'from',
-                  'to',
-                  'insert',
-                }) ||
-                !NoteEditorHostSecurity.isSafeJavaScriptInteger(item['from']) ||
-                !NoteEditorHostSecurity.isSafeJavaScriptInteger(item['to']) ||
-                item['insert'] is! String) {
-              throw const FormatException('invalid_change_item');
-            }
-
-            final from = item['from'] as int;
-            final to = item['to'] as int;
-            final insert = item['insert'] as String;
-            if (from < previousEnd || to < from || to > _markdown.length) {
-              throw const FormatException(
-                'change_range_invalid_or_overlapping',
-              );
-            }
-            previousEnd = to;
-            typedChanges.add(
-              NoteEditorDocumentChange(from: from, to: to, insert: insert),
-            );
-          }
-
-          // Validate every range against the same pre-transaction UTF-16
-          // document before applying any item. Apply from right to left so
-          // earlier offsets remain stable.
-          var updatedMarkdown = _markdown;
-          for (final change in typedChanges.reversed) {
-            updatedMarkdown = updatedMarkdown.replaceRange(
-              change.from,
-              change.to,
-              change.insert,
-            );
-          }
-          if (utf8.encode(updatedMarkdown).length >
-              NoteEditorHostSecurity.maxDocumentBytes) {
-            throw const FormatException('updated_document_too_large');
-          }
-
-          _markdown = updatedMarkdown;
-          _revision = sequence as int;
-          _emit(
-            NoteEditorHostEventType.documentChanged,
-            revision: _revision,
-            changes: typedChanges,
-          );
+          _handleChangeBatch(decoded);
           break;
 
         case 'selection':
+          if (_resyncRequired) return;
           final rawAnchor = decoded['anchor'];
           final rawHead = decoded['head'];
           if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
@@ -455,67 +403,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           break;
 
         case 'snapshot':
-          final rawSequence = decoded['sequence'];
-          final rawDocument = decoded['document'];
-          final rawSelection = decoded['selection'];
-          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
-                'protocolVersion',
-                'editorId',
-                'type',
-                'requestId',
-                'sequence',
-                'document',
-                'selection',
-              }) ||
-              !_ready ||
-              !NoteEditorHostSecurity.isSafeSnapshotRequestId(
-                decoded['requestId'],
-              ) ||
-              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawSequence) ||
-              rawDocument is! String ||
-              rawSelection is! Map<String, dynamic> ||
-              !NoteEditorHostSecurity.hasOnlyKeys(rawSelection, {
-                'anchor',
-                'head',
-              })) {
-            throw const FormatException('invalid_snapshot_message');
-          }
-
-          final sequence = rawSequence as int;
-          final document = rawDocument;
-          final rawAnchor = rawSelection['anchor'];
-          final rawHead = rawSelection['head'];
-          if (sequence < _revision ||
-              utf8.encode(document).length >
-                  NoteEditorHostSecurity.maxDocumentBytes ||
-              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
-              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead)) {
-            throw const FormatException('invalid_snapshot_payload');
-          }
-          final anchor = rawAnchor as int;
-          final head = rawHead as int;
-          if (anchor > document.length || head > document.length) {
-            throw const FormatException('snapshot_selection_out_of_bounds');
-          }
-
-          final requestId = decoded['requestId'] as String;
-          final completer = _pending.remove(requestId);
-          if (completer == null) return;
-          final documentId = _documentId;
-          final sessionId = _sessionId;
-          if (documentId == null || sessionId == null) return;
-
-          _revision = sequence;
-          _markdown = document;
-          completer.complete(
-            NoteEditorSnapshot(
-              documentId: documentId,
-              sessionId: sessionId,
-              revision: sequence,
-              document: document,
-            ),
-          );
-          _emit(NoteEditorHostEventType.snapshot, revision: sequence);
+          _handleSnapshotMessage(decoded);
           break;
 
         case 'error':
@@ -554,6 +442,392 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     } catch (_) {
       // Never include untrusted bridge data in diagnostics or UI messages.
       _rejectBridgeMessage('bridge_message_rejected');
+    }
+  }
+
+
+  void _handleChangeBatch(Map<String, dynamic> decoded) {
+    final observedRevision = _observedRevisionFromChange(decoded);
+    if (_resyncRequired) {
+      if (observedRevision != null &&
+          observedRevision > _resyncObservedRevision) {
+        _resyncObservedRevision = observedRevision;
+      }
+      return;
+    }
+    if (!_ready) return;
+    try {
+      if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+        'protocolVersion',
+        'editorId',
+        'type',
+        'sequence',
+        'baseRevision',
+        'changes',
+      })) {
+        throw const FormatException('invalid_change_message_shape');
+      }
+
+      final sequence = decoded['sequence'];
+      final baseRevision = decoded['baseRevision'];
+      final rawChanges = decoded['changes'];
+      if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(sequence) ||
+          !NoteEditorHostSecurity.isSafeJavaScriptInteger(baseRevision) ||
+          rawChanges is! List ||
+          rawChanges.isEmpty ||
+          rawChanges.length > NoteEditorHostSecurity.maxChangesPerBatch) {
+        throw const FormatException('invalid_change_batch');
+      }
+
+      final typedChanges = <NoteEditorChange>[];
+      for (final item in rawChanges) {
+        if (item is! Map<String, dynamic> ||
+            !NoteEditorHostSecurity.hasOnlyKeys(item, {
+              'from',
+              'to',
+              'insert',
+            }) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(item['from']) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(item['to']) ||
+            item['insert'] is! String) {
+          throw const FormatException('invalid_change_item');
+        }
+        typedChanges.add(
+          NoteEditorChange(
+            from: item['from'] as int,
+            to: item['to'] as int,
+            insert: item['insert'] as String,
+          ),
+        );
+      }
+
+      final mirror = _mirror;
+      if (mirror == null) throw const FormatException('mirror_unavailable');
+      final result = mirror.applyChangeBatch(
+        // Protocol v1 has no batchId. Scope a synthetic ID to this renderer
+        // generation; v2 will provide its own stable wire batchId.
+        batchId: 'v1-$_pageGeneration-$sequence',
+        baseRevision: baseRevision as int,
+        revision: sequence as int,
+        changes: typedChanges,
+      );
+
+      switch (result.disposition) {
+        case NoteEditorDocumentMirrorDisposition.applied:
+          _emit(
+            NoteEditorHostEventType.documentChanged,
+            revision: result.currentRevision,
+            changes: typedChanges
+                .map(
+                  (change) => NoteEditorDocumentChange(
+                    from: change.from,
+                    to: change.to,
+                    insert: change.insert,
+                  ),
+                )
+                .toList(growable: false),
+          );
+          return;
+        case NoteEditorDocumentMirrorDisposition.duplicate:
+        case NoteEditorDocumentMirrorDisposition.stale:
+          return;
+        case NoteEditorDocumentMirrorDisposition.gap:
+          _beginMirrorResync(
+            'mirror_revision_gap',
+            observedRevision: sequence as int,
+          );
+          return;
+        case NoteEditorDocumentMirrorDisposition.rejected:
+          _beginMirrorResync(
+            'mirror_change_rejected',
+            observedRevision: sequence as int,
+          );
+          return;
+        case NoteEditorDocumentMirrorDisposition.snapshotReconciled:
+          _beginMirrorResync(
+            'unexpected_snapshot_transition',
+            observedRevision: sequence as int,
+          );
+          return;
+      }
+    } catch (_) {
+      _beginMirrorResync(
+        'mirror_change_rejected',
+        observedRevision: observedRevision,
+      );
+    }
+  }
+
+  int? _observedRevisionFromChange(Map<String, dynamic> decoded) {
+    final sequence = decoded['sequence'];
+    final baseRevision = decoded['baseRevision'];
+    if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(sequence) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(baseRevision) ||
+        baseRevision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger ||
+        sequence != baseRevision + 1) {
+      return null;
+    }
+    return sequence as int;
+  }
+
+  void _beginMirrorResync(
+    String reasonCode, {
+    int? observedRevision,
+  }) {
+    if (_disposed) return;
+    if (_resyncRequired) {
+      if (observedRevision != null &&
+          observedRevision > _resyncObservedRevision) {
+        _resyncObservedRevision = observedRevision;
+      }
+      return;
+    }
+    if (_mirror == null || !_pageReady || _editorId == null || _driver == null) {
+      _ready = false;
+      _emit(NoteEditorHostEventType.error, errorCode: reasonCode);
+      unawaited(
+        _handlePageFailure(
+          _generation,
+          _pageGeneration,
+          'editor_resync_unavailable',
+        ),
+      );
+      return;
+    }
+
+    _resyncRequired = true;
+    _resyncInFlight = true;
+    _resyncObservedRevision = _revision;
+    if (observedRevision != null &&
+        observedRevision > _resyncObservedRevision) {
+      _resyncObservedRevision = observedRevision;
+    }
+    _ready = false;
+    _retirePending('mirror_resync_started');
+    _emit(NoteEditorHostEventType.error, errorCode: reasonCode);
+    _emit(
+      NoteEditorHostEventType.recovering,
+      revision: _revision,
+      errorCode: reasonCode,
+    );
+
+    unawaited(
+      _requestMirrorSnapshot(
+        _generation,
+        _pageGeneration,
+        _documentGeneration,
+      ),
+    );
+  }
+
+  Future<void> _requestMirrorSnapshot(
+    int hostGeneration,
+    int pageGeneration,
+    int documentGeneration,
+  ) async {
+    try {
+      for (
+        var attempt = 0;
+        attempt < _maxSnapshotResyncAttempts;
+        attempt += 1
+      ) {
+        try {
+          await _requestSnapshotInternal(
+            timeout: const Duration(seconds: 5),
+            isResync: true,
+          );
+          return;
+        } on StateError catch (error) {
+          // A change message can overtake its snapshot response on the
+          // platform bridge. The observed revision is a high-water mark:
+          // retry rather than installing a snapshot that predates an event
+          // already delivered to the host.
+          if (error.message == 'snapshot_superseded' &&
+              attempt + 1 < _maxSnapshotResyncAttempts &&
+              _currentPage(hostGeneration, pageGeneration) &&
+              documentGeneration == _documentGeneration) {
+            continue;
+          }
+          rethrow;
+        }
+      }
+      throw StateError('snapshot_resync_retry_limit');
+    } catch (_) {
+      if (_currentPage(hostGeneration, pageGeneration) &&
+          documentGeneration == _documentGeneration) {
+        await _handlePageFailure(
+          hostGeneration,
+          pageGeneration,
+          'editor_resync_failed',
+        );
+      }
+    } finally {
+      if (documentGeneration == _documentGeneration &&
+          pageGeneration == _pageGeneration) {
+        _resyncInFlight = false;
+      }
+    }
+  }
+
+  void _handleSnapshotMessage(Map<String, dynamic> decoded) {
+    final rawSequence = decoded['sequence'];
+    final rawDocument = decoded['document'];
+    final rawSelection = decoded['selection'];
+    if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+          'protocolVersion',
+          'editorId',
+          'type',
+          'requestId',
+          'sequence',
+          'document',
+          'selection',
+        }) ||
+        !_pageReady ||
+        !NoteEditorHostSecurity.isSafeSnapshotRequestId(
+          decoded['requestId'],
+        ) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawSequence) ||
+        rawDocument is! String ||
+        rawSelection is! Map<String, dynamic> ||
+        !NoteEditorHostSecurity.hasOnlyKeys(rawSelection, {
+          'anchor',
+          'head',
+        })) {
+      throw const FormatException('invalid_snapshot_message');
+    }
+
+    final requestId = decoded['requestId'] as String;
+    final pending = _pending.remove(requestId);
+    // Unsolicited, retired, duplicated and late snapshots cannot mutate the
+    // session mirror. Only the exact outstanding request may reconcile state.
+    if (pending == null) return;
+    if (!_pendingSnapshotMatchesCurrent(pending)) {
+      if (!pending.completer.isCompleted) {
+        pending.completer.completeError(StateError('snapshot_request_stale'));
+      }
+      return;
+    }
+
+    final sequence = rawSequence as int;
+    final document = rawDocument;
+    final rawAnchor = rawSelection['anchor'];
+    final rawHead = rawSelection['head'];
+    if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead)) {
+      pending.completer.completeError(
+        StateError('invalid_snapshot_selection'),
+      );
+      return;
+    }
+    final anchor = rawAnchor as int;
+    final head = rawHead as int;
+    if (anchor > document.length || head > document.length) {
+      pending.completer.completeError(
+        StateError('snapshot_selection_out_of_bounds'),
+      );
+      return;
+    }
+
+    final mirror = _mirror;
+    if (mirror == null ||
+        sequence < mirror.revision ||
+        (pending.isResync && sequence < _resyncObservedRevision)) {
+      pending.completer.completeError(StateError('snapshot_superseded'));
+      return;
+    }
+    final reconciliation = mirror.reconcileSnapshot(
+      documentId: pending.documentId,
+      sessionId: pending.sessionId,
+      revision: sequence,
+      document: document,
+    );
+    if (!reconciliation.accepted) {
+      pending.completer.completeError(
+        StateError(reconciliation.reasonCode),
+      );
+      return;
+    }
+
+    final snapshot = NoteEditorSnapshot(
+      documentId: mirror.documentId,
+      sessionId: mirror.sessionId,
+      revision: mirror.revision,
+      document: mirror.document,
+    );
+    final wasResync = pending.isResync || _resyncRequired;
+    if (wasResync) {
+      _resyncRequired = false;
+      _resyncInFlight = false;
+      _resyncObservedRevision = mirror.revision;
+      _ready = true;
+      _recovering = false;
+      _recoveryAttempts = 0;
+    }
+    if (!pending.completer.isCompleted) {
+      pending.completer.complete(snapshot);
+    }
+    _emit(
+      NoteEditorHostEventType.snapshot,
+      revision: snapshot.revision,
+      payload: {
+        'utf16Length': reconciliation.snapshot.utf16Length,
+        'utf8ByteLength': reconciliation.snapshot.utf8ByteLength,
+        'sha256': reconciliation.snapshot.sha256,
+      },
+    );
+    if (wasResync) _emit(NoteEditorHostEventType.ready, revision: _revision);
+  }
+
+  bool _pendingSnapshotMatchesCurrent(_PendingNoteEditorSnapshot pending) =>
+      _currentPage(pending.hostGeneration, pending.pageGeneration) &&
+      pending.documentGeneration == _documentGeneration &&
+      pending.documentId == _documentId &&
+      pending.sessionId == _sessionId &&
+      pending.editorId == _editorId &&
+      _mirror != null;
+
+  Future<NoteEditorSnapshot> _requestSnapshotInternal({
+    required Duration timeout,
+    required bool isResync,
+  }) async {
+    _check();
+    final driver = _driver;
+    final mirror = _mirror;
+    final editorId = _editorId;
+    if (!_pageReady ||
+        driver == null ||
+        mirror == null ||
+        editorId == null ||
+        (!isResync && !_ready)) {
+      throw StateError('editor_not_ready_for_snapshot');
+    }
+    if (_pending.length >= 4) {
+      throw StateError('too_many_pending_snapshot_requests');
+    }
+
+    _snapshotCounter++;
+    final requestId = 'host-snapshot-$_snapshotCounter';
+    final completer = Completer<NoteEditorSnapshot>();
+    final pending = _PendingNoteEditorSnapshot(
+      completer: completer,
+      documentId: mirror.documentId,
+      sessionId: mirror.sessionId,
+      editorId: editorId,
+      hostGeneration: _generation,
+      pageGeneration: _pageGeneration,
+      documentGeneration: _documentGeneration,
+      isResync: isResync,
+    );
+    _pending[requestId] = pending;
+    try {
+      await driver.runJavaScript(
+        'window.ObservantCodeMirror.requestSnapshot(${jsonEncode(requestId)});',
+      );
+      return await completer.future.timeout(timeout);
+    } finally {
+      if (identical(_pending[requestId], pending)) {
+        _pending.remove(requestId);
+      }
     }
   }
 
@@ -655,30 +929,48 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     Duration timeout = const Duration(seconds: 5),
   }) async {
     _readyCheck();
-    _snapshotCounter++;
-    final requestId = 'host-snapshot-$_snapshotCounter';
-    final completer = Completer<NoteEditorSnapshot>();
-    final response = completer.future.timeout(timeout);
-    _pending[requestId] = completer;
-    final driver = _driver!;
     final hostGeneration = _generation;
     final pageGeneration = _pageGeneration;
+    final documentGeneration = _documentGeneration;
     try {
-      await driver.runJavaScript(
-        'window.ObservantCodeMirror.requestSnapshot(${jsonEncode(requestId)});',
-      );
-      return await response;
-    } catch (_) {
-      unawaited(
-        _handlePageFailure(
-          hostGeneration,
-          pageGeneration,
-          'editor_snapshot_failed',
-        ),
-      );
+      for (
+        var attempt = 0;
+        attempt < _maxSnapshotResyncAttempts;
+        attempt += 1
+      ) {
+        try {
+          return await _requestSnapshotInternal(
+            timeout: timeout,
+            isResync: false,
+          );
+        } on StateError catch (error) {
+          if (error.message == 'snapshot_superseded' &&
+              attempt + 1 < _maxSnapshotResyncAttempts &&
+              _currentPage(hostGeneration, pageGeneration) &&
+              documentGeneration == _documentGeneration &&
+              !_resyncRequired) {
+            continue;
+          }
+          rethrow;
+        }
+      }
+      throw StateError('snapshot_retry_limit');
+    } catch (error) {
+      final superseded =
+          error is StateError && error.message == 'snapshot_superseded';
+      if (!superseded &&
+          _currentPage(hostGeneration, pageGeneration) &&
+          documentGeneration == _documentGeneration &&
+          !_resyncRequired) {
+        unawaited(
+          _handlePageFailure(
+            hostGeneration,
+            pageGeneration,
+            'editor_snapshot_failed',
+          ),
+        );
+      }
       rethrow;
-    } finally {
-      _pending.remove(requestId);
     }
   }
 
@@ -739,11 +1031,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
     _documentGeneration++;
     _ready = false;
-    _documentId = null;
-    _sessionId = null;
+    _mirror = null;
     _editorId = null;
-    _markdown = '';
-    _revision = 0;
+    _resyncRequired = false;
+    _resyncInFlight = false;
+    _resyncObservedRevision = 0;
     _retirePending('editor_session_closed');
     if (!_events.isClosed) {
       _events.add(
@@ -759,9 +1051,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   void _retirePending(String reason) {
     final items = _pending.values.toList();
     _pending.clear();
-    for (final completer in items) {
-      if (!completer.isCompleted) {
-        completer.completeError(StateError(reason));
+    for (final pending in items) {
+      if (!pending.completer.isCompleted) {
+        pending.completer.completeError(StateError(reason));
       }
     }
   }
@@ -843,7 +1135,31 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
     }
     _driver = null;
+    _mirror = null;
     if (driver != null) await driver.dispose();
     await _events.close();
   }
+
+}
+
+class _PendingNoteEditorSnapshot {
+  const _PendingNoteEditorSnapshot({
+    required this.completer,
+    required this.documentId,
+    required this.sessionId,
+    required this.editorId,
+    required this.hostGeneration,
+    required this.pageGeneration,
+    required this.documentGeneration,
+    required this.isResync,
+  });
+
+  final Completer<NoteEditorSnapshot> completer;
+  final String documentId;
+  final String sessionId;
+  final String editorId;
+  final int hostGeneration;
+  final int pageGeneration;
+  final int documentGeneration;
+  final bool isResync;
 }

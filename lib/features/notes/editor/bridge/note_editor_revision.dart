@@ -124,6 +124,24 @@ class NoteEditorRevisionLedger {
     );
   }
 
+  /// Advances the ledger to a verified snapshot revision during resync.
+  ///
+  /// It never moves backwards and deliberately retains accepted batch IDs:
+  /// old transitions remain detectable as stale/replayed after reconciliation.
+  void restoreRevision(int revision) {
+    if (!_isSafeRevision(revision)) {
+      throw ArgumentError.value(revision, 'revision');
+    }
+    if (revision < _currentRevision) {
+      throw ArgumentError.value(
+        revision,
+        'revision',
+        'cannot_restore_older_revision',
+      );
+    }
+    _currentRevision = revision;
+  }
+
   /// Commits revision metadata after the caller has applied the entire
   /// document transaction successfully.
   ///
