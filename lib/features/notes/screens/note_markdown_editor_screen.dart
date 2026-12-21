@@ -2011,7 +2011,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                                           Directionality.maybeOf(context) ??
                                           TextDirection.ltr,
                                     ),
-                                    style: Theme.of(context).textTheme.titleLarge
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
                                         ?.copyWith(fontWeight: FontWeight.w700),
                                     decoration: InputDecoration(
                                       hintText: _rtl
