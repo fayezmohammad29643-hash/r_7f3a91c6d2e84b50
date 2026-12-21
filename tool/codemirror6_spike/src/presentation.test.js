@@ -77,8 +77,8 @@ test('theme reconfiguration preserves document, selection and surrounding state 
   }).state;
 
   assert.equal(nextState.doc.toString(), document);
-  assert.equal(nextState.selection.main.anchor, selection.main.anchor);
-  assert.equal(nextState.selection.main.head, selection.main.head);
+  assert.equal(nextState.selection.main.anchor, selection.anchor);
+  assert.equal(nextState.selection.main.head, selection.head);
   assert.equal(nextState.doc, initialState.doc);
   assert.equal(nextState.field(retainedField), 'retained');
 });
