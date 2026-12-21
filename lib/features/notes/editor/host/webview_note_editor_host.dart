@@ -521,10 +521,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Future<void> simulateRendererTerminationForTesting() async {
     _readyCheck();
     final driver = _driver;
-    if (driver is! NoteEditorRendererTestHooks) {
+    if (driver == null || driver is! NoteEditorRendererTestHooks) {
       throw UnsupportedError('renderer_termination_test_hook_unavailable');
     }
-    await driver.simulateRendererTerminationForTesting();
+    await (driver as NoteEditorRendererTestHooks)
+        .simulateRendererTerminationForTesting();
   }
 
   @override
