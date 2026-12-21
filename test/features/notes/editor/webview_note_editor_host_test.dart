@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/editor/bridge/note_editor_changes.dart';
 import 'package:observant/features/notes/editor/host/note_editor_host.dart';
 import 'package:observant/features/notes/editor/host/note_editor_webview_driver.dart';
 import 'package:observant/features/notes/editor/host/note_editor_presentation.dart';
@@ -77,7 +79,8 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     );
     final match = RegExp(r'requestSnapshot\((.*)\);').firstMatch(script);
     if (match == null) throw StateError('snapshot_request_id_missing');
-    return jsonDecode(match.group(1)!) as String;
+    final arguments = jsonDecode('[${match.group(1)}]') as List<dynamic>;
+    return arguments.first as String;
   }
 
   void sendSnapshot({
@@ -85,15 +88,25 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     required String requestId,
     required int revision,
     required String document,
+    String? documentId,
+    String? sessionId,
+    String? checksum,
     int anchor = 0,
     int head = 0,
   }) {
+    final initialized = latestInitializePayload;
+    final fingerprint = NoteEditorChangeSet.inspectDocument(
+      document: document,
+    );
     send({
       'type': 'snapshot',
       'editorId': editorId,
       'requestId': requestId,
+      'documentId': documentId ?? initialized['documentId'],
+      'sessionId': sessionId ?? initialized['sessionId'],
       'sequence': revision,
       'document': document,
+      'checksum': checksum ?? fingerprint.sha256,
       'selection': {'anchor': anchor, 'head': head},
     });
   }
@@ -844,6 +857,135 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         expect(host.isReady, isTrue);
         expect(drivers, hasLength(1));
+      },
+    );
+
+
+    test(
+      'rejects a snapshot response echoed from a different session',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-correlation-session',
+          sessionId: 'session-correlation-session',
+          markdown: 'accepted document',
+        );
+        final initialized = await drivers.single.initializeDocument();
+
+        final pending = host.requestSnapshot(
+          timeout: const Duration(seconds: 1),
+        );
+        await Future<void>.delayed(Duration.zero);
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: drivers.single.latestSnapshotRequestId,
+          revision: 1,
+          document: 'foreign snapshot',
+          sessionId: 'session-foreign',
+        );
+
+        await expectLater(pending, throwsA(isA<StateError>()));
+        expect(host.documentMirrorSnapshot!.document, 'accepted document');
+        expect(host.documentMirrorSnapshot!.revision, 0);
+      },
+    );
+
+    test(
+      'rejects a snapshot checksum mismatch without changing the mirror',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-correlation-checksum',
+          sessionId: 'session-correlation-checksum',
+          markdown: 'accepted document',
+        );
+        final initialized = await drivers.single.initializeDocument();
+
+        final pending = host.requestSnapshot(
+          timeout: const Duration(seconds: 1),
+        );
+        await Future<void>.delayed(Duration.zero);
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: drivers.single.latestSnapshotRequestId,
+          revision: 1,
+          document: 'tampered snapshot',
+          checksum: List.filled(64, '0').join(),
+        );
+
+        await expectLater(pending, throwsA(isA<StateError>()));
+        expect(host.documentMirrorSnapshot!.document, 'accepted document');
+        expect(host.documentMirrorSnapshot!.revision, 0);
+      },
+    );
+
+    test(
+      'ignores duplicate snapshot replies after consuming the request once',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-correlation-duplicate',
+          sessionId: 'session-correlation-duplicate',
+          markdown: 'initial',
+        );
+        final initialized = await drivers.single.initializeDocument();
+
+        final pending = host.requestSnapshot(
+          timeout: const Duration(seconds: 1),
+        );
+        await Future<void>.delayed(Duration.zero);
+        final requestId = drivers.single.latestSnapshotRequestId;
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: requestId,
+          revision: 1,
+          document: 'first accepted snapshot',
+        );
+        final snapshot = await pending;
+        expect(snapshot.document, 'first accepted snapshot');
+
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: requestId,
+          revision: 2,
+          document: 'duplicate must not overwrite',
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(host.documentMirrorSnapshot!.document, 'first accepted snapshot');
+        expect(host.documentMirrorSnapshot!.revision, 1);
+      },
+    );
+
+    test(
+      'ignores a delayed snapshot response after its request timed out',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-correlation-timeout',
+          sessionId: 'session-correlation-timeout',
+          markdown: 'last accepted copy',
+        );
+        final initialized = await drivers.single.initializeDocument();
+
+        final pending = host.requestSnapshot(
+          timeout: const Duration(milliseconds: 25),
+        );
+        await Future<void>.delayed(Duration.zero);
+        final requestId = drivers.single.latestSnapshotRequestId;
+        await expectLater(pending, throwsA(isA<TimeoutException>()));
+        await Future<void>.delayed(Duration.zero);
+
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: requestId,
+          revision: 9,
+          document: 'late uncorrelated copy',
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(host.documentMirrorSnapshot!.document, 'last accepted copy');
+        expect(host.documentMirrorSnapshot!.revision, 0);
       },
     );
 
