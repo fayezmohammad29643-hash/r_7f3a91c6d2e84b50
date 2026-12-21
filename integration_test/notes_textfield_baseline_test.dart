@@ -82,7 +82,7 @@ void main() {
           );
           await database.insert('note_pages', page.toMap());
 
-          final coldOpen = await _openEditor(
+          final firstOpen = await _openEditor(
             tester,
             frameTimings,
             category: category,
@@ -133,7 +133,7 @@ void main() {
           fixtureReports.add(
             _buildFixtureReport(
               fixture: fixture,
-              coldOpen: coldOpen,
+              firstOpen: firstOpen,
               openSamples: openSamples,
               editSamples: editSamples,
             ),
@@ -337,7 +337,7 @@ Future<List<_EditSample>> _measureControllerEdits(
 
 Map<String, Object?> _buildFixtureReport({
   required NotesEditorBaselineFixture fixture,
-  required _OpenSample coldOpen,
+  required _OpenSample firstOpen,
   required List<_OpenSample> openSamples,
   required List<_EditSample> editSamples,
 }) {
@@ -366,7 +366,7 @@ Map<String, Object?> _buildFixtureReport({
     'utf8_bytes': fixture.utf8Bytes,
     'utf16_code_units': fixture.utf16CodeUnits,
     'lines': fixture.lineCount,
-    'cold_open_ms': coldOpen.openMicroseconds / 1000.0,
+    'first_open_ms': firstOpen.openMicroseconds / 1000.0,
     'warm_open_ms': summarizeMicroseconds(
       values((sample) => sample.openMicroseconds),
     ),
@@ -519,7 +519,11 @@ class _FrameTimingCollector {
   /// Wait for old raster callbacks to settle, then discard their samples.
   /// This keeps one controller mutation paired with the next explicitly
   /// scheduled frame instead of consuming a stale queued frame.
+  /// Let previous raster callbacks drain before beginning a new sample. The
+  /// wait is outside each measured interval and prevents a late callback from
+  /// being attributed to the next controller mutation.
   Future<void> prepareForNextSample() async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
     _reported.clear();
   }
 

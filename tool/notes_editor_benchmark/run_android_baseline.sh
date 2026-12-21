@@ -13,7 +13,7 @@ RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
 OUTPUT_DIR="$OUTPUT_ROOT/$RUN_ID"
 mkdir -p "$OUTPUT_DIR"
 
-for executable in git adb flutter dart python3 java; do
+for executable in git adb flutter dart node npm python3 java; do
   command -v "$executable" >/dev/null 2>&1 || {
     echo "Required executable not found: $executable" >&2
     exit 1
@@ -33,6 +33,11 @@ fi
 JAVA_VERSION_LINE="$(java -version 2>&1 | head -n 1)"
 if [[ "$JAVA_VERSION_LINE" != *'"17.'* ]]; then
   echo "Expected JDK 17; got: $JAVA_VERSION_LINE" >&2
+  exit 1
+fi
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+if [[ "$NODE_MAJOR" != "22" ]]; then
+  echo "Expected Node.js 22; got: $(node --version)" >&2
   exit 1
 fi
 
@@ -104,9 +109,12 @@ fi
   echo "window_size=$WINDOW_SIZE"
   echo "window_density=$WINDOW_DENSITY"
   echo
-  echo "=== Flutter / Dart ==="
+  echo "=== Flutter / Dart / Node / npm / Java ==="
   flutter --version
   dart --version
+  node --version
+  npm --version
+  java -version
   echo
   echo "=== Battery ==="
   adb -s "$DEVICE_ID" shell dumpsys battery || true
@@ -117,6 +125,16 @@ fi
 
 git worktree add --detach "$WORKTREE" "$COMMIT_SHA"
 cd "$WORKTREE"
+
+# Build the registered local WebView assets inside the disposable worktree
+# before Flutter resolves pubspec.yaml. No CDN or network asset is required.
+(
+  cd tool/codemirror6_spike
+  npm ci --no-audit --no-fund
+  npm run build
+)
+test -s assets/codemirror6_spike/generated/editor.bundle.js
+test -s assets/codemirror6_spike/generated/editor.css
 
 # This repository intentionally generates Android Gradle project files in CI.
 # Generate them only inside this disposable worktree; nothing is written back

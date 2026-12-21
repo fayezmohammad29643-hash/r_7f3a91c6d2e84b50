@@ -19,6 +19,10 @@ on:
     paths:
       - 'lib/features/notes/**'
       - 'test/features/notes/**'
+      - 'integration_test/**'
+      - 'test_driver/**'
+      - 'test/performance/**'
+      - 'tool/notes_editor_benchmark/**'
       - 'tool/codemirror6_spike/**'
       - 'assets/codemirror6_spike/**'
       - 'pubspec.yaml'

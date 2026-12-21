@@ -245,6 +245,12 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 6. تكرار القياس بما يكفي لتقليل أثر القياس العابر، وتسجيل نوع الجهاز ووضع الطاقة.
 7. عدم الادعاء أن عدد Widgets وحده يثبت تحسن تجربة الكتابة؛ يستخدم فقط إذا كانت أداة القياس موثوقة.
 
+### تصحيح lockfile لوحدة التكامل
+
+- أضافت P02.3 اعتماد SDK المباشر `integration_test`. لم يكن إدراج اسم الحزمة المباشرة وحده في `pubspec.lock` كافياً؛ فحص `flutter pub get --enforce-lockfile` كشف أربع حزم SDK/transitive مفقودة: `flutter_driver` و`fuchsia_remote_debug_protocol` و`sync_http` و`webdriver`.
+- أعيد توليد `pubspec.lock` بالكامل باستخدام Flutter 3.47.5 / Dart 3.13.4. يحتوي القفل الحالي على إصدارات وSHA-256 لحزم pub المستضافة، ويظل `--enforce-lockfile` شرط CI دون تخفيف.
+- نجح تشغيل bootstrap المؤقت في GitHub Actions في توليد وإيداع القفل، ثم أزيل Workflow الكتابة المؤقت من التغيير النهائي.
+
 ### نتيجة تنفيذ P02.3 — 21 ديسمبر 2026
 
 **الحالة: INSTRUMENTATION READY — PHYSICAL DEVICE RUN PENDING.**
@@ -253,8 +259,9 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 - أضيفت أداة Profile-mode تفتح NoteMarkdownEditorScreen الحالي على SQLite فعلي، وتنتظر ظهور TextField وEditableText وإطار الجاهزية.
 - تعريف العينة: 3 warm-ups ثم 20 فتحاً مقاساً لكل Fixture، و20 تغيير متحكم عند بداية/وسط/نهاية كل Fixture.
 - تسجل FrameTiming Build/Raster وRSS للعملية، وتفصل زمن UI عن الكتابة الدائمة في Repository؛ لا تغير مسار المحرر أو Schema.
-- أضيف مشغل Android يتحقق من realme RMX3231 / Android 11 افتراضياً، ويسجل IME ونسخته وحالة الطاقة والعرض والحرارة، ويبني Android Gradle scaffold داخل Git worktree مؤقت.
-- لا توجد أرقام p50/p95 أو ذاكرة معتمدة بعد؛ لا يتوفر اتصال بالهاتف الفعلي من بيئة تنفيذ المستودع. يجب تشغيل الأداة 3 مرات على الجهاز المرجعي قبل إغلاق P02.3.
+- يبني المشغل حزمة CodeMirror المحلية باستخدام `npm ci` داخل Git worktree مؤقت، ثم ينشئ Android scaffold مؤقتاً ويطابق minSdk 21 / compileSdk 36 / targetSdk 34.
+- يسجل المشغل IME ونسخته وحالة الطاقة والعرض والحرارة؛ ويتحقق افتراضياً من realme RMX3231 / Android 11.
+- لا توجد أرقام p50/p95 أو ذاكرة معتمدة بعد. يجب تشغيل الأداة 3 مرات على الجهاز المرجعي قبل إغلاق P02.3.
 - الأداة تقيس controller-to-next-frame ولا تدعي أنها تقيس physical keystroke/IME latency؛ كما لا تسجل Widgets/Render Objects لعدم توفر عداد موثوق منخفض الكلفة.
 
 التقرير التفصيلي: docs/architecture/codemirror6-p02-3-textfield-performance-baseline-ar.md.

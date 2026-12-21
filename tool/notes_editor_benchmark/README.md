@@ -6,8 +6,10 @@ harness for the same fixed Markdown inputs when CodeMirror is introduced.
 It does not change the production editor or notes persistence.
 
 The runner expects the same pinned toolchain used by Notes CI: Flutter 3.47.5
-stable, Dart 3.13.4, JDK 17, Android SDK command-line tools, and an accepted
-Android SDK license set. It installs/validates Android 36 platform, Build Tools
+stable, Dart 3.13.4, Node.js 22, npm, JDK 17, Android SDK command-line tools,
+and an accepted Android SDK license set. In its disposable Git worktree it
+runs `npm ci` and builds the committed local CodeMirror assets before Flutter
+asset resolution. It installs/validates Android 36 platform, Build Tools
 36.0.0, and NDK 28.2.13676358 in the local SDK before building.
 
 ## What it measures

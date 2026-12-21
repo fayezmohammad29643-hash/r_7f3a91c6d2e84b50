@@ -24,9 +24,9 @@
 
 يعمل الاختبار على Android فعلي في Flutter Profile mode، ويفتح شاشة الملاحظة الحالية مباشرةً. شرط الجاهزية هو ظهور TextField ذي المفتاح note-markdown-content-field ووجود EditableText مع نص المصدر المطابق، ثم انتظار FrameTiming لإطار العرض.
 
-لكل Fixture: فتح بارد واحد تشخيصي، ثم 3 warm-ups، ثم 20 فتحاً warm مقاساً. بعد آخر فتح، يسجل 20 تغييراً حتمياً للمتحكم عند بداية المستند ووسطه ونهايته (60 عينة لكل Fixture)، ويعيد النص الأصلي بعد كل عينة. تستخدم offsets بوحدات UTF-16 وتُحمى أزواج surrogate من الانقسام.
+لكل Fixture: أول فتح لمسار المحرر بعد تهيئة التطبيق وقاعدة البيانات، ثم 3 warm-ups، ثم 20 فتحاً warm مقاساً. بعد آخر فتح، يسجل 20 تغييراً حتمياً للمتحكم عند بداية المستند ووسطه ونهايته (60 عينة لكل Fixture)، ويعيد النص الأصلي بعد كل عينة. تستخدم offsets بوحدات UTF-16 وتُحمى أزواج surrogate من الانقسام.
 
-تُسجل p50/p95 nearest-rank لزمن الفتح، ووقت استجابة تعديل المتحكم حتى الإطار التالي، وFrameTiming build/raster، وRSS للعملية قبل الفتح وبعد الجاهزية. الفتح البارد يبقى قراءة منفصلة ولا يحسب percentile. لا تُدمج نتائج أجهزة أو أوضاع Build مختلفة.
+تُسجل p50/p95 nearest-rank لزمن الفتح، ووقت استجابة تعديل المتحكم حتى الإطار التالي، وFrameTiming build/raster، وRSS للعملية قبل الفتح وبعد الجاهزية. الفتح الأول للمحرر يبقى قراءة منفصلة ولا يحسب percentile. لا تُدمج نتائج أجهزة أو أوضاع Build مختلفة.
 
 ## فصل UI عن التخزين
 
@@ -59,6 +59,13 @@ DEVICE_ID='<adb-device-id>' tool/notes_editor_benchmark/run_android_baseline.sh
 
 يُنفذ التشغيل 3 مرات منفصلة على الجهاز نفسه. تُحفظ الملفات الناتجة تحت /tmp/observant-textfield-baseline/<UTC-run-id>/، ومنها baseline.jsonl وdevice-profile.txt وflutter-drive.log، وandroid-process-meminfo.txt إذا بقي التطبيق حياً. لا تجمع قياسات مختلفة الأجهزة/النسخ/الأوضاع.
 
+## قفل الاعتماديات وفحوص CI
+
+أضيفت `integration_test` كاعتماد SDK ضمن dev_dependencies. فشل التحقق الأول بـ`flutter pub get --enforce-lockfile` لأن القفل اليدوي الأول لم يتضمن إغلاق SDK/transitive الكامل؛ شخّص السجل أربع حزم مفقودة (`flutter_driver`, `fuchsia_remote_debug_protocol`, `sync_http`, `webdriver`). لم يتم إضعاف شرط CI.
+
+أُعيد توليد `pubspec.lock` في GitHub Actions باستخدام Flutter 3.47.5 / Dart 3.13.4. انتهى تشغيل bootstrap `50740360027` بنجاح، وسجل `Changed 4 dependencies!` ثم أودع القفل المولّد على الفرع. يتضمن القفل الحالي `integration_test`, `flutter_driver`, `fuchsia_remote_debug_protocol`, `sync_http 0.3.2`, و`webdriver 3.2.0` مع SHA-256 لحزم pub المستضافة. أزيل workflow المؤقت ذو صلاحية الكتابة بعد توليد القفل.
+
+يعيد CI الأساسي الآن تنفيذ `flutter pub get --enforce-lockfile`، وتحليل التطبيق الكامل، والاختبارات الكاملة. لا تُعتبر نجاحات bootstrap دليلاً على اجتياز تلك البوابات.
 ## مخرجات P02.3 وقرار الإغلاق
 
 - test/performance/notes_editor_baseline_fixtures.dart: Fixtures موحدة.
