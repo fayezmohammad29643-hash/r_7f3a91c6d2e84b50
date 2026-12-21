@@ -348,9 +348,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             _loadError = event.errorCode ?? 'editor_host_initialization_failed';
           });
         } else {
-          setState(
-            () => _saveError = event.errorCode ?? 'editor_host_error',
-          );
+          setState(() => _saveError = event.errorCode ?? 'editor_host_error');
         }
         break;
       case NoteEditorHostEventType.terminated:
@@ -437,9 +435,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final currentValue = _body.value;
     final previousValue = _lastBodyValue;
     final textChanged = currentValue.text != previousValue.text;
-    if (!_hostEventMutation &&
-        !_applyingMarkdownHistory &&
-        textChanged) {
+    if (!_hostEventMutation && !_applyingMarkdownHistory && textChanged) {
       _markdownUndoStack.add(previousValue);
       if (_markdownUndoStack.length > _maximumMarkdownHistory) {
         _markdownUndoStack.removeAt(0);

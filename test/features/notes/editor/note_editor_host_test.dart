@@ -85,37 +85,39 @@ void main() {
       await subscription.cancel();
     });
 
-    test('replaceDocument updates the current document through a change event',
-        () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'note-1',
-        sessionId: 'session-1',
-        markdown: 'before',
-      );
+    test(
+      'replaceDocument updates the current document through a change event',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          markdown: 'before',
+        );
 
-      final events = <NoteEditorHostEvent>[];
-      final subscription = host.events.listen(events.add);
-      await host.replaceDocument(
-        markdown: 'after 🙂',
-        selectionAnchor: 2,
-        selectionHead: 5,
-      );
-      final snapshot = await host.requestSnapshot();
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
+        await host.replaceDocument(
+          markdown: 'after 🙂',
+          selectionAnchor: 2,
+          selectionHead: 5,
+        );
+        final snapshot = await host.requestSnapshot();
 
-      final change = events.firstWhere(
-        (event) => event.type == NoteEditorHostEventType.documentChanged,
-      );
-      expect(change.revision, 1);
-      expect(change.changes, hasLength(1));
-      expect(change.changes!.single.from, 0);
-      expect(change.changes!.single.to, 6);
-      expect(change.changes!.single.insert, 'after 🙂');
-      expect(snapshot.document, 'after 🙂');
-      expect(snapshot.revision, 1);
-      expect(host.replaceDocumentRequests, 1);
-      await subscription.cancel();
-    });
+        final change = events.firstWhere(
+          (event) => event.type == NoteEditorHostEventType.documentChanged,
+        );
+        expect(change.revision, 1);
+        expect(change.changes, hasLength(1));
+        expect(change.changes!.single.from, 0);
+        expect(change.changes!.single.to, 6);
+        expect(change.changes!.single.insert, 'after 🙂');
+        expect(snapshot.document, 'after 🙂');
+        expect(snapshot.revision, 1);
+        expect(host.replaceDocumentRequests, 1);
+        await subscription.cancel();
+      },
+    );
 
     test('rejects commands before ready and after close', () async {
       await host.initialize();
