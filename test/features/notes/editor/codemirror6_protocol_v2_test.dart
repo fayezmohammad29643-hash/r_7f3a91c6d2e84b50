@@ -5,11 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/editor/bridge/note_editor_protocol.dart';
 
 void main() {
-  final fixtureFile = File(
-    'tool/codemirror6_spike/protocol/v2/fixtures.json',
-  );
-  final corpus = jsonDecode(fixtureFile.readAsStringSync())
-      as Map<String, dynamic>;
+  final fixtureFile = File('tool/codemirror6_spike/protocol/v2/fixtures.json');
+  final corpus =
+      jsonDecode(fixtureFile.readAsStringSync()) as Map<String, dynamic>;
   final fixtures = corpus['fixtures'] as List<dynamic>;
 
   group('NoteEditorProtocol v2 shared fixtures', () {
@@ -36,10 +34,7 @@ void main() {
           expect(jsonDecode(message.encode()), fixture['message']);
         } else {
           expect(
-            () => NoteEditorProtocol.decode(
-              rawMessage,
-              direction: direction,
-            ),
+            () => NoteEditorProtocol.decode(rawMessage, direction: direction),
             throwsFormatException,
           );
         }

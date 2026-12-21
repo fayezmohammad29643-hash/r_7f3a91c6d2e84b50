@@ -425,11 +425,36 @@ class NoteEditorProtocol {
       }
     }
 
-    _requireNumber(candidate['viewportWidth'], 0, 4096, 'invalid_viewport_width');
-    _requireNumber(candidate['viewportHeight'], 0, 8192, 'invalid_viewport_height');
-    _requireNumber(candidate['devicePixelRatio'], .5, 8, 'invalid_device_pixel_ratio');
-    _requireNumber(candidate['safeAreaTop'], 0, 512, 'invalid_safe_area_top');
-    _requireNumber(candidate['safeAreaBottom'], 0, 512, 'invalid_safe_area_bottom');
+    _requireNumber(
+      candidate['viewportWidth'],
+      0,
+      4096,
+      'invalid_viewport_width',
+    );
+    _requireNumber(
+      candidate['viewportHeight'],
+      0,
+      8192,
+      'invalid_viewport_height',
+    );
+    _requireNumber(
+      candidate['devicePixelRatio'],
+      .5,
+      8,
+      'invalid_device_pixel_ratio',
+    );
+    _requireNumber(
+      candidate['safeAreaTop'],
+      0,
+      512,
+      'invalid_safe_area_top',
+    );
+    _requireNumber(
+      candidate['safeAreaBottom'],
+      0,
+      512,
+      'invalid_safe_area_bottom',
+    );
     _requireNumber(
       candidate['keyboardInsetBottom'],
       0,
