@@ -65,9 +65,9 @@ class FlutterNoteEditorWebViewDriver implements NoteEditorWebViewDriver {
       NavigationDelegate(
         onNavigationRequest: (request) =>
             request.isMainFrame &&
-                    NoteEditorHostSecurity.allowsNavigation(request.url)
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent,
+                NoteEditorHostSecurity.allowsNavigation(request.url)
+            ? NavigationDecision.navigate
+            : NavigationDecision.prevent,
         onPageStarted: (_) => onPageStarted(),
         onWebResourceError: (error) {
           // Resource failures from subframes must not tear down the editor.

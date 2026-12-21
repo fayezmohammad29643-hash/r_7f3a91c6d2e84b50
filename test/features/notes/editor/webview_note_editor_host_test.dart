@@ -49,7 +49,9 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   Widget buildSurface() => const SizedBox.shrink();
 
   void send(Map<String, Object?> message) {
-    _onMessage?.call(jsonEncode({'protocolVersion': 1, 'editorId': null, ...message}));
+    _onMessage?.call(
+      jsonEncode({'protocolVersion': 1, 'editorId': null, ...message}),
+    );
   }
 
   void failMainFrame() {
@@ -329,45 +331,42 @@ void main() {
       },
     );
 
-    test(
-      'rejects malformed or overlapping changes without mutating the recovery mirror',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'note-security',
-          sessionId: 'session-security',
-          markdown: 'abcdef',
-        );
-        final payload = await drivers.single.initializeDocument();
-        final events = <NoteEditorHostEvent>[];
-        final subscription = host.events.listen(events.add);
+    test('rejects malformed or overlapping changes without mutating the recovery mirror', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-security',
+        sessionId: 'session-security',
+        markdown: 'abcdef',
+      );
+      final payload = await drivers.single.initializeDocument();
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
 
-        drivers.single.send({
-          'type': 'change',
-          'editorId': payload['editorId'],
-          'sequence': 1,
-          'baseRevision': 0,
-          'changes': [
-            {'from': 1, 'to': 4, 'insert': 'first'},
-            {'from': 3, 'to': 5, 'insert': 'overlap'},
-          ],
-        });
+      drivers.single.send({
+        'type': 'change',
+        'editorId': payload['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 1, 'to': 4, 'insert': 'first'},
+          {'from': 3, 'to': 5, 'insert': 'overlap'},
+        ],
+      });
 
-        expect(
-          events.where(
-            (event) => event.type == NoteEditorHostEventType.documentChanged,
-          ),
-          isEmpty,
-        );
+      expect(
+        events.where(
+          (event) => event.type == NoteEditorHostEventType.documentChanged,
+        ),
+        isEmpty,
+      );
 
-        drivers.single.failMainFrame();
-        await Future<void>.delayed(Duration.zero);
-        final recovered = await drivers[1].initializeDocument();
-        expect(recovered['document'], 'abcdef');
-        expect(recovered['revision'], 0);
-        await subscription.cancel();
-      },
-    );
+      drivers.single.failMainFrame();
+      await Future<void>.delayed(Duration.zero);
+      final recovered = await drivers[1].initializeDocument();
+      expect(recovered['document'], 'abcdef');
+      expect(recovered['revision'], 0);
+      await subscription.cancel();
+    });
 
     test('rejects out-of-range selection messages from the bridge', () async {
       await host.initialize();

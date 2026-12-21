@@ -1,15 +1,43 @@
 class NoteEditorHostSecurity {
   NoteEditorHostSecurity._();
-  static const maxBridgeMessageBytes = 1024 * 1024,
-      maxDocumentBytes = 2 * 1024 * 1024,
-      maxChangesPerBatch = 256;
 
-  /// Flutter asset loader uses https://flutter-asset on Android and file:// on iOS.
+  static const maxDocumentBytes = 2 * 1024 * 1024;
+
+  // A JSON-encoded snapshot can expand control characters to six ASCII bytes.
+  // Keep the full-document response bounded while keeping incremental events
+  // substantially smaller.
+  static const maxEventMessageBytes = 1024 * 1024;
+  static const maxBridgeMessageBytes = maxDocumentBytes * 6 + 64 * 1024;
+  static const maxChangesPerBatch = 256;
+  static const maxBridgeErrorCodeLength = 64;
+  static const maxSnapshotRequestIdLength = 64;
+  static const maxSafeJavaScriptInteger = 9007199254740991;
+
+  static const _entryPath =
+      '/assets/notes_editor/codemirror6/index.html';
+  static const _flutterAssetFileSuffix = '/flutter_assets$_entryPath';
+
+  /// Allows only the editor entry document loaded from Flutter's asset bundle.
+  ///
+  /// Android uses the Observant-owned PlatformView and applies the same
+  /// allowlist natively. The file URL form is for WebKit's loadFlutterAsset.
+  /// It is intentionally restricted to the bundled Flutter asset path rather
+  /// than allowing arbitrary file:// navigation.
   static bool allowsNavigation(String value) {
     final uri = Uri.tryParse(value);
-    if (uri == null) return false;
-    if (uri.scheme == 'https' && uri.host == 'flutter-asset') return true;
-    return uri.scheme == 'file' && uri.host.isEmpty && uri.path.startsWith('/');
+    if (uri == null ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.userInfo.isNotEmpty) {
+      return false;
+    }
+
+    if (uri.scheme == 'https') {
+      return uri.authority == 'flutter-asset' && uri.path == _entryPath;
+    }
+
+    if (uri.scheme != 'file' || uri.authority.isNotEmpty) return false;
+    return uri.path.endsWith(_flutterAssetFileSuffix);
   }
 
   static bool isAllowedMessageType(String? type) => const {
@@ -21,4 +49,28 @@ class NoteEditorHostSecurity {
     'error',
     'heartbeat',
   }.contains(type);
+
+  static bool hasOnlyKeys(
+    Map<String, dynamic> value,
+    Set<String> requiredKeys, {
+    Set<String> optionalKeys = const {},
+  }) {
+    if (!requiredKeys.every(value.containsKey)) return false;
+    return value.keys.every(
+      (key) => requiredKeys.contains(key) || optionalKeys.contains(key),
+    );
+  }
+
+  static bool isSafeJavaScriptInteger(Object? value) =>
+      value is int && value >= 0 && value <= maxSafeJavaScriptInteger;
+
+  static bool isSafeErrorCode(Object? value) =>
+      value is String &&
+      value.length <= maxBridgeErrorCodeLength &&
+      RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(value);
+
+  static bool isSafeSnapshotRequestId(Object? value) =>
+      value is String &&
+      value.length <= maxSnapshotRequestIdLength &&
+      RegExp(r'^host-snapshot-[1-9][0-9]*$').hasMatch(value);
 }

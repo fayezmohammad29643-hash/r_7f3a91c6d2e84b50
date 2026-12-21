@@ -341,13 +341,13 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
         case 'change':
           if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
-                'protocolVersion',
-                'editorId',
-                'type',
-                'sequence',
-                'baseRevision',
-                'changes',
-              })) {
+            'protocolVersion',
+            'editorId',
+            'type',
+            'sequence',
+            'baseRevision',
+            'changes',
+          })) {
             throw const FormatException('invalid_change_message_shape');
           }
 
@@ -471,10 +471,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawSequence) ||
               rawDocument is! String ||
               rawSelection is! Map<String, dynamic> ||
-              !NoteEditorHostSecurity.hasOnlyKeys(
-                rawSelection,
-                {'anchor', 'head'},
-              )) {
+              !NoteEditorHostSecurity.hasOnlyKeys(rawSelection, {
+                'anchor',
+                'head',
+              })) {
             throw const FormatException('invalid_snapshot_message');
           }
 
