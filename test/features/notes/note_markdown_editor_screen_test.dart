@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:observant/features/notes/data/note_file_store.dart';
+import 'package:observant/features/notes/editor/host/note_editor_host.dart';
 import 'package:observant/features/notes/data/notes_repository.dart';
 import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
@@ -98,6 +99,20 @@ void main() {
         }
 
         expect(repository.page?.contentMd, updatedSource);
+
+        host.emitSelectionChange(2, 9, hasFocus: true);
+        await tester.tap(find.byTooltip('Bold'));
+        await tester.pump();
+        await tester.pump();
+        const toolbarSource = '# **Updated** by CodeMirror\n\nمرحبا 🙂';
+        final toolbarSnapshot = await host.requestSnapshot();
+        expect(toolbarSnapshot.document, toolbarSource);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == toolbarSource) break;
+        }
+        expect(repository.page?.contentMd, toolbarSource);
 
         const finalSnapshot = '# Final snapshot before pause';
         host.setDocumentWithoutEvent(finalSnapshot);

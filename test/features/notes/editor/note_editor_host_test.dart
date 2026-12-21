@@ -80,7 +80,8 @@ void main() {
 
       expect(events.single.type, NoteEditorHostEventType.documentChanged);
       expect(events.single.revision, 1);
-      expect(events.single.payload?['document'], 'after');
+      expect(events.single.changes, hasLength(1));
+      expect(events.single.changes!.single.insert, 'after');
       await subscription.cancel();
     });
 
