@@ -77,30 +77,36 @@ void main() {
         document: 'a',
       );
       expect(
-        mirror.applyChangeBatch(
-          batchId: 'batch-1',
-          baseRevision: 0,
-          revision: 1,
-          changes: const [NoteEditorChange(from: 1, to: 1, insert: 'b')],
-        ).disposition,
+        mirror
+            .applyChangeBatch(
+              batchId: 'batch-1',
+              baseRevision: 0,
+              revision: 1,
+              changes: const [NoteEditorChange(from: 1, to: 1, insert: 'b')],
+            )
+            .disposition,
         NoteEditorDocumentMirrorDisposition.applied,
       );
       expect(
-        mirror.applyChangeBatch(
-          batchId: 'batch-1',
-          baseRevision: 0,
-          revision: 1,
-          changes: const [NoteEditorChange(from: 1, to: 1, insert: 'b')],
-        ).disposition,
+        mirror
+            .applyChangeBatch(
+              batchId: 'batch-1',
+              baseRevision: 0,
+              revision: 1,
+              changes: const [NoteEditorChange(from: 1, to: 1, insert: 'b')],
+            )
+            .disposition,
         NoteEditorDocumentMirrorDisposition.duplicate,
       );
       expect(
-        mirror.applyChangeBatch(
-          batchId: 'batch-late',
-          baseRevision: 0,
-          revision: 1,
-          changes: const [NoteEditorChange(from: 0, to: 0, insert: '!')],
-        ).disposition,
+        mirror
+            .applyChangeBatch(
+              batchId: 'batch-late',
+              baseRevision: 0,
+              revision: 1,
+              changes: const [NoteEditorChange(from: 0, to: 0, insert: '!')],
+            )
+            .disposition,
         NoteEditorDocumentMirrorDisposition.stale,
       );
       final gap = mirror.applyChangeBatch(
@@ -187,9 +193,7 @@ void main() {
         batchId: 'advance-before-stale-snapshot',
         baseRevision: 0,
         revision: 1,
-        changes: const [
-          NoteEditorChange(from: 8, to: 8, insert: '!'),
-        ],
+        changes: const [NoteEditorChange(from: 8, to: 8, insert: '!')],
       );
       final stale = mirror.reconcileSnapshot(
         documentId: 'note-1',
@@ -250,7 +254,9 @@ void main() {
       expect(mirror.revision, 0);
     });
 
-    test('retains accepted batch history while moving forward from a snapshot', () {
+    test(
+      'retains accepted batch history while moving forward from a snapshot',
+      () {
       final mirror = NoteEditorDocumentMirror.open(
         documentId: 'note-1',
         sessionId: 'session-1',

@@ -132,10 +132,7 @@ class NoteEditorDocumentMirror {
         maxDocumentBytes: maxDocumentBytes,
       );
     } on NoteEditorChangeException catch (error) {
-      return _result(
-        NoteEditorDocumentMirrorDisposition.rejected,
-        error.code,
-      );
+      return _result(NoteEditorDocumentMirrorDisposition.rejected, error.code);
     }
 
     final committed = _revisionLedger.commitChangeBatch(
@@ -146,10 +143,7 @@ class NoteEditorDocumentMirror {
     if (!committed.wasAccepted) return _fromRevisionDecision(committed);
 
     _document = application;
-    return _result(
-      NoteEditorDocumentMirrorDisposition.applied,
-      'accepted',
-    );
+    return _result(NoteEditorDocumentMirrorDisposition.applied, 'accepted');
   }
 
   /// Install a verified active-editor snapshot without allowing cross-session

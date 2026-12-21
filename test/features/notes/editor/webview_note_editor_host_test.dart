@@ -72,7 +72,8 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
 
   String get latestSnapshotRequestId {
     final script = scripts.lastWhere(
-      (value) => value.startsWith('window.ObservantCodeMirror.requestSnapshot('),
+      (value) =>
+          value.startsWith('window.ObservantCodeMirror.requestSnapshot('),
     );
     final match = RegExp(r'requestSnapshot\((.*)\);').firstMatch(script);
     if (match == null) throw StateError('snapshot_request_id_missing');
@@ -397,47 +398,50 @@ void main() {
     });
 
 
-    test('keeps accepted mirror atomic and requests a snapshot on a revision gap', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'note-gap',
-        sessionId: 'session-gap',
-        markdown: 'abcdef',
-      );
-      final initialized = await drivers.single.initializeDocument();
+    test(
+      'keeps accepted mirror atomic and requests a snapshot on a revision gap',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-gap',
+          sessionId: 'session-gap',
+          markdown: 'abcdef',
+        );
+        final initialized = await drivers.single.initializeDocument();
 
-      drivers.single.send({
-        'type': 'change',
-        'editorId': initialized['editorId'],
-        'sequence': 2,
-        'baseRevision': 1,
-        'changes': [
-          {'from': 1, 'to': 2, 'insert': 'X'},
-        ],
-      });
-      await Future<void>.delayed(Duration.zero);
+        drivers.single.send({
+          'type': 'change',
+          'editorId': initialized['editorId'],
+          'sequence': 2,
+          'baseRevision': 1,
+          'changes': [
+            {'from': 1, 'to': 2, 'insert': 'X'},
+          ],
+        });
+        await Future<void>.delayed(Duration.zero);
 
-      expect(host.isReady, isFalse);
-      expect(host.documentMirrorSnapshot!.document, 'abcdef');
-      expect(host.documentMirrorSnapshot!.revision, 0);
-      expect(
-        drivers.single.scripts.last,
-        startsWith('window.ObservantCodeMirror.requestSnapshot('),
-      );
+        expect(host.isReady, isFalse);
+        expect(host.documentMirrorSnapshot!.document, 'abcdef');
+        expect(host.documentMirrorSnapshot!.revision, 0);
+        expect(
+          drivers.single.scripts.last,
+          startsWith('window.ObservantCodeMirror.requestSnapshot('),
+        );
 
-      drivers.single.sendSnapshot(
-        editorId: initialized['editorId'] as String,
-        requestId: drivers.single.latestSnapshotRequestId,
-        revision: 2,
-        document: 'aXcdef (authoritative)',
-      );
-      await Future<void>.delayed(Duration.zero);
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: drivers.single.latestSnapshotRequestId,
+          revision: 2,
+          document: 'aXcdef (authoritative)',
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(host.isReady, isTrue);
-      expect(host.documentMirrorSnapshot!.revision, 2);
-      expect(host.documentMirrorSnapshot!.document, 'aXcdef (authoritative)');
-      expect(host.documentMirrorSnapshot!.sha256.length, 64);
-    });
+        expect(host.isReady, isTrue);
+        expect(host.documentMirrorSnapshot!.revision, 2);
+        expect(host.documentMirrorSnapshot!.document, 'aXcdef (authoritative)');
+        expect(host.documentMirrorSnapshot!.sha256.length, 64);
+      },
+    );
 
     test('retries a resync snapshot that predates a change already observed by Dart', () async {
       await host.initialize();
@@ -497,92 +501,98 @@ void main() {
       expect(host.documentMirrorSnapshot!.document, 'third revision');
     });
 
-    test('freezes further batches during resync and reconciles only the snapshot', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'note-freeze',
-        sessionId: 'session-freeze',
-        markdown: 'base',
-      );
-      final initialized = await drivers.single.initializeDocument();
+    test(
+      'freezes further batches during resync and reconciles only the snapshot',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-freeze',
+          sessionId: 'session-freeze',
+          markdown: 'base',
+        );
+        final initialized = await drivers.single.initializeDocument();
 
-      drivers.single.send({
-        'type': 'change',
-        'editorId': initialized['editorId'],
-        'sequence': 3,
-        'baseRevision': 2,
-        'changes': [
-          {'from': 0, 'to': 4, 'insert': 'gap'},
-        ],
-      });
-      await Future<void>.delayed(Duration.zero);
-      final requestId = drivers.single.latestSnapshotRequestId;
+        drivers.single.send({
+          'type': 'change',
+          'editorId': initialized['editorId'],
+          'sequence': 3,
+          'baseRevision': 2,
+          'changes': [
+            {'from': 0, 'to': 4, 'insert': 'gap'},
+          ],
+        });
+        await Future<void>.delayed(Duration.zero);
+        final requestId = drivers.single.latestSnapshotRequestId;
 
-      // While resync is active, partial change messages are observed for
-      // revision ordering but never applied to the accepted mirror.
-      drivers.single.send({
-        'type': 'change',
-        'editorId': initialized['editorId'],
-        'sequence': 1,
-        'baseRevision': 0,
-        'changes': [
-          {'from': 0, 'to': 4, 'insert': 'untrusted partial'},
-        ],
-      });
-      expect(host.documentMirrorSnapshot!.document, 'base');
-      expect(host.documentMirrorSnapshot!.revision, 0);
+        // While resync is active, partial change messages are observed for
+        // revision ordering but never applied to the accepted mirror.
+        drivers.single.send({
+          'type': 'change',
+          'editorId': initialized['editorId'],
+          'sequence': 1,
+          'baseRevision': 0,
+          'changes': [
+            {'from': 0, 'to': 4, 'insert': 'untrusted partial'},
+          ],
+        });
+        expect(host.documentMirrorSnapshot!.document, 'base');
+        expect(host.documentMirrorSnapshot!.revision, 0);
 
-      drivers.single.sendSnapshot(
-        editorId: initialized['editorId'] as String,
-        requestId: requestId,
-        revision: 3,
-        document: 'complete reconciled document',
-      );
-      await Future<void>.delayed(Duration.zero);
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: requestId,
+          revision: 3,
+          document: 'complete reconciled document',
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(host.isReady, isTrue);
-      expect(
-        host.documentMirrorSnapshot!.document,
-        'complete reconciled document',
-      );
-      expect(host.documentMirrorSnapshot!.revision, 3);
-    });
+        expect(host.isReady, isTrue);
+        expect(
+          host.documentMirrorSnapshot!.document,
+          'complete reconciled document',
+        );
+        expect(host.documentMirrorSnapshot!.revision, 3);
+      },
+    );
 
-    test('rejects invalid overlapping batches without partial mirror mutation', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'note-overlap',
-        sessionId: 'session-overlap',
-        markdown: 'abcdef',
-      );
-      final initialized = await drivers.single.initializeDocument();
+    test(
+      'rejects invalid overlapping batches without partial mirror mutation',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-overlap',
+          sessionId: 'session-overlap',
+          markdown: 'abcdef',
+        );
+        final initialized = await drivers.single.initializeDocument();
 
-      drivers.single.send({
-        'type': 'change',
-        'editorId': initialized['editorId'],
-        'sequence': 1,
-        'baseRevision': 0,
-        'changes': [
-          {'from': 1, 'to': 4, 'insert': 'first'},
-          {'from': 3, 'to': 5, 'insert': 'overlap'},
-        ],
-      });
-      await Future<void>.delayed(Duration.zero);
-      expect(host.documentMirrorSnapshot!.document, 'abcdef');
-      expect(host.documentMirrorSnapshot!.revision, 0);
-      expect(host.isReady, isFalse);
+        drivers.single.send({
+          'type': 'change',
+          'editorId': initialized['editorId'],
+          'sequence': 1,
+          'baseRevision': 0,
+          'changes': [
+            {'from': 1, 'to': 4, 'insert': 'first'},
+            {'from': 3, 'to': 5, 'insert': 'overlap'},
+          ],
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(host.documentMirrorSnapshot!.document, 'abcdef');
+        expect(host.documentMirrorSnapshot!.revision, 0);
+        expect(host.isReady, isFalse);
 
-      drivers.single.sendSnapshot(
-        editorId: initialized['editorId'] as String,
-        requestId: drivers.single.latestSnapshotRequestId,
-        revision: 1,
-        document: 'abcdef',
-      );
-      await Future<void>.delayed(Duration.zero);
-      expect(host.documentMirrorSnapshot!.document, 'abcdef');
-      expect(host.documentMirrorSnapshot!.revision, 1);
-      expect(host.isReady, isTrue);
-    });
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: drivers.single.latestSnapshotRequestId,
+          revision: 1,
+          document: 'abcdef',
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(host.documentMirrorSnapshot!.document, 'abcdef');
+        expect(host.documentMirrorSnapshot!.revision, 1);
+        expect(host.isReady, isTrue);
+      },
+    );
 
     test('bounds repeated stale resync snapshots and restores the last accepted mirror', () async {
       await host.initialize();
@@ -636,51 +646,54 @@ void main() {
       expect(host.documentMirrorSnapshot!.document, 'accepted');
     });
 
-    test('replacing a session retires its outstanding resync snapshot', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'note-old',
-        sessionId: 'session-old',
-        markdown: 'old document',
-      );
-      final oldInitialized = await drivers.single.initializeDocument();
-      drivers.single.send({
-        'type': 'change',
-        'editorId': oldInitialized['editorId'],
-        'sequence': 2,
-        'baseRevision': 1,
-        'changes': [
-          {'from': 0, 'to': 3, 'insert': 'gap'},
-        ],
-      });
-      await Future<void>.delayed(Duration.zero);
-      final staleRequestId = drivers.single.latestSnapshotRequestId;
+    test(
+      'replacing a session retires its outstanding resync snapshot',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-old',
+          sessionId: 'session-old',
+          markdown: 'old document',
+        );
+        final oldInitialized = await drivers.single.initializeDocument();
+        drivers.single.send({
+          'type': 'change',
+          'editorId': oldInitialized['editorId'],
+          'sequence': 2,
+          'baseRevision': 1,
+          'changes': [
+            {'from': 0, 'to': 3, 'insert': 'gap'},
+          ],
+        });
+        await Future<void>.delayed(Duration.zero);
+        final staleRequestId = drivers.single.latestSnapshotRequestId;
 
-      await host.openDocument(
-        documentId: 'note-new',
-        sessionId: 'session-new',
-        markdown: 'new document',
-      );
-      final newInitialized = drivers.single.latestInitializePayload;
+        await host.openDocument(
+          documentId: 'note-new',
+          sessionId: 'session-new',
+          markdown: 'new document',
+        );
+        final newInitialized = drivers.single.latestInitializePayload;
 
-      drivers.single.sendSnapshot(
-        editorId: oldInitialized['editorId'] as String,
-        requestId: staleRequestId,
-        revision: 8,
-        document: 'old snapshot must not leak',
-      );
-      drivers.single.send({
-        'type': 'initialized',
-        'editorId': newInitialized['editorId'],
-        'sequence': newInitialized['revision'],
-      });
-      await Future<void>.delayed(Duration.zero);
+        drivers.single.sendSnapshot(
+          editorId: oldInitialized['editorId'] as String,
+          requestId: staleRequestId,
+          revision: 8,
+          document: 'old snapshot must not leak',
+        );
+        drivers.single.send({
+          'type': 'initialized',
+          'editorId': newInitialized['editorId'],
+          'sequence': newInitialized['revision'],
+        });
+        await Future<void>.delayed(Duration.zero);
 
-      expect(host.isReady, isTrue);
-      expect(host.activeDocumentId, 'note-new');
-      expect(host.documentMirrorSnapshot!.document, 'new document');
-      expect(host.documentMirrorSnapshot!.revision, 0);
-    });
+        expect(host.isReady, isTrue);
+        expect(host.activeDocumentId, 'note-new');
+        expect(host.documentMirrorSnapshot!.document, 'new document');
+        expect(host.documentMirrorSnapshot!.revision, 0);
+      },
+    );
 
     test('rejects out-of-range selection messages from the bridge', () async {
       await host.initialize();

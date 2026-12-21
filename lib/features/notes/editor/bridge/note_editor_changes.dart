@@ -60,7 +60,6 @@ class NoteEditorChangeSet {
   static const defaultMaxDocumentBytes = 2 * 1024 * 1024;
   static const maxSafeJavaScriptInteger = 9007199254740991;
 
-
   /// Validates and fingerprints an immutable document without applying edits.
   ///
   /// The checksum covers the exact UTF-8 bytes. Unicode normalization is never

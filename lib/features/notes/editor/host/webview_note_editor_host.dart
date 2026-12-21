@@ -445,7 +445,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
   }
 
-
   void _handleChangeBatch(Map<String, dynamic> decoded) {
     final observedRevision = _observedRevisionFromChange(decoded);
     if (_resyncRequired) {
@@ -570,10 +569,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     return sequence as int;
   }
 
-  void _beginMirrorResync(
-    String reasonCode, {
-    int? observedRevision,
-  }) {
+  void _beginMirrorResync(String reasonCode, {int? observedRevision}) {
     if (_disposed) return;
     if (_resyncRequired) {
       if (observedRevision != null &&
@@ -582,7 +578,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
       return;
     }
-    if (_mirror == null || !_pageReady || _editorId == null || _driver == null) {
+    if (_mirror == null ||
+        !_pageReady ||
+        _editorId == null ||
+        _driver == null) {
       _ready = false;
       _emit(NoteEditorHostEventType.error, errorCode: reasonCode);
       unawaited(
@@ -612,11 +611,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     );
 
     unawaited(
-      _requestMirrorSnapshot(
-        _generation,
-        _pageGeneration,
-        _documentGeneration,
-      ),
+      _requestMirrorSnapshot(_generation, _pageGeneration, _documentGeneration),
     );
   }
 
@@ -683,16 +678,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           'selection',
         }) ||
         !_pageReady ||
-        !NoteEditorHostSecurity.isSafeSnapshotRequestId(
-          decoded['requestId'],
-        ) ||
+        !NoteEditorHostSecurity.isSafeSnapshotRequestId(decoded['requestId']) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawSequence) ||
         rawDocument is! String ||
         rawSelection is! Map<String, dynamic> ||
-        !NoteEditorHostSecurity.hasOnlyKeys(rawSelection, {
-          'anchor',
-          'head',
-        })) {
+        !NoteEditorHostSecurity.hasOnlyKeys(rawSelection, {'anchor', 'head'})) {
       throw const FormatException('invalid_snapshot_message');
     }
 
@@ -714,9 +704,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final rawHead = rawSelection['head'];
     if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead)) {
-      pending.completer.completeError(
-        StateError('invalid_snapshot_selection'),
-      );
+      pending.completer.completeError(StateError('invalid_snapshot_selection'));
       return;
     }
     final anchor = rawAnchor as int;
@@ -742,9 +730,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       document: document,
     );
     if (!reconciliation.accepted) {
-      pending.completer.completeError(
-        StateError(reconciliation.reasonCode),
-      );
+      pending.completer.completeError(StateError(reconciliation.reasonCode));
       return;
     }
 
