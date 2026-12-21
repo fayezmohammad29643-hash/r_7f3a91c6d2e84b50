@@ -81,6 +81,7 @@ jobs:
           set -euo pipefail
           dart format --output=none --set-exit-if-changed \
             integration_test/notes_textfield_baseline_test.dart \
+            tool/notes_editor_benchmark/mobile_main.dart \
             test/performance/notes_editor_baseline_fixtures.dart \
             test/performance/notes_editor_baseline_metrics.dart \
             test/performance/notes_editor_baseline_metrics_test.dart \
