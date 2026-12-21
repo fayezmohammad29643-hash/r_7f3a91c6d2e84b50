@@ -2259,7 +2259,7 @@
     {
       "id": "reject-snapshot-response-without-request-id",
       "direction": "editorToHost",
-      "valid": true,
+      "valid": false,
       "message": {
         "protocolVersion": 2,
         "messageType": "snapshotResponse",
