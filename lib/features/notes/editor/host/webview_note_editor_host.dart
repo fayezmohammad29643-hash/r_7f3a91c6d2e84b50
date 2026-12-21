@@ -302,10 +302,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
     final payload = jsonEncode({
       'document': markdown,
-      'selection': {
-        'anchor': selectionAnchor,
-        'head': selectionHead,
-      },
+      'selection': {'anchor': selectionAnchor, 'head': selectionHead},
     });
     await _controller.runJavaScript(
       'window.ObservantCodeMirror.replaceDocument($payload);',

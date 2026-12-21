@@ -79,20 +79,12 @@ class FakeNoteEditorHost implements NoteEditorHost {
       NoteEditorHostEventType.documentChanged,
       revision: _revision,
       changes: [
-        NoteEditorDocumentChange(
-          from: 0,
-          to: previousLength,
-          insert: markdown,
-        ),
+        NoteEditorDocumentChange(from: 0, to: previousLength, insert: markdown),
       ],
     );
   }
 
-  void emitSelectionChange(
-    int anchor,
-    int head, {
-    required bool hasFocus,
-  }) {
+  void emitSelectionChange(int anchor, int head, {required bool hasFocus}) {
     _readyCheck();
     if (anchor < 0 ||
         head < 0 ||

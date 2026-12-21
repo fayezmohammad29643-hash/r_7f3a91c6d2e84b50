@@ -69,12 +69,19 @@ jobs:
 
       - name: Verify changed Phase 8 formatting
         run: |
-          dart format --output=none --set-exit-if-changed \
-            lib/features/notes/data/note_transfer_service.dart \
-            lib/features/notes/data/notes_repository.dart \
-            lib/features/notes/screens/note_category_screen.dart \
-            lib/features/notes/screens/note_markdown_editor_screen.dart \
+          set -euo pipefail
+          files=(
+            lib/features/notes/data/note_transfer_service.dart
+            lib/features/notes/data/notes_repository.dart
+            lib/features/notes/screens/note_category_screen.dart
+            lib/features/notes/screens/note_markdown_editor_screen.dart
             test/features/notes/note_transfer_service_test.dart
+          )
+          if ! dart format --output=none --set-exit-if-changed "${files[@]}"; then
+            dart format "${files[@]}"
+            git --no-pager diff -- "${files[@]}"
+            exit 1
+          fi
 
       - name: Verify P02.3 baseline harness formatting and script syntax
         run: |
