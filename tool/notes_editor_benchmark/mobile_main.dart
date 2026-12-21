@@ -7,6 +7,7 @@ import 'dart:ui' show FrameTiming;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -312,7 +313,7 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
         fixtureReports.add(
           _buildFixtureReport(
             fixture: fixture,
-            firstOpen: firstOpen,
+            firstOpen: firstOpen.sample,
             openSamples: openSamples,
             editSamples: editSamples,
           ),
@@ -343,7 +344,7 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
           'model': model,
           'android_release': androidRelease,
           'keyboard_ime': keyboard,
-          'metadata_source': 'user-confirmed on the device',
+          'metadata_source': 'prepopulated_from_p01_and_user_reviewed',
           'os_runtime': Platform.operatingSystemVersion,
           'dart_runtime': Platform.version,
         },
@@ -508,7 +509,7 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
 
   Future<void> _closeEditor(
     _FrameTimingCollector frames,
-    Future<void?> routeCompletion,
+    Future<void> routeCompletion,
   ) async {
     await frames.prepareForNextSample();
     final nextFrame = frames.nextFrame();
@@ -677,9 +678,9 @@ class _MobileBaselineHomeState extends State<_MobileBaselineHome> {
   Future<void> _shareReport() async {
     final file = _reportFile;
     if (file == null || !await file.exists()) return;
-    await Share.share(
-      await file.readAsString(),
-      subject: 'P02.3 TextField baseline JSONL',
+    await Share.shareXFiles(
+      [XFile(file.path)],
+      text: 'نتائج خط الأساس P02.3 لمحرر TextField (JSONL).',
     );
   }
 
@@ -830,7 +831,7 @@ class _OpenResult {
 
   final _OpenSample sample;
   final TextEditingController controller;
-  final Future<void?> routeCompletion;
+  final Future<void> routeCompletion;
 }
 
 class _OpenSample {
