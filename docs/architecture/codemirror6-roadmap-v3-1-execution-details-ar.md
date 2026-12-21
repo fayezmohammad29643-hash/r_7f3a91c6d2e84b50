@@ -1684,3 +1684,26 @@ Runs: `50670286016` (CodeMirror), `50670285974` (Notes), `50670286001` (APK).
 - لم تُرفع أي dependency، ولم يُرفع minSdk، ولم يتغير كود المحرر الإنتاجي أو مسار الحفظ.
 
 **شرط الانتقال:** يمكن الانتقال إلى P02.3 على Android وفق minSdk 21. يظل iOS خارج نطاق التحقق حتى إنشاء/استعادة مشروع Xcode وPodfile وتعيين deployment target وتنفيذ build على macOS. ولا تُغلق قيود P01.4 الميدانية بهذه المرحلة؛ تظل مطلوبة قبل P03 وفق قرار P01.5.
+
+
+---
+
+## P02.3 — TextField Performance Baseline (21 ديسمبر 2026)
+
+**الحالة: BASELINE CAPTURED — 3/3 PROFILE RUNS ACCEPTED على realme C11 2021 / RMX3231 / Android 11.**
+
+استُلمت ثلاثة سجلات JSONL من أداة الهاتف المستقلة على commit `f7635f9ba0963b10749d960f9d76a63411dbb2b5`. جميع التشغيلات تستخدم Profile / Dart 3.13.4 / ARM 32-bit وMicrosoft Keyboard المسجلة، مع تطابق SHA-256 للـFixtures الأربع.
+
+- 240 warm editor opens إجمالاً (20 لكل Fixture في كل تشغيل بعد 3 warm-ups).
+- 720 controller edit probes إجمالاً (start/middle/end × 20 × 4 Fixtures × 3 تشغيلات).
+- شاشة الجهاز 720×1501 px، DPR 2.25.
+- ملخص وسيط قيم التشغيلات: small warm-open p50/p95 = 243/298 ms؛ medium = 246/347 ms؛ large = 497/583 ms؛ dense = 317/432 ms.
+- أهم نقطة ساخنة: large/middle controller-to-frame p50/p95 = 1,187/1,330 ms تقريباً، مع build p50 نحو 312 ms وraster p50 نحو 50 ms.
+- ثاني موضع للمراقبة: dense/middle controller-to-frame p50/p95 = 514/609 ms.
+- RSS delta p50 عبر التشغيلات نحو +0.87 إلى +3.44 MiB بحسب Fixture؛ لا يساوي Android PSS ولا يثبت/ينفي تسرباً.
+
+التقرير التفصيلي والجداول والقيود في:
+`docs/architecture/codemirror6-p02-3-textfield-performance-baseline-ar.md`.
+
+**قرار المرحلة:** أُغلقت بوابة جمع خط أساس TextField على الجهاز المرجعي. لا تعمم النتيجة خارج هذا الطراز/النظام/الوضع. القياس Controller-to-frame ليس keypress/IME latency؛ تظل كتابة العربية الفعلية وIME/Composition/Autocorrect وقيود Lifecycle اختبارات قبول منفصلة. المقارنة الأولى مع CodeMirror يجب أن تعيد استخدام الجهاز نفسه وProfile mode وFixture hashes وتعريفات القياس وأحجام العينات، وأن تعرض p50/p95 لكل Fixture وموضع تحرير.
+
