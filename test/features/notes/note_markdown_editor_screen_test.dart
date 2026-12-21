@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/data/note_file_store.dart';
 import 'package:observant/features/notes/editor/host/note_editor_host.dart';
 import 'package:observant/features/notes/data/notes_repository.dart';
+import 'package:observant/features/notes/editor/host/fake_note_editor_host.dart';
 import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
