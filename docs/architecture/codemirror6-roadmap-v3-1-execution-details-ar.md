@@ -294,9 +294,17 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 
 **ملاحظة التسلسل:** إغلاق P02.4 لا يعني أن CodeMirror قورن بـTextField. المقارنة تتطلب لاحقاً مسار قياس CodeMirror مستقلاً على RMX3231 نفسه، Profile mode، وFixtures ذات SHA-256 المطابق، وتعريفات القياس وأعداد العينات نفسها.
 
-### P02.5 — سجل القرارات
+### P02.5 — مراجعة سجل القرارات المعمارية
 
-يحتوي ADR على سبب اختيار WebView، وحدود الاعتماديات، ومبدأ عدم تغيير Schema، وقرار عدم إنشاء ST أو Viewport خاص بـFlutter، وأسباب الإبقاء على Math/Mermaid في قارئ Flutter مؤقتاً.
+**الحالة: COMPLETE — ADR REVIEW PASSED WITH EXPLICIT P03 ENTRY GATE.**
+
+تمت مراجعة ADR الأساسي وP02.2 وP01.5 وتقارير P02.3/P02.4. القرارات التالية مؤكدة: WebView محلية لتشغيل CodeMirror الرسمي؛ عدم ربط Spike بمحرر الإنتاج قبل اجتياز البوابات؛ بقاء Markdown المصدر وSQLite/NotesRepository مصدر الحقيقة؛ الاحتفاظ بـNoteMarkdownEngine كمحلل Observant؛ إبقاء Math/Mermaid في قارئ Flutter؛ عدم بناء Flutter custom ST/viewport موازٍ؛ والحفاظ على WebView 4.10.0 / Android 4.10.1 لعقد minSdk 21.
+
+قيد المنصة مستمر: Android هو المنصة التي بُنيت فعلياً؛ iOS لا يملك Podfile أو Xcode project/workspace أو build موثقاً، ولذلك لا يُعلن دعمه.
+
+التقرير التفصيلي: `codemirror6-p02-5-adr-review-ar.md`.
+
+**قرار الانتقال:** P02.5 مغلقة من ناحية مراجعة ADR. لكن P01.5 يضع شرطاً صريحاً قبل P03: تأكيد 5 دورات فتح/إغلاق + 3 دورات Background/Resume + 5 عمليات WebView recreation، مع تحديد نتيجة Final Snapshot (`PASS` أو `RECOVERED`)؛ أو إعادة تشغيل P01.4 على RMX3231 إذا تعذر تأكيد ذلك. تظل أرقام telemetry غير المرفقة غير معروفة ولا تُفترض صفراً. لا نبدأ production Host ولا نربطه بشاشة الملاحظات قبل إغلاق هذا الشرط.
 
 ## كيف يصبح المحرر بعد P02؟
 
@@ -321,6 +329,8 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 ---
 
 # P03 — WebView Host والإقلاع المحلي والأمان
+
+**بوابة الدخول:** لا يبدأ التنفيذ قبل إغلاق شرط P01.4 الموضح في تقرير P02.5. يمكن تحضير خطة التنفيذ ومراجعة الكود، لكن لا يتم إدخال Production Host أو تعديل NoteMarkdownEditorScreen/NotesRepository حتى يؤكد المالك أعداد 5/3/5 ونتيجة Snapshot النهائية، أو يعيد اختبار P01.4 على الجهاز المرجعي.
 
 **الأولوية:** 3  
 **نوع الحزمة:** إنشاء الغلاف التقني الذي يحتوي CodeMirror ويعزله عن بقية التطبيق.
