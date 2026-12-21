@@ -90,10 +90,14 @@ class NoteEditorPresentation {
     BuildContext context, {
     double? viewportWidth,
     double? viewportHeight,
+    MediaQueryData? mediaQueryData,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final media = MediaQuery.of(context);
+    // Scaffold may remove viewInsets from its body subtree while applying
+    // resizeToAvoidBottomInset. The caller can supply the screen-level
+    // MediaQuery snapshot so keyboard and Safe Area metrics remain truthful.
+    final media = mediaQueryData ?? MediaQuery.of(context);
     final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
     final locale = Localizations.maybeLocaleOf(context);
     final languageTag =

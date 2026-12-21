@@ -1346,6 +1346,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       return LayoutBuilder(
         builder: (context, constraints) {
           final media = MediaQuery.of(context);
+          // Keep the screen-level metrics: Scaffold removes bottom viewInsets
+          // from its body subtree after using them to resize the body itself.
+          final screenMetrics = MediaQuery.of(this.context);
           final width = constraints.maxWidth.isFinite
               ? constraints.maxWidth
               : media.size.width;
@@ -1357,6 +1360,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               context,
               viewportWidth: width,
               viewportHeight: height,
+              mediaQueryData: screenMetrics,
             ),
           );
 
@@ -1968,66 +1972,97 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                     ),
                   ),
                 )
-              : Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-                      child: TextField(
-                        key: const ValueKey<String>(
-                          'note-markdown-title-field',
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Keep the title, summary and toolbar reachable on short
+                    // screens and with large text scales. At least 120 logical
+                    // pixels remain allocated to the actual editor viewport.
+                    final maxHeaderHeight = constraints.maxHeight > 120
+                        ? constraints.maxHeight - 120
+                        : 0.0;
+                    return Column(
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: maxHeaderHeight,
+                          ),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    18,
+                                    8,
+                                    18,
+                                    4,
+                                  ),
+                                  child: TextField(
+                                    key: const ValueKey<String>(
+                                      'note-markdown-title-field',
+                                    ),
+                                    controller: _title,
+                                    undoController: _titleUndo,
+                                    textInputAction: TextInputAction.next,
+                                    maxLines: 1,
+                                    textDirection: resolveNoteTextDirection(
+                                      _title.text,
+                                      fallback:
+                                          Directionality.maybeOf(context) ??
+                                          TextDirection.ltr,
+                                    ),
+                                    style: Theme.of(context).textTheme.titleLarge
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                    decoration: InputDecoration(
+                                      hintText: _rtl
+                                          ? 'عنوان الملاحظة'
+                                          : 'Note title',
+                                      border: InputBorder.none,
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                  ),
+                                  child: TextField(
+                                    key: const ValueKey<String>(
+                                      'note-markdown-summary-field',
+                                    ),
+                                    controller: _summary,
+                                    textDirection: resolveNoteTextDirection(
+                                      _summary.text,
+                                      fallback:
+                                          Directionality.maybeOf(context) ??
+                                          TextDirection.ltr,
+                                    ),
+                                    minLines: 1,
+                                    maxLines: 2,
+                                    decoration: InputDecoration(
+                                      hintText: _rtl
+                                          ? 'ملخص (اختياري)'
+                                          : 'Summary (optional)',
+                                      border: InputBorder.none,
+                                    ),
+                                  ),
+                                ),
+                                if (!_preview)
+                                  SizedBox(
+                                    height: 48,
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(children: _toolbar()),
+                                    ),
+                                  ),
+                                const Divider(height: 1),
+                              ],
+                            ),
+                          ),
                         ),
-                        controller: _title,
-                        undoController: _titleUndo,
-                        textInputAction: TextInputAction.next,
-                        maxLines: 1,
-                        textDirection: resolveNoteTextDirection(
-                          _title.text,
-                          fallback:
-                              Directionality.maybeOf(context) ??
-                              TextDirection.ltr,
-                        ),
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                        decoration: InputDecoration(
-                          hintText: _rtl ? 'عنوان الملاحظة' : 'Note title',
-                          border: InputBorder.none,
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: TextField(
-                        key: const ValueKey<String>(
-                          'note-markdown-summary-field',
-                        ),
-                        controller: _summary,
-                        textDirection: resolveNoteTextDirection(
-                          _summary.text,
-                          fallback:
-                              Directionality.maybeOf(context) ??
-                              TextDirection.ltr,
-                        ),
-                        minLines: 1,
-                        maxLines: 2,
-                        decoration: InputDecoration(
-                          hintText: _rtl
-                              ? 'ملخص (اختياري)'
-                              : 'Summary (optional)',
-                          border: InputBorder.none,
-                        ),
-                      ),
-                    ),
-                    if (!_preview)
-                      SizedBox(
-                        height: 48,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(children: _toolbar()),
-                        ),
-                      ),
-                    const Divider(height: 1),
-                    Expanded(child: _bodyView()),
-                  ],
+                        Expanded(child: _bodyView()),
+                      ],
+                    );
+                  },
                 ),
         ),
       ),
