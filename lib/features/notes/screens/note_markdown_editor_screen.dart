@@ -176,7 +176,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   void _queueHostPresentation(NoteEditorPresentation presentation) {
     final host = widget.editorHost;
-    if (host == null || !presentation.isValid || _lastPresentation == presentation) {
+    if (host == null ||
+        !presentation.isValid ||
+        _lastPresentation == presentation) {
       return;
     }
     _lastPresentation = presentation;
@@ -1971,7 +1973,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
                       child: TextField(
-                        key: const ValueKey<String>('note-markdown-title-field'),
+                        key: const ValueKey<String>(
+                          'note-markdown-title-field',
+                        ),
                         controller: _title,
                         undoController: _titleUndo,
                         textInputAction: TextInputAction.next,
