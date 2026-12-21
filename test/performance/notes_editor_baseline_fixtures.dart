@@ -124,6 +124,8 @@ String _denseMarkdown() => List<String>.generate(48, (index) {
   ].join('\n');
 }).join('\n');
 
+/// This deterministic catalogue is shared by the TextField and follow-on
+/// CodeMirror baselines; keep its IDs and source content platform-independent.
 /// Keep the fixture IDs stable: they are the comparison keys used by future
 /// editor implementations and by the archived baseline reports.
 final List<NotesEditorBaselineFixture> notesEditorBaselineFixtures =
