@@ -9,8 +9,7 @@ class NoteEditorProtocolMessage {
 
   String get messageType => _value['messageType'] as String;
 
-  Map<String, dynamic> toJson() =>
-      Map<String, dynamic>.unmodifiable(_value);
+  Map<String, dynamic> toJson() => Map<String, dynamic>.unmodifiable(_value);
 
   String encode() => jsonEncode(_value);
 }
@@ -145,8 +144,7 @@ class NoteEditorProtocol {
     }
 
     _validateCorrelation(message, type);
-    if (_eventTypes.contains(type) &&
-        byteLength > maxEventMessageBytes) {
+    if (_eventTypes.contains(type) && byteLength > maxEventMessageBytes) {
       _fail('event_message_too_large');
     }
     final payload = message['payload'];
@@ -154,10 +152,7 @@ class NoteEditorProtocol {
     _validatePayload(type, payload);
   }
 
-  static void _validateCorrelation(
-    Map<String, dynamic> message,
-    String type,
-  ) {
+  static void _validateCorrelation(Map<String, dynamic> message, String type) {
     final hasRequestId = message.containsKey('requestId');
     final hasBatchId = message.containsKey('batchId');
     if (hasRequestId &&
@@ -194,10 +189,7 @@ class NoteEditorProtocol {
     }
   }
 
-  static void _validatePayload(
-    String type,
-    Map<String, dynamic> payload,
-  ) {
+  static void _validatePayload(String type, Map<String, dynamic> payload) {
     switch (type) {
       case 'ready':
       case 'closeDocument':
@@ -443,12 +435,7 @@ class NoteEditorProtocol {
       8,
       'invalid_device_pixel_ratio',
     );
-    _requireNumber(
-      candidate['safeAreaTop'],
-      0,
-      512,
-      'invalid_safe_area_top',
-    );
+    _requireNumber(candidate['safeAreaTop'], 0, 512, 'invalid_safe_area_top');
     _requireNumber(
       candidate['safeAreaBottom'],
       0,
@@ -467,16 +454,13 @@ class NoteEditorProtocol {
   }
 
   static void _requireDocument(Object? value) {
-    if (value is! String ||
-        utf8.encode(value).length > maxDocumentBytes) {
+    if (value is! String || utf8.encode(value).length > maxDocumentBytes) {
       _fail('invalid_document');
     }
   }
 
   static void _requireSafeInteger(Object? value, String code) {
-    if (value is! int ||
-        value < 0 ||
-        value > maxSafeJavaScriptInteger) {
+    if (value is! int || value < 0 || value > maxSafeJavaScriptInteger) {
       _fail(code);
     }
   }
