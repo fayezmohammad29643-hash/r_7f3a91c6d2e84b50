@@ -11,6 +11,7 @@ on:
       - 'lib/features/notes/dev/codemirror6_*.dart'
       - 'lib/features/notes/editor/host/**'
       - 'test/features/notes/editor/note_editor_host_test.dart'
+      - 'test/features/notes/editor/webview_note_editor_host_test.dart'
       - 'test/features/notes/editor/codemirror6_*.dart'
       - 'integration_test/**'
       - 'test_driver/**'
@@ -79,6 +80,8 @@ jobs:
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
+            lib/features/notes/editor/host/note_editor_webview_driver.dart \
+            test/features/notes/editor/webview_note_editor_host_test.dart \
             lib/features/notes/editor/host/fake_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_security.dart \
             lib/features/notes/editor/host/webview_note_editor_host.dart \
@@ -95,6 +98,8 @@ jobs:
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
+            lib/features/notes/editor/host/note_editor_webview_driver.dart \
+            test/features/notes/editor/webview_note_editor_host_test.dart \
             lib/features/notes/editor/host/fake_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_security.dart \
             lib/features/notes/editor/host/webview_note_editor_host.dart \
@@ -111,6 +116,8 @@ jobs:
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
+            lib/features/notes/editor/host/note_editor_webview_driver.dart \
+            test/features/notes/editor/webview_note_editor_host_test.dart \
             lib/features/notes/editor/host/fake_note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_host_security.dart \
             lib/features/notes/editor/host/webview_note_editor_host.dart \
@@ -125,4 +132,5 @@ jobs:
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             test/features/notes/editor/note_editor_host_test.dart \
+            test/features/notes/editor/webview_note_editor_host_test.dart \
             test/features/notes/editor/note_editor_asset_manifest_test.dart

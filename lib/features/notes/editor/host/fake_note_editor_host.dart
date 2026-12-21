@@ -14,7 +14,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
   String _markdown = '';
   int _revision = 0;
   int _selectionAnchor = 0, _selectionHead = 0;
-  int snapshotRequests = 0, replaceDocumentRequests = 0;
+  int snapshotRequests = 0, replaceDocumentRequests = 0, resumeChecks = 0;
   final commands = <NoteEditorCommand>[];
 
   @override
@@ -172,6 +172,12 @@ class FakeNoteEditorHost implements NoteEditorHost {
       revision: _revision,
       document: _markdown,
     );
+  }
+
+  @override
+  Future<void> handleAppResume() async {
+    _check();
+    resumeChecks++;
   }
 
   @override

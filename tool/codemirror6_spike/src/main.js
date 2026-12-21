@@ -5,6 +5,7 @@ import { EditorView } from '@codemirror/view';
 import { automaticLineDirection } from './bidi.js';
 import './style.css';
 import packageMetadata from '../package.json';
+import { ensureSingletonRuntime } from './runtime_singleton.js';
 
 const protocolVersion = packageMetadata.observantProtocolVersion;
 window.ObservantCodeMirrorProtocolVersion = protocolVersion;
@@ -108,7 +109,9 @@ function setFontSize(nextSize) {
   );
 }
 
-window.ObservantCodeMirror = {
+const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
+  createEditor();
+  return {
   initialize(payload) {
     if (!payload || typeof payload.editorId !== 'string' ||
         typeof payload.document !== 'string' ||
@@ -203,15 +206,65 @@ window.ObservantCodeMirror = {
   },
 
   setFontSize,
-};
 
-const heartbeatTimer = window.setInterval(() => {
-  if (editorId) {
-    post({ type: 'heartbeat', timestamp: Date.now() });
-  }
-}, 1000);
+  closeDocument() {
+    if (!view) return;
+    editorId = null;
+    revision = 0;
+    suppressOutboundChanges = true;
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: '',
+      },
+      selection: { anchor: 0, head: 0 },
+    });
+    suppressOutboundChanges = false;
+  },
 
-window.addEventListener('pagehide', () => window.clearInterval(heartbeatTimer));
+  healthCheck() {
+    return Boolean(view && view.dom.isConnected);
+  },
 
-createEditor();
+  disposeEditor() {
+    editorId = null;
+    revision = 0;
+    if (heartbeatTimer !== null) {
+      window.clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    if (view) {
+      view.destroy();
+      view = null;
+    }
+    if (window.__observantCodeMirrorRuntime?.api === api) {
+      delete window.__observantCodeMirrorRuntime;
+    }
+    if (window.ObservantCodeMirror === api) {
+      window.ObservantCodeMirror = null;
+    }
+  },
+  };
+});
+
+const api = runtime.api;
+window.ObservantCodeMirror = api;
+let heartbeatTimer = null;
+if (runtime.created) {
+  heartbeatTimer = window.setInterval(() => {
+    if (editorId) {
+      post({ type: 'heartbeat', timestamp: Date.now() });
+    }
+  }, 1000);
+
+  window.addEventListener('pagehide', () => {
+    if (heartbeatTimer !== null) {
+      window.clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    api.disposeEditor();
+  });
+}
+
 post({ type: 'ready' });

@@ -341,9 +341,19 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         break;
       case NoteEditorHostEventType.snapshot:
         break;
+      case NoteEditorHostEventType.recovering:
+        _hostRevision = event.revision ?? _hostRevision;
+        setState(() {
+          _ready = false;
+          _loading = true;
+          _loadError = null;
+          _saveError = null;
+        });
+        break;
       case NoteEditorHostEventType.error:
-        if (!_ready) {
+        if (widget.editorHost?.isReady != true) {
           setState(() {
+            _ready = false;
             _loading = false;
             _loadError = event.errorCode ?? 'editor_host_initialization_failed';
           });
@@ -603,6 +613,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final host = widget.editorHost;
+      if (host != null) unawaited(host.handleAppResume());
+      return;
+    }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {

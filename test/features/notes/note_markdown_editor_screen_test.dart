@@ -132,6 +132,20 @@ void main() {
       },
     );
 
+    testWidgets(
+      'checks the injected host when the app resumes',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        await openEditor(tester, editorHost: host);
+
+        expect(host.resumeChecks, 0);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+
+        expect(host.resumeChecks, 1);
+      },
+    );
+
     testWidgets('offers Markdown and bundle transfer actions', (tester) async {
       await openEditor(tester);
       await tester.tap(find.byTooltip('Import and export'));

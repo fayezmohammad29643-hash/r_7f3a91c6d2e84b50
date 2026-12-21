@@ -7,6 +7,7 @@ enum NoteEditorHostEventType {
   snapshot,
   error,
   terminated,
+  recovering,
 }
 
 enum NoteEditorCommand { selectAll, focus, blur }
@@ -88,6 +89,10 @@ abstract interface class NoteEditorHost {
   Future<NoteEditorSnapshot> requestSnapshot({
     Duration timeout = const Duration(seconds: 5),
   });
+  /// Checks the live page after the app returns to the foreground and recovers
+  /// the local editor page when it no longer responds.
+  Future<void> handleAppResume();
+
   Future<void> dispose();
   Widget buildSurface();
 }

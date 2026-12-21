@@ -1,0 +1,366 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/editor/host/note_editor_host.dart';
+import 'package:observant/features/notes/editor/host/note_editor_webview_driver.dart';
+import 'package:observant/features/notes/editor/host/webview_note_editor_host.dart';
+
+class _FakeWebViewDriver implements NoteEditorWebViewDriver {
+  VoidCallback? _onPageStarted;
+  void Function(int errorCode, String description)? _onMainFrameError;
+  ValueChanged<String>? _onMessage;
+
+  final scripts = <String>[];
+  Object? healthCheckResult = true;
+
+  @override
+  Future<void> configure({
+    required VoidCallback onPageStarted,
+    required void Function(int errorCode, String description) onMainFrameError,
+    required ValueChanged<String> onMessage,
+  }) async {
+    _onPageStarted = onPageStarted;
+    _onMainFrameError = onMainFrameError;
+    _onMessage = onMessage;
+  }
+
+  @override
+  Future<void> loadEditorAsset() async {
+    _onPageStarted?.call();
+  }
+
+  @override
+  Future<void> runJavaScript(String source) async {
+    scripts.add(source);
+  }
+
+  @override
+  Future<Object?> runJavaScriptReturningResult(String source) async =>
+      healthCheckResult;
+
+  @override
+  Widget buildSurface() => const SizedBox.shrink();
+
+  void send(Map<String, Object?> message) {
+    _onMessage?.call(jsonEncode({'protocolVersion': 1, ...message}));
+  }
+
+  void failMainFrame() {
+    _onMainFrameError?.call(-2, 'main frame load failed');
+  }
+
+  Map<String, dynamic> get latestInitializePayload {
+    final script = scripts.lastWhere(
+      (value) => value.startsWith('window.ObservantCodeMirror.initialize('),
+    );
+    final match = RegExp(r'initialize\((.*)\);').firstMatch(script);
+    if (match == null) throw StateError('initialize_payload_missing');
+    return jsonDecode(match.group(1)!) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> initializeDocument() async {
+    send({'type': 'ready'});
+    await Future<void>.delayed(Duration.zero);
+    final payload = latestInitializePayload;
+    send({
+      'type': 'initialized',
+      'editorId': payload['editorId'],
+      'sequence': payload['revision'],
+    });
+    await Future<void>.delayed(Duration.zero);
+    return payload;
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('WebViewNoteEditorHost lifecycle', () {
+    late List<_FakeWebViewDriver> drivers;
+    late WebViewNoteEditorHost host;
+
+    setUp(() {
+      drivers = [];
+      host = WebViewNoteEditorHost(
+        driverFactory: ({required Key surfaceKey}) {
+          final driver = _FakeWebViewDriver();
+          drivers.add(driver);
+          return driver;
+        },
+      );
+    });
+
+    tearDown(() async {
+      await host.dispose();
+    });
+
+    test(
+      'initialization is idempotent and commands require editorReady',
+      () async {
+        await host.initialize();
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          markdown: 'initial',
+        );
+
+        expect(drivers, hasLength(1));
+        expect(host.isReady, isFalse);
+        await expectLater(
+          host.executeCommand(NoteEditorCommand.focus),
+          throwsA(isA<StateError>()),
+        );
+
+        await drivers.single.initializeDocument();
+        expect(host.isReady, isTrue);
+        await host.executeCommand(NoteEditorCommand.focus);
+        expect(
+          drivers.single.scripts,
+          contains('window.ObservantCodeMirror.focusEditor();'),
+        );
+      },
+    );
+
+    test(
+      'opening a new document reuses the page but rotates the editor ID',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          markdown: 'first',
+        );
+        final firstPayload = await drivers.single.initializeDocument();
+
+        await host.openDocument(
+          documentId: 'note-2',
+          sessionId: 'session-2',
+          markdown: 'second',
+        );
+        final secondPayload = drivers.single.latestInitializePayload;
+
+        expect(drivers, hasLength(1));
+        expect(secondPayload['editorId'], isNot(firstPayload['editorId']));
+        expect(secondPayload['document'], 'second');
+        expect(host.isReady, isFalse);
+
+        drivers.single.send({
+          'type': 'initialized',
+          'editorId': secondPayload['editorId'],
+          'sequence': secondPayload['revision'],
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(host.isReady, isTrue);
+      },
+    );
+
+    test('ignores events from replaced documents and disposed hosts', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-1',
+        sessionId: 'session-1',
+        markdown: 'first',
+      );
+      final firstPayload = await drivers.single.initializeDocument();
+
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+      await host.openDocument(
+        documentId: 'note-2',
+        sessionId: 'session-2',
+        markdown: 'second',
+      );
+      final secondPayload = drivers.single.latestInitializePayload;
+      drivers.single.send({
+        'type': 'initialized',
+        'editorId': secondPayload['editorId'],
+        'sequence': secondPayload['revision'],
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      drivers.single.send({
+        'type': 'change',
+        'editorId': firstPayload['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 0, 'to': 5, 'insert': 'stale'},
+        ],
+      });
+      expect(
+        events.where(
+          (event) => event.type == NoteEditorHostEventType.documentChanged,
+        ),
+        isEmpty,
+      );
+
+      await host.dispose();
+      final eventCountAtDispose = events.length;
+      drivers.single.send({
+        'type': 'change',
+        'editorId': secondPayload['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 0, 'to': 6, 'insert': 'after dispose'},
+        ],
+      });
+      expect(events, hasLength(eventCountAtDispose));
+      await subscription.cancel();
+    });
+
+    test(
+      'recreates the WebView after main-frame failure and restores the accepted mirror',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          markdown: 'before',
+        );
+        final firstPayload = await drivers.single.initializeDocument();
+
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
+        drivers.single.send({
+          'type': 'change',
+          'editorId': firstPayload['editorId'],
+          'sequence': 1,
+          'baseRevision': 0,
+          'changes': [
+            {'from': 0, 'to': 6, 'insert': 'latest mirror'},
+          ],
+        });
+
+        drivers.single.failMainFrame();
+        await Future<void>.delayed(Duration.zero);
+        expect(drivers, hasLength(2));
+        expect(host.isReady, isFalse);
+        expect(host.activeDocumentId, 'note-1');
+        expect(
+          events.map((event) => event.type),
+          contains(NoteEditorHostEventType.recovering),
+        );
+
+        final recoveredPayload = await drivers[1].initializeDocument();
+        expect(recoveredPayload['document'], 'latest mirror');
+        expect(recoveredPayload['revision'], 1);
+        expect(recoveredPayload['editorId'], isNot(firstPayload['editorId']));
+        expect(host.isReady, isTrue);
+
+        final eventCountAfterRecovery = events.length;
+        drivers.first.send({
+          'type': 'change',
+          'editorId': firstPayload['editorId'],
+          'sequence': 2,
+          'baseRevision': 1,
+          'changes': [
+            {'from': 0, 'to': 12, 'insert': 'stale callback'},
+          ],
+        });
+        expect(events, hasLength(eventCountAfterRecovery));
+        await subscription.cancel();
+      },
+    );
+
+    test('retires snapshot requests when the page is replaced', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-1',
+        sessionId: 'session-1',
+        markdown: 'safe mirror',
+      );
+      await drivers.single.initializeDocument();
+
+      final pendingSnapshot = host.requestSnapshot(
+        timeout: const Duration(seconds: 2),
+      );
+      await Future<void>.delayed(Duration.zero);
+      drivers.single.failMainFrame();
+
+      await expectLater(
+        pendingSnapshot,
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test(
+      'checks the live page on resume and rebuilds an unresponsive view',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          markdown: 'saved mirror',
+        );
+        await drivers.single.initializeDocument();
+        drivers.single.healthCheckResult = false;
+
+        await host.handleAppResume();
+
+        expect(drivers, hasLength(2));
+        expect(host.isReady, isFalse);
+        final recoveredPayload = await drivers[1].initializeDocument();
+        expect(recoveredPayload['document'], 'saved mirror');
+        expect(host.isReady, isTrue);
+      },
+    );
+
+    test(
+      'close clears the document and dispose destroys the page EditorView',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          markdown: 'private document',
+        );
+        await drivers.single.initializeDocument();
+
+        await host.closeDocument();
+        expect(host.isReady, isFalse);
+        expect(host.activeDocumentId, isNull);
+        expect(
+          drivers.single.scripts,
+          contains('window.ObservantCodeMirror?.closeDocument();'),
+        );
+
+        await host.openDocument(
+          documentId: 'note-2',
+          sessionId: 'session-2',
+          markdown: 'second',
+        );
+        await drivers.single.initializeDocument();
+        await host.closeDocument();
+        await host.dispose();
+
+        expect(
+          drivers.single.scripts,
+          contains('window.ObservantCodeMirror?.disposeEditor();'),
+        );
+      },
+    );
+
+    test('stops retrying after one automatic page recovery', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-1',
+        sessionId: 'session-1',
+        markdown: 'safe copy',
+      );
+      await drivers.single.initializeDocument();
+
+      drivers.single.failMainFrame();
+      await Future<void>.delayed(Duration.zero);
+      expect(drivers, hasLength(2));
+
+      drivers[1].failMainFrame();
+      await Future<void>.delayed(Duration.zero);
+      expect(drivers, hasLength(2));
+      expect(host.isReady, isFalse);
+    });
+  });
+}

@@ -375,8 +375,13 @@ Cache والمهام غير المتزامنة:
 **P03.3 — Lifecycle**
 - معالجة إنشاء/إعادة إنشاء/Dispose للمضيف.
 - عدم إرسال Commands قبل editorReady.
-- منع تطبيق Events بعد Dispose.
-- ربط WebView بمفتاح documentId/sessionId واضح.
+- منع تطبيق Events بعد Dispose أو من Page/Editor Generation أقدم.
+- فصل دورة حياة صفحة WebView عن دورة المستند؛ فتح مستند جديد لا ينشئ EditorView ثانية.
+- إعادة بناء الصفحة عند فشل main-frame أو فشل فحص الصحة بعد Resume، مع استعادة آخر Mirror مقبولة.
+- إغلاق المستند يمسح النص الحي، وDispose يحرر EditorView والموارد.
+- يتطلب Android renderer termination الفوري Callback أصلياً onRenderProcessGone؛ لا يستعاض عنه بأخطاء الموارد العامة.
+
+تنفيذ P03.3 المضاف إلى PR #13: Driver قابل للحقن، أجيال Host/Page/Document منفصلة، استعادة Mirror عند إعادة تحميل الصفحة، فحص Resume، Singleton EditorView، واختبارات Regression مستقلة. التنفيذ لا يدّعي بعد اختبار renderer kill على جهاز Android فعلي أو اكتمال P03.3 قبل توصيل Callback الأصلي والتحقق الميداني.
 
 **P03.4 — Security**
 - CSP تمنع scripts وstyles والاتصالات غير المصرح بها.

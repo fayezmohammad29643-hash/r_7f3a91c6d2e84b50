@@ -3,34 +3,44 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import 'note_editor_asset_manifest.dart';
 import 'note_editor_host.dart';
-import 'note_editor_host_security.dart';
+import 'note_editor_webview_driver.dart';
 
-/// Local-asset production host. WebViewController is never exposed.
+/// Local-asset production host. Platform WebView objects remain private.
 class WebViewNoteEditorHost implements NoteEditorHost {
-  WebViewNoteEditorHost()
-    : _controller = WebViewController(),
+  WebViewNoteEditorHost({NoteEditorWebViewDriverFactory? driverFactory})
+    : _driverFactory =
+          driverFactory ??
+          (({required Key surfaceKey}) =>
+              FlutterNoteEditorWebViewDriver(surfaceKey: surfaceKey)),
       _events = StreamController<NoteEditorHostEvent>.broadcast(sync: true);
 
-  final WebViewController _controller;
+  static const _maxAutomaticRecoveries = 1;
+
+  final NoteEditorWebViewDriverFactory _driverFactory;
   final StreamController<NoteEditorHostEvent> _events;
   final Map<String, Completer<NoteEditorSnapshot>> _pending = {};
+
+  NoteEditorWebViewDriver? _driver;
+  Future<void>? _initialization;
   bool _initialized = false,
       _pageReady = false,
       _ready = false,
+      _recovering = false,
       _disposed = false;
   int _generation = 0,
+      _pageGeneration = 0,
       _documentGeneration = 0,
       _snapshotCounter = 0,
+      _recoveryAttempts = 0,
       _revision = 0;
-  String? _documentId, _sessionId, _editorId;
+  String? _documentId, _sessionId, _editorId, _lastPageFailureCode;
   String _markdown = '';
 
   @override
-  bool get isReady => _ready && !_disposed;
+  bool get isReady => _ready && _pageReady && !_disposed;
 
   @override
   String? get activeDocumentId => _documentId;
@@ -42,10 +52,17 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Stream<NoteEditorHostEvent> get events => _events.stream;
 
   @override
-  Future<void> initialize() async {
+  Future<void> initialize() {
     _check();
-    if (_initialized) return;
-    _initialized = true;
+    final pendingInitialization = _initialization;
+    if (pendingInitialization != null) return pendingInitialization;
+
+    final initialization = _initialize();
+    _initialization = initialization;
+    return initialization;
+  }
+
+  Future<void> _initialize() async {
     final generation = _generation;
     try {
       await NoteEditorAssetManifest.verify(rootBundle);
@@ -55,53 +72,96 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           NoteEditorHostEventType.error,
           errorCode: 'local_asset_manifest_invalid',
         );
+        _initialization = null;
       }
       return;
     }
     if (!_current(generation)) return;
+
+    _initialized = true;
+    await _createDriverAndLoad(generation);
+  }
+
+  Future<void> _createDriverAndLoad(int hostGeneration) async {
+    if (!_current(hostGeneration)) return;
+    final pageGeneration = ++_pageGeneration;
+    _pageReady = false;
+    _ready = false;
+    _driver = null;
+
     try {
-      await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      if (!_current(generation)) return;
-      await _controller.setBackgroundColor(const Color(0x00000000));
-      if (!_current(generation)) return;
-      await _controller.setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (r) =>
-              NoteEditorHostSecurity.allowsNavigation(r.url)
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent,
-          onWebResourceError: (e) {
-            if (_current(generation)) {
-              _emit(
-                NoteEditorHostEventType.error,
-                errorCode: 'local_asset_load_failed',
-                payload: {
-                  'errorCode': e.errorCode,
-                  'description': e.description,
-                },
-              );
-            }
-          },
+      final driver = _driverFactory(
+        surfaceKey: ValueKey<String>('observant-note-editor-$pageGeneration'),
+      );
+      _driver = driver;
+      await driver.configure(
+        onPageStarted: () => _onPageStarted(hostGeneration, pageGeneration),
+        onMainFrameError: (code, description) => unawaited(
+          _handlePageFailure(
+            hostGeneration,
+            pageGeneration,
+            'local_asset_load_failed',
+            details: {'errorCode': code, 'description': description},
+          ),
+        ),
+        onMessage: (message) =>
+            _onMessage(message, hostGeneration, pageGeneration),
+      );
+      if (!_currentPage(hostGeneration, pageGeneration)) return;
+      await driver.loadEditorAsset();
+    } catch (_) {
+      await _handlePageFailure(
+        hostGeneration,
+        pageGeneration,
+        'webview_initialization_failed',
+      );
+    }
+  }
+
+  void _onPageStarted(int hostGeneration, int pageGeneration) {
+    if (!_currentPage(hostGeneration, pageGeneration)) return;
+
+    // A second main-frame load means the current JavaScript realm is no longer
+    // authoritative. Replace the platform WebView instead of reusing it.
+    if (_pageReady || _ready) {
+      unawaited(
+        _handlePageFailure(
+          hostGeneration,
+          pageGeneration,
+          'editor_page_reloaded',
         ),
       );
-      if (!_current(generation)) return;
-      await _controller.addJavaScriptChannel(
-        'ObservantBridge',
-        onMessageReceived: (m) => _onMessage(m.message, generation),
-      );
-      if (!_current(generation)) return;
-      // onPageFinished is not editorReady; only the JS ready/initialized messages are.
-      await _controller.loadFlutterAsset(
-        'assets/notes_editor/codemirror6/index.html',
-      );
-    } catch (_) {
-      if (_current(generation)) {
-        _emit(
-          NoteEditorHostEventType.error,
-          errorCode: 'webview_initialization_failed',
-        );
-      }
     }
+  }
+
+  Future<void> _handlePageFailure(
+    int hostGeneration,
+    int pageGeneration,
+    String errorCode, {
+    Map<String, Object?>? details,
+  }) async {
+    if (!_currentPage(hostGeneration, pageGeneration)) return;
+
+    _pageReady = false;
+    _ready = false;
+    _recovering = false;
+    _lastPageFailureCode = errorCode;
+    _retirePending('editor_page_unavailable');
+    _emit(
+      NoteEditorHostEventType.error,
+      errorCode: errorCode,
+      payload: details,
+    );
+
+    if (_recoveryAttempts >= _maxAutomaticRecoveries) return;
+    _recoveryAttempts++;
+    _recovering = true;
+    _emit(
+      NoteEditorHostEventType.recovering,
+      revision: _revision,
+      errorCode: errorCode,
+    );
+    await _createDriverAndLoad(hostGeneration);
   }
 
   @override
@@ -122,6 +182,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         NoteEditorHostSecurity.maxDocumentBytes) {
       throw ArgumentError('document_too_large');
     }
+
     _documentGeneration++;
     _ready = false;
     _documentId = documentId;
@@ -129,33 +190,63 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _editorId = 'observant-$sessionId-$_documentGeneration';
     _markdown = markdown;
     _revision = 0;
-    _retirePending();
-    if (_pageReady) await _sendInitialize();
-  }
+    if (_pageReady || _lastPageFailureCode == null) {
+      _recoveryAttempts = 0;
+    }
+    _retirePending('editor_session_replaced');
 
-  Future<void> _sendInitialize() async {
-    final id = _editorId;
-    if (!_pageReady || id == null || _documentId == null) return;
-    final payload = jsonEncode({
-      'editorId': id,
-      'document': _markdown,
-      'revision': _revision,
-    });
-    try {
-      await _controller.runJavaScript(
-        'window.ObservantCodeMirror.initialize($payload);',
-      );
-    } catch (_) {
-      _ready = false;
+    if (_pageReady) {
+      await _sendInitialize(_generation, _pageGeneration);
+    } else if (!_recovering && _lastPageFailureCode != null) {
       _emit(
         NoteEditorHostEventType.error,
-        errorCode: 'editor_initialize_failed',
+        errorCode: _lastPageFailureCode,
       );
     }
   }
 
-  void _onMessage(String raw, int generation) {
-    if (!_current(generation)) return;
+  Future<void> _sendInitialize(
+    int hostGeneration,
+    int pageGeneration,
+  ) async {
+    final driver = _driver;
+    final editorId = _editorId;
+    if (!_currentPage(hostGeneration, pageGeneration) ||
+        !_pageReady ||
+        driver == null ||
+        editorId == null ||
+        _documentId == null) {
+      return;
+    }
+
+    final documentGeneration = _documentGeneration;
+    final payload = jsonEncode({
+      'editorId': editorId,
+      'document': _markdown,
+      'revision': _revision,
+    });
+    try {
+      await driver.runJavaScript(
+        'window.ObservantCodeMirror.initialize($payload);',
+      );
+    } catch (_) {
+      if (_currentPage(hostGeneration, pageGeneration) &&
+          documentGeneration == _documentGeneration) {
+        await _handlePageFailure(
+          hostGeneration,
+          pageGeneration,
+          'editor_initialize_failed',
+        );
+      }
+    }
+  }
+
+  void _onMessage(
+    String raw,
+    int hostGeneration,
+    int pageGeneration,
+  ) {
+    if (!_currentPage(hostGeneration, pageGeneration)) return;
     if (utf8.encode(raw).length >
         NoteEditorHostSecurity.maxBridgeMessageBytes) {
       _emit(
@@ -164,6 +255,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       );
       return;
     }
+
     try {
       final data = jsonDecode(raw);
       if (data is! Map<String, dynamic> ||
@@ -173,31 +265,44 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           )) {
         throw const FormatException('invalid_bridge_envelope');
       }
+
       final type = data['type'] as String;
       if (type == 'ready') {
-        _pageReady = true;
-        if (_documentId != null) unawaited(_sendInitialize());
+        if (!_pageReady) {
+          _pageReady = true;
+          if (_documentId != null) {
+            unawaited(_sendInitialize(hostGeneration, pageGeneration));
+          }
+        }
         return;
       }
-      if (data['editorId'] != _editorId || _editorId == null) {
-        return; // stale document/session event
+
+      if (!_pageReady ||
+          data['editorId'] != _editorId ||
+          _editorId == null) {
+        return;
       }
+
       switch (type) {
         case 'initialized':
           if (data['sequence'] is! int || data['sequence'] != _revision) {
             throw const FormatException('invalid_initialized_revision');
           }
           _ready = true;
+          _recovering = false;
+          _lastPageFailureCode = null;
+          _recoveryAttempts = 0;
           _emit(NoteEditorHostEventType.ready, revision: _revision);
           break;
         case 'change':
-          final seq = data['sequence'],
-              base = data['baseRevision'],
-              changes = data['changes'];
-          if (seq is! int ||
-              base is! int ||
-              seq != _revision + 1 ||
-              base != _revision ||
+          final sequence = data['sequence'];
+          final baseRevision = data['baseRevision'];
+          final changes = data['changes'];
+          if (!_ready ||
+              sequence is! int ||
+              baseRevision is! int ||
+              sequence != _revision + 1 ||
+              baseRevision != _revision ||
               changes is! List ||
               changes.isEmpty ||
               changes.length > NoteEditorHostSecurity.maxChangesPerBatch) {
@@ -211,6 +316,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               throw const FormatException('invalid_change_item');
             }
           }
+
           final typedChanges = changes
               .map(
                 (item) => NoteEditorDocumentChange(
@@ -220,19 +326,24 @@ class WebViewNoteEditorHost implements NoteEditorHost {
                 ),
               )
               .toList(growable: false);
+          var updatedMarkdown = _markdown;
           for (final change in typedChanges.reversed) {
             if (change.from < 0 ||
                 change.to < change.from ||
-                change.to > _markdown.length) {
+                change.to > updatedMarkdown.length) {
               throw const FormatException('change_out_of_bounds');
             }
-            _markdown = _markdown.replaceRange(
+            updatedMarkdown = updatedMarkdown.replaceRange(
               change.from,
               change.to,
               change.insert,
             );
           }
-          _revision = seq;
+
+          // Apply a validated batch atomically; malformed later ranges must not
+          // leave the host's recovery copy partially modified.
+          _markdown = updatedMarkdown;
+          _revision = sequence;
           _emit(
             NoteEditorHostEventType.documentChanged,
             revision: _revision,
@@ -240,7 +351,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           );
           break;
         case 'selection':
-          if (data['anchor'] is! int ||
+          if (!_ready ||
+              data['anchor'] is! int ||
               data['head'] is! int ||
               data['hasFocus'] is! bool) {
             throw const FormatException('invalid_selection');
@@ -255,30 +367,35 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           );
           break;
         case 'snapshot':
-          final id = data['requestId'],
-              seq = data['sequence'],
-              doc = data['document'];
-          if (id is! String ||
-              seq is! int ||
-              doc is! String ||
-              seq < _revision ||
-              utf8.encode(doc).length >
+          final requestId = data['requestId'];
+          final sequence = data['sequence'];
+          final document = data['document'];
+          if (!_ready ||
+              requestId is! String ||
+              sequence is! int ||
+              document is! String ||
+              sequence < _revision ||
+              utf8.encode(document).length >
                   NoteEditorHostSecurity.maxDocumentBytes) {
             throw const FormatException('invalid_snapshot');
           }
-          final completer = _pending.remove(id);
+          final completer = _pending.remove(requestId);
           if (completer == null) return;
-          _revision = seq;
-          _markdown = doc;
+          final documentId = _documentId;
+          final sessionId = _sessionId;
+          if (documentId == null || sessionId == null) return;
+
+          _revision = sequence;
+          _markdown = document;
           completer.complete(
             NoteEditorSnapshot(
-              documentId: _documentId!,
-              sessionId: _sessionId!,
-              revision: seq,
-              document: doc,
+              documentId: documentId,
+              sessionId: sessionId,
+              revision: sequence,
+              document: document,
             ),
           );
-          _emit(NoteEditorHostEventType.snapshot, revision: seq);
+          _emit(NoteEditorHostEventType.snapshot, revision: sequence);
           break;
         case 'error':
           _emit(
@@ -320,7 +437,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       'document': markdown,
       'selection': {'anchor': selectionAnchor, 'head': selectionHead},
     });
-    await _controller.runJavaScript(
+    await _runEditorScript(
       'window.ObservantCodeMirror.replaceDocument($payload);',
     );
   }
@@ -333,7 +450,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       NoteEditorCommand.focus => 'focusEditor',
       NoteEditorCommand.blur => 'blurEditor',
     };
-    await _controller.runJavaScript('window.ObservantCodeMirror.$method();');
+    await _runEditorScript('window.ObservantCodeMirror.$method();');
   }
 
   Future<void> setFontSize(int value) async {
@@ -341,9 +458,26 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (value < 14 || value > 32) {
       throw ArgumentError.value(value, 'value', 'must be between 14 and 32');
     }
-    await _controller.runJavaScript(
-      'window.ObservantCodeMirror.setFontSize($value);',
-    );
+    await _runEditorScript('window.ObservantCodeMirror.setFontSize($value);');
+  }
+
+  Future<void> _runEditorScript(String script) async {
+    _readyCheck();
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    try {
+      await driver.runJavaScript(script);
+    } catch (_) {
+      unawaited(
+        _handlePageFailure(
+          hostGeneration,
+          pageGeneration,
+          'editor_command_failed',
+        ),
+      );
+      rethrow;
+    }
   }
 
   @override
@@ -352,23 +486,75 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }) async {
     _readyCheck();
     _snapshotCounter++;
-    final id = 'host-snapshot-$_snapshotCounter';
+    final requestId = 'host-snapshot-$_snapshotCounter';
     final completer = Completer<NoteEditorSnapshot>();
-    _pending[id] = completer;
+    final response = completer.future.timeout(timeout);
+    _pending[requestId] = completer;
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
     try {
-      await _controller.runJavaScript(
-        'window.ObservantCodeMirror.requestSnapshot(' + jsonEncode(id) + ');',
+      await driver.runJavaScript(
+        'window.ObservantCodeMirror.requestSnapshot(${jsonEncode(requestId)});',
       );
-      return await completer.future.timeout(timeout);
+      return await response;
+    } catch (_) {
+      unawaited(
+        _handlePageFailure(
+          hostGeneration,
+          pageGeneration,
+          'editor_snapshot_failed',
+        ),
+      );
+      rethrow;
     } finally {
-      _pending.remove(id);
+      _pending.remove(requestId);
+    }
+  }
+
+  @override
+  Future<void> handleAppResume() async {
+    if (!_ready || _disposed || _driver == null) return;
+
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    try {
+      final result = await driver.runJavaScriptReturningResult(
+        'window.ObservantCodeMirror?.healthCheck() === true',
+      );
+      if (result != true && result != 'true') {
+        await _handlePageFailure(
+          hostGeneration,
+          pageGeneration,
+          'webview_unresponsive_after_resume',
+        );
+      }
+    } catch (_) {
+      await _handlePageFailure(
+        hostGeneration,
+        pageGeneration,
+        'webview_unresponsive_after_resume',
+      );
     }
   }
 
   @override
   Future<void> closeDocument() async {
     _check();
-    final d = _documentId, s = _sessionId;
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    final driver = _driver;
+    if (isReady && driver != null) {
+      try {
+        await driver.runJavaScript(
+          'window.ObservantCodeMirror?.closeDocument();',
+        );
+      } catch (_) {
+        // Closing the native surface must still retire this document session.
+      }
+    }
+
     _documentGeneration++;
     _ready = false;
     _documentId = null;
@@ -376,26 +562,33 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _editorId = null;
     _markdown = '';
     _revision = 0;
-    _retirePending();
-    _events.add(
-      NoteEditorHostEvent(
-        type: NoteEditorHostEventType.terminated,
-        documentId: d,
-        sessionId: s,
-      ),
-    );
-  }
-
-  void _retirePending() {
-    final items = _pending.values.toList();
-    _pending.clear();
-    for (final c in items) {
-      if (!c.isCompleted)
-        c.completeError(StateError('editor_session_replaced'));
+    _retirePending('editor_session_closed');
+    if (!_events.isClosed) {
+      _events.add(
+        NoteEditorHostEvent(
+          type: NoteEditorHostEventType.terminated,
+          documentId: documentId,
+          sessionId: sessionId,
+        ),
+      );
     }
   }
 
-  bool _current(int generation) => !_disposed && generation == _generation;
+  void _retirePending(String reason) {
+    final items = _pending.values.toList();
+    _pending.clear();
+    for (final completer in items) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError(reason));
+      }
+    }
+  }
+
+  bool _current(int generation) =>
+      !_disposed && generation == _generation;
+
+  bool _currentPage(int hostGeneration, int pageGeneration) =>
+      _current(hostGeneration) && pageGeneration == _pageGeneration;
 
   void _emit(
     NoteEditorHostEventType type, {
@@ -428,22 +621,44 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
-  Widget buildSurface() => WebViewWidget(controller: _controller);
+  Widget buildSurface() =>
+      _driver?.buildSurface() ?? const SizedBox.shrink();
 
   @override
   Future<void> dispose() async {
     if (_disposed) return;
+    final driver = _driver;
+    // closeDocument clears _ready; the page may still own an EditorView.
+    final destroyEditor = _pageReady && driver != null;
+
     _generation++;
+    _pageGeneration++;
     _disposed = true;
     _ready = false;
-    _retirePending();
-    _events.add(
-      NoteEditorHostEvent(
-        type: NoteEditorHostEventType.terminated,
-        documentId: _documentId,
-        sessionId: _sessionId,
-      ),
-    );
+    _pageReady = false;
+    _recovering = false;
+    _retirePending('host_disposed');
+
+    if (!_events.isClosed) {
+      _events.add(
+        NoteEditorHostEvent(
+          type: NoteEditorHostEventType.terminated,
+          documentId: _documentId,
+          sessionId: _sessionId,
+        ),
+      );
+    }
+
+    if (destroyEditor) {
+      try {
+        await driver.runJavaScript(
+          'window.ObservantCodeMirror?.disposeEditor();',
+        );
+      } catch (_) {
+        // The WebView widget is being removed; native teardown is best-effort.
+      }
+    }
+    _driver = null;
     await _events.close();
   }
 }
