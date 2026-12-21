@@ -165,7 +165,9 @@ function validateChangeRanges(changes) {
 }
 
 function requireDocument(value) {
-  if (typeof value !== 'string' || utf8Length(value) > MAX_DOCUMENT_BYTES) {
+  if (typeof value !== 'string' ||
+      !isWellFormedUtf16(value) ||
+      utf8Length(value) > MAX_DOCUMENT_BYTES) {
     fail('invalid_document');
   }
 }

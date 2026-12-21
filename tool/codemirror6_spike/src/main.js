@@ -6,6 +6,7 @@ import { automaticLineDirection } from './bidi.js';
 import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
+import { sha256Utf8 } from './snapshot_checksum.js';
 import {
   createPresentationExtensions,
   DEFAULT_PRESENTATION,
@@ -15,6 +16,8 @@ import {
 const protocolVersion = packageMetadata.observantProtocolVersion;
 window.ObservantCodeMirrorProtocolVersion = protocolVersion;
 let editorId = null;
+let documentId = null;
+let sessionId = null;
 let revision = 0;
 let suppressOutboundChanges = false;
 let view = null;
@@ -23,6 +26,13 @@ let activePresentation = DEFAULT_PRESENTATION;
 const presentationCompartment = new Compartment();
 let editorResizeObserver = null;
 let resizeFrame = null;
+
+function isValidIdentity(value) {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 256 &&
+    !/[\\u0000-\\u001f\\u007f]/.test(value);
+}
 
 function post(message) {
   const channel = window.ObservantBridge;
@@ -220,17 +230,25 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   createEditor();
   return {
   initialize(payload) {
-    if (!payload || typeof payload.editorId !== 'string' ||
+    if (!payload ||
+        !isValidIdentity(payload.editorId) ||
+        !isValidIdentity(payload.documentId) ||
+        !isValidIdentity(payload.sessionId) ||
         typeof payload.document !== 'string' ||
-        !Number.isInteger(payload.revision)) {
+        !Number.isSafeInteger(payload.revision) ||
+        payload.revision < 0) {
       post({ type: 'error', code: 'invalid_initialize_payload' });
       return;
     }
 
     editorId = payload.editorId;
+    documentId = payload.documentId;
+    sessionId = payload.sessionId;
     if (!applyPresentation(payload.presentation ?? DEFAULT_PRESENTATION)) {
       post({ type: 'error', code: 'invalid_presentation' });
       editorId = null;
+      documentId = null;
+      sessionId = null;
       return;
     }
     revision = payload.revision;
@@ -279,18 +297,48 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     });
   },
 
-  requestSnapshot(requestId) {
-    if (typeof requestId !== 'string' || !view || !editorId) return;
-    post({
-      type: 'snapshot',
-      requestId,
-      sequence: revision,
-      document: view.state.doc.toString(),
-      selection: {
-        anchor: view.state.selection.main.anchor,
-        head: view.state.selection.main.head,
-      },
-    });
+  async requestSnapshot(requestId, requestedDocumentId, requestedSessionId) {
+    if (typeof requestId !== 'string' ||
+        !/^host-snapshot-[1-9][0-9]*$/.test(requestId) ||
+        !view ||
+        !editorId ||
+        requestedDocumentId !== documentId ||
+        requestedSessionId !== sessionId) {
+      return;
+    }
+
+    // Capture one immutable tuple before hashing; its revision and text refer
+    // to the same CodeMirror state, regardless of async digest duration.
+    const snapshotEditorId = editorId;
+    const snapshotDocumentId = documentId;
+    const snapshotSessionId = sessionId;
+    const snapshotRevision = revision;
+    const snapshotDocument = view.state.doc.toString();
+    const selection = {
+      anchor: view.state.selection.main.anchor,
+      head: view.state.selection.main.head,
+    };
+
+    try {
+      const checksum = await sha256Utf8(snapshotDocument);
+      if (editorId !== snapshotEditorId ||
+          documentId !== snapshotDocumentId ||
+          sessionId !== snapshotSessionId) {
+        return;
+      }
+      post({
+        type: 'snapshot',
+        requestId,
+        documentId: snapshotDocumentId,
+        sessionId: snapshotSessionId,
+        sequence: snapshotRevision,
+        document: snapshotDocument,
+        checksum,
+        selection,
+      });
+    } catch {
+      post({ type: 'error', code: 'snapshot_checksum_failed' });
+    }
   },
 
   selectAll() {
@@ -328,6 +376,8 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   closeDocument() {
     if (!view) return;
     editorId = null;
+    documentId = null;
+    sessionId = null;
     revision = 0;
     suppressOutboundChanges = true;
     view.dispatch({
@@ -347,6 +397,8 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
 
   disposeEditor() {
     editorId = null;
+    documentId = null;
+    sessionId = null;
     revision = 0;
     stopEditorSizeObservation();
     if (heartbeatTimer !== null) {

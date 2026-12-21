@@ -154,7 +154,7 @@ class NoteEditorDocumentMirror {
     required String sessionId,
     required int revision,
     required String document,
-    String? expectedSha256,
+    required String checksum,
   }) {
     if (documentId != this.documentId || sessionId != this.sessionId) {
       return _result(
@@ -186,9 +186,68 @@ class NoteEditorDocumentMirror {
       return _result(NoteEditorDocumentMirrorDisposition.rejected, error.code);
     }
 
-    if (expectedSha256 != null &&
-        (!RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256) ||
-            expectedSha256 != snapshotDocument.sha256)) {
+    if (!RegExp(r'^[a-f0-9]{64}
+      return _result(
+        NoteEditorDocumentMirrorDisposition.rejected,
+        'snapshot_checksum_mismatch',
+      );
+    }
+
+    _revisionLedger.restoreRevision(revision);
+    _document = snapshotDocument;
+    return _result(
+      NoteEditorDocumentMirrorDisposition.snapshotReconciled,
+      'snapshot_reconciled',
+    );
+  }
+
+  NoteEditorDocumentMirrorResult _fromRevisionDecision(
+    NoteEditorRevisionDecision decision,
+  ) {
+    final disposition = switch (decision.disposition) {
+      NoteEditorRevisionDisposition.duplicate =>
+        NoteEditorDocumentMirrorDisposition.duplicate,
+      NoteEditorRevisionDisposition.stale =>
+        NoteEditorDocumentMirrorDisposition.stale,
+      NoteEditorRevisionDisposition.gap =>
+        NoteEditorDocumentMirrorDisposition.gap,
+      NoteEditorRevisionDisposition.readyToCommit ||
+      NoteEditorRevisionDisposition.accepted ||
+      NoteEditorRevisionDisposition.invalid ||
+      NoteEditorRevisionDisposition.batchIdReused =>
+        NoteEditorDocumentMirrorDisposition.rejected,
+    };
+    return _result(disposition, decision.reasonCode);
+  }
+
+  NoteEditorDocumentMirrorResult _result(
+    NoteEditorDocumentMirrorDisposition disposition,
+    String reasonCode,
+  ) => NoteEditorDocumentMirrorResult(
+    disposition: disposition,
+    reasonCode: reasonCode,
+    currentRevision: revision,
+    snapshot: _snapshot(),
+  );
+
+  NoteEditorDocumentMirrorSnapshot _snapshot() =>
+      NoteEditorDocumentMirrorSnapshot(
+        documentId: documentId,
+        sessionId: sessionId,
+        revision: revision,
+        document: _document.document,
+        utf16Length: _document.utf16Length,
+        utf8ByteLength: _document.utf8ByteLength,
+        sha256: _document.sha256,
+      );
+
+  static bool _isValidIdentity(String value) =>
+      value.isNotEmpty &&
+      value.length <= 256 &&
+      !value.codeUnits.any((unit) => unit <= 0x1f || unit == 0x7f);
+}
+).hasMatch(checksum) ||
+        checksum != snapshotDocument.sha256) {
       return _result(
         NoteEditorDocumentMirrorDisposition.rejected,
         'snapshot_checksum_mismatch',

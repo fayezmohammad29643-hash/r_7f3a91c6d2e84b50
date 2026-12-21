@@ -513,7 +513,9 @@ class NoteEditorProtocol {
   }
 
   static void _requireDocument(Object? value) {
-    if (value is! String || utf8.encode(value).length > maxDocumentBytes) {
+    if (value is! String ||
+        !_isWellFormedUtf16(value) ||
+        utf8.encode(value).length > maxDocumentBytes) {
       _fail('invalid_document');
     }
   }

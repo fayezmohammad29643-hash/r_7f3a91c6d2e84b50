@@ -253,6 +253,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final documentGeneration = _documentGeneration;
     final payload = jsonEncode({
       'editorId': editorId,
+      'documentId': _documentId,
+      'sessionId': _sessionId,
       'document': _markdown,
       'revision': _revision,
       'presentation': _presentation.toJson(),
@@ -653,31 +655,27 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   void _handleSnapshotMessage(Map<String, dynamic> decoded) {
-    final rawSequence = decoded['sequence'];
-    final rawDocument = decoded['document'];
-    final rawSelection = decoded['selection'];
     if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
           'protocolVersion',
           'editorId',
           'type',
           'requestId',
+          'documentId',
+          'sessionId',
           'sequence',
           'document',
+          'checksum',
           'selection',
         }) ||
         !_pageReady ||
-        !NoteEditorHostSecurity.isSafeSnapshotRequestId(decoded['requestId']) ||
-        !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawSequence) ||
-        rawDocument is! String ||
-        rawSelection is! Map<String, dynamic> ||
-        !NoteEditorHostSecurity.hasOnlyKeys(rawSelection, {'anchor', 'head'})) {
+        !NoteEditorHostSecurity.isSafeSnapshotRequestId(decoded['requestId'])) {
       throw const FormatException('invalid_snapshot_message');
     }
 
     final requestId = decoded['requestId'] as String;
     final pending = _pending.remove(requestId);
-    // Unsolicited, retired, duplicated and late snapshots cannot mutate the
-    // session mirror. Only the exact outstanding request may reconcile state.
+    // Duplicate, timed-out, retired and unknown requests are single-use.
+    // Once their pending entry is gone, no later response may mutate a mirror.
     if (pending == null) return;
     if (!_pendingSnapshotMatchesCurrent(pending)) {
       if (!pending.completer.isCompleted) {
@@ -686,13 +684,39 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       return;
     }
 
+    // Echoed document and session identity are part of the correlation key.
+    // editorId is checked by the bridge envelope before reaching this handler.
+    if (decoded['documentId'] != pending.documentId ||
+        decoded['sessionId'] != pending.sessionId) {
+      pending.completer.completeError(
+        StateError('snapshot_identity_mismatch'),
+      );
+      return;
+    }
+
+    final rawSequence = decoded['sequence'];
+    final rawDocument = decoded['document'];
+    final rawChecksum = decoded['checksum'];
+    final rawSelection = decoded['selection'];
+    if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(rawSequence) ||
+        rawDocument is! String ||
+        !NoteEditorHostSecurity.isSafeSnapshotChecksum(rawChecksum) ||
+        rawSelection is! Map<String, dynamic> ||
+        !NoteEditorHostSecurity.hasOnlyKeys(rawSelection, {'anchor', 'head'})) {
+      pending.completer.completeError(StateError('invalid_snapshot_message'));
+      return;
+    }
+
     final sequence = rawSequence as int;
     final document = rawDocument;
+    final checksum = rawChecksum as String;
     final rawAnchor = rawSelection['anchor'];
     final rawHead = rawSelection['head'];
     if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead)) {
-      pending.completer.completeError(StateError('invalid_snapshot_selection'));
+      pending.completer.completeError(
+        StateError('invalid_snapshot_selection'),
+      );
       return;
     }
     final anchor = rawAnchor as int;
@@ -716,9 +740,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       sessionId: pending.sessionId,
       revision: sequence,
       document: document,
+      checksum: checksum,
     );
     if (!reconciliation.accepted) {
-      pending.completer.completeError(StateError(reconciliation.reasonCode));
+      pending.completer.completeError(
+        StateError(reconciliation.reasonCode),
+      );
       return;
     }
 
@@ -794,7 +821,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _pending[requestId] = pending;
     try {
       await driver.runJavaScript(
-        'window.ObservantCodeMirror.requestSnapshot(${jsonEncode(requestId)});',
+        'window.ObservantCodeMirror.requestSnapshot('
+        '${jsonEncode(requestId)}, '
+        '${jsonEncode(mirror.documentId)}, '
+        '${jsonEncode(mirror.sessionId)});',
       );
       return await completer.future.timeout(timeout);
     } finally {
