@@ -156,7 +156,9 @@ void main() {
         sessionId: 'session-1',
         revision: 7,
         document: 'complete editor snapshot',
-        checksum: NoteEditorChangeSet.inspectDocument(document: 'complete editor snapshot').sha256,
+        checksum: NoteEditorChangeSet.inspectDocument(
+          document: 'complete editor snapshot',
+        ).sha256,
       );
       expect(
         result.disposition,
@@ -187,7 +189,8 @@ void main() {
         sessionId: 'session-2',
         revision: 3,
         document: 'wrong session',
-        checksum: NoteEditorChangeSet.inspectDocument(document: 'wrong session').sha256,
+        checksum: NoteEditorChangeSet.inspectDocument(document: 'wrong session')
+            .sha256,
       );
       expect(wrongSession.reasonCode, 'snapshot_identity_mismatch');
 
@@ -202,7 +205,9 @@ void main() {
         sessionId: 'session-1',
         revision: 0,
         document: 'stale document',
-        checksum: NoteEditorChangeSet.inspectDocument(document: 'stale document').sha256,
+        checksum: NoteEditorChangeSet.inspectDocument(
+          document: 'stale document',
+        ).sha256,
       );
       expect(stale.reasonCode, 'stale_snapshot');
       expect(mirror.document, 'accepted!');
@@ -276,7 +281,8 @@ void main() {
           sessionId: 'session-1',
           revision: 5,
           document: 'snapshot',
-          checksum: NoteEditorChangeSet.inspectDocument(document: 'snapshot').sha256,
+          checksum: NoteEditorChangeSet.inspectDocument(document: 'snapshot')
+              .sha256,
         );
         final reused = mirror.applyChangeBatch(
           batchId: 'prior-id',

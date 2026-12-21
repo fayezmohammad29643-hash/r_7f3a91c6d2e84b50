@@ -750,9 +750,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     // editorId is checked by the bridge envelope before reaching this handler.
     if (decoded['documentId'] != pending.documentId ||
         decoded['sessionId'] != pending.sessionId) {
-      pending.completer.completeError(
-        StateError('snapshot_identity_mismatch'),
-      );
+      pending.completer.completeError(StateError('snapshot_identity_mismatch'));
       return;
     }
 
@@ -776,9 +774,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final rawHead = rawSelection['head'];
     if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead)) {
-      pending.completer.completeError(
-        StateError('invalid_snapshot_selection'),
-      );
+      pending.completer.completeError(StateError('invalid_snapshot_selection'));
       return;
     }
     final anchor = rawAnchor as int;
@@ -805,9 +801,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       checksum: checksum,
     );
     if (!reconciliation.accepted) {
-      pending.completer.completeError(
-        StateError(reconciliation.reasonCode),
-      );
+      pending.completer.completeError(StateError(reconciliation.reasonCode));
       return;
     }
 

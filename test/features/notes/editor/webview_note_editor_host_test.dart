@@ -513,55 +513,52 @@ void main() {
       expect(host.documentMirrorSnapshot!.document, 'third revision');
     });
 
-    test(
-      'does not advance the resync high-water mark for a malformed change batch',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'note-resync-invalid-observation',
-          sessionId: 'session-resync-invalid-observation',
-          markdown: 'base',
-        );
-        final initialized = await drivers.single.initializeDocument();
+    test('does not advance the resync high-water mark for a malformed change batch', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-resync-invalid-observation',
+        sessionId: 'session-resync-invalid-observation',
+        markdown: 'base',
+      );
+      final initialized = await drivers.single.initializeDocument();
 
-        drivers.single.send({
-          'type': 'change',
-          'editorId': initialized['editorId'],
-          'sequence': 2,
-          'baseRevision': 1,
-          'changes': [
-            {'from': 0, 'to': 4, 'insert': 'valid later revision'},
-          ],
-        });
-        await Future<void>.delayed(Duration.zero);
-        final requestId = drivers.single.latestSnapshotRequestId;
+      drivers.single.send({
+        'type': 'change',
+        'editorId': initialized['editorId'],
+        'sequence': 2,
+        'baseRevision': 1,
+        'changes': [
+          {'from': 0, 'to': 4, 'insert': 'valid later revision'},
+        ],
+      });
+      await Future<void>.delayed(Duration.zero);
+      final requestId = drivers.single.latestSnapshotRequestId;
 
-        // A forged sequence gap with an empty ChangeSet is not a valid batch;
-        // it must not force the authoritative snapshot to claim revision 100.
-        drivers.single.send({
-          'type': 'change',
-          'editorId': initialized['editorId'],
-          'sequence': 100,
-          'baseRevision': 99,
-          'changes': [],
-        });
+      // A forged sequence gap with an empty ChangeSet is not a valid batch;
+      // it must not force the authoritative snapshot to claim revision 100.
+      drivers.single.send({
+        'type': 'change',
+        'editorId': initialized['editorId'],
+        'sequence': 100,
+        'baseRevision': 99,
+        'changes': [],
+      });
 
-        drivers.single.sendSnapshot(
-          editorId: initialized['editorId'] as String,
-          requestId: requestId,
-          revision: 2,
-          document: 'authoritative revision two',
-        );
-        await Future<void>.delayed(Duration.zero);
+      drivers.single.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: requestId,
+        revision: 2,
+        document: 'authoritative revision two',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-        expect(host.isReady, isTrue);
-        expect(host.documentMirrorSnapshot!.revision, 2);
-        expect(
-          host.documentMirrorSnapshot!.document,
-          'authoritative revision two',
-        );
-      },
-    );
+      expect(host.isReady, isTrue);
+      expect(host.documentMirrorSnapshot!.revision, 2);
+      expect(
+        host.documentMirrorSnapshot!.document,
+        'authoritative revision two',
+      );
+    });
 
     test(
       'freezes further batches during resync and reconciles only the snapshot',
@@ -1002,7 +999,10 @@ void main() {
         );
         await Future<void>.delayed(Duration.zero);
 
-        expect(host.documentMirrorSnapshot!.document, 'first accepted snapshot');
+        expect(
+          host.documentMirrorSnapshot!.document,
+          'first accepted snapshot',
+        );
         expect(host.documentMirrorSnapshot!.revision, 1);
       },
     );
