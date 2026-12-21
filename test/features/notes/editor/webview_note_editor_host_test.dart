@@ -924,45 +924,42 @@ void main() {
     );
 
 
-    test(
-      'ignores an unknown snapshot request ID without consuming the pending request',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'note-correlation-request-id',
-          sessionId: 'session-correlation-request-id',
-          markdown: 'initial document',
-        );
-        final initialized = await drivers.single.initializeDocument();
+    test('ignores an unknown snapshot request ID without consuming the pending request', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-correlation-request-id',
+        sessionId: 'session-correlation-request-id',
+        markdown: 'initial document',
+      );
+      final initialized = await drivers.single.initializeDocument();
 
-        final pending = host.requestSnapshot(
-          timeout: const Duration(seconds: 1),
-        );
-        await Future<void>.delayed(Duration.zero);
-        final actualRequestId = drivers.single.latestSnapshotRequestId;
+      final pending = host.requestSnapshot(
+        timeout: const Duration(seconds: 1),
+      );
+      await Future<void>.delayed(Duration.zero);
+      final actualRequestId = drivers.single.latestSnapshotRequestId;
 
-        drivers.single.sendSnapshot(
-          editorId: initialized['editorId'] as String,
-          requestId: 'host-snapshot-999',
-          revision: 1,
-          document: 'uncorrelated response',
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(host.documentMirrorSnapshot!.document, 'initial document');
-        expect(host.documentMirrorSnapshot!.revision, 0);
+      drivers.single.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: 'host-snapshot-999',
+        revision: 1,
+        document: 'uncorrelated response',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(host.documentMirrorSnapshot!.document, 'initial document');
+      expect(host.documentMirrorSnapshot!.revision, 0);
 
-        drivers.single.sendSnapshot(
-          editorId: initialized['editorId'] as String,
-          requestId: actualRequestId,
-          revision: 1,
-          document: 'correlated response',
-        );
-        final snapshot = await pending;
-        expect(snapshot.document, 'correlated response');
-        expect(host.documentMirrorSnapshot!.document, 'correlated response');
-        expect(host.documentMirrorSnapshot!.revision, 1);
-      },
-    );
+      drivers.single.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: actualRequestId,
+        revision: 1,
+        document: 'correlated response',
+      );
+      final snapshot = await pending;
+      expect(snapshot.document, 'correlated response');
+      expect(host.documentMirrorSnapshot!.document, 'correlated response');
+      expect(host.documentMirrorSnapshot!.revision, 1);
+    });
 
 
     test(

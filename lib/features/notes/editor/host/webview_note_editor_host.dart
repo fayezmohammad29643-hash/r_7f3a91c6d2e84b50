@@ -683,7 +683,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           // retry rather than installing a snapshot that predates an event
           // already delivered to the host.
           if ((error.message == 'snapshot_superseded' ||
-              error.message == 'snapshot_checksum_failed') &&
+                  error.message == 'snapshot_checksum_failed') &&
               attempt + 1 < _maxSnapshotResyncAttempts &&
               _currentPage(hostGeneration, pageGeneration) &&
               documentGeneration == _documentGeneration) {
@@ -706,12 +706,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   void _handleEditorError(Map<String, dynamic> decoded) {
-    const baseKeys = {
-      'protocolVersion',
-      'editorId',
-      'type',
-      'code',
-    };
+    const baseKeys = {'protocolVersion', 'editorId', 'type', 'code'};
     if (!NoteEditorHostSecurity.isSafeErrorCode(decoded['code'])) {
       throw const FormatException('invalid_editor_error');
     }
@@ -763,10 +758,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (!pending.completer.isCompleted) {
       pending.completer.completeError(StateError(decoded['code'] as String));
     }
-    _emit(
-      NoteEditorHostEventType.error,
-      errorCode: decoded['code'] as String,
-    );
+    _emit(NoteEditorHostEventType.error, errorCode: decoded['code'] as String);
   }
 
   void _handleSnapshotMessage(Map<String, dynamic> decoded) {
@@ -1060,7 +1052,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           );
         } on StateError catch (error) {
           if ((error.message == 'snapshot_superseded' ||
-              error.message == 'snapshot_checksum_failed') &&
+                  error.message == 'snapshot_checksum_failed') &&
               attempt + 1 < _maxSnapshotResyncAttempts &&
               _currentPage(hostGeneration, pageGeneration) &&
               documentGeneration == _documentGeneration &&
@@ -1072,9 +1064,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
       throw StateError('snapshot_retry_limit');
     } catch (error) {
-      final superseded = error is StateError &&
-          (error.message == 'snapshot_superseded' ||
-              error.message == 'snapshot_checksum_failed');
+      final superseded =
+          error is StateError &&
+              (error.message == 'snapshot_superseded' ||
+                  error.message == 'snapshot_checksum_failed');
       if (!superseded &&
           _currentPage(hostGeneration, pageGeneration) &&
           documentGeneration == _documentGeneration &&
