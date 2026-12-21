@@ -4,8 +4,10 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { automaticLineDirection } from './bidi.js';
 import './style.css';
+import packageMetadata from '../package.json';
 
-const protocolVersion = 1;
+const protocolVersion = packageMetadata.observantProtocolVersion;
+window.ObservantCodeMirrorProtocolVersion = protocolVersion;
 let editorId = null;
 let revision = 0;
 let suppressOutboundChanges = false;

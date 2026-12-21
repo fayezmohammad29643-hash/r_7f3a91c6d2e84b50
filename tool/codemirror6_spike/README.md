@@ -1,6 +1,6 @@
 # CodeMirror 6 WebView spike
 
-This is an isolated developer proof scaffold. It is not connected to production Notes routes or persistence.
+This directory is the JavaScript source/build workspace for Observant's local CodeMirror 6 asset package. The Flutter runtime asset identity is `assets/notes_editor/codemirror6/`; generated files are built locally and are not committed. The developer Spike screen remains isolated from NotesRepository and persistent note storage.
 
 ## Build the local CodeMirror bundle
 
@@ -11,11 +11,15 @@ npm ci
 npm run build
 ```
 
-The Vite build writes a single JavaScript bundle and CSS file to:
+The build writes the local runtime package to `assets/notes_editor/codemirror6/`:
 
-`assets/codemirror6_spike/generated/`
+- `index.html` — tracked, CSP-restricted Flutter WebView entry point.
+- `generated/editor.bundle.js` and `generated/editor.css` — generated CodeMirror runtime.
+- `manifest.json` — generated package/protocol version plus SHA-256 and byte length for every runtime file.
 
-The Flutter screen loads `assets/codemirror6_spike/index.html` through `WebViewController.loadFlutterAsset`. The app's root `pubspec.yaml` registers this asset directory and pins `webview_flutter: 4.10.0` with `webview_flutter_android: 4.10.1`. This keeps the spike aligned with the Android CI `minSdk = 21`; do not casually upgrade the Android implementation to 4.10.2+ because that line requires API 24.
+Run `npm run verify:assets` after `npm run build`; it rejects missing, stale, modified, oversized, unexpected, or remotely referenced assets. `npm test` checks manifest integrity and proves bundle tampering is detected.
+
+The Flutter screen loads `assets/notes_editor/codemirror6/index.html` through `WebViewController.loadFlutterAsset`. The app's root `pubspec.yaml` registers this asset directory and pins `webview_flutter: 4.10.0` with `webview_flutter_android: 4.10.1`. This keeps the spike aligned with the Android CI `minSdk = 21`; do not casually upgrade the Android implementation to 4.10.2+ because that line requires API 24.
 
 ## Open the P01 device-test screen
 
@@ -28,7 +32,7 @@ Install the **CodeMirror P01 test APK**, open Observant, enter the Notes library
 then tap the science-flask icon. The action is compiled out of normal builds
 without that explicit flag; it is not part of the production note-editor route.
 
-The screen opens `CodeMirror6WebViewSpike` from
+Both the optional `WebViewNoteEditorHost` and the isolated developer screen load the same versioned local asset package. The screen opens `CodeMirror6WebViewSpike` from
 `lib/features/notes/dev/codemirror6_webview_spike.dart`. It is isolated from
 `NotesRepository` and does not change note persistence. The production Notes
 editor remains the existing TextField fallback throughout P01.
@@ -96,7 +100,7 @@ autosave tests.
 
 ## What to verify
 
-1. Build the JS bundle before running Flutter.
+1. Run `npm ci`, `npm run build`, and `npm run verify:assets` before running Flutter. The build emits the manifest and the three hashed runtime assets.
 2. Confirm the page loads without network access.
 3. Type Arabic, English, emoji, and Markdown.
    Arabic-first lines should use RTL/right alignment; English-first lines should use LTR/left alignment. CodeMirror detects direction per rendered line, while mixed Arabic/English text within one line follows the Unicode bidirectional algorithm.

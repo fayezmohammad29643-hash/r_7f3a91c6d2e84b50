@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'note_editor_asset_manifest.dart';
 import 'note_editor_host.dart';
 import 'note_editor_host_security.dart';
 
@@ -46,6 +48,18 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _initialized = true;
     final generation = _generation;
     try {
+      await NoteEditorAssetManifest.verify(rootBundle);
+    } catch (_) {
+      if (_current(generation)) {
+        _emit(
+          NoteEditorHostEventType.error,
+          errorCode: 'local_asset_manifest_invalid',
+        );
+      }
+      return;
+    }
+    if (!_current(generation)) return;
+    try {
       await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       if (!_current(generation)) return;
       await _controller.setBackgroundColor(const Color(0x00000000));
@@ -77,7 +91,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       );
       if (!_current(generation)) return;
       // onPageFinished is not editorReady; only the JS ready/initialized messages are.
-      await _controller.loadFlutterAsset('assets/codemirror6_spike/index.html');
+      await _controller.loadFlutterAsset('assets/notes_editor/codemirror6/index.html');
     } catch (_) {
       if (_current(generation)) {
         _emit(

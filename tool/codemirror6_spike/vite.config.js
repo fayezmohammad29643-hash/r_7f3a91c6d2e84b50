@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 const outputDirectory = fileURLToPath(
-  new URL('../../assets/codemirror6_spike/generated/', import.meta.url),
+  new URL('../../assets/notes_editor/codemirror6/generated/', import.meta.url),
 );
 
 export default defineConfig({

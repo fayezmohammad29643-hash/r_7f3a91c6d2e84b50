@@ -132,7 +132,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       );
       if (!_isCurrentSession(generation)) return;
 
-      await controller.loadFlutterAsset('assets/codemirror6_spike/index.html');
+      await controller.loadFlutterAsset('assets/notes_editor/codemirror6/index.html');
       if (!_isCurrentSession(generation) || !mounted) return;
       setState(() {
         _status = 'Local WebView page loaded; waiting for CodeMirror…';

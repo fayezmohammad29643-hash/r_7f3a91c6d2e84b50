@@ -393,7 +393,9 @@ JavaScript لا يفتح مسارات نظام الملفات ولا يتصل ب
 
 ### سجل التنفيذ — 21 ديسمبر 2026
 
-P03.1 وP03.3 وP03.4: أُضيفت طبقة مستقلة تحت lib/features/notes/editor/host/ تشمل عقد NoteEditorHost، Fake Host، مضيف WebView محلياً، سياسة تنقل/Bridge، ومحول Widget. اجتازت الملفات التنسيق والتحليل واختبارات Host (22) ضمن CI، كما اجتاز تحليل التطبيق الكامل ومجموعة Flutter (529 اختباراً) وبناء Android 32-bit APK. بقيت P03.2 (فصل/Manifest/Hash للـBundle) وP03.5 (Theme/Layout) واختبارات Android renderer/lifecycle/security الفعلية مفتوحة. لا يوجد ربط بمحرر الإنتاج أو تغيير في NotesRepository/SQLite.
+P03.1: أُضيف عقد NoteEditorHost وFake Host وWebView Host وواجهة Host اختيارية في NoteMarkdownEditorScreen؛ يبقى TextField المسار الافتراضي، ولا يتغير NotesRepository أو SQLite. أُضيفت اختبارات التكامل التي تتحقق من تدفق تغييرات CodeMirror الوهمية إلى المرآة وAutosave وSnapshot عند lifecycle pause. اجتازت هذه التغييرات اختبارات Host والتحليل ومجموعة Flutter وبناء APK على HEAD السابق.
+
+P03.2: نقلت حزمة التشغيل من assets/codemirror6_spike إلى assets/notes_editor/codemirror6، مع إبقاء مصدر JavaScript في tool/codemirror6_spike. أضيف build.mjs حتمي لتوليد manifest.json بلا timestamps، يتضمن package/schema/protocol versions وأحجام الملفات وبصمات SHA-256 لـ index.html وeditor.bundle.js وeditor.css. أضيف verify-assets.mjs للتحقق من allowlist ونسخ الحزمة وhash/size ومراجع HTML/CSP، ومدقق Dart يتحقق مجدداً من الأصول داخل Flutter AssetBundle قبل تهيئة WebView. نتائج CI التفصيلية مرتبطة بـPR #13؛ بقي P03.5 واختبارات Android WebView الفعلية خارج هذه الحزمة.
 
 التقرير: codemirror6-p03-host-implementation-ar.md.
 ## كيف يصبح المحرر بعد P03؟

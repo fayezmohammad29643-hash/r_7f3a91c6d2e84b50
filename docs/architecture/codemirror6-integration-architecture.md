@@ -138,12 +138,13 @@ Initially run both only for their separate roles: CodeMirror for editing syntax 
 
 The spike uses a small Vite build to turn the official ESM packages into a single local IIFE bundle and stylesheet. The WebView page references only generated local assets. The intended developer flow is:
 
-1. From `tool/codemirror6_spike`, run `npm install`.
-2. Run `npm run build`.
-3. Ensure the generated bundle exists under `assets/codemirror6_spike/generated/`.
-4. Run the Flutter app and explicitly open the developer-only spike screen.
+1. From `tool/codemirror6_spike`, run `npm ci` against the committed lockfile.
+2. Run `npm run build`; Vite writes the JavaScript/CSS bundle and deterministic `manifest.json` into `assets/notes_editor/codemirror6/`.
+3. Run `npm run verify:assets`; this verifies package identity/version, protocol version, the exact asset allowlist, byte lengths, SHA-256 digests, local HTML references, and restrictive CSP.
+4. Build and verify the package before Flutter packages or builds the app. `pubspec.yaml` registers only the neutral runtime asset directory.
+5. The WebView Host repeats manifest/hash verification from Flutter Assets before configuring or loading WebView. The bridge handshake then enforces protocol version 1 before document initialization.
 
-The bundle is generated and should not be hand-edited. This branch does not claim that the npm build has been executed in this environment.
+The generated bundle and manifest are build outputs and are intentionally not committed. The tracked HTML entry point remains CSP-restricted and references only local package files. The JavaScript source workspace remains `tool/codemirror6_spike/`; the runtime asset identity is no longer named or located as a Spike.
 
 ## 8. Proof-of-concept scope and non-goals
 

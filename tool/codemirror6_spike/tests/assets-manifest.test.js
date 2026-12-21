@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+import { verifyAssets } from '../verify-assets.mjs';
+
+const workspace = fileURLToPath(new URL('..', import.meta.url));
+const assetRoot = resolve(workspace, '../../assets/notes_editor/codemirror6');
+const packageJsonPath = resolve(workspace, 'package.json');
+
+test('generated local asset manifest matches package version, protocol and SHA-256 hashes', async () => {
+  const manifest = await verifyAssets();
+  assert.equal(manifest.schemaVersion, 1);
+  assert.equal(manifest.protocolVersion, 1);
+  assert.equal(manifest.package.name, 'observant-notes-codemirror6-editor-assets');
+  assert.equal(manifest.package.version, '0.1.0');
+  assert.deepEqual(
+    Object.keys(manifest.assets).sort(),
+    ['generated/editor.bundle.js', 'generated/editor.css', 'index.html'].sort(),
+  );
+});
+
+test('asset verifier rejects modified bundle bytes', async (t) => {
+  const temporaryRoot = await mkdtemp(join(tmpdir(), 'observant-codemirror-assets-'));
+  t.after(() => rm(temporaryRoot, { recursive: true, force: true }));
+
+  const copiedAssets = join(temporaryRoot, 'assets');
+  const copiedPackage = join(temporaryRoot, 'package.json');
+  await cp(assetRoot, copiedAssets, { recursive: true });
+  await cp(packageJsonPath, copiedPackage);
+
+  const bundlePath = join(copiedAssets, 'generated/editor.bundle.js');
+  const original = await readFile(bundlePath, 'utf8');
+  await writeFile(bundlePath, `${original}\n/* tampered */\n`);
+
+  await assert.rejects(
+    () => verifyAssets({ assetRoot: copiedAssets, packageJsonPath: copiedPackage }),
+    /asset size mismatch|asset SHA-256 mismatch/,
+  );
+});

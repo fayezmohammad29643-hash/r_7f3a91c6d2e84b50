@@ -24,7 +24,8 @@ on:
       - 'test/performance/**'
       - 'tool/notes_editor_benchmark/**'
       - 'tool/codemirror6_spike/**'
-      - 'assets/codemirror6_spike/**'
+      - 'assets/codemirror6_spike/**' # transitional deletion path
+      - 'assets/notes_editor/codemirror6/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'android/**'
@@ -53,17 +54,15 @@ jobs:
           cache: npm
           cache-dependency-path: tool/codemirror6_spike/package-lock.json
 
-      - name: Build local CodeMirror P01 test bundle
+      - name: Build versioned local CodeMirror runtime package
         working-directory: tool/codemirror6_spike
         run: |
           npm ci --no-audit --no-fund
           npm run build
 
-      - name: Verify local CodeMirror P01 assets
-        run: |
-          set -euo pipefail
-          test -s assets/codemirror6_spike/generated/editor.bundle.js
-          test -s assets/codemirror6_spike/generated/editor.css
+      - name: Verify versioned local CodeMirror asset package
+        working-directory: tool/codemirror6_spike
+        run: npm run verify:assets
 
       # Free space before Android SDK/NDK setup. This APK build does not use
       # emulators or Android system images; preserve platforms, build-tools and NDKs.
