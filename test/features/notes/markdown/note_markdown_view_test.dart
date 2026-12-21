@@ -49,6 +49,16 @@ void main() {
     expect(find.byType(Image), findsNothing);
     expect(find.byType(RichText), findsWidgets);
     expect(find.textContaining('Remote diagram'), findsWidgets);
+    // Raw HTML remains source text; it is never handed to a WebView/HTML
+    // renderer or interpreted as executable markup.
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            widget.data == '<script>run()</script>',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('isolates inline code as LTR inside an RTL paragraph', (

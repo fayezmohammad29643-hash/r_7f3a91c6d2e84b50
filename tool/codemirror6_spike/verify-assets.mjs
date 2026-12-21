@@ -19,6 +19,66 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+export function validateContentSecurityPolicy(html) {
+  const policies = [
+    ...html.matchAll(
+      /<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]+)"/gi,
+    ),
+  ];
+  assert(policies.length === 1,
+    'index.html must declare exactly one Content-Security-Policy meta tag');
+
+  const expected = {
+    'default-src': ["'none'"],
+    'script-src': ["'self'"],
+    'style-src': ["'self'", "'unsafe-inline'"],
+    'img-src': ["'self'"],
+    'font-src': ["'self'"],
+    'connect-src': ["'none'"],
+    'frame-src': ["'none'"],
+    'object-src': ["'none'"],
+    'base-uri': ["'none'"],
+    'form-action': ["'none'"],
+  };
+  const actual = new Map();
+  for (const directiveText of policies[0][1].split(';')) {
+    const tokens = directiveText.trim().split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) continue;
+    const name = tokens.shift().toLowerCase();
+    assert(!actual.has(name), `CSP contains duplicate directive: ${name}`);
+    actual.set(name, tokens.sort());
+  }
+
+  assert(actual.size === Object.keys(expected).length,
+    'CSP must contain exactly the approved directive set');
+  for (const [name, sources] of Object.entries(expected)) {
+    assert(actual.has(name), `CSP is missing required directive: ${name}`);
+    assert(
+      JSON.stringify(actual.get(name)) === JSON.stringify([...sources].sort()),
+      `CSP directive has an unapproved source: ${name}`,
+    );
+  }
+
+  const stylesheets = [...html.matchAll(/<link\b([^>]*)>/gi)];
+  assert(
+    stylesheets.length === 1 &&
+      /^\s+rel=["']stylesheet["']\s+href=["']generated\/editor\.css["']\s*$/i.test(
+        stylesheets[0][1],
+      ),
+    'index.html must load only the packaged local stylesheet',
+  );
+  const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)];
+  assert(
+    scripts.length === 1 &&
+      /^\s+src=["']generated\/editor\.bundle\.js["']\s*$/i.test(
+        scripts[0][1],
+      ),
+    'index.html must load only the packaged local editor bundle without inline code',
+  );
+
+  return true;
+}
+
 export async function verifyAssets({
   assetRoot = DEFAULT_ASSET_ROOT,
   packageJsonPath = DEFAULT_PACKAGE_PATH,
@@ -73,25 +133,13 @@ export async function verifyAssets({
   }
 
   const html = await readFile(resolve(assetRoot, 'index.html'), 'utf8');
-  const csp = html.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]+)"/i)?.[1];
-  assert(csp, 'index.html must declare a Content-Security-Policy');
-  for (const directive of [
-    "default-src 'none'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "connect-src 'none'",
-    "frame-src 'none'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-  ]) {
-    assert(csp.includes(directive), `CSP is missing required directive: ${directive}`);
-  }
-  assert(!csp.includes('unsafe-eval'), 'CSP must not allow unsafe-eval');
-  assert(/<link\s+rel=["']stylesheet["']\s+href=["']generated\/editor\.css["']/i.test(html),
-    'index.html must load only the packaged local stylesheet');
-  assert(/<script\s+src=["']generated\/editor\.bundle\.js["']\s*>/i.test(html),
-    'index.html must load only the packaged local editor bundle');
+  validateContentSecurityPolicy(html);
+  assert(
+    !/<(?:iframe|frame|object|embed|form|base)\b/i.test(html),
+    'index.html must not embed frames, executable objects, forms or base overrides',
+  );
+  assert(!/\son[a-z]+\s*=/i.test(html),
+    'index.html must not contain inline event-handler attributes');
   assert(!/<(?:script|link)[^>]+(?:https?:)?\/\//i.test(html),
     'index.html must not reference remote scripts or stylesheets');
 

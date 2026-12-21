@@ -220,42 +220,99 @@ void main() {
   });
 
   group('NoteEditorHostSecurity', () {
-    test('allows only local asset origins', () {
+    test('allows only the exact bundled editor entrypoint', () {
+      const entry =
+          'https://flutter-asset/assets/notes_editor/codemirror6/index.html';
+      expect(NoteEditorHostSecurity.allowsNavigation(entry), isTrue);
       expect(
         NoteEditorHostSecurity.allowsNavigation(
-          'https://flutter-asset/assets/editor.html',
+          'file:///app/flutter_assets/assets/notes_editor/codemirror6/index.html',
         ),
         isTrue,
       );
-      expect(
-        NoteEditorHostSecurity.allowsNavigation(
-          'file:///app/assets/editor.html',
-        ),
-        isTrue,
-      );
-      expect(
-        NoteEditorHostSecurity.allowsNavigation('https://example.com'),
-        isFalse,
-      );
-      expect(
-        NoteEditorHostSecurity.allowsNavigation('javascript:alert(1)'),
-        isFalse,
-      );
-      expect(
-        NoteEditorHostSecurity.allowsNavigation('data:text/html,hello'),
-        isFalse,
-      );
+
+      for (final blocked in [
+        'https://example.com/editor.html',
+        'https://flutter-asset/assets/editor.html',
+        'https://flutter-asset/assets/notes_editor/codemirror6/generated/editor.bundle.js',
+        'https://user@flutter-asset/assets/notes_editor/codemirror6/index.html',
+        'https://flutter-asset:443/assets/notes_editor/codemirror6/index.html',
+        '$entry?redirect=https://example.com',
+        '$entry#external',
+        'file:///app/assets/editor.html',
+        'file:///etc/passwd',
+        'file://localhost/app/flutter_assets/assets/notes_editor/codemirror6/index.html',
+        'javascript:alert(1)',
+        'data:text/html,hello',
+      ]) {
+        expect(
+          NoteEditorHostSecurity.allowsNavigation(blocked),
+          isFalse,
+          reason: 'Unexpectedly allowed navigation: $blocked',
+        );
+      }
     });
 
-    test('enforces message allowlist and payload bounds', () {
+    test('enforces message allowlist, exact keys and size bounds', () {
       expect(NoteEditorHostSecurity.isAllowedMessageType('ready'), isTrue);
       expect(NoteEditorHostSecurity.isAllowedMessageType('change'), isTrue);
       expect(
         NoteEditorHostSecurity.isAllowedMessageType('nativeCall'),
         isFalse,
       );
-      expect(NoteEditorHostSecurity.maxBridgeMessageBytes, 1024 * 1024);
+      expect(
+        NoteEditorHostSecurity.hasOnlyKeys(
+          {'protocolVersion': 1, 'type': 'ready'},
+          {'protocolVersion', 'type'},
+        ),
+        isTrue,
+      );
+      expect(
+        NoteEditorHostSecurity.hasOnlyKeys(
+          {'protocolVersion': 1, 'type': 'ready', 'extra': true},
+          {'protocolVersion', 'type'},
+        ),
+        isFalse,
+      );
+      expect(NoteEditorHostSecurity.maxEventMessageBytes, 1024 * 1024);
+      expect(
+        NoteEditorHostSecurity.maxBridgeMessageBytes,
+        2 * 1024 * 1024 * 6 + 64 * 1024,
+      );
       expect(NoteEditorHostSecurity.maxDocumentBytes, 2 * 1024 * 1024);
+      expect(
+        NoteEditorHostSecurity.isSafeJavaScriptInteger(9007199254740991),
+        isTrue,
+      );
+      expect(
+        NoteEditorHostSecurity.isSafeJavaScriptInteger(9007199254740992),
+        isFalse,
+      );
+    });
+
+    test('accepts only bounded safe error codes and snapshot IDs', () {
+      expect(
+        NoteEditorHostSecurity.isSafeErrorCode('bridge_message_rejected'),
+        isTrue,
+      );
+      expect(
+        NoteEditorHostSecurity.isSafeErrorCode('<script>alert(1)</script>'),
+        isFalse,
+      );
+      expect(NoteEditorHostSecurity.isSafeErrorCode('invalid code'), isFalse);
+      expect(
+        NoteEditorHostSecurity.isSafeSnapshotRequestId('host-snapshot-1'),
+        isTrue,
+      );
+      expect(
+        NoteEditorHostSecurity.isSafeSnapshotRequestId('host-snapshot-0'),
+        isFalse,
+      );
+      expect(
+        NoteEditorHostSecurity.isSafeSnapshotRequestId('snapshot-other'),
+        isFalse,
+      );
     });
   });
+
 }

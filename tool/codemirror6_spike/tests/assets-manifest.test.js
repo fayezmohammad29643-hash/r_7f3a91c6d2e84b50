@@ -5,7 +5,10 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { verifyAssets } from '../verify-assets.mjs';
+import {
+  validateContentSecurityPolicy,
+  verifyAssets,
+} from '../verify-assets.mjs';
 
 const workspace = fileURLToPath(new URL('..', import.meta.url));
 const assetRoot = resolve(workspace, '../../assets/notes_editor/codemirror6');
@@ -39,5 +42,36 @@ test('asset verifier rejects modified bundle bytes', async (t) => {
   await assert.rejects(
     () => verifyAssets({ assetRoot: copiedAssets, packageJsonPath: copiedPackage }),
     /asset size mismatch|asset SHA-256 mismatch/,
+  );
+});
+
+test('asset verifier rejects CSP source expansion and duplicate directives', async () => {
+  const html = await readFile(join(assetRoot, 'index.html'), 'utf8');
+
+  assert.throws(
+    () => validateContentSecurityPolicy(
+      html.replace("connect-src 'none'", 'connect-src https:'),
+    ),
+    /CSP directive has an unapproved source: connect-src/,
+  );
+
+  assert.throws(
+    () => validateContentSecurityPolicy(
+      html.replace(
+        "script-src 'self'",
+        "script-src 'self'; script-src https:",
+      ),
+    ),
+    /CSP contains duplicate directive: script-src/,
+  );
+
+  assert.throws(
+    () => validateContentSecurityPolicy(
+      html.replace(
+        "script-src 'self'",
+        "script-src 'self' 'unsafe-inline'",
+      ),
+    ),
+    /CSP directive has an unapproved source: script-src/,
   );
 });

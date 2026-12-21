@@ -254,27 +254,45 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   void _onMessage(String raw, int hostGeneration, int pageGeneration) {
     if (!_currentPage(hostGeneration, pageGeneration)) return;
-    if (utf8.encode(raw).length >
-        NoteEditorHostSecurity.maxBridgeMessageBytes) {
-      _emit(
-        NoteEditorHostEventType.error,
-        errorCode: 'bridge_message_too_large',
-      );
+
+    if (raw.length > NoteEditorHostSecurity.maxBridgeMessageBytes) {
+      _rejectBridgeMessage('bridge_message_too_large');
+      return;
+    }
+    final messageBytes = utf8.encode(raw).length;
+    if (messageBytes > NoteEditorHostSecurity.maxBridgeMessageBytes) {
+      _rejectBridgeMessage('bridge_message_too_large');
       return;
     }
 
     try {
-      final data = jsonDecode(raw);
-      if (data is! Map<String, dynamic> ||
-          data['protocolVersion'] != 1 ||
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic> ||
+          decoded['protocolVersion'] is! int ||
+          decoded['protocolVersion'] != 1 ||
+          decoded['type'] is! String ||
           !NoteEditorHostSecurity.isAllowedMessageType(
-            data['type'] as String?,
+            decoded['type'] as String,
           )) {
         throw const FormatException('invalid_bridge_envelope');
       }
 
-      final type = data['type'] as String;
+      final type = decoded['type'] as String;
+      if (type != 'snapshot' &&
+          type != 'change' &&
+          messageBytes > NoteEditorHostSecurity.maxEventMessageBytes) {
+        throw const FormatException('bridge_event_too_large');
+      }
+
       if (type == 'ready') {
+        if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+              'protocolVersion',
+              'editorId',
+              'type',
+            }) ||
+            decoded['editorId'] != null) {
+          throw const FormatException('invalid_ready_message');
+        }
         if (!_pageReady) {
           _pageReady = true;
           if (_documentId != null) {
@@ -284,27 +302,61 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         return;
       }
 
-      if (!_pageReady || data['editorId'] != _editorId || _editorId == null) {
+      final messageEditorId = decoded['editorId'];
+      if (messageEditorId is! String) {
+        throw const FormatException('invalid_editor_identity');
+      }
+      if (!_pageReady || messageEditorId != _editorId || _editorId == null) {
+        // Messages from an older editor identity are stale, not a protocol
+        // error. They must never mutate the current document mirror.
         return;
       }
 
       switch (type) {
         case 'initialized':
-          if (data['sequence'] is! int || data['sequence'] != _revision) {
-            throw const FormatException('invalid_initialized_revision');
+          if (!NoteEditorHostSecurity.hasOnlyKeys(
+                decoded,
+                {'protocolVersion', 'editorId', 'type', 'sequence'},
+                optionalKeys: {'jsHeapUsedBytes', 'jsHeapTotalBytes'},
+              ) ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+                decoded['sequence'],
+              ) ||
+              decoded['sequence'] != _revision) {
+            throw const FormatException('invalid_initialized_message');
+          }
+          for (final metric in ['jsHeapUsedBytes', 'jsHeapTotalBytes']) {
+            final value = decoded[metric];
+            if (decoded.containsKey(metric) &&
+                value != null &&
+                !NoteEditorHostSecurity.isSafeJavaScriptInteger(value)) {
+              throw const FormatException('invalid_runtime_metric');
+            }
           }
           _ready = true;
           _recovering = false;
           _recoveryAttempts = 0;
           _emit(NoteEditorHostEventType.ready, revision: _revision);
           break;
+
         case 'change':
-          final sequence = data['sequence'];
-          final baseRevision = data['baseRevision'];
-          final changes = data['changes'];
+          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+                'protocolVersion',
+                'editorId',
+                'type',
+                'sequence',
+                'baseRevision',
+                'changes',
+              })) {
+            throw const FormatException('invalid_change_message_shape');
+          }
+
+          final sequence = decoded['sequence'];
+          final baseRevision = decoded['baseRevision'];
+          final changes = decoded['changes'];
           if (!_ready ||
-              sequence is! int ||
-              baseRevision is! int ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(sequence) ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(baseRevision) ||
               sequence != _revision + 1 ||
               baseRevision != _revision ||
               changes is! List ||
@@ -312,77 +364,138 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               changes.length > NoteEditorHostSecurity.maxChangesPerBatch) {
             throw const FormatException('invalid_change_batch');
           }
+
+          final typedChanges = <NoteEditorDocumentChange>[];
+          var previousEnd = 0;
           for (final item in changes) {
             if (item is! Map<String, dynamic> ||
-                item['from'] is! int ||
-                item['to'] is! int ||
+                !NoteEditorHostSecurity.hasOnlyKeys(item, {
+                  'from',
+                  'to',
+                  'insert',
+                }) ||
+                !NoteEditorHostSecurity.isSafeJavaScriptInteger(item['from']) ||
+                !NoteEditorHostSecurity.isSafeJavaScriptInteger(item['to']) ||
                 item['insert'] is! String) {
               throw const FormatException('invalid_change_item');
             }
+
+            final from = item['from'] as int;
+            final to = item['to'] as int;
+            final insert = item['insert'] as String;
+            if (from < previousEnd || to < from || to > _markdown.length) {
+              throw const FormatException(
+                'change_range_invalid_or_overlapping',
+              );
+            }
+            previousEnd = to;
+            typedChanges.add(
+              NoteEditorDocumentChange(from: from, to: to, insert: insert),
+            );
           }
 
-          final typedChanges = changes
-              .map(
-                (item) => NoteEditorDocumentChange(
-                  from: item['from'] as int,
-                  to: item['to'] as int,
-                  insert: item['insert'] as String,
-                ),
-              )
-              .toList(growable: false);
+          // Validate every range against the same pre-transaction UTF-16
+          // document before applying any item. Apply from right to left so
+          // earlier offsets remain stable.
           var updatedMarkdown = _markdown;
           for (final change in typedChanges.reversed) {
-            if (change.from < 0 ||
-                change.to < change.from ||
-                change.to > updatedMarkdown.length) {
-              throw const FormatException('change_out_of_bounds');
-            }
             updatedMarkdown = updatedMarkdown.replaceRange(
               change.from,
               change.to,
               change.insert,
             );
           }
+          if (utf8.encode(updatedMarkdown).length >
+              NoteEditorHostSecurity.maxDocumentBytes) {
+            throw const FormatException('updated_document_too_large');
+          }
 
-          // Apply a validated batch atomically; malformed later ranges must not
-          // leave the host's recovery copy partially modified.
           _markdown = updatedMarkdown;
-          _revision = sequence;
+          _revision = sequence as int;
           _emit(
             NoteEditorHostEventType.documentChanged,
             revision: _revision,
             changes: typedChanges,
           );
           break;
+
         case 'selection':
-          if (!_ready ||
-              data['anchor'] is! int ||
-              data['head'] is! int ||
-              data['hasFocus'] is! bool) {
-            throw const FormatException('invalid_selection');
+          final rawAnchor = decoded['anchor'];
+          final rawHead = decoded['head'];
+          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+                'protocolVersion',
+                'editorId',
+                'type',
+                'anchor',
+                'head',
+                'hasFocus',
+              }) ||
+              !_ready ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead) ||
+              decoded['hasFocus'] is! bool) {
+            throw const FormatException('invalid_selection_message');
+          }
+          final anchor = rawAnchor as int;
+          final head = rawHead as int;
+          if (anchor > _markdown.length || head > _markdown.length) {
+            throw const FormatException('selection_out_of_bounds');
           }
           _emit(
             NoteEditorHostEventType.selectionChanged,
             payload: {
-              'anchor': data['anchor'],
-              'head': data['head'],
-              'hasFocus': data['hasFocus'],
+              'anchor': anchor,
+              'head': head,
+              'hasFocus': decoded['hasFocus'],
             },
           );
           break;
+
         case 'snapshot':
-          final requestId = data['requestId'];
-          final sequence = data['sequence'];
-          final document = data['document'];
-          if (!_ready ||
-              requestId is! String ||
-              sequence is! int ||
-              document is! String ||
-              sequence < _revision ||
-              utf8.encode(document).length >
-                  NoteEditorHostSecurity.maxDocumentBytes) {
-            throw const FormatException('invalid_snapshot');
+          final rawSequence = decoded['sequence'];
+          final rawDocument = decoded['document'];
+          final rawSelection = decoded['selection'];
+          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+                'protocolVersion',
+                'editorId',
+                'type',
+                'requestId',
+                'sequence',
+                'document',
+                'selection',
+              }) ||
+              !_ready ||
+              !NoteEditorHostSecurity.isSafeSnapshotRequestId(
+                decoded['requestId'],
+              ) ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawSequence) ||
+              rawDocument is! String ||
+              rawSelection is! Map<String, dynamic> ||
+              !NoteEditorHostSecurity.hasOnlyKeys(
+                rawSelection,
+                {'anchor', 'head'},
+              )) {
+            throw const FormatException('invalid_snapshot_message');
           }
+
+          final sequence = rawSequence as int;
+          final document = rawDocument;
+          final rawAnchor = rawSelection['anchor'];
+          final rawHead = rawSelection['head'];
+          if (sequence < _revision ||
+              utf8.encode(document).length >
+                  NoteEditorHostSecurity.maxDocumentBytes ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead)) {
+            throw const FormatException('invalid_snapshot_payload');
+          }
+          final anchor = rawAnchor as int;
+          final head = rawHead as int;
+          if (anchor > document.length || head > document.length) {
+            throw const FormatException('snapshot_selection_out_of_bounds');
+          }
+
+          final requestId = decoded['requestId'] as String;
           final completer = _pending.remove(requestId);
           if (completer == null) return;
           final documentId = _documentId;
@@ -401,23 +514,48 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           );
           _emit(NoteEditorHostEventType.snapshot, revision: sequence);
           break;
+
         case 'error':
+          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+                'protocolVersion',
+                'editorId',
+                'type',
+                'code',
+              }) ||
+              !NoteEditorHostSecurity.isSafeErrorCode(decoded['code'])) {
+            throw const FormatException('invalid_editor_error');
+          }
           _emit(
             NoteEditorHostEventType.error,
-            errorCode: (data['code'] as String?) ?? 'javascript_error',
+            errorCode: decoded['code'] as String,
           );
           break;
+
         case 'heartbeat':
+          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+                'protocolVersion',
+                'editorId',
+                'type',
+                'timestamp',
+              }) ||
+              !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+                decoded['timestamp'],
+              )) {
+            throw const FormatException('invalid_heartbeat');
+          }
           break;
+
         default:
           throw const FormatException('unsupported_message_type');
       }
     } catch (_) {
-      _emit(
-        NoteEditorHostEventType.error,
-        errorCode: 'bridge_message_rejected',
-      );
+      // Never include untrusted bridge data in diagnostics or UI messages.
+      _rejectBridgeMessage('bridge_message_rejected');
     }
+  }
+
+  void _rejectBridgeMessage(String errorCode) {
+    _emit(NoteEditorHostEventType.error, errorCode: errorCode);
   }
 
   @override

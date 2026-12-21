@@ -55,6 +55,8 @@ internal class NotesEditorWebViewPlatformView(
         private const val ENTRY_URL =
             "https://flutter-asset/assets/notes_editor/codemirror6/index.html"
         private const val ENTRY_PATH = "/assets/notes_editor/codemirror6/index.html"
+        private const val MAX_BRIDGE_MESSAGE_BYTES =
+            2 * 1024 * 1024 * 6 + 64 * 1024
 
         private val ALLOWED_ASSETS = setOf(
             ENTRY_PATH,
@@ -84,6 +86,10 @@ internal class NotesEditorWebViewPlatformView(
             domStorageEnabled = false
             allowFileAccess = false
             allowContentAccess = false
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
             blockNetworkLoads = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportMultipleWindows(false)
@@ -97,14 +103,20 @@ internal class NotesEditorWebViewPlatformView(
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest,
-            ): Boolean =
-                !(isAllowedOrigin(request.url) ||
-                    (rendererCrashTestArmed && isRendererCrashTestUrl(request.url)))
+            ): Boolean {
+                // The editor has one permitted top-level document and no
+                // frames. CSS/JS are loaded as subresources through the
+                // separate exact-path interception allowlist below.
+                if (!request.isForMainFrame) return true
+                return !(isAllowedEditorNavigation(request.url) ||
+                    (rendererCrashTestArmed &&
+                        isRendererCrashTestUrl(request.url)))
+            }
 
             @Suppress("DEPRECATION")
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 val uri = url?.let(Uri::parse) ?: return true
-                return !(isAllowedOrigin(uri) ||
+                return !(isAllowedEditorNavigation(uri) ||
                     (rendererCrashTestArmed && isRendererCrashTestUrl(uri)))
             }
 
@@ -125,7 +137,8 @@ internal class NotesEditorWebViewPlatformView(
                 description: String?,
                 failingUrl: String?,
             ) {
-                if (failingUrl != null && Uri.parse(failingUrl).path == ENTRY_PATH) {
+                val failedUri = failingUrl?.let(Uri::parse)
+                if (failedUri != null && isAllowedEditorNavigation(failedUri)) {
                     notifyMainFrameError(errorCode, description ?: "WebView load failed")
                 }
             }
@@ -219,10 +232,26 @@ internal class NotesEditorWebViewPlatformView(
     }
 
     private fun isRendererCrashTestUrl(uri: Uri): Boolean =
-        uri.scheme == "chrome" && uri.host == "crash" && uri.path.isNullOrEmpty()
+        uri.scheme == "chrome" &&
+            uri.encodedAuthority == "crash" &&
+            uri.encodedPath.isNullOrEmpty() &&
+            uri.encodedQuery == null &&
+            uri.encodedFragment == null &&
+            uri.port == -1
 
+    // Require an exact local origin, authority and encoded path. Credentials,
+    // alternate ports, query/fragment suffixes and encoded path tricks fail
+    // closed instead of being normalized into an allowed resource.
     private fun isAllowedOrigin(uri: Uri): Boolean =
-        uri.scheme == "https" && uri.host == ASSET_ORIGIN && uri.path in ALLOWED_ASSETS
+        uri.scheme == "https" &&
+            uri.encodedAuthority == ASSET_ORIGIN &&
+            uri.encodedQuery == null &&
+            uri.encodedFragment == null &&
+            uri.port == -1 &&
+            uri.encodedPath in ALLOWED_ASSETS
+
+    private fun isAllowedEditorNavigation(uri: Uri): Boolean =
+        isAllowedOrigin(uri) && uri.encodedPath == ENTRY_PATH
 
     private fun interceptLocalAsset(uri: Uri): WebResourceResponse {
         if (!isAllowedOrigin(uri)) return blockedResponse(403, "Blocked")
@@ -274,7 +303,14 @@ internal class NotesEditorWebViewPlatformView(
     private inner class EditorBridge {
         @JavascriptInterface
         fun postMessage(message: String) {
-            if (destroyed) return
+            if (destroyed || message.length > MAX_BRIDGE_MESSAGE_BYTES) return
+            // Dart checks the same UTF-8 byte limit. Enforce it before crossing
+            // MethodChannel so an oversized native bridge call is dropped early.
+            if (message.toByteArray(Charsets.UTF_8).size >
+                MAX_BRIDGE_MESSAGE_BYTES
+            ) {
+                return
+            }
             mainHandler.post {
                 if (!destroyed) channel.invokeMethod("onMessage", message)
             }
