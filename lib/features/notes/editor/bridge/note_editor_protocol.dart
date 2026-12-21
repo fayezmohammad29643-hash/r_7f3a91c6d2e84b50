@@ -233,6 +233,12 @@ class NoteEditorProtocol {
         );
         _requireSafeInteger(payload['baseRevision'], 'invalid_base_revision');
         _requireSafeInteger(payload['revision'], 'invalid_revision');
+        final baseRevision = payload['baseRevision'] as int;
+        final revision = payload['revision'] as int;
+        if (baseRevision >= maxSafeJavaScriptInteger ||
+            revision != baseRevision + 1) {
+          _fail('invalid_revision_transition');
+        }
         final changes = payload['changes'];
         if (changes is! List ||
             changes.isEmpty ||

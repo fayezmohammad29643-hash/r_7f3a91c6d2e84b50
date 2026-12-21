@@ -1962,6 +1962,356 @@
         },
         "sequence": 1
       }
+    },
+    {
+      "id": "accept-independent-sequence-and-session-revision",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-42",
+        "payload": {
+          "baseRevision": 41,
+          "revision": 42,
+          "changes": [
+            {
+              "from": 3,
+              "to": 3,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 2
+      }
+    },
+    {
+      "id": "reject-zero-step-revision-transition",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-zero",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 0,
+          "changes": [
+            {
+              "from": 0,
+              "to": 0,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 3
+      }
+    },
+    {
+      "id": "reject-skipped-revision-transition",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-skip",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 2,
+          "changes": [
+            {
+              "from": 0,
+              "to": 0,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 4
+      }
+    },
+    {
+      "id": "reject-backwards-revision-transition",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-backwards",
+        "payload": {
+          "baseRevision": 2,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 0,
+              "to": 0,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 5
+      }
+    }
+  ],
+  "revisionScenarios": [
+    {
+      "id": "first-transition-inspect-then-commit",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "readyToCommit",
+          "expectedReasonCode": "ready_to_commit",
+          "expectedCurrentRevision": 0
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        }
+      ]
+    },
+    {
+      "id": "known-duplicate-is-rejected",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "inspect",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "duplicate",
+          "expectedReasonCode": "duplicate_batch",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "duplicate",
+          "expectedReasonCode": "duplicate_batch",
+          "expectedCurrentRevision": 1
+        }
+      ]
+    },
+    {
+      "id": "late-unseen-batch-is-stale",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "inspect",
+          "batchId": "late-batch",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "stale",
+          "expectedReasonCode": "stale_revision",
+          "expectedCurrentRevision": 1
+        }
+      ]
+    },
+    {
+      "id": "future-base-is-a-gap",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "future-batch",
+          "baseRevision": 1,
+          "revision": 2,
+          "expectedDisposition": "gap",
+          "expectedReasonCode": "revision_gap",
+          "expectedCurrentRevision": 0
+        }
+      ]
+    },
+    {
+      "id": "multi-step-transition-is-invalid",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "skipped-batch",
+          "baseRevision": 0,
+          "revision": 2,
+          "expectedDisposition": "invalid",
+          "expectedReasonCode": "invalid_revision_transition",
+          "expectedCurrentRevision": 0
+        }
+      ]
+    },
+    {
+      "id": "non-advancing-transition-is-invalid",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "zero-batch",
+          "baseRevision": 0,
+          "revision": 0,
+          "expectedDisposition": "invalid",
+          "expectedReasonCode": "invalid_revision_transition",
+          "expectedCurrentRevision": 0
+        }
+      ]
+    },
+    {
+      "id": "batch-id-cannot-be-reused-for-another-transition",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "reused-batch",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "inspect",
+          "batchId": "reused-batch",
+          "baseRevision": 1,
+          "revision": 2,
+          "expectedDisposition": "batchIdReused",
+          "expectedReasonCode": "batch_id_reused",
+          "expectedCurrentRevision": 1
+        }
+      ]
+    },
+    {
+      "id": "contiguous-transitions-advance-one-at-a-time",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-2",
+          "baseRevision": 1,
+          "revision": 2,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 2
+        }
+      ]
+    },
+    {
+      "id": "renderer-restore-continues-same-session",
+      "initialRevision": 17,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "batch-18",
+          "baseRevision": 17,
+          "revision": 18,
+          "expectedDisposition": "readyToCommit",
+          "expectedReasonCode": "ready_to_commit",
+          "expectedCurrentRevision": 17
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-18",
+          "baseRevision": 17,
+          "revision": 18,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 18
+        }
+      ]
+    },
+    {
+      "id": "new-session-revision-is-independent-of-persisted-content-version",
+      "initialRevision": 0,
+      "persistedContentVersion": 27,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "new-session-batch",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "readyToCommit",
+          "expectedReasonCode": "ready_to_commit",
+          "expectedCurrentRevision": 0
+        }
+      ]
+    },
+    {
+      "id": "evicted-batch-id-still-cannot-replay-old-revision",
+      "initialRevision": 0,
+      "batchHistoryLimit": 1,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-2",
+          "baseRevision": 1,
+          "revision": 2,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 2
+        },
+        {
+          "action": "inspect",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "stale",
+          "expectedReasonCode": "stale_revision",
+          "expectedCurrentRevision": 2
+        }
+      ]
     }
   ]
 }

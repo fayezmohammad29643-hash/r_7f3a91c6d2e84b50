@@ -147,7 +147,7 @@
       ]
     },
     {
-      "description": "editorToHost message: changeBatch",
+      "description": "editorToHost changeBatch: one atomic document revision transition; revision = baseRevision + 1.",
       "allOf": [
         {
           "$ref": "#/$defs/envelope"
@@ -182,7 +182,7 @@
                 },
                 "revision": {
                   "type": "integer",
-                  "minimum": 0,
+                  "minimum": 1,
                   "maximum": 9007199254740991
                 },
                 "changes": {
@@ -222,7 +222,8 @@
                 "revision",
                 "changes"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "description": "Exactly one atomic document transition: revision must equal baseRevision + 1. Runtime validators enforce this cross-field arithmetic invariant. All changes in the batch are relative to the same baseRevision. Transport sequence is independent."
             },
             "sequence": {
               "$ref": "#/$defs/safeInteger"

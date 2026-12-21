@@ -4,6 +4,7 @@ const MAX_BRIDGE_MESSAGE_BYTES = MAX_DOCUMENT_BYTES * 6 + 64 * 1024;
 const MAX_CHANGES_PER_BATCH = 256;
 const MAX_IDENTIFIER_LENGTH = 256;
 const MAX_CORRELATION_ID_LENGTH = 64;
+const MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
 
 const EDITOR_TO_HOST = new Set([
   'ready',
@@ -251,6 +252,10 @@ function validatePayload(messageType, payload) {
       expectExact(payload, ['baseRevision', 'revision', 'changes']);
       requireInteger(payload.baseRevision, 'invalid_base_revision');
       requireInteger(payload.revision, 'invalid_revision');
+      if (payload.baseRevision >= MAX_SAFE_INTEGER ||
+          payload.revision !== payload.baseRevision + 1) {
+        fail('invalid_revision_transition');
+      }
       if (!Array.isArray(payload.changes) ||
           payload.changes.length < 1 ||
           payload.changes.length > MAX_CHANGES_PER_BATCH) {

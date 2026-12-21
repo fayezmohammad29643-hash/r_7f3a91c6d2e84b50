@@ -86,7 +86,9 @@ jobs:
             lib/features/notes/dev/codemirror6_webview_spike.dart \
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
             test/features/notes/editor/codemirror6_protocol_v2_test.dart \
+            test/features/notes/editor/codemirror6_revision_v2_test.dart \
             lib/features/notes/editor/bridge/note_editor_protocol.dart \
+            lib/features/notes/editor/bridge/note_editor_revision.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_presentation.dart \
@@ -112,7 +114,9 @@ jobs:
             lib/features/notes/dev/codemirror6_webview_spike.dart \
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
             test/features/notes/editor/codemirror6_protocol_v2_test.dart \
+            test/features/notes/editor/codemirror6_revision_v2_test.dart \
             lib/features/notes/editor/bridge/note_editor_protocol.dart \
+            lib/features/notes/editor/bridge/note_editor_revision.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             lib/features/notes/editor/host/note_editor_host.dart \
             lib/features/notes/editor/host/note_editor_presentation.dart \
@@ -134,7 +138,9 @@ jobs:
         run: |
           flutter analyze --no-pub \
             lib/features/notes/editor/bridge/note_editor_protocol.dart \
+            lib/features/notes/editor/bridge/note_editor_revision.dart \
             test/features/notes/editor/codemirror6_protocol_v2_test.dart \
+            test/features/notes/editor/codemirror6_revision_v2_test.dart \
             lib/features/notes/dev/codemirror6_bridge_protocol.dart \
             lib/features/notes/dev/codemirror6_lifecycle_diagnostics.dart \
             lib/features/notes/dev/codemirror6_webview_spike.dart \
@@ -157,10 +163,12 @@ jobs:
             lib/features/notes/screens/note_markdown_editor_screen.dart \
             test/features/notes/note_markdown_editor_screen_test.dart
 
-      - name: Run CodeMirror bridge, lifecycle and host tests
+      - name: Run CodeMirror bridge, revision, lifecycle and host tests
         run: |
           flutter test --no-pub \
             test/features/notes/editor/codemirror6_bridge_protocol_test.dart \
+            test/features/notes/editor/codemirror6_protocol_v2_test.dart \
+            test/features/notes/editor/codemirror6_revision_v2_test.dart \
             test/features/notes/editor/codemirror6_lifecycle_diagnostics_test.dart \
             test/features/notes/editor/note_editor_host_test.dart \
             test/features/notes/editor/webview_note_editor_host_test.dart \
