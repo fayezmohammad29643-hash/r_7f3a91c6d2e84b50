@@ -19,33 +19,36 @@ void main() {
     setUp(() => host = FakeNoteEditorHost());
     tearDown(() => host.dispose());
 
-    test('does not report document ready before a document is opened', () async {
-      final events = <NoteEditorHostEvent>[];
-      final subscription = host.events.listen(events.add);
+    test(
+      'does not report document ready before a document is opened',
+      () async {
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
 
-      await host.initialize();
+        await host.initialize();
 
-      expect(host.isReady, isFalse);
-      expect(
-        events.where((event) => event.type == NoteEditorHostEventType.ready),
-        isEmpty,
-      );
+        expect(host.isReady, isFalse);
+        expect(
+          events.where((event) => event.type == NoteEditorHostEventType.ready),
+          isEmpty,
+        );
 
-      await host.openDocument(
-        documentId: 'note-1',
-        sessionId: 'session-1',
-        markdown: '# مرحباً\n\nHello 🙂',
-      );
+        await host.openDocument(
+          documentId: 'note-1',
+          sessionId: 'session-1',
+          markdown: '# مرحباً\n\nHello 🙂',
+        );
 
-      expect(host.isReady, isTrue);
-      final readyEvents = events
-          .where((event) => event.type == NoteEditorHostEventType.ready)
-          .toList();
-      expect(readyEvents, hasLength(1));
-      expect(readyEvents.single.documentId, 'note-1');
-      expect(readyEvents.single.sessionId, 'session-1');
-      await subscription.cancel();
-    });
+        expect(host.isReady, isTrue);
+        final readyEvents = events
+            .where((event) => event.type == NoteEditorHostEventType.ready)
+            .toList();
+        expect(readyEvents, hasLength(1));
+        expect(readyEvents.single.documentId, 'note-1');
+        expect(readyEvents.single.sessionId, 'session-1');
+        await subscription.cancel();
+      },
+    );
 
     test('opens a document and returns an exact snapshot', () async {
       await host.initialize();
@@ -102,38 +105,41 @@ void main() {
       );
     });
 
-    test('rejects empty or oversized document and session identifiers',
-        () async {
-      await host.initialize();
+    test(
+      'rejects empty or oversized document and session identifiers',
+      () async {
+        await host.initialize();
 
-      expect(
-        host.openDocument(
-          documentId: '',
-          sessionId: 'session-1',
-          markdown: '',
-        ),
-        throwsA(isA<ArgumentError>()),
-      );
-      expect(
-        host.openDocument(
-          documentId: 'note-1',
-          sessionId: 's' * 257,
-          markdown: '',
-        ),
-        throwsA(isA<ArgumentError>()),
-      );
-      expect(
-        host.openDocument(
-          documentId: 'note-1',
-          sessionId: 'session-1',
-          markdown: 'x' * (2 * 1024 * 1024 + 1),
-        ),
-        throwsA(isA<ArgumentError>()),
-      );
-    });
+        expect(
+          host.openDocument(
+            documentId: '',
+            sessionId: 'session-1',
+            markdown: '',
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(
+          host.openDocument(
+            documentId: 'note-1',
+            sessionId: 's' * 257,
+            markdown: '',
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(
+          host.openDocument(
+            documentId: 'note-1',
+            sessionId: 'session-1',
+            markdown: 'x' * (2 * 1024 * 1024 + 1),
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+      },
+    );
 
-    testWidgets('renders through host abstraction without a PlatformView',
-        (tester) async {
+    testWidgets('renders through host abstraction without a PlatformView', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(body: NoteEditorHostView(host: host)),
@@ -145,35 +151,37 @@ void main() {
       expect(find.byType(NoteEditorHostView), findsOneWidget);
     });
 
-    testWidgets('recovers when the host is replaced after initialization failure',
-        (tester) async {
-      final failingHost = _FailingNoteEditorHost();
-      final replacementHost = FakeNoteEditorHost();
+    testWidgets(
+      'recovers when the host is replaced after initialization failure',
+      (tester) async {
+        final failingHost = _FailingNoteEditorHost();
+        final replacementHost = FakeNoteEditorHost();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: NoteEditorHostView(host: failingHost)),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: NoteEditorHostView(host: failingHost)),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
 
-      expect(find.text('تعذر تشغيل محرر الملاحظات.'), findsOneWidget);
+        expect(find.text('تعذر تشغيل محرر الملاحظات.'), findsOneWidget);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: NoteEditorHostView(host: replacementHost)),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: NoteEditorHostView(host: replacementHost)),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
 
-      expect(find.text('تعذر تشغيل محرر الملاحظات.'), findsNothing);
-      expect(find.text('Fake editor idle'), findsOneWidget);
+        expect(find.text('تعذر تشغيل محرر الملاحظات.'), findsNothing);
+        expect(find.text('Fake editor idle'), findsOneWidget);
 
-      await failingHost.dispose();
-      await replacementHost.dispose();
-    });
+        await failingHost.dispose();
+        await replacementHost.dispose();
+      },
+    );
   });
 
   group('NoteEditorHostSecurity', () {

@@ -102,7 +102,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         sessionId.length > 256) {
       throw ArgumentError('invalid_document_or_session_id');
     }
-    if (utf8.encode(markdown).length > NoteEditorHostSecurity.maxDocumentBytes) {
+    if (utf8.encode(markdown).length >
+        NoteEditorHostSecurity.maxDocumentBytes) {
       throw ArgumentError('document_too_large');
     }
     _documentGeneration++;
@@ -151,7 +152,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       final data = jsonDecode(raw);
       if (data is! Map<String, dynamic> ||
           data['protocolVersion'] != 1 ||
-          !NoteEditorHostSecurity.isAllowedMessageType(data['type'] as String?)) {
+          !NoteEditorHostSecurity.isAllowedMessageType(
+            data['type'] as String?,
+          )) {
         throw const FormatException('invalid_bridge_envelope');
       }
       final type = data['type'] as String;
@@ -222,7 +225,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               seq is! int ||
               doc is! String ||
               seq < _revision ||
-              utf8.encode(doc).length > NoteEditorHostSecurity.maxDocumentBytes) {
+              utf8.encode(doc).length >
+                  NoteEditorHostSecurity.maxDocumentBytes) {
             throw const FormatException('invalid_snapshot');
           }
           final completer = _pending.remove(id);
@@ -323,7 +327,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final items = _pending.values.toList();
     _pending.clear();
     for (final c in items) {
-      if (!c.isCompleted) c.completeError(StateError('editor_session_replaced'));
+      if (!c.isCompleted)
+        c.completeError(StateError('editor_session_replaced'));
     }
   }
 
