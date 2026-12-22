@@ -552,7 +552,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
   }
 
-
   void _handleOutboxOverflow(Map<String, dynamic> decoded) {
     if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
           'protocolVersion',
@@ -576,12 +575,18 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(
           decoded['acknowledgedRevision'],
         ) ||
-        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['queueAgeMs']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['queueAgeMs'],
+        ) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(
           decoded['inFlightAgeMs'],
         ) ||
-        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['queueDepth']) ||
-        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['queuedBytes']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['queueDepth'],
+        ) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['queuedBytes'],
+        ) ||
         !NoteEditorHostSecurity.isSafeOutboxOverflowReason(decoded['reason'])) {
       throw const FormatException('invalid_outbox_overflow_message');
     }
@@ -637,10 +642,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final pageGeneration = _pageGeneration;
     final documentGeneration = _documentGeneration;
     if (driver == null || !_currentPage(hostGeneration, pageGeneration)) {
-      _beginMirrorResync(
-        'change_ack_unavailable',
-        observedRevision: revision,
-      );
+      _beginMirrorResync('change_ack_unavailable', observedRevision: revision);
       return;
     }
 
@@ -653,18 +655,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             result != 'true' &&
             _currentPage(hostGeneration, pageGeneration) &&
             documentGeneration == _documentGeneration) {
-          _beginMirrorResync(
-            'change_ack_rejected',
-            observedRevision: revision,
-          );
+          _beginMirrorResync('change_ack_rejected', observedRevision: revision);
         }
       } catch (_) {
         if (_currentPage(hostGeneration, pageGeneration) &&
             documentGeneration == _documentGeneration) {
-          _beginMirrorResync(
-            'change_ack_failed',
-            observedRevision: revision,
-          );
+          _beginMirrorResync('change_ack_failed', observedRevision: revision);
         }
       }
     }());
@@ -1062,10 +1058,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     } catch (_) {
       if (_currentPage(hostGeneration, pageGeneration) &&
           documentGeneration == _documentGeneration) {
-        _beginMirrorResync(
-          'outbox_resume_failed',
-          observedRevision: revision,
-        );
+        _beginMirrorResync('outbox_resume_failed', observedRevision: revision);
       }
     }
   }

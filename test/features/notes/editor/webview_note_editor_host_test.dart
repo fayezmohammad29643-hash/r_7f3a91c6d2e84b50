@@ -1159,7 +1159,6 @@ void main() {
       },
     );
 
-
     test(
       'acknowledges each accepted ChangeBatch so the JS outbox can drain FIFO',
       () async {
@@ -1191,105 +1190,98 @@ void main() {
       },
     );
 
+    test('an acknowledgement rejection enters snapshot recovery without losing mirror state', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-outbox-ack-rejected',
+        sessionId: 'session-outbox-ack-rejected',
+        markdown: 'a',
+      );
+      final initialized = await drivers.single.initializeDocument();
 
-    test(
-      'an acknowledgement rejection enters snapshot recovery without losing mirror state',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'note-outbox-ack-rejected',
-          sessionId: 'session-outbox-ack-rejected',
-          markdown: 'a',
-        );
-        final initialized = await drivers.single.initializeDocument();
+      drivers.single.healthCheckResult = false;
+      drivers.single.send({
+        'type': 'change',
+        'editorId': initialized['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 1, 'to': 1, 'insert': 'b'},
+        ],
+      });
+      await Future<void>.delayed(Duration.zero);
 
-        drivers.single.healthCheckResult = false;
-        drivers.single.send({
-          'type': 'change',
-          'editorId': initialized['editorId'],
-          'sequence': 1,
-          'baseRevision': 0,
-          'changes': [
-            {'from': 1, 'to': 1, 'insert': 'b'},
-          ],
-        });
-        await Future<void>.delayed(Duration.zero);
+      expect(host.documentMirrorSnapshot!.document, 'ab');
+      expect(host.documentMirrorSnapshot!.revision, 1);
+      expect(host.isReady, isFalse);
 
-        expect(host.documentMirrorSnapshot!.document, 'ab');
-        expect(host.documentMirrorSnapshot!.revision, 1);
-        expect(host.isReady, isFalse);
+      drivers.single.healthCheckResult = true;
+      drivers.single.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: drivers.single.latestSnapshotRequestId,
+        revision: 1,
+        document: 'ab',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-        drivers.single.healthCheckResult = true;
-        drivers.single.sendSnapshot(
-          editorId: initialized['editorId'] as String,
-          requestId: drivers.single.latestSnapshotRequestId,
-          revision: 1,
-          document: 'ab',
-        );
-        await Future<void>.delayed(Duration.zero);
+      expect(host.documentMirrorSnapshot!.document, 'ab');
+      expect(host.documentMirrorSnapshot!.revision, 1);
+      expect(host.isReady, isTrue);
+    });
 
-        expect(host.documentMirrorSnapshot!.document, 'ab');
-        expect(host.documentMirrorSnapshot!.revision, 1);
-        expect(host.isReady, isTrue);
-      },
-    );
+    test('outbox pressure triggers bounded snapshot resync and resumes from its fence', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-outbox-pressure',
+        sessionId: 'session-outbox-pressure',
+        markdown: 'initial',
+      );
+      final initialized = await drivers.single.initializeDocument();
 
-    test(
-      'outbox pressure triggers bounded snapshot resync and resumes from its fence',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'note-outbox-pressure',
-          sessionId: 'session-outbox-pressure',
-          markdown: 'initial',
-        );
-        final initialized = await drivers.single.initializeDocument();
+      drivers.single.sendOutboxOverflow(
+        editorId: initialized['editorId'] as String,
+        sequence: 4,
+        acknowledgedRevision: 0,
+        queueDepth: 33,
+        queuedBytes: 270000,
+        reason: 'max_pending_batches',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-        drivers.single.sendOutboxOverflow(
-          editorId: initialized['editorId'] as String,
-          sequence: 4,
-          acknowledgedRevision: 0,
-          queueDepth: 33,
-          queuedBytes: 270000,
-          reason: 'max_pending_batches',
-        );
-        await Future<void>.delayed(Duration.zero);
+      expect(host.isReady, isFalse);
+      expect(host.documentMirrorSnapshot!.document, 'initial');
+      expect(host.documentMirrorSnapshot!.revision, 0);
+      final requestScript = drivers.single.scripts.lastWhere(
+        (value) => value.startsWith(
+          'window.ObservantCodeMirror.requestSnapshot(',
+        ),
+      );
+      expect(requestScript, contains('true);'));
 
-        expect(host.isReady, isFalse);
-        expect(host.documentMirrorSnapshot!.document, 'initial');
-        expect(host.documentMirrorSnapshot!.revision, 0);
-        final requestScript = drivers.single.scripts.lastWhere(
-          (value) => value.startsWith(
-            'window.ObservantCodeMirror.requestSnapshot(',
-          ),
-        );
-        expect(requestScript, contains('true);'));
+      final requestId = drivers.single.latestSnapshotRequestId;
+      drivers.single.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: requestId,
+        revision: 4,
+        document: 'full snapshot after pressure',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-        final requestId = drivers.single.latestSnapshotRequestId;
-        drivers.single.sendSnapshot(
-          editorId: initialized['editorId'] as String,
-          requestId: requestId,
-          revision: 4,
-          document: 'full snapshot after pressure',
-        );
-        await Future<void>.delayed(Duration.zero);
-
-        expect(host.isReady, isTrue);
-        expect(host.documentMirrorSnapshot!.revision, 4);
-        expect(
-          host.documentMirrorSnapshot!.document,
-          'full snapshot after pressure',
-        );
-        expect(
-          drivers.single.returningScripts,
-          contains(
-            'window.ObservantCodeMirror.resumeOutboxFromSnapshot('
-            '"$requestId", 4, "note-outbox-pressure", '
-            '"session-outbox-pressure");',
-          ),
-        );
-      },
-    );
+      expect(host.isReady, isTrue);
+      expect(host.documentMirrorSnapshot!.revision, 4);
+      expect(
+        host.documentMirrorSnapshot!.document,
+        'full snapshot after pressure',
+      );
+      expect(
+        drivers.single.returningScripts,
+        contains(
+          'window.ObservantCodeMirror.resumeOutboxFromSnapshot('
+          '"$requestId", 4, "note-outbox-pressure", '
+          '"session-outbox-pressure");',
+        ),
+      );
+    });
 
     test(
       'rejects malformed or forged outbox pressure metrics without resyncing',
@@ -1315,9 +1307,8 @@ void main() {
         expect(host.documentMirrorSnapshot!.revision, 0);
         expect(
           drivers.single.scripts.where(
-            (value) => value.startsWith(
-              'window.ObservantCodeMirror.requestSnapshot(',
-            ),
+            (value) =>
+                value.startsWith('window.ObservantCodeMirror.requestSnapshot('),
           ),
           isEmpty,
         );
