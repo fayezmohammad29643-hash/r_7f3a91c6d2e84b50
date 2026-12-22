@@ -1884,3 +1884,83 @@ SHA الكود الذي اجتاز التحقق: `358c1dd832fb239e8487efb78c8bca
 **الاختبارات المضافة:** معاملات متعددة النطاقات على أساس UTF-16 واحد؛ Revision واحدة لكل تحديث؛ محاسبة UTF-8 للنص العربي والتشكيل وEmoji؛ رفض حدود surrogate غير الصالحة؛ حد 2 MiB؛ استنفاد Revision؛ compare-and-swap قديم؛ استبدال Markdown حرفياً بمعاملة واحدة؛ وتحديث التحديد دون Revision نصية. وتغطي اختبارات Host قبول الدفعة الناتجة، رفض الأمر القديم، بدء Snapshot resync عند اختلاف Revision الصفحة، وتقاعد أمر معاملة معلّق عند فقد الصفحة.
 
 **حدود التحقق:** اختبارات CI تثبت منطق State/Host/Protocol وبناء الأصول، لكنها لا تثبت كتابة IME أو لوحة مفاتيح OEM أو سلوك Android WebView الميداني. تظل تلك بوابة جهاز منفصلة. كما تظل P05.4 وP05.5 خارج هذا التنفيذ.
+
+
+---
+
+## تنفيذ P05.4 — Feature Flag and Route Selection (22 ديسمبر 2026)
+
+**الحالة:** IMPLEMENTED / CI PASS على HEAD `7209c0c6a8e36a56ba3ba0a6d4737bb233b7bb61`. هذه الوحدة تغلق اختيار سطح التحرير ومسار الرجوع فقط؛ ولا تعني اكتمال P05 كاملة أو تفعيل CodeMirror كمحرر الإنتاج الافتراضي.
+
+### تدقيق المتطلبات مقابل الحالة السابقة
+
+قبل التعديل كان `NoteMarkdownEditorScreen` يقبل `editorHost` اختيارياً، لكن لم توجد سياسة Flag تربطه بمسارات فتح الملاحظة العادية:
+
+- `editorHost == null` كان يعني TextField، وكانت Routes مثل `NoteCategoryScreen` وواجهة `NotePageEditorScreen` لا تمرر Host.
+- نقطة الحقن الاختيارية وحدها لا توفر اختياراً مركزياً بين محرر الإنتاج وCodeMirror، ولا تمنع مستقبلاً من إنشاء المضيف بطريقة غير موحدة.
+- لم تكن هناك سياسة build gate تمنع تشغيل CodeMirror داخل Release أو على منصة لم تُغلق بوابة P01 الخاصة بها.
+- فشل بدء Host كان يظهر خطأ، لكن لم يوجد إجراء رجوع صريح إلى TextField ضمن الجلسة نفسها.
+- فشل WebView بعد الوصول إلى Ready يحتاج التمييز بين آخر نسخة قبلتها مرآة Flutter وبين Snapshot نهائية؛ الرجوع الصامت إلى المرآة قد يخفي معاملات لا تزال داخل WebView ولم يؤكدها Bridge.
+
+### اختيار السطح الواحد
+
+أضيفت `NoteEditorFeatureFlag` في:
+
+`lib/features/notes/editor/host/note_editor_feature_flag.dart`
+
+المفتاح الوحيد لمسار جسم الملاحظة هو `OBSERVANT_ENABLE_CODEMIRROR_EDITOR`، وقيمته الافتراضية `false`. لا يصبح CodeMirror نشطاً إلا عند طلب المفتاح صراحةً، وفي Debug/Profile على Android. `kReleaseMode` والمنصات غير المعتمدة، ومنها iOS إلى حين إغلاق P01 لها، تفشل مغلقة إلى TextField.
+
+تحسم `NoteMarkdownEditorScreen.initState` المضيف مرة واحدة في `_editorHost`:
+
+1. تستعمل الاختبارات `editorHost` أو `editorHostFactory` المحقون.
+2. إن لم يوجد مضيف محقون وكان Build Flag مسموحاً، تنشئ `WebViewNoteEditorHost`.
+3. خلاف ذلك تبقى قيمة المضيف `null` ويُعرض محرر Markdown الحالي المبني على TextField.
+
+يوجد assert يمنع تمرير `editorHost` و`editorHostFactory` معاً. وعندما يكون Host موجوداً، تعرض الشاشة سطحه ولا تركّب `note-markdown-content-field`؛ تبقى العناوين والملخص والـToolbar والحوارات في Flutter. لا توجد إعدادات مستخدم أو صلاحية حساب QA حقيقية في مخطط الهوية المحلي الحالي؛ لذلك يقتصر التفعيل على توزيع Debug/Profile build المعلّم على أجهزة Android الاختبارية، ولا يُدّعى أنه تفويض حسابي أو ACL.
+
+مفتاح `OBSERVANT_ENABLE_CODEMIRROR_P01` يخص شاشة Spike التشخيصية لـP01، ولا يختار محرر جسم الملاحظة في المسارات العادية.
+
+### الرجوع والتعامل مع فقد المضيف
+
+- **فشل التهيئة قبل `editorReady`:** تعرض الشاشة سبب الفشل مع Retry وخيار رجوع صريح. يبقى المصدر هو Markdown الذي حُمّل من Repository، ولا يُركب TextField بالتوازي مع Host.
+- **فشل أثناء جاهزية Host:** تنتظر الشاشة أوامر Host المعلقة وتطلب Snapshot نهائية. إن ظل Host جاهزاً ولم تنجح اللقطة، لا تتخلى الشاشة عنه بصمت.
+- **تعطل بعد Ready وتعذر Snapshot:** تطلب الشاشة تأكيداً يوضح أن TextField سيستأنف من آخر Markdown قبلته مرآة Flutter، وأن تعديلات لم يؤكدها Bridge قد لا تكون ضمنها.
+- **قبل التحويل:** ينفذ `_autosave.flush()` على المرآة المقبولة. إذا فشل التخزين، تبقى النسخة في نفس `TextEditingController` كحالة Dirty/غير محفوظة وتستمر حماية الإغلاق.
+- **منع التداخل ودورة الحياة:** تفصل الشاشة Host من Widget tree وتنتظر Post-frame callback لإزالة WebView/PlatformView قبل تفعيل TextField. بعدها يجري إلغاء اشتراك Host وإغلاق المستند وإتلاف المضيف بشكل غير حاجب. مستمع الأحداث يقارن هوية المضيف النشط، لذلك لا تعدل رسائل Host المتقاعد المرآة أو تطلق عمليات حفظ متأخرة.
+- أخطاء تنظيف Host تُسجل تشخيصياً، ولا تمنع إتاحة مسار TextField بعد فصل سطح WebView. لا تتغير SQLite أو `content_md` أو Repository.
+
+### الملفات التي تغيرت
+
+- `lib/features/notes/editor/host/note_editor_feature_flag.dart` — مفتاح opt-in وسياسة Android/Debug/Profile/Release.
+- `lib/features/notes/screens/note_markdown_editor_screen.dart` — الحسم الحصري للمضيف، عرض سطح Host، أخطاء التهيئة/التشغيل، الرجوع الآمن وتقاعد Host.
+- `test/features/notes/editor/note_editor_feature_flag_test.dart` — القيمة الافتراضية، تفعيل Android غير Release، رفض Release وiOS.
+- `test/features/notes/note_markdown_editor_screen_test.dart` — Host factory، عدم وجود TextField موازٍ، فشل التهيئة، الرجوع بعد فشل Runtime، Snapshot confirmation، والحفاظ على أحدث مرآة مقبولة.
+- `.github/workflows/build_apk.yml` — بناء Profile APK مستقل لـP05.4 ورفعه كـArtifact.
+- `docs/architecture/codemirror6-p05-4-feature-flag-ar.md` — المفتاح والحدود وإجراء الرجوع.
+
+### نتائج GitHub Actions على HEAD نفسه
+
+| Workflow | Run | النتيجة | الدليل |
+|---|---:|---|---|
+| CodeMirror 6 spike validation | `51124748666` | Success | **151 Node tests**، **198 targeted Dart tests**، asset integrity، RTL/LTR، format/analyze بلا Issues |
+| Observant Notes - consolidated validation | `51124748687` | Success | Flutter analyze بلا Issues، P02.3 fixtures/percentiles، **698 Flutter tests** |
+| Build Observant APK | `51124748622` | Success | Android ARM32 Release، TextField baseline APK، P03.3 Renderer QA APK، P05.4 Feature-Flag QA APK؛ كل خطوات البناء والرفع نجحت |
+
+Artifacts على التشغيل `51124748622`:
+
+| Artifact | ID | الحجم | الانتهاء |
+|---|---:|---:|---|
+| `Observant-CodeMirror-Feature-Flag-QA-32bit` | `17574663699` | 33,240,348 bytes | 2026-12-29 17:46:50 UTC |
+| `Observant-Release-32bit` | `17574718696` | 24,784,261 bytes | 2026-12-29 17:46:39 UTC |
+| `Observant-TextField-Baseline-Profile` | `17573739680` | 47,506,515 bytes | 2026-12-29 17:46:42 UTC |
+| `Observant-CodeMirror-Renderer-QA-32bit` | `17576536049` | 75,830,400 bytes | 2026-12-29 17:46:45 UTC |
+
+رابط APK الاختباري: [Observant-CodeMirror-Feature-Flag-QA-32bit](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51124748622/artifacts/17574663699). معرف التطبيق `com.example.observant.codemirror6featureqa`، ويمتاز بأنه تثبيت QA منفصل يمكنه التعايش مع التطبيق العادي.
+
+### حدود الإغلاق
+
+- P05.4 مغلقة برمجياً ومتحققة في CI على SHA أعلاه.
+- لا يُعلن قبول ميداني من نجاح CI: يلزم تثبيت APK على جهاز Android فعلي وتشغيله بالمفتاح، والتحقق من WebView والكتابة العربية وIME وسلوك الرجوع عند فشل Renderer فعلياً.
+- لا تتضمن هذه الوحدة P05.5 أو P06، ولا تحول CodeMirror إلى محرر افتراضي للمستخدمين.
+- بقي TextField محرر الإنتاج الافتراضي ومسار الرجوع. لم يُحذف Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView أو أي عنصر Legacy.
+- لم يتغير SQLite أو `note_pages.content_md` أو `content_version` أو `note_revisions` أو Repository.
