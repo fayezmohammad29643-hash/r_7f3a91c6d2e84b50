@@ -1768,13 +1768,13 @@ Runs: `50670286016` (CodeMirror), `50670285974` (Notes), `50670286001` (APK).
 
 ## P03.3 — Android Renderer callback والاختبار الميداني (21 ديسمبر 2026)
 
-**حالة التنفيذ البرمجي: أضيف الربط الأصلي وخطة APK QA إلى PR #13؛ التحقق الفعلي على الجهاز بانتظار نتيجة المالك.**
+**حالة التنفيذ والاختبار الميداني: الربط الأصلي وAPK QA مضافان؛ أكد المالك نتيجة RECOVERY PASS على جهاز فعلي في 21 ديسمبر 2026. هذا تأكيد مالك وليس تسجيلًا مستقلاً أو إثبات تغطية متعددة الأجهزة.**
 
 - أضيف Android PlatformView مملوك للمشروع لمحرر CodeMirror، لأنه لا يوجد callback مباشر مكافئ في API Dart للنسخة المقفلة من webview_flutter_android.
 - Native WebViewClient يتعامل مع `onRenderProcessGone` (API 26+) ويزيل الـWebView المتضررة من hierarchy ثم يدمرها ويرجع `true`. المضيف ينشئ PlatformView/WebView جديدتين، ويستعيد آخر Markdown/Revision مقبولين في Dart مع Editor ID جديد.
 - حدث `surfaceChanged` يفصل تغييرات إنشاء PlatformView عن document/session IDs، حتى يمكن تركيب AndroidView الأول قبل انتهاء تحميل الصفحة المحلية.
 - أضيفت اختبارات Host على callback renderer-gone، ورسالة قديمة من الصفحة السابقة، ومقارنة نص QA قبل وبعد الاستعادة. أضيف workflow artifact مستقل باسم `Observant-CodeMirror-Renderer-QA-32bit` ومعرّف تطبيق منفصل.
-- APK QA debuggable ولا يغيّر تثبيت التطبيق الاعتيادي؛ شاشة الاختبار معزولة عن NotesRepository وSQLite. يجب أن يجتاز اختبار الجهاز RECOVERY PASS مرتين، مع إعادة background/resume، ثم حفظ Snapshot النهائي قبل إعلان P03.3 مغلقة.
+- APK QA debuggable ولا يغيّر تثبيت التطبيق الاعتيادي؛ شاشة الاختبار معزولة عن NotesRepository وSQLite. سجل PR #13 تأكيد المالك أن اختبار Renderer recovery على الجهاز الفعلي وصل إلى RECOVERY PASS. لا يثبت هذا وحده تغطية جميع أجهزة Android/OEM أو وجود تسجيل مستقل.
 - TextField يظل مسار الإنتاج الافتراضي. لا يتغير هذا القرار في هذه الحزمة.
 
 
@@ -1964,3 +1964,90 @@ Artifacts على التشغيل `51124748622`:
 - لا تتضمن هذه الوحدة P05.5 أو P06، ولا تحول CodeMirror إلى محرر افتراضي للمستخدمين.
 - بقي TextField محرر الإنتاج الافتراضي ومسار الرجوع. لم يُحذف Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView أو أي عنصر Legacy.
 - لم يتغير SQLite أو `note_pages.content_md` أو `content_version` أو `note_revisions` أو Repository.
+
+
+---
+
+## إغلاق P05.5 — Flutter Screen Integration (22 ديسمبر 2026)
+
+**الحالة: IMPLEMENTED / CI PASS على HEAD 2d622ccc05aea18e04185b9e8479244242d3fa05.** أغلقت هذه الوحدة دمج سطح المحرر الاختياري في شاشة Flutter، مع بقاء CodeMirror خلف Feature Flag وعدم تغييره محررًا افتراضيًا للإنتاج.
+
+### ما أُغلق
+
+- عند تفعيل Host، تعرض الشاشة سطح NoteEditorHost لجسم الملاحظة ولا تنشئ TextField موازيًا لجسم Markdown. عند غياب Host أو تعطيل Flag يبقى مسار TextField الحالي متاحًا كـfallback.
+- تظل metadata والعنوان والملخص والوسوم وأدوات الشاشة والحوار والتنقل مسؤولية Flutter؛ لا تنتقل ملكية هذه العناصر إلى JavaScript.
+- أحداث documentChanged المقبولة من Host تحدث مرآة Flutter وتدخل مسار الحفظ. وتُوجّه أوامر Undo/Redo وتعديلات Toolbar وإدراج الروابط والكتل النصية إلى نفس مستند CodeMirror، ولا ترسل الشاشة استبدالات قبل host.isReady.
+- تمر استبدالات Flutter عبر طابور Host متسلسل، مع تحقق هوية المستند والجلسة وRevision المتوقعة. لا تعتمد استعادة المراجعة حتى يقر Host بتطبيق النص؛ وعند فشل Repository تُعاد حالة CodeMirror إلى النص السابق، مع حماية تعديل CodeMirror أحدث من استعادة قديمة متزامنة.
+- ينتظر حفظ المرفق موافقة استبدال Markdown داخل CodeMirror قبل تثبيت المرفق/تنظيفه؛ فلا تحفظ الشاشة مرآة Dart قديمة على أنها النص النهائي.
+- يغطي Fake Host سيناريوهات الجاهزية والتغييرات والاستبدال واللقطات ودورة الحياة، بما يسمح باختبار الشاشة دون Platform View حقيقية.
+
+### أدلة اختبارات الشاشة
+
+في test/features/notes/note_markdown_editor_screen_test.dart، على HEAD أعلاه، توجد تغطية صريحة تشمل:
+
+- تكامل Host عبر مسار التوافق وإعادة فتح Markdown حرفيًا.
+- توجيه Undo/Redo إلى أوامر CodeMirror، ثم إعادة فتح النص المحفوظ كما هو.
+- استعادة المراجعة الحية مع Repository، والتراجع إلى النص الحي السابق إذا فشل حفظ الاستعادة.
+- الحفاظ على تعديل CodeMirror أحدث عند حدوث سباق مع استعادة Revision أقدم.
+- انتظار تأكيد استبدال CodeMirror قبل حفظ مرفق Host.
+- إبقاء العنوان والملخص في Flutter وعدم تركيب TextField متنافس لمتن الملاحظة في Host mode.
+
+### GitHub Actions على SHA نفسه
+
+| Workflow | التشغيل | النتيجة المسجلة |
+|---|---:|---|
+| Observant Notes — consolidated validation | [51156322757](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322757) | Success؛ Format وAnalyze ومجموعة Flutter الكاملة، وسُجل 703 اختبار Flutter ناجحًا في سجل التشغيل |
+| CodeMirror 6 spike validation | [51156322876](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322876) | Success؛ بناء الحزمة المحلية والتحقق من سلامة الأصول وRTL/LTR والبروتوكول وDart format/analyze واختبارات Bridge/Revision/Lifecycle/Host |
+| Build Observant APK | [51156322786](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322786) | Success؛ ARM32 Release وP02.3 baseline وP03.3 Renderer QA وP05.4 Feature-Flag QA مع رفع الـArtifacts |
+
+### Artifacts على HEAD نفسه
+
+كل العناصر أدناه ظلت expired: false عند التحقق من Actions Artifacts:
+
+| Artifact | ID | الرابط |
+|---|---:|---|
+| Observant Release 32-bit | 17589002366 | [فتح Artifact](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322786/artifacts/17589002366) |
+| TextField Baseline Profile | 17590190654 | [فتح Artifact](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322786/artifacts/17590190654) |
+| CodeMirror Renderer QA 32-bit | 17589187123 | [فتح Artifact](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322786/artifacts/17589187123) |
+| CodeMirror Feature-Flag QA 32-bit | 17589851153 | [فتح Artifact](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322786/artifacts/17589851153) |
+
+خطوة إرسال APK إلى Telegram كانت skipped بسبب شرط workflow الذي يقصر الإرسال على الفرع updates؛ لم تكن خطوة فاشلة. أما جميع خطوات البناء والرفع المطلوبة في هذا الفرع فقد انتهت بنجاح.
+
+### حدود الإغلاق
+
+- P05.5 مغلقة برمجيًا ومتحققة آليًا على SHA أعلاه؛ لا يساوي ذلك قبول IME/Gboard أو مصفوفة أجهزة P06/P15.
+- يظل OBSERVANT_ENABLE_CODEMIRROR_EDITOR opt-in، وقيمته الافتراضية false؛ TextField يظل محرر الإنتاج الافتراضي ومسار الرجوع.
+- لا تغيير في NotesRepository أو SQLite أو note_pages.content_md أو content_version أو note_revisions.
+- لم يُحذف Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView؛ إزالة المكونات القديمة مؤجلة إلى بوابة الإزالة المخصصة بعد تدقيق المستهلكين.
+- PR #13 ما زال Open / Draft وغير مدموج.
+
+---
+
+## إغلاق الاختبار الميداني لحزمة P03 — 22 ديسمبر 2026
+
+**الحالة: OWNER-CONFIRMED CLOSED.** أكد مالك المشروع إغلاق الاختبار الميداني المتبقي للحزمة P03. يسجل هذا القسم قرار الإغلاق بتاريخ 22 ديسمبر 2026، ويكمل سجل P03.3 الذي سبق أن وثّق نتيجة RECOVERY PASS على جهاز فعلي.
+
+### نطاق الإغلاق
+
+| الوحدة | حالة التنفيذ/CI | حالة الاختبار الميداني |
+|---|---|---|
+| P03.1 — Host contract | مكتمل؛ تغطية Host/Screen آلية ناجحة | لا يوجد اختبار ميداني مستقل مطلوب لهذه الوحدة |
+| P03.2 — Local asset bootstrap | مكتمل؛ Build/Manifest/SHA-256 verification ناجحة | تحقق التحميل المحلي ضمن اختبار المضيف على الجهاز بحسب تأكيد المالك |
+| P03.3 — Android renderer lifecycle | مكتمل؛ Native callback وQA APK واختبارات الاسترداد الآلية | RECOVERY PASS بتأكيد المالك؛ سبق تسجيله في وصف PR #13 |
+| P03.4 — Security boundary | التنفيذ واختبارات CI مكتملة | إغلاق اختبار Security smoke الميداني بتأكيد المالك |
+| P03.5 — Theme and layout | DTO وتحديث Theme/RTL/LTR وقياس viewport واختبارات CI مكتملة | إغلاق اختبار Theme/Keyboard/IME/Safe Area/Layout الميداني بتأكيد المالك |
+
+### أدلة CI المرتبطة بالإغلاق
+
+جميع التشغيلات الثلاثة التالية تخص SHA 2d622ccc05aea18e04185b9e8479244242d3fa05 نفسه، واكتملت بحالة Success:
+
+- [Notes consolidated validation — Run 51156322757](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322757).
+- [CodeMirror validation — Run 51156322876](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322876).
+- [Android APK and QA builds — Run 51156322786](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322786)، ويتضمن Artifact مستقلًا لاختبار Renderer: [Observant-CodeMirror-Renderer-QA-32bit](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51156322786/artifacts/17589187123).
+
+### ضبط معنى الدليل
+
+- نتيجة P03.3 RECOVERY PASS مسجلة كتأكيد مالك لا كتحقق فيديو/قياس مستقل.
+- إغلاق الاختبارين الميدانيين المتبقيين لـP03.4 وP03.5 يعتمد على تأكيد المالك بتاريخ 22 ديسمبر 2026. لم تُرفق في المستودع سجلات يدوية لكل حالة أو تسجيل شاشة أو جدول نتائج مفصل لكل جهاز/لوحة مفاتيح؛ لذلك لا تصنف هذه البنود هنا على أنها independently audited PASS.
+- لا نستنتج تغطية كل الشركات المصنعة أو إصدارات Android من إغلاق هذه الجولة. التغطية الموثقة لا تتوسع عن الأجهزة التي اختبرها المالك فعليًا.
+- إغلاق P03 لا يغلق اختبارات P06 الخاصة بتجربة الكتابة اليومية والنسخ/اللصق/التحديد، ولا بوابة القبول الشامل P15، ولا يفعّل CodeMirror افتراضيًا.
