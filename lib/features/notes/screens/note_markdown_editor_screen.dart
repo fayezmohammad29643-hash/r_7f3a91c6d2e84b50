@@ -250,7 +250,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             : null);
     final editorHost = _editorHost;
     if (editorHost != null) {
-      _hostSubscription = editorHost.events.listen(_handleHostEvent);
+      _hostSubscription = editorHost.events.listen((event) {
+        // Once the screen switches implementations, late messages from the
+        // retired Host must never mutate the TextField mirror or trigger saves.
+        if (identical(_editorHost, editorHost)) _handleHostEvent(event);
+      });
     }
     _title.addListener(_metadataChanged);
     _summary.addListener(_metadataChanged);
@@ -801,21 +805,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         if (mounted) setState(() => _saveError = error.toString());
       }
 
-      // Stop receiving Host events before closing the session. In particular,
-      // do not let the final terminated event race the screen's editor switch.
-      final subscription = _hostSubscription;
-      _hostSubscription = null;
-      try {
-        await subscription?.cancel();
-      } catch (_) {
-        // Host disposal must still run if stream cancellation reports an error.
-      }
-      try {
-        await host.closeDocument();
-      } catch (_) {
-        // dispose() remains the final attempt to retire the WebView runtime.
-      }
-
       if (!mounted) return;
       final usedAcceptedMirrorOnly = _hostEverReady && !snapshotConfirmed;
 
@@ -831,8 +820,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         _loadError = null;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        // The Host is now detached. Native teardown may complete asynchronously;
-        // it must not block switching to the single TextField fallback.
+        // The Host is now detached. Cancel its stream, close the document and
+        // dispose the native view asynchronously; none of those platform
+        // acknowledgements may block the single TextField fallback.
         unawaited(_retireDetachedEditorHost(host));
         if (!mounted) return;
 
@@ -878,6 +868,34 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _retireDetachedEditorHost(NoteEditorHost host) async {
+    final subscription = _hostSubscription;
+    _hostSubscription = null;
+    try {
+      await subscription?.cancel();
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.fallback',
+        event: 'detached_editor_host_subscription_cancel_failed',
+        level: 'warning',
+        message: 'A detached CodeMirror host stream could not be cancelled cleanly.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    try {
+      await host.closeDocument();
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.fallback',
+        event: 'detached_editor_host_close_failed',
+        level: 'warning',
+        message: 'A detached CodeMirror document session could not be closed cleanly.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
     try {
       await host.dispose();
     } catch (error, stackTrace) {
