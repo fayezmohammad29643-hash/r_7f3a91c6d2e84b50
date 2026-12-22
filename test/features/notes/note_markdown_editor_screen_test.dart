@@ -271,9 +271,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final field = tester.widget<TextField>(
-          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        final bodyFieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
         );
+        expect(
+          bodyFieldFinder,
+          findsOneWidget,
+          reason: 'Startup fallback did not activate TextField. Visible text: '
+              '${tester.widgetList<Text>(find.byType(Text)).map((widget) => widget.data ?? widget.textSpan?.toPlainText() ?? '').toList()}',
+        );
+        final field = tester.widget<TextField>(bodyFieldFinder);
         expect(field.controller!.text, 'Persisted startup source');
         expect(find.text('Fake editor ready'), findsNothing);
       },
@@ -331,9 +338,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final field = tester.widget<TextField>(
-          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        final bodyFieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
         );
+        expect(
+          bodyFieldFinder,
+          findsOneWidget,
+          reason: 'Runtime fallback did not activate TextField. Visible text: '
+              '${tester.widgetList<Text>(find.byType(Text)).map((widget) => widget.data ?? widget.textSpan?.toPlainText() ?? '').toList()}',
+        );
+        final field = tester.widget<TextField>(bodyFieldFinder);
         expect(field.controller!.text, latestMarkdown);
         expect(repository.page!.contentMd, latestMarkdown);
         expect(find.text('Fake editor ready'), findsNothing);
