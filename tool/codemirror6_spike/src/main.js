@@ -1,11 +1,15 @@
-import { basicSetup } from 'codemirror';
-import { markdown } from '@codemirror/lang-markdown';
+import { redo, undo } from '@codemirror/commands';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { automaticLineDirection } from './bidi.js';
 import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
+import {
+  createCoreEditorExtensions,
+  createReadOnlyExtensions,
+  readOnlyCompartment,
+} from './core_editor.js';
 import {
   attachSingleEditorView,
   createEditorStateFromDocument,
@@ -28,6 +32,7 @@ let suppressOutboundChanges = false;
 let view = null;
 let editorFontSize = 16;
 let activePresentation = DEFAULT_PRESENTATION;
+let editorReadOnly = false;
 const presentationCompartment = new Compartment();
 let editorResizeObserver = null;
 let resizeFrame = null;
@@ -216,16 +221,12 @@ function createEditorState(documentText) {
     EditorState,
     document: documentText,
     extensions: [
-      basicSetup,
-      markdown(),
-      EditorView.lineWrapping,
-      presentationCompartment.of(
-        createPresentationExtensions(activePresentation),
-      ),
-      // Add native dir=auto to rendered lines, then let CodeMirror use each
-      // line's computed direction for bidi-aware cursor and selection logic.
-      automaticLineDirection,
-      EditorView.perLineTextDirection.of(true),
+      ...createCoreEditorExtensions({
+        presentationCompartment,
+        presentation: activePresentation,
+        automaticLineDirection,
+        readOnly: editorReadOnly,
+      }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !suppressOutboundChanges) {
           const changes = [];
@@ -274,6 +275,31 @@ function setFontSize(nextSize) {
   applyPresentation({ ...activePresentation, fontSize: bounded });
 }
 
+function setReadOnly(readOnly) {
+  if (typeof readOnly !== 'boolean' || !view || !editorId) return false;
+  if (editorReadOnly === readOnly) return true;
+
+  try {
+    view.dispatch({
+      effects: readOnlyCompartment.reconfigure(
+        createReadOnlyExtensions(readOnly),
+      ),
+    });
+    editorReadOnly = readOnly;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function undoEditorChange() {
+  return Boolean(view && !editorReadOnly && undo(view));
+}
+
+function redoEditorChange() {
+  return Boolean(view && !editorReadOnly && redo(view));
+}
+
 const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   return {
   initialize(payload) {
@@ -282,11 +308,14 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         !isValidIdentity(payload.documentId) ||
         !isValidIdentity(payload.sessionId) ||
         typeof payload.document !== 'string' ||
+        (payload.readOnly !== undefined && typeof payload.readOnly !== 'boolean') ||
         !Number.isSafeInteger(payload.revision) ||
         payload.revision < 0) {
       post({ type: 'error', code: 'invalid_initialize_payload' });
       return;
     }
+
+    const requestedReadOnly = payload.readOnly ?? false;
 
     // Repeated initialization for the same identity must never replace a
     // document that may already contain accepted or in-flight user edits.
@@ -296,6 +325,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         sessionId === payload.sessionId &&
         view !== null &&
         revision === payload.revision &&
+        editorReadOnly === requestedReadOnly &&
         view.state.doc.toString() === payload.document;
       if (!sameSession) {
         post({ type: 'error', code: 'protocol_mismatch' });
@@ -325,6 +355,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     // A session starts with a fresh immutable EditorState built directly from
     // the accepted Markdown source. The EditorView itself is created lazily
     // once per page and reused for later document sessions via setState().
+    editorReadOnly = requestedReadOnly;
     editorId = payload.editorId;
     documentId = payload.documentId;
     sessionId = payload.sessionId;
@@ -496,6 +527,9 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     postSelection();
   },
 
+  undo: undoEditorChange,
+  redo: redoEditorChange,
+  setReadOnly,
   setFontSize,
 
   setPresentation(presentation) {
@@ -511,16 +545,24 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     sessionId = null;
     revision = 0;
     changeOutbox.reset(0);
+    const previousSuppress = suppressOutboundChanges;
     suppressOutboundChanges = true;
-    view.dispatch({
-      changes: {
-        from: 0,
-        to: view.state.doc.length,
-        insert: '',
-      },
-      selection: { anchor: 0, head: 0 },
-    });
-    suppressOutboundChanges = false;
+    try {
+      editorReadOnly = false;
+      view.dispatch({
+        changes: {
+          from: 0,
+          to: view.state.doc.length,
+          insert: '',
+        },
+        selection: { anchor: 0, head: 0 },
+        effects: readOnlyCompartment.reconfigure(
+          createReadOnlyExtensions(false),
+        ),
+      });
+    } finally {
+      suppressOutboundChanges = previousSuppress;
+    }
   },
 
   healthCheck() {
@@ -532,6 +574,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     documentId = null;
     sessionId = null;
     revision = 0;
+    editorReadOnly = false;
     changeOutbox.reset(0);
     stopEditorSizeObservation();
     if (heartbeatTimer !== null) {

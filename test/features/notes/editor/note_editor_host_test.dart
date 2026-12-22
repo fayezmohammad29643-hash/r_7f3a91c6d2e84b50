@@ -119,6 +119,39 @@ void main() {
       },
     );
 
+    test('read-only mode blocks user edits but allows explicit host replacement', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'readonly-note',
+        sessionId: 'readonly-session',
+        markdown: 'source',
+      );
+
+      await host.setReadOnly(readOnly: true);
+      expect(host.isReadOnly, isTrue);
+      expect(
+        () => host.emitDocumentChange('user edit'),
+        throwsA(isA<StateError>()),
+      );
+
+      await host.replaceDocument(
+        markdown: 'restored source',
+        selectionAnchor: 0,
+        selectionHead: 4,
+      );
+      expect(host.currentMarkdown, 'restored source');
+      expect(host.isReadOnly, isTrue);
+
+      await host.setReadOnly(readOnly: false);
+      expect(host.isReadOnly, isFalse);
+      host.emitDocumentChange('user edit accepted');
+      expect(host.currentMarkdown, 'user edit accepted');
+
+      await host.setReadOnly(readOnly: true);
+      await host.closeDocument();
+      expect(host.isReadOnly, isFalse);
+    });
+
     test('rejects commands before ready and after close', () async {
       await host.initialize();
       expect(

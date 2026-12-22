@@ -41,6 +41,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   String? _editorId;
   NoteEditorDocumentMirror? _mirror;
   bool _resyncRequired = false;
+  bool _readOnly = false;
   int _resyncObservedRevision = 0;
   NoteEditorPresentation _presentation = NoteEditorPresentation.defaults;
 
@@ -56,6 +57,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   @override
   bool get isReady => _ready && _pageReady && !_disposed;
+
+  @override
+  bool get isReadOnly => _readOnly;
 
   @override
   String? get activeDocumentId => _documentId;
@@ -226,6 +230,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     );
     _documentGeneration++;
     _ready = false;
+    _readOnly = false;
     _mirror = nextMirror;
     _editorId = 'observant-$sessionId-$_documentGeneration';
     _resyncRequired = false;
@@ -258,6 +263,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       'sessionId': _sessionId,
       'document': _markdown,
       'revision': _revision,
+      'readOnly': _readOnly,
       'presentation': _presentation.toJson(),
     });
     try {
@@ -1237,8 +1243,45 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       NoteEditorCommand.selectAll => 'selectAll',
       NoteEditorCommand.focus => 'focusEditor',
       NoteEditorCommand.blur => 'blurEditor',
+      NoteEditorCommand.undo => 'undo',
+      NoteEditorCommand.redo => 'redo',
     };
     await _runEditorScript('window.ObservantCodeMirror.$method();');
+  }
+
+  @override
+  Future<void> setReadOnly({required bool readOnly}) async {
+    _readyCheck();
+    if (_readOnly == readOnly) return;
+
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    try {
+      final result = await driver
+          .runJavaScriptReturningResult(
+            'window.ObservantCodeMirror?.setReadOnly($readOnly) === true',
+          )
+          .timeout(const Duration(seconds: 5));
+      if (result != true && result != 'true') {
+        throw StateError('editor_read_only_update_failed');
+      }
+      if (!_currentPage(hostGeneration, pageGeneration) || !_ready) {
+        throw StateError('stale_session');
+      }
+      _readOnly = readOnly;
+    } catch (_) {
+      if (_currentPage(hostGeneration, pageGeneration)) {
+        unawaited(
+          _handlePageFailure(
+            hostGeneration,
+            pageGeneration,
+            'editor_command_failed',
+          ),
+        );
+      }
+      rethrow;
+    }
   }
 
   Future<void> setFontSize(int value) async {
@@ -1379,6 +1422,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
     _documentGeneration++;
     _ready = false;
+    _readOnly = false;
     _mirror = null;
     _editorId = null;
     _resyncRequired = false;
@@ -1458,6 +1502,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _pageGeneration++;
     _disposed = true;
     _ready = false;
+    _readOnly = false;
     _pageReady = false;
     _recovering = false;
     _retirePending('host_disposed');

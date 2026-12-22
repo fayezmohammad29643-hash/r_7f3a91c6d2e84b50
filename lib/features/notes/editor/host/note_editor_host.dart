@@ -13,7 +13,7 @@ enum NoteEditorHostEventType {
   surfaceChanged,
 }
 
-enum NoteEditorCommand { selectAll, focus, blur }
+enum NoteEditorCommand { selectAll, focus, blur, undo, redo }
 
 class NoteEditorSnapshot {
   const NoteEditorSnapshot({
@@ -63,6 +63,7 @@ class NoteEditorHostEvent {
 /// not merely that the host surface or WebView has been created.
 abstract interface class NoteEditorHost {
   bool get isReady;
+  bool get isReadOnly;
   String? get activeDocumentId;
   String? get activeSessionId;
   Stream<NoteEditorHostEvent> get events;
@@ -93,6 +94,11 @@ abstract interface class NoteEditorHost {
   });
 
   Future<void> executeCommand(NoteEditorCommand command);
+
+  /// Toggles editing without replacing the live document or losing selection.
+  /// Read-only mode still allows focusing, selecting and copying text.
+  Future<void> setReadOnly({required bool readOnly});
+
   Future<NoteEditorSnapshot> requestSnapshot({
     Duration timeout = const Duration(seconds: 5),
   });

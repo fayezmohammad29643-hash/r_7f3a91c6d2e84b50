@@ -10,8 +10,6 @@
   --cm-border: #DADCE0;
   --cm-selection: #DCE7FF;
   --cm-active-line: #F5F7FA;
-  --cm-gutter-background: #F8F9FA;
-  --cm-gutter-foreground: #6B7280;
   --cm-cursor: #202124;
   --cm-flutter-viewport-width: 0px;
   --cm-flutter-viewport-height: 0px;
@@ -68,28 +66,20 @@ body,
   min-height: 100%;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   line-height: var(--cm-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
   caret-color: var(--cm-cursor);
 }
 
-.cm-gutters {
-  background: var(--cm-gutter-background);
-  color: var(--cm-gutter-foreground);
-  border-right: 1px solid var(--cm-border);
-}
-
-.cm-activeLine,
-.cm-activeLineGutter {
+.cm-activeLine {
   background: var(--cm-active-line);
 }
 
-.cm-cursor,
-.cm-dropCursor {
-  border-left-color: var(--cm-cursor);
-}
-
-.cm-selectionBackground,
-.cm-focused .cm-selectionBackground {
+.cm-editor ::selection {
   background: var(--cm-selection);
+  color: var(--cm-foreground);
 }
 
 /* Resolve start against each line's own computed dir=auto direction. */

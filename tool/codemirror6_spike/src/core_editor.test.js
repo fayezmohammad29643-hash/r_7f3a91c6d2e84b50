@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  defaultKeymap,
+  historyKeymap,
+  redo,
+  undo,
+} from '@codemirror/commands';
+import { Compartment, EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+
+import { automaticLineDirection } from './bidi.js';
+import {
+  CORE_EDITOR_KEYMAP,
+  createCoreEditorExtensions,
+  createReadOnlyExtensions,
+  readOnlyCompartment,
+} from './core_editor.js';
+import { DEFAULT_PRESENTATION } from './presentation.js';
+
+function createState(document = '') {
+  const presentationCompartment = new Compartment();
+  return EditorState.create({
+    doc: document,
+    extensions: createCoreEditorExtensions({
+      presentationCompartment,
+      presentation: DEFAULT_PRESENTATION,
+      automaticLineDirection,
+    }),
+  });
+}
+
+class StateCommandView {
+  constructor(state) {
+    this.state = state;
+  }
+
+  dispatch(transaction) {
+    this.state = transaction.state;
+  }
+}
+
+test('provides standard Enter, deletion, cursor, selection, undo and redo key bindings', () => {
+  const keys = new Set(CORE_EDITOR_KEYMAP.map(binding => binding.key));
+
+  for (const key of [
+    'Enter',
+    'Backspace',
+    'Delete',
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'Mod-a',
+  ]) {
+    assert.ok(keys.has(key), `missing default editor key binding: ${key}`);
+  }
+
+  assert.ok(CORE_EDITOR_KEYMAP.some(binding => binding.run === undo));
+  assert.ok(CORE_EDITOR_KEYMAP.some(binding => binding.run === redo));
+  assert.ok(CORE_EDITOR_KEYMAP.some(binding => defaultKeymap.includes(binding)));
+  assert.ok(CORE_EDITOR_KEYMAP.some(binding => historyKeymap.includes(binding)));
+});
+
+test('inserts, replaces and deletes Markdown source with UTF-16 positions intact', () => {
+  const source = 'مرحبا 🙂';
+  let state = createState(source);
+
+  state = state.update({
+    changes: { from: state.doc.length, insert: '\nالسطر الثاني' },
+  }).state;
+  assert.equal(state.doc.lines, 2);
+  assert.equal(state.doc.toString(), 'مرحبا 🙂\nالسطر الثاني');
+
+  state = state.update({
+    selection: { anchor: 0, head: 5 },
+  }).state;
+  assert.equal(
+    state.sliceDoc(state.selection.main.from, state.selection.main.to),
+    'مرحبا',
+  );
+
+  state = state.update({
+    changes: {
+      from: state.selection.main.from,
+      to: state.selection.main.to,
+      insert: 'ملاحظة',
+    },
+  }).state;
+  assert.equal(state.doc.toString(), 'ملاحظة 🙂\nالسطر الثاني');
+
+  state = state.update({
+    changes: { from: 0, to: 'ملاحظة'.length, insert: '' },
+  }).state;
+  assert.equal(state.doc.toString(), ' 🙂\nالسطر الثاني');
+});
+
+test('Undo and Redo restore the exact document using the configured history extension', () => {
+  const view = new StateCommandView(createState('محتوى أصلي 🙂'));
+  const original = view.state.doc.toString();
+
+  view.dispatch(view.state.update({
+    changes: { from: view.state.doc.length, insert: ' — تعديل' },
+  }));
+  assert.equal(view.state.doc.toString(), 'محتوى أصلي 🙂 — تعديل');
+
+  assert.equal(undo(view), true);
+  assert.equal(view.state.doc.toString(), original);
+
+  assert.equal(redo(view), true);
+  assert.equal(view.state.doc.toString(), 'محتوى أصلي 🙂 — تعديل');
+});
+
+test('ReadOnly preserves focusable native selection while blocking editing commands', () => {
+  const view = new StateCommandView(createState('source'));
+  view.dispatch(view.state.update({
+    changes: { from: 6, insert: ' edit' },
+  }));
+  const edited = view.state.doc.toString();
+
+  view.dispatch(view.state.update({
+    effects: readOnlyCompartment.reconfigure(createReadOnlyExtensions(true)),
+  }));
+
+  assert.equal(view.state.readOnly, true);
+  assert.equal(view.state.facet(EditorState.readOnly), true);
+  assert.equal(view.state.facet(EditorView.editable), true);
+  assert.equal(view.state.doc.toString(), edited);
+  assert.equal(undo(view), false);
+
+  view.dispatch(view.state.update({
+    effects: readOnlyCompartment.reconfigure(createReadOnlyExtensions(false)),
+  }));
+  assert.equal(view.state.readOnly, false);
+  assert.equal(undo(view), true);
+  assert.equal(view.state.doc.toString(), 'source');
+});
+
+test('ReadOnly still permits an explicit programmatic replacement transaction', () => {
+  const view = new StateCommandView(createState('locked'));
+  view.dispatch(view.state.update({
+    effects: readOnlyCompartment.reconfigure(createReadOnlyExtensions(true)),
+  }));
+
+  view.dispatch(view.state.update({
+    changes: { from: 0, to: view.state.doc.length, insert: 'restored' },
+  }));
+  assert.equal(view.state.doc.toString(), 'restored');
+  assert.equal(view.state.readOnly, true);
+});
+
+test('configures line wrapping and a single selection range for note editing', () => {
+  const extensions = createCoreEditorExtensions({
+    presentationCompartment: new Compartment(),
+    presentation: DEFAULT_PRESENTATION,
+    automaticLineDirection,
+  });
+  assert.ok(extensions.includes(EditorView.lineWrapping));
+  const state = EditorState.create({ doc: 'long line', extensions });
+  assert.equal(state.facet(EditorState.allowMultipleSelections), false);
+});
+
+test('rejects invalid ReadOnly and incomplete core-editor configuration', () => {
+  assert.throws(
+    () => createReadOnlyExtensions('true'),
+    /editor_read_only_must_be_boolean/,
+  );
+  assert.throws(
+    () => createCoreEditorExtensions({
+      presentationCompartment: new Compartment(),
+      presentation: DEFAULT_PRESENTATION,
+      automaticLineDirection: null,
+    }),
+    /editor_line_direction_extension_required/,
+  );
+});

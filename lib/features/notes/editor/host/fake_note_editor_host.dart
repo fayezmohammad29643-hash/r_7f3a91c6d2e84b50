@@ -11,6 +11,7 @@ import 'note_editor_presentation.dart';
 class FakeNoteEditorHost implements NoteEditorHost {
   final _events = StreamController<NoteEditorHostEvent>.broadcast(sync: true);
   bool _initialized = false, _disposed = false, _ready = false;
+  bool _readOnly = false;
   String? _documentId, _sessionId;
   String _markdown = '';
   int _revision = 0;
@@ -22,6 +23,10 @@ class FakeNoteEditorHost implements NoteEditorHost {
 
   String get currentMarkdown => _markdown;
   NoteEditorPresentation get currentPresentation => _presentation;
+  bool get currentReadOnly => _readOnly;
+
+  @override
+  bool get isReadOnly => _readOnly;
 
   @override
   bool get isReady => _ready && !_disposed;
@@ -67,6 +72,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _sessionId = sessionId;
     _markdown = markdown;
     _revision = 0;
+    _readOnly = false;
     _selectionAnchor = markdown.length;
     _selectionHead = markdown.length;
     _ready = true;
@@ -90,6 +96,11 @@ class FakeNoteEditorHost implements NoteEditorHost {
 
   void emitDocumentChange(String markdown) {
     _readyCheck();
+    if (_readOnly) throw StateError('editor_read_only');
+    _applyDocumentChange(markdown);
+  }
+
+  void _applyDocumentChange(String markdown) {
     if (_markdown == markdown) return;
     final previousLength = _markdown.length;
     _markdown = markdown;
@@ -131,6 +142,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _check();
     final d = _documentId, s = _sessionId;
     _ready = false;
+    _readOnly = false;
     _documentId = null;
     _sessionId = null;
     _markdown = '';
@@ -174,7 +186,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
       throw RangeError('selection_out_of_bounds');
     }
     replaceDocumentRequests++;
-    emitDocumentChange(markdown);
+    _applyDocumentChange(markdown);
     _selectionAnchor = selectionAnchor;
     _selectionHead = selectionHead;
     emitSelectionChange(selectionAnchor, selectionHead, hasFocus: true);
@@ -189,6 +201,12 @@ class FakeNoteEditorHost implements NoteEditorHost {
       _selectionHead = _markdown.length;
       emitSelectionChange(0, _markdown.length, hasFocus: true);
     }
+  }
+
+  @override
+  Future<void> setReadOnly({required bool readOnly}) async {
+    _readyCheck();
+    _readOnly = readOnly;
   }
 
   @override
@@ -224,6 +242,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     if (_disposed) return;
     _disposed = true;
     _ready = false;
+    _readOnly = false;
     await _events.close();
   }
 

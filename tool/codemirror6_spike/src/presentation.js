@@ -111,21 +111,14 @@ export function createPresentationTheme(presentation) {
       boxSizing: 'border-box',
       padding: '8px 12px 24px',
       fontFamily,
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+      userSelect: 'text',
+      WebkitUserSelect: 'text',
       caretColor: presentation.cursor,
     },
-    '.cm-gutters': {
-      backgroundColor: presentation.gutterBackground,
-      color: presentation.gutterForeground,
-      borderRight: `1px solid ${presentation.border}`,
-    },
-    '.cm-activeLine, .cm-activeLineGutter': {
+    '.cm-activeLine': {
       backgroundColor: presentation.activeLineBackground,
-    },
-    '.cm-cursor, .cm-dropCursor': {
-      borderLeftColor: presentation.cursor,
-    },
-    '.cm-selectionBackground, .cm-focused .cm-selectionBackground': {
-      backgroundColor: presentation.selectionBackground,
     },
     '.cm-tooltip': {
       backgroundColor: presentation.surface,

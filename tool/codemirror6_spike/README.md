@@ -113,3 +113,18 @@ The scaffold intentionally does not write to NotesRepository and does not prove 
 
 
 Dependency maintenance: use `npm install` only when intentionally changing the dependency graph, review the resulting `package-lock.json`, run the spike tests/build, and commit both the manifest and lockfile. CI always uses `npm ci`.
+
+
+## P05.2 — Core editing profile
+
+The production-facing JavaScript runtime now uses a notes-oriented CodeMirror profile rather than the broad `basicSetup` bundle:
+
+- Default editing key bindings cover Enter, Backspace/Delete, cursor movement and selection.
+- The History extension and history keymap provide Undo/Redo (Mod-Z / platform redo bindings).
+- Browser-native selection is retained; `drawSelection` is intentionally omitted so WebView touch selection and the platform context menu remain available.
+- Copy, Cut and Paste use the WebView/browser clipboard integration and become normal CodeMirror document transactions. No raw clipboard payload or new bridge message type is introduced.
+- `EditorView.lineWrapping` and the content CSS wrap long paragraphs and unbroken tokens within the available width.
+- The presentation compartment continues to apply locale, direction, font, line height, surface, foreground, selection and focus styling without replacing the document state.
+- Typed ReadOnly mode blocks user-originated edits while keeping the content surface focusable/selectable for copying. Explicit host replacement transactions remain possible, and the mode is restored if the WebView page is recovered.
+
+Automated Node and Dart tests cover editing transactions, Unicode/UTF-16 ranges, history, keymaps, wrapping configuration, ReadOnly transitions, host invocation and recovery. These tests do **not** substitute for physical Android WebView checks of touch selection handles, long-press Copy/Cut/Paste menus, IME composition or OEM keyboard behavior; those remain device QA/P06 gates.
