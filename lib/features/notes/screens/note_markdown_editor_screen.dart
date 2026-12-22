@@ -831,7 +831,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         _loadError = null;
       });
       await WidgetsBinding.instance.endOfFrame;
-      await host.dispose();
+
+      // The Host has been invalidated and its surface is detached. Start native
+      // teardown now, but do not keep the user's editor unavailable waiting
+      // for platform-specific disposal acknowledgements. WebView/PlatformView
+      // ownership has already left the widget tree; all late Host callbacks are
+      // rejected by the disposed generation.
+      unawaited(_retireDetachedEditorHost(host));
 
       if (!mounted) return;
       setState(() {
@@ -871,6 +877,21 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           _saveError = error.toString();
         });
       }
+    }
+  }
+
+  Future<void> _retireDetachedEditorHost(NoteEditorHost host) async {
+    try {
+      await host.dispose();
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.fallback',
+        event: 'detached_editor_host_dispose_failed',
+        level: 'warning',
+        message: 'A detached CodeMirror host failed its final native disposal.',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
   }
 
