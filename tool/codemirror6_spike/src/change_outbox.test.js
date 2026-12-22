@@ -129,8 +129,8 @@ test('post-snapshot recovery queue has the same hard bounds and forces another s
   assert.equal(outbox.resumeFromSnapshot('host-snapshot-2', 4), false);
   assert.equal(outbox.stats.blocked, true);
   assert.equal(outbox.stats.pendingBatches, 0);
-  assert.equal(overflows.length, 2);
-  assert.equal(overflows[1].reason, 'recovery_queue_overflow');
+  assert.equal(overflows.length, 1);
+  assert.equal(overflows[0].reason, 'max_pending_batches');
   assert.equal(sent.map(message => message.sequence).includes(5), false);
 });
 

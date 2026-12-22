@@ -603,6 +603,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         acknowledgedRevision > mirror.revision ||
         queueDepth > NoteEditorHostSecurity.maxOutboxPendingBatches + 1 ||
         queuedBytes > NoteEditorHostSecurity.maxBridgeMessageBytes ||
+        (decoded['reason'] == 'max_pending_batches' &&
+            queueDepth <= NoteEditorHostSecurity.maxOutboxPendingBatches) ||
+        (decoded['reason'] == 'max_pending_bytes' &&
+            queuedBytes <= NoteEditorHostSecurity.maxOutboxPendingBytes) ||
+        (decoded['reason'] == 'batch_too_large' &&
+            queuedBytes <= NoteEditorHostSecurity.maxOutboxBatchBytes) ||
         queueAgeMs > 24 * 60 * 60 * 1000 ||
         inFlightAgeMs > 24 * 60 * 60 * 1000) {
       throw const FormatException('invalid_outbox_overflow_metrics');

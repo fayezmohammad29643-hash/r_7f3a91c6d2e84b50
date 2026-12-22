@@ -237,14 +237,6 @@ export class RevisionChangeOutbox {
       this._snapshotFence = null;
       this._queue = [];
       this._queuedBytes = 0;
-      // Repeat the overflow signal so it cannot be lost behind the snapshot
-      // response. Dart will take another snapshot at the new high-water mark.
-      this._notifyOverflow(
-        'recovery_queue_overflow',
-        this._observedRevision,
-        0,
-        0,
-      );
       return false;
     }
 
