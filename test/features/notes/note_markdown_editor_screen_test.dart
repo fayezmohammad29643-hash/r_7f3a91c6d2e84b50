@@ -842,7 +842,6 @@ void main() {
       },
     );
 
-
     testWidgets(
       'stale revision restore preserves and persists a newer CodeMirror edit',
       (tester) async {
