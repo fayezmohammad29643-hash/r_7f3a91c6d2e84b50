@@ -242,7 +242,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       },
     );
     _body.addListener(_bodyChanged);
-    _editorHost = widget.editorHost ??
+    _editorHost =
+        widget.editorHost ??
         widget.editorHostFactory?.call() ??
         (NoteEditorFeatureFlag.isCodeMirrorEnabled
             ? WebViewNoteEditorHost()
@@ -769,7 +770,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                 key: const ValueKey<String>('note-editor-fallback-confirm'),
                 onPressed: () => Navigator.pop(dialogContext, true),
                 child: Text(
-                  _rtl ? 'المتابعة بآخر نسخة مقبولة' : 'Continue with accepted copy',
+                  _rtl
+                      ? 'المتابعة بآخر نسخة مقبولة'
+                      : 'Continue with accepted copy',
                 ),
               ),
             ],
@@ -827,11 +830,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _message(
         usedAcceptedMirrorOnly
             ? (_rtl
-                ? 'تم الرجوع إلى محرر النص باستخدام آخر نسخة قبلتها Flutter. راجع حالة الحفظ قبل الإغلاق.'
-                : 'Switched to TextField using Flutter’s latest accepted Markdown. Check the save status before closing.')
+                  ? 'تم الرجوع إلى محرر النص باستخدام آخر نسخة قبلتها Flutter. راجع حالة الحفظ قبل الإغلاق.'
+                  : 'Switched to TextField using Flutter’s latest accepted Markdown. Check the save status before closing.')
             : (_rtl
-                ? 'تم الرجوع إلى محرر النص مع الاحتفاظ بمحتوى الملاحظة.'
-                : 'Switched to TextField and retained the note content.'),
+                  ? 'تم الرجوع إلى محرر النص مع الاحتفاظ بمحتوى الملاحظة.'
+                  : 'Switched to TextField and retained the note content.'),
       );
     } catch (error, stackTrace) {
       NoteLogService.instance.recordCaught(
@@ -2153,7 +2156,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                           const SizedBox(height: 8),
                           if (_hostEverReady)
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                            ),
                               child: Text(
                                 _rtl
                                     ? 'عند تعذر استعادة WebView يمكنك الرجوع إلى TextField. سيُطلب تأكيد إضافي إذا لم تتوفر لقطة نهائية.'
@@ -2175,8 +2180,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                               _fallbackTransition
                                   ? (_rtl ? 'جارٍ التبديل…' : 'Switching…')
                                   : (_rtl
-                                      ? 'استخدام محرر النص'
-                                      : 'Use TextField editor'),
+                                        ? 'استخدام محرر النص'
+                                        : 'Use TextField editor'),
                             ),
                           ),
                         ],
