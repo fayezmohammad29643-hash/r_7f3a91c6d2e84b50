@@ -137,6 +137,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   int _presentationGeneration = 0;
   NoteEditorPresentation? _lastPresentation;
   int _hostRevision = 0;
+  bool _hostHasFocus = false;
+  bool _transferMenuHadEditorFocus = false;
+  bool _attachmentMenuHadEditorFocus = false;
   bool _hostEventMutation = false;
   bool _hostEverReady = false;
   bool _fallbackTransition = false;
@@ -388,6 +391,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         break;
       case NoteEditorHostEventType.ready:
         _hostEverReady = true;
+        _hostHasFocus = false;
         _hostRevision = event.revision ?? 0;
         setState(() {
           _ready = true;
@@ -429,14 +433,17 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       case NoteEditorHostEventType.selectionChanged:
         final anchor = event.payload?['anchor'];
         final head = event.payload?['head'];
+        final hasFocus = event.payload?['hasFocus'];
         if (anchor is! int ||
             head is! int ||
+            hasFocus is! bool ||
             anchor < 0 ||
             head < 0 ||
             anchor > _body.text.length ||
             head > _body.text.length) {
           return;
         }
+        _hostHasFocus = hasFocus;
         _hostEventMutation = true;
         _body.value = _body.value.copyWith(
           selection: TextSelection(baseOffset: anchor, extentOffset: head),
@@ -456,6 +463,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         break;
       case NoteEditorHostEventType.recovering:
+        _hostHasFocus = false;
         _hostRevision = event.revision ?? _hostRevision;
         setState(() {
           _ready = false;
@@ -476,6 +484,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         break;
       case NoteEditorHostEventType.terminated:
+        _hostHasFocus = false;
         if (!_closing && !_fallbackTransition) {
           setState(() {
             _ready = false;
@@ -743,6 +752,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Future<void> _switchToTextFieldFallback() async {
     final host = _editorHost;
     if (host == null || _fallbackTransition || _closing) return;
+    final restoreFocusOnCancel = _editorHasFocus;
 
     var snapshotConfirmed = false;
     try {
@@ -800,7 +810,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             ],
           ),
         );
-        if (confirmed != true) return;
+        if (confirmed != true) {
+          if (restoreFocusOnCancel &&
+              mounted &&
+              identical(_editorHost, host) &&
+              host.isReady) {
+            await unawaited(_focusEditor());
+          }
+          return;
+        }
       }
 
       if (!mounted || !identical(_editorHost, host)) return;
@@ -832,6 +850,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       // has removed the Host surface from the widget tree.
       setState(() {
         _editorHost = null;
+        _hostHasFocus = false;
         _hostRevision = 0;
         _ready = false;
         _loading = true;
@@ -984,12 +1003,78 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     await host.dispose();
   }
 
-  void _focusEditor() {
+  bool get _editorHasFocus =>
+      _editorHost != null ? _hostHasFocus : _bodyFocus.hasFocus;
+
+  Future<void> _focusEditor() async {
     final host = _editorHost;
-    if (host != null && host.isReady) {
-      unawaited(host.executeCommand(NoteEditorCommand.focus));
-    } else {
-      _bodyFocus.requestFocus();
+    if (host == null) {
+      if (mounted) _bodyFocus.requestFocus();
+      return;
+    }
+
+    // Focus restoration shares the same FIFO as document replacements and
+    // history commands. It therefore cannot overtake the toolbar transaction
+    // whose selection it is meant to preserve.
+    final operation = _hostUpdateQueue.then((_) async {
+      if (!mounted || !identical(_editorHost, host) || !host.isReady) return;
+      await host.executeCommand(NoteEditorCommand.focus);
+    });
+    _hostUpdateQueue = operation.catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.focus',
+        event: 'editor_focus_restore_failed',
+        level: 'warning',
+        message: 'CodeMirror focus could not be restored after a Flutter interaction.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    });
+    await _hostUpdateQueue;
+  }
+
+  Future<void> _dismissKeyboard() async {
+    final host = _editorHost;
+    if (host != null && host.isReady && _hostHasFocus) {
+      try {
+        await host.executeCommand(NoteEditorCommand.blur);
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.screens.note_markdown_editor_screen.focus',
+          event: 'editor_keyboard_blur_failed',
+          level: 'warning',
+          message: 'CodeMirror could not release input focus for the system back action.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    } catch (_) {
+      // The platform may already have hidden the IME before routing back.
+    }
+  }
+
+  Future<T> _withEditorFocusRestoration<T>(
+    Future<T> Function() operation,
+  ) async {
+    final restoreFocus = _editorHasFocus;
+    final host = _editorHost;
+    try {
+      return await operation();
+    } finally {
+      final sameEditorSurface = host == null
+          ? _editorHost == null
+          : identical(_editorHost, host) && host.isReady;
+      if (restoreFocus && mounted && sameEditorSurface) {
+        await _focusEditor();
+      }
     }
   }
 
@@ -1052,6 +1137,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       if (!mounted || !identical(_editorHost, host)) return;
       if (!host.isReady) throw StateError('editor_not_ready');
       await host.executeCommand(command);
+      if (command == NoteEditorCommand.undo ||
+          command == NoteEditorCommand.redo) {
+        await host.executeCommand(NoteEditorCommand.focus);
+      }
     });
     _hostUpdateQueue = operation.catchError((
       Object error,
@@ -1158,7 +1247,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             : TextSelection.collapsed(offset: start + insertion.length),
       ),
     );
-    _focusEditor();
+    unawaited(_focusEditor());
   }
 
   void _prefixLine(String prefix) {
@@ -1174,7 +1263,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         selection: TextSelection.collapsed(offset: cursor + prefix.length),
       ),
     );
-    _focusEditor();
+    unawaited(_focusEditor());
   }
 
   void _insertAtCursor(String value) {
@@ -1190,7 +1279,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         selection: TextSelection.collapsed(offset: start + value.length),
       ),
     );
-    _focusEditor();
+    unawaited(_focusEditor());
   }
 
   void _insertLink() {
@@ -1215,7 +1304,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         ),
       ),
     );
-    _focusEditor();
+    unawaited(_focusEditor());
   }
 
   void _insertBlock(String markdown) {
@@ -1227,7 +1316,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _insertAtCursor(spacing + markdown + '\n\n');
   }
 
-  Future<void> _findReplace() async {
+  Future<void> _findReplace() =>
+      _withEditorFocusRestoration(_showFindReplaceDialog);
+
+  Future<void> _showFindReplaceDialog() async {
     final result = await showDialog<({String find, String replace})>(
       context: context,
       builder: (_) => _MarkdownFindReplaceDialog(isArabic: _rtl),
@@ -1338,7 +1430,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     return page.id;
   }
 
-  Future<void> _pickImage() async {
+  Future<void> _pickImage() =>
+      _withEditorFocusRestoration(_pickImageImpl);
+
+  Future<void> _pickImageImpl() async {
     if (_picking || _preview || _saving) return;
     setState(() => _picking = true);
     String? storedPath;
@@ -1402,7 +1497,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-  Future<void> _pickFile() async {
+  Future<void> _pickFile() =>
+      _withEditorFocusRestoration(_pickFileImpl);
+
+  Future<void> _pickFileImpl() async {
     if (_picking || _preview || _saving) return;
     setState(() => _picking = true);
     String? storedPath;
@@ -2010,11 +2108,24 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     return PopupMenuButton<String>(
       tooltip: _rtl ? 'خيارات المرفق' : 'Attachment actions',
       icon: const Icon(Icons.more_vert, size: 19),
+      onOpened: () => _attachmentMenuHadEditorFocus = _editorHasFocus,
+      onCanceled: () {
+        final restoreFocus = _attachmentMenuHadEditorFocus;
+        _attachmentMenuHadEditorFocus = false;
+        if (restoreFocus) unawaited(_focusEditor());
+      },
       onSelected: (action) {
+        final restoreFocus = _attachmentMenuHadEditorFocus;
+        _attachmentMenuHadEditorFocus = false;
         if (action == 'copy') {
-          _copyAttachmentUri(reference.uri);
+          unawaited(
+            _copyAttachmentUri(reference.uri).whenComplete(() {
+              if (restoreFocus && mounted) unawaited(_focusEditor());
+            }),
+          );
         } else if (action == 'remove') {
           _removeAttachmentReference(reference);
+          if (restoreFocus) unawaited(_focusEditor());
         }
       },
       itemBuilder: (_) => [
@@ -2030,7 +2141,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
   }
 
-  Future<void> _showRevisions() async {
+  Future<void> _showRevisions() =>
+      _withEditorFocusRestoration(_showRevisionsSheet);
+
+  Future<void> _showRevisionsSheet() async {
     final pageId = _pageId;
     if (pageId == null) return;
     if (!await _flush() || !mounted) {
@@ -2313,10 +2427,17 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   @override
   Widget build(BuildContext context) {
+    final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
     return PopScope<bool>(
-      canPop: !_dirty && !_saving && _saveError == null,
+      canPop: !keyboardVisible && !_dirty && !_saving && _saveError == null,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) unawaited(_close());
+        if (!didPop) {
+          if (keyboardVisible) {
+            unawaited(_dismissKeyboard());
+          } else {
+            unawaited(_close());
+          }
+        }
       },
       child: Scaffold(
         resizeToAvoidBottomInset: true,
@@ -2344,7 +2465,22 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               ),
             PopupMenuButton<String>(
               tooltip: _rtl ? 'استيراد وتصدير' : 'Import and export',
-              onSelected: _handleTransferAction,
+              onOpened: () =>
+                  _transferMenuHadEditorFocus = _editorHasFocus,
+              onCanceled: () {
+                final restoreFocus = _transferMenuHadEditorFocus;
+                _transferMenuHadEditorFocus = false;
+                if (restoreFocus) unawaited(_focusEditor());
+              },
+              onSelected: (action) {
+                final restoreFocus = _transferMenuHadEditorFocus;
+                _transferMenuHadEditorFocus = false;
+                unawaited(
+                  _handleTransferAction(action).whenComplete(() {
+                    if (restoreFocus && mounted) unawaited(_focusEditor());
+                  }),
+                );
+              },
               itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'save-template',
@@ -2395,7 +2531,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                       setState(() => _preview = !_preview);
                       if (!_preview) {
                         WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _focusEditor();
+                          if (mounted) unawaited(_focusEditor());
                         });
                       }
                     },

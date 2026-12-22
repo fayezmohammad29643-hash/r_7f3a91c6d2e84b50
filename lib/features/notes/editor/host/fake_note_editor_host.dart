@@ -53,6 +53,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
   final List<String> _redoHistory = <String>[];
   int _revision = 0;
   int _selectionAnchor = 0, _selectionHead = 0;
+  bool _hasFocus = false;
   int snapshotRequests = 0, replaceDocumentRequests = 0, resumeChecks = 0;
   int presentationUpdates = 0;
   NoteEditorPresentation _presentation = NoteEditorPresentation.defaults;
@@ -61,6 +62,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
   String get currentMarkdown => _markdown;
   NoteEditorPresentation get currentPresentation => _presentation;
   bool get currentReadOnly => _readOnly;
+  bool get currentHasFocus => _hasFocus;
+  int get currentSelectionAnchor => _selectionAnchor;
+  int get currentSelectionHead => _selectionHead;
 
   @override
   bool get isReadOnly => _readOnly;
@@ -169,6 +173,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     }
     _selectionAnchor = anchor;
     _selectionHead = head;
+    _hasFocus = hasFocus;
     _emit(
       NoteEditorHostEventType.selectionChanged,
       payload: {'anchor': anchor, 'head': head, 'hasFocus': hasFocus},
@@ -272,8 +277,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
           _applyDocumentChange(next, recordHistory: false);
         }
       case NoteEditorCommand.focus:
+        emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: true);
       case NoteEditorCommand.blur:
-        break;
+        emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: false);
     }
   }
 

@@ -554,6 +554,94 @@ void main() {
       },
     );
 
+    testWidgets(
+      'restores CodeMirror focus and preserves selection after find dialog',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        await openEditor(tester, editorHost: host);
+        host.emitSelectionChange(3, 8, hasFocus: true);
+
+        await tester.tap(find.byTooltip('Find and replace'));
+        await tester.pumpAndSettle();
+        expect(find.text('Find and replace'), findsOneWidget);
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        expect(host.isReady, isTrue);
+        expect(host.currentHasFocus, isTrue);
+        expect(host.currentSelectionAnchor, 3);
+        expect(host.currentSelectionHead, 8);
+        expect(host.commands, contains(NoteEditorCommand.focus));
+      },
+    );
+
+    testWidgets(
+      'does not steal focus after a dialog opened while CodeMirror was unfocused',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        await openEditor(tester, editorHost: host);
+        host.emitSelectionChange(2, 6, hasFocus: false);
+        final focusCommandsBefore = host.commands
+            .where((command) => command == NoteEditorCommand.focus)
+            .length;
+
+        await tester.tap(find.byTooltip('Find and replace'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        final focusCommandsAfter = host.commands
+            .where((command) => command == NoteEditorCommand.focus)
+            .length;
+        expect(focusCommandsAfter, focusCommandsBefore);
+        expect(host.currentHasFocus, isFalse);
+      },
+    );
+
+    testWidgets(
+      'system back blurs CodeMirror before the note route can close',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        var keyboardInset = 240.0;
+        late StateSetter updateShell;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => StatefulBuilder(
+              builder: (context, setState) {
+                updateShell = setState;
+                return MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    viewInsets: EdgeInsets.only(bottom: keyboardInset),
+                  ),
+                  child: child!,
+                );
+              },
+            ),
+            home: NoteMarkdownEditorScreen(
+              category: category,
+              repository: repository,
+              editorHost: host,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        host.emitSelectionChange(1, 4, hasFocus: true);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip('Find and replace'), findsOneWidget);
+        expect(host.isReady, isTrue);
+        expect(host.currentHasFocus, isFalse);
+        expect(host.commands, contains(NoteEditorCommand.blur));
+
+        updateShell(() => keyboardInset = 0);
+        await tester.pumpAndSettle();
+      },
+    );
+
     testWidgets('offers Markdown and bundle transfer actions', (tester) async {
       await openEditor(tester);
       await tester.tap(find.byTooltip('Import and export'));

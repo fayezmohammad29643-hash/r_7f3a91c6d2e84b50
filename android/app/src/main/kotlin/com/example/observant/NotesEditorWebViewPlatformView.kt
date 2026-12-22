@@ -19,6 +19,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -209,6 +210,33 @@ internal class NotesEditorWebViewPlatformView(
                 currentWebView.evaluateJavascript(source) { raw ->
                     if (!destroyed) result.success(raw == "true" || raw == "\"true\"")
                 }
+            }
+            "requestNativeFocus" -> {
+                currentWebView.requestFocus()
+                currentWebView.requestFocusFromTouch()
+                result.success(null)
+            }
+            "showKeyboard" -> {
+                currentWebView.requestFocus()
+                currentWebView.requestFocusFromTouch()
+                val inputMethodManager =
+                    appContext.getSystemService(Context.INPUT_METHOD_SERVICE)
+                        as? InputMethodManager
+                inputMethodManager?.showSoftInput(
+                    currentWebView,
+                    InputMethodManager.SHOW_IMPLICIT,
+                )
+                result.success(null)
+            }
+            "hideKeyboard" -> {
+                val inputMethodManager =
+                    appContext.getSystemService(Context.INPUT_METHOD_SERVICE)
+                        as? InputMethodManager
+                val windowToken = currentWebView.windowToken
+                if (windowToken != null) {
+                    inputMethodManager?.hideSoftInputFromWindow(windowToken, 0)
+                }
+                result.success(null)
             }
             "simulateRendererTermination" -> {
                 val debuggable =

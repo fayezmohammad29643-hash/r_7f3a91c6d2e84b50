@@ -20,6 +20,16 @@ abstract interface class NoteEditorWebViewDriver {
   Future<void> loadEditorAsset();
   Future<void> runJavaScript(String source);
   Future<Object?> runJavaScriptReturningResult(String source);
+
+  /// Gives the native WebView surface input focus before focusing its DOM editor.
+  Future<void> requestNativeFocus();
+
+  /// Requests the platform soft keyboard after the DOM editor is focused.
+  Future<void> showKeyboard();
+
+  /// Hides the platform soft keyboard without replacing the editor document.
+  Future<void> hideKeyboard();
+
   Future<void> dispose();
   Widget buildSurface();
 }
@@ -95,6 +105,18 @@ class FlutterNoteEditorWebViewDriver implements NoteEditorWebViewDriver {
   @override
   Future<Object?> runJavaScriptReturningResult(String source) =>
       _controller.runJavaScriptReturningResult(source);
+
+  // The maintained Flutter WebView plugin delegates DOM focus and IME
+  // presentation to the platform. Explicit native hooks are needed by the
+  // Android-owned PlatformView implementation below.
+  @override
+  Future<void> requestNativeFocus() async {}
+
+  @override
+  Future<void> showKeyboard() async {}
+
+  @override
+  Future<void> hideKeyboard() async {}
 
   @override
   Future<void> dispose() async {}
@@ -202,6 +224,24 @@ class AndroidNoteEditorWebViewDriver
     return channel.invokeMethod<Object?>('runJavaScriptReturningResult', {
       'source': source,
     });
+  }
+
+  @override
+  Future<void> requestNativeFocus() async {
+    final channel = await _requireChannel();
+    await channel.invokeMethod<void>('requestNativeFocus');
+  }
+
+  @override
+  Future<void> showKeyboard() async {
+    final channel = await _requireChannel();
+    await channel.invokeMethod<void>('showKeyboard');
+  }
+
+  @override
+  Future<void> hideKeyboard() async {
+    final channel = await _requireChannel();
+    await channel.invokeMethod<void>('hideKeyboard');
   }
 
   @override

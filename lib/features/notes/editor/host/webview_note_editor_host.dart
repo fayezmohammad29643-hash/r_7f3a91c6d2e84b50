@@ -1380,6 +1380,14 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   @override
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
+    final driver = _driver!;
+    if (command == NoteEditorCommand.focus) {
+      // Android WebView must own native input focus before its contenteditable
+      // DOM node is focused; otherwise the IME can remain hidden after a
+      // Flutter route (dialog/menu) temporarily took focus.
+      await driver.requestNativeFocus();
+    }
+
     final method = switch (command) {
       NoteEditorCommand.selectAll => 'selectAll',
       NoteEditorCommand.focus => 'focusEditor',
@@ -1388,6 +1396,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       NoteEditorCommand.redo => 'redo',
     };
     await _runEditorScript('window.ObservantCodeMirror.$method();');
+
+    if (command == NoteEditorCommand.focus) {
+      await driver.showKeyboard();
+    } else if (command == NoteEditorCommand.blur) {
+      await driver.hideKeyboard();
+    }
   }
 
   @override

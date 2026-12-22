@@ -18,6 +18,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
 
   final scripts = <String>[];
   final returningScripts = <String>[];
+  final operations = <String>[];
   FutureOr<Object?> Function(String source)? returningScriptHandler;
   Object? healthCheckResult = true;
 
@@ -42,6 +43,22 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   @override
   Future<void> runJavaScript(String source) async {
     scripts.add(source);
+    operations.add('javascript:$source');
+  }
+
+  @override
+  Future<void> requestNativeFocus() async {
+    operations.add('requestNativeFocus');
+  }
+
+  @override
+  Future<void> showKeyboard() async {
+    operations.add('showKeyboard');
+  }
+
+  @override
+  Future<void> hideKeyboard() async {
+    operations.add('hideKeyboard');
   }
 
   @override
@@ -313,6 +330,43 @@ void main() {
           drivers.single.scripts,
           contains('window.ObservantCodeMirror.redo();'),
         );
+      },
+    );
+
+    test(
+      'focus and blur coordinate native WebView focus, CodeMirror DOM and IME',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-focus',
+          sessionId: 'session-focus',
+          markdown: 'keep selection',
+        );
+        await drivers.single.initializeDocument();
+
+        final driver = drivers.single;
+        final beforeFocus = driver.operations.length;
+        await host.executeCommand(NoteEditorCommand.focus);
+        expect(
+          driver.operations.sublist(beforeFocus),
+          [
+            'requestNativeFocus',
+            'javascript:window.ObservantCodeMirror.focusEditor();',
+            'showKeyboard',
+          ],
+        );
+
+        final beforeBlur = driver.operations.length;
+        await host.executeCommand(NoteEditorCommand.blur);
+        expect(
+          driver.operations.sublist(beforeBlur),
+          [
+            'javascript:window.ObservantCodeMirror.blurEditor();',
+            'hideKeyboard',
+          ],
+        );
+        expect(host.isReady, isTrue);
+        expect(host.documentMirrorSnapshot!.document, 'keep selection');
       },
     );
 
