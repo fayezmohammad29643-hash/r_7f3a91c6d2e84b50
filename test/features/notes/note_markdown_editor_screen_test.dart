@@ -557,8 +557,18 @@ void main() {
     testWidgets(
       'restores CodeMirror focus and preserves selection after find dialog',
       (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'p06-focus-dialog-selection-page',
+          categoryId: category.id,
+          title: 'Focus dialog selection',
+          contentMd: '0123456789',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
         final host = FakeNoteEditorHost();
-        await openEditor(tester, editorHost: host);
+        await openEditor(tester, page: page, editorHost: host);
         host.emitSelectionChange(3, 8, hasFocus: true);
 
         await tester.tap(find.byTooltip('Find and replace'));
@@ -579,8 +589,18 @@ void main() {
     testWidgets(
       'does not steal focus after a dialog opened while CodeMirror was unfocused',
       (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'p06-unfocused-dialog-selection-page',
+          categoryId: category.id,
+          title: 'Unfocused dialog selection',
+          contentMd: '0123456789',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
         final host = FakeNoteEditorHost();
-        await openEditor(tester, editorHost: host);
+        await openEditor(tester, page: page, editorHost: host);
         host.emitSelectionChange(2, 6, hasFocus: false);
         final focusCommandsBefore = host.commands
             .where((command) => command == NoteEditorCommand.focus)
@@ -602,6 +622,16 @@ void main() {
     testWidgets(
       'system back blurs CodeMirror before the note route can close',
       (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'p06-keyboard-back-selection-page',
+          categoryId: category.id,
+          title: 'Keyboard back selection',
+          contentMd: '0123456789',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
         final host = FakeNoteEditorHost();
         var keyboardInset = 240.0;
         late StateSetter updateShell;
@@ -621,6 +651,7 @@ void main() {
             ),
             home: NoteMarkdownEditorScreen(
               category: category,
+              page: page,
               repository: repository,
               editorHost: host,
             ),
