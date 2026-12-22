@@ -801,15 +801,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         if (mounted) setState(() => _saveError = error.toString());
       }
 
-      try {
-        await host.closeDocument();
-      } catch (_) {
-        // dispose() remains the final attempt to retire the WebView runtime.
-      }
-
-      // Detach the stream listener before disposing the host. A broadcast
-      // StreamController.close() may wait for active listeners to finish;
-      // disposing first would deadlock while this screen still subscribes.
+      // Stop receiving Host events before closing the session. In particular,
+      // do not let the final terminated event race the screen's editor switch.
       final subscription = _hostSubscription;
       _hostSubscription = null;
       try {
@@ -817,16 +810,33 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       } catch (_) {
         // Host disposal must still run if stream cancellation reports an error.
       }
-      await host.dispose();
+      try {
+        await host.closeDocument();
+      } catch (_) {
+        // dispose() remains the final attempt to retire the WebView runtime.
+      }
 
       if (!mounted) return;
       final usedAcceptedMirrorOnly = _hostEverReady && !snapshotConfirmed;
+
+      // Remove the WebView/PlatformView from Flutter's tree before disposing
+      // its driver. Some platform implementations complete teardown only after
+      // the view has been detached. Keep the screen on its loading surface so
+      // TextField cannot appear until Host disposal has completed.
       setState(() {
         _editorHost = null;
         _hostRevision = 0;
+        _ready = false;
+        _loading = true;
+        _loadError = null;
+      });
+      await WidgetsBinding.instance.endOfFrame;
+      await host.dispose();
+
+      if (!mounted) return;
+      setState(() {
         _ready = true;
         _loading = false;
-        _loadError = null;
         _fallbackTransition = false;
       });
 
@@ -908,6 +918,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     try {
       await _hostUpdateQueue;
     } catch (_) {}
+    final subscription = _hostSubscription;
+    _hostSubscription = null;
+    try {
+      await subscription?.cancel();
+    } catch (_) {}
     try {
       await host.closeDocument();
     } catch (_) {}
@@ -926,7 +941,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(_hostSubscription?.cancel());
     unawaited(_disposeEditorHost());
     _autosave.dispose();
     _body
