@@ -573,6 +573,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   void _bodyChanged() {
     final currentValue = _body.value;
+    if (_hostEventMutation) {
+      // Mirror updates are acknowledgements from CodeMirror or temporary
+      // rollback while a Host replacement is in flight. They must never start
+      // an autosave against a source the Host has not accepted.
+      _lastBodyValue = currentValue;
+      return;
+    }
     final previousValue = _lastBodyValue;
     final textChanged = currentValue.text != previousValue.text;
     if (_editorHost == null &&
@@ -591,13 +598,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       return;
     }
 
-    if (!_hostEventMutation &&
-        textChanged &&
-        _editorHost != null &&
-        _editorHost!.isReady) {
-      // Flutter toolbar/import actions are commands against CodeMirror, not
-      // edits to a competing Dart buffer. Restore the last acknowledged mirror
-      // until the host transaction returns through documentChanged.
+    if (textChanged && _editorHost != null && _editorHost!.isReady) {
+      // External controller edits are commands against CodeMirror, not edits
+      // to a competing Dart buffer. Restore the last acknowledged mirror
+      // until the Host transaction returns through documentChanged.
       _queueHostReplacement(currentValue);
       _hostEventMutation = true;
       _body.value = previousValue;
@@ -1093,6 +1097,22 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
   }
 
+  void _applyBodyEdit(TextEditingValue value) {
+    final host = _editorHost;
+    if (host != null) {
+      if (!_ready || !host.isReady) {
+        setState(() => _saveError = 'editor_not_ready');
+        return;
+      }
+      // Toolbar/import helpers dispatch the calculated edit directly. The
+      // Dart controller remains the last acknowledged mirror until the Host
+      // emits documentChanged for the accepted CodeMirror transaction.
+      _queueHostReplacement(value);
+      return;
+    }
+    _body.value = value;
+  }
+
   void _applyMarkdownHistory(TextEditingValue value) {
     final textLength = value.text.length;
     final selection = value.selection.isValid
@@ -1125,14 +1145,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final inner = selected.isEmpty ? placeholder : selected;
     final insertion = prefix + inner + suffix;
     final next = text.replaceRange(start, end, insertion);
-    _body.value = TextEditingValue(
-      text: next,
-      selection: selected.isEmpty
-          ? TextSelection(
-              baseOffset: start + prefix.length,
-              extentOffset: start + prefix.length + placeholder.length,
-            )
-          : TextSelection.collapsed(offset: start + insertion.length),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: next,
+        selection: selected.isEmpty
+            ? TextSelection(
+                baseOffset: start + prefix.length,
+                extentOffset: start + prefix.length + placeholder.length,
+              )
+            : TextSelection.collapsed(offset: start + insertion.length),
+      ),
     );
     _focusEditor();
   }
@@ -1144,9 +1166,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         : TextSelection.collapsed(offset: text.length);
     final cursor = selection.extentOffset.clamp(0, text.length).toInt();
     final lineStart = cursor == 0 ? 0 : text.lastIndexOf('\n', cursor - 1) + 1;
-    _body.value = TextEditingValue(
-      text: text.replaceRange(lineStart, lineStart, prefix),
-      selection: TextSelection.collapsed(offset: cursor + prefix.length),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: text.replaceRange(lineStart, lineStart, prefix),
+        selection: TextSelection.collapsed(offset: cursor + prefix.length),
+      ),
     );
     _focusEditor();
   }
@@ -1158,9 +1182,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         : TextSelection.collapsed(offset: text.length);
     final start = selection.start.clamp(0, text.length).toInt();
     final end = selection.end.clamp(start, text.length).toInt();
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, value),
-      selection: TextSelection.collapsed(offset: start + value.length),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: text.replaceRange(start, end, value),
+        selection: TextSelection.collapsed(offset: start + value.length),
+      ),
     );
     _focusEditor();
   }
@@ -1178,11 +1204,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     const destination = 'https://example.com';
     final prefix = '[' + label + '](';
     final whole = prefix + destination + ')';
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, whole),
-      selection: TextSelection(
-        baseOffset: start + prefix.length,
-        extentOffset: start + prefix.length + destination.length,
+    _applyBodyEdit(
+      TextEditingValue(
+        text: text.replaceRange(start, end, whole),
+        selection: TextSelection(
+          baseOffset: start + prefix.length,
+          extentOffset: start + prefix.length + destination.length,
+        ),
       ),
     );
     _focusEditor();
@@ -1205,9 +1233,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     if (result == null || result.find.isEmpty) return;
 
     final updated = _body.text.replaceAll(result.find, result.replace);
-    _body.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: updated.length),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: updated.length),
+      ),
     );
   }
 
@@ -1962,9 +1992,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final end = reference.range.end.clamp(start, _body.text.length).toInt();
     if (end <= start) return;
     final updated = _body.text.replaceRange(start, end, '');
-    _body.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: start),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: start),
+      ),
     );
     _scheduleFlutterBodySave();
     _message(
