@@ -1191,6 +1191,49 @@ void main() {
       },
     );
 
+
+    test(
+      'an acknowledgement rejection enters snapshot recovery without losing mirror state',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-outbox-ack-rejected',
+          sessionId: 'session-outbox-ack-rejected',
+          markdown: 'a',
+        );
+        final initialized = await drivers.single.initializeDocument();
+
+        drivers.single.healthCheckResult = false;
+        drivers.single.send({
+          'type': 'change',
+          'editorId': initialized['editorId'],
+          'sequence': 1,
+          'baseRevision': 0,
+          'changes': [
+            {'from': 1, 'to': 1, 'insert': 'b'},
+          ],
+        });
+        await Future<void>.delayed(Duration.zero);
+
+        expect(host.documentMirrorSnapshot!.document, 'ab');
+        expect(host.documentMirrorSnapshot!.revision, 1);
+        expect(host.isReady, isFalse);
+
+        drivers.single.healthCheckResult = true;
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: drivers.single.latestSnapshotRequestId,
+          revision: 1,
+          document: 'ab',
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(host.documentMirrorSnapshot!.document, 'ab');
+        expect(host.documentMirrorSnapshot!.revision, 1);
+        expect(host.isReady, isTrue);
+      },
+    );
+
     test(
       'outbox pressure triggers bounded snapshot resync and resumes from its fence',
       () async {

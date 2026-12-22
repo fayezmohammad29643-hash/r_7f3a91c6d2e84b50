@@ -64,6 +64,7 @@ test('rejects out-of-order or duplicate acknowledgements without releasing the q
   assert.equal(outbox.stats.pendingBatches, 2);
   assert.equal(outbox.acknowledge(1), true);
   assert.equal(outbox.acknowledge(1), false);
+  assert.equal(outbox.acknowledge(2), true);
   assert.deepEqual(sent.map(message => message.sequence), [1, 2]);
 });
 
@@ -113,6 +114,7 @@ test('snapshot fence drops covered deltas and replays bounded post-snapshot edit
   assert.deepEqual(sent.map(message => message.sequence), [1, 3]);
   assert.equal(outbox.acknowledge(3), true);
   assert.deepEqual(sent.map(message => message.sequence), [1, 3, 4]);
+  assert.equal(outbox.acknowledge(4), true);
 });
 
 test('post-snapshot recovery queue has the same hard bounds and forces another snapshot', () => {
@@ -165,6 +167,7 @@ test('reset establishes a fresh session revision and clears all pressure state',
   assert.equal(outbox.stats.lastAcknowledgedRevision, 7);
   assert.equal(outbox.stats.blocked, false);
   assert.equal(sent.at(-1).sequence, 8);
+  assert.equal(outbox.acknowledge(8), true);
   assert.equal(overflows.length, 1);
 });
 
@@ -173,6 +176,7 @@ test('default queue limits remain explicit and conservative', () => {
     maxPendingBatches: 32,
     maxPendingBytes: 256 * 1024,
     maxBatchBytes: 128 * 1024,
+    ackTimeoutMs: 3000,
   });
 });
 
@@ -200,4 +204,20 @@ test('rejects a stale or mismatched snapshot fence token without unblocking', ()
   assert.equal(outbox.stats.blocked, true);
   assert.equal(outbox.stats.awaitingSnapshotAck, true);
   assert.deepEqual(sent.map(message => message.sequence), [1]);
+});
+
+test('a missing acknowledgement times out into a bounded snapshot recovery', async () => {
+  const { outbox, overflows } = setup({ ackTimeoutMs: 5 });
+  outbox.enqueue(batch(0, 1));
+  outbox.enqueue(batch(1, 2));
+
+  await new Promise(resolve => setTimeout(resolve, 20));
+
+  assert.equal(outbox.stats.blocked, true);
+  assert.equal(outbox.stats.pendingBatches, 0);
+  assert.equal(overflows.length, 1);
+  assert.equal(overflows[0].reason, 'ack_timeout');
+  assert.equal(overflows[0].sequence, 2);
+  assert.equal(overflows[0].lastSentRevision, 1);
+  assert.equal(overflows[0].acknowledgedRevision, 0);
 });
