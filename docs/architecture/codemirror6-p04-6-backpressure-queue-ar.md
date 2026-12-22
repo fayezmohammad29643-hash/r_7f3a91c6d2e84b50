@@ -60,3 +60,16 @@
 ## معيار الإغلاق
 
 نجاح اختبارات `npm test`، وDart format/analyze، واختبارات WebView Host وDocument Mirror، ومجموعة Flutter الكاملة، وبناء Android APK على SHA النهائي. ويظل اختبار IME/Gboard الفعلي على جهاز Android خطوة QA منفصلة.
+
+
+## نتيجة التحقق الآلي لـP04.6 — 22 ديسمبر 2026
+
+تم فحص HEAD السابق لإغلاق P04.7، SHA e2b5aec7d9322c300bab9f01a068757d5a2b815f، وكانت نتائج GitHub Actions المرتبطة به:
+
+- CodeMirror bundle وnpm test وRTL/LTR وDart bridge tests: Success؛ عدد اختبارات Node في الحزمة 123.
+- اختبارات Dart المستهدفة للـHost/Bridge/Lifecycle: 180 passed.
+- تحليل Flutter الكامل: Success، ومجموعة Flutter الكاملة: 672 passed.
+- بناء Android 32-bit Release APK ورفع Artifact: Success.
+- Runs: CodeMirror 51028485428، Notes 51028485374، Android APK 51028485441. جرى فحص Jobs وSteps وLogs لكل تشغيل.
+
+**النتيجة:** P04.6 IMPLEMENTED / CI PASS على SHA المذكور. هذا الدليل يخص تنفيذ P04.6 قبل تغييرات P04.7؛ ستضاف نتيجة HEAD النهائي بعد تحقق CI من إغلاق الحزمة كاملة. يظل اختبار IME/Gboard الفعلي على جهاز Android خطوة QA ميدانية مستقلة، كما أن المضيف الإنتاجي ما زال يستخدم Envelope v1 ولا يعني إغلاق P04.6 تفعيل Protocol v2.

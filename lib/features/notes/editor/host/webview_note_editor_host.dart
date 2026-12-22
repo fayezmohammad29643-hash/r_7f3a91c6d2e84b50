@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../bridge/note_editor_changes.dart';
 import '../bridge/note_editor_document_mirror.dart';
+import '../bridge/note_editor_bridge_error_contract.dart';
 import 'note_editor_asset_manifest.dart';
 import 'note_editor_host.dart';
 import 'note_editor_host_security.dart';
@@ -279,12 +280,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (!_currentPage(hostGeneration, pageGeneration)) return;
 
     if (raw.length > NoteEditorHostSecurity.maxBridgeMessageBytes) {
-      _rejectBridgeMessage('bridge_message_too_large');
+      _applyBridgeError('message_too_large', hostGeneration, pageGeneration);
       return;
     }
     final messageBytes = utf8.encode(raw).length;
     if (messageBytes > NoteEditorHostSecurity.maxBridgeMessageBytes) {
-      _rejectBridgeMessage('bridge_message_too_large');
+      _applyBridgeError('message_too_large', hostGeneration, pageGeneration);
       return;
     }
 
@@ -330,8 +331,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         throw const FormatException('invalid_editor_identity');
       }
       if (!_pageReady || messageEditorId != _editorId || _editorId == null) {
-        // Messages from an older editor identity are stale, not a protocol
-        // error. They must never mutate the current document mirror.
+        // Retired editor/session messages are ignored: no mirror mutation,
+        // resync, or ACK is allowed to affect the current session.
+        _applyBridgeError('stale_session', hostGeneration, pageGeneration);
         return;
       }
 
@@ -430,9 +432,48 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         default:
           throw const FormatException('unsupported_message_type');
       }
+    } on FormatException catch (error) {
+      _applyBridgeError(error.message.toString(), hostGeneration, pageGeneration);
     } catch (_) {
-      // Never include untrusted bridge data in diagnostics or UI messages.
-      _rejectBridgeMessage('bridge_message_rejected');
+      _applyBridgeError('protocol_mismatch', hostGeneration, pageGeneration);
+    }
+  }
+
+  void _applyBridgeError(
+    Object? reportedCode,
+    int hostGeneration,
+    int pageGeneration, {
+    int? observedRevision,
+  }) {
+    if (!_currentPage(hostGeneration, pageGeneration)) return;
+    final decision = NoteEditorBridgeErrorContract.resolve(reportedCode);
+    switch (decision.action) {
+      case NoteEditorBridgeErrorAction.ignore:
+        return;
+      case NoteEditorBridgeErrorAction.requestSnapshot:
+      case NoteEditorBridgeErrorAction.retrySnapshot:
+        _beginMirrorResync(
+          decision.canonicalCode,
+          observedRevision: observedRevision ?? _revision,
+          diagnostics: {
+            'category': decision.category.name,
+            'action': decision.action.name,
+          },
+        );
+        return;
+      case NoteEditorBridgeErrorAction.recreatePage:
+        unawaited(
+          _handlePageFailure(
+            hostGeneration,
+            pageGeneration,
+            decision.canonicalCode,
+            details: {
+              'category': decision.category.name,
+              'action': decision.action.name,
+            },
+          ),
+        );
+        return;
     }
   }
 
@@ -523,30 +564,43 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           _acknowledgeChangeBatch(sequence);
           return;
         case NoteEditorDocumentMirrorDisposition.stale:
-          _beginMirrorResync(
-            'stale_change_batch',
-            observedRevision: observedRevision,
+        case NoteEditorDocumentMirrorDisposition.gap:
+          _applyBridgeError(
+            'revision_gap',
+            _generation,
+            _pageGeneration,
+            observedRevision: observedRevision ?? (sequence as int),
           );
           return;
-        case NoteEditorDocumentMirrorDisposition.gap:
-          _beginMirrorResync('mirror_revision_gap', observedRevision: sequence);
-          return;
         case NoteEditorDocumentMirrorDisposition.rejected:
-          _beginMirrorResync(
-            'mirror_change_rejected',
-            observedRevision: sequence,
+          _applyBridgeError(
+            result.reasonCode,
+            _generation,
+            _pageGeneration,
+            observedRevision: sequence as int,
           );
           return;
         case NoteEditorDocumentMirrorDisposition.snapshotReconciled:
-          _beginMirrorResync(
-            'unexpected_snapshot_transition',
-            observedRevision: sequence,
+          _applyBridgeError(
+            'protocol_mismatch',
+            _generation,
+            _pageGeneration,
+            observedRevision: sequence as int,
           );
           return;
       }
+    } on FormatException catch (error) {
+      _applyBridgeError(
+        error.message.toString(),
+        _generation,
+        _pageGeneration,
+        observedRevision: observedRevision,
+      );
     } catch (_) {
-      _beginMirrorResync(
-        'mirror_change_rejected',
+      _applyBridgeError(
+        'protocol_mismatch',
+        _generation,
+        _pageGeneration,
         observedRevision: observedRevision,
       );
     }
@@ -812,8 +866,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           // platform bridge. The observed revision is a high-water mark:
           // retry rather than installing a snapshot that predates an event
           // already delivered to the host.
-          if ((error.message == 'snapshot_superseded' ||
-                  error.message == 'snapshot_checksum_failed') &&
+          final action = NoteEditorBridgeErrorContract.resolve(error.message).action;
+          if ((action == NoteEditorBridgeErrorAction.retrySnapshot ||
+                  action == NoteEditorBridgeErrorAction.ignore) &&
               attempt + 1 < _maxSnapshotResyncAttempts &&
               _currentPage(hostGeneration, pageGeneration) &&
               documentGeneration == _documentGeneration) {
@@ -837,9 +892,13 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   void _handleEditorError(Map<String, dynamic> decoded) {
     const baseKeys = {'protocolVersion', 'editorId', 'type', 'code'};
-    if (!NoteEditorHostSecurity.isSafeErrorCode(decoded['code'])) {
-      throw const FormatException('invalid_editor_error');
+    final rawCode = decoded['code'];
+    if (!NoteEditorHostSecurity.isSafeErrorCode(rawCode) ||
+        !NoteEditorBridgeErrorContract.isKnownCode(rawCode)) {
+      _applyBridgeError('protocol_mismatch', _generation, _pageGeneration);
+      return;
     }
+    final decision = NoteEditorBridgeErrorContract.resolve(rawCode);
 
     final hasRequestId = decoded.containsKey('requestId');
     final hasDocumentId = decoded.containsKey('documentId');
@@ -849,9 +908,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, baseKeys)) {
         throw const FormatException('invalid_editor_error');
       }
-      _emit(
-        NoteEditorHostEventType.error,
-        errorCode: decoded['code'] as String,
+      _applyBridgeError(
+        decision.canonicalCode,
+        _generation,
+        _pageGeneration,
       );
       return;
     }
@@ -878,17 +938,21 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         decoded['documentId'] != pending.documentId ||
         decoded['sessionId'] != pending.sessionId) {
       if (!pending.completer.isCompleted) {
-        pending.completer.completeError(
-          StateError('snapshot_error_correlation_mismatch'),
-        );
+        pending.completer.completeError(StateError('stale_session'));
       }
       return;
     }
 
     if (!pending.completer.isCompleted) {
-      pending.completer.completeError(StateError(decoded['code'] as String));
+      pending.completer.completeError(StateError(decision.canonicalCode));
     }
-    _emit(NoteEditorHostEventType.error, errorCode: decoded['code'] as String);
+    if (decision.action == NoteEditorBridgeErrorAction.recreatePage) {
+      _applyBridgeError(
+        decision.canonicalCode,
+        _generation,
+        _pageGeneration,
+      );
+    }
   }
 
   void _handleSnapshotMessage(Map<String, dynamic> decoded) {
@@ -916,7 +980,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (pending == null) return;
     if (!_pendingSnapshotMatchesCurrent(pending)) {
       if (!pending.completer.isCompleted) {
-        pending.completer.completeError(StateError('snapshot_request_stale'));
+        pending.completer.completeError(StateError('stale_session'));
       }
       return;
     }
@@ -925,7 +989,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     // editorId is checked by the bridge envelope before reaching this handler.
     if (decoded['documentId'] != pending.documentId ||
         decoded['sessionId'] != pending.sessionId) {
-      pending.completer.completeError(StateError('snapshot_identity_mismatch'));
+      pending.completer.completeError(StateError('stale_session'));
       return;
     }
 
@@ -938,7 +1002,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         !NoteEditorHostSecurity.isSafeSnapshotChecksum(rawChecksum) ||
         rawSelection is! Map<String, dynamic> ||
         !NoteEditorHostSecurity.hasOnlyKeys(rawSelection, {'anchor', 'head'})) {
-      pending.completer.completeError(StateError('invalid_snapshot_message'));
+      pending.completer.completeError(StateError('protocol_mismatch'));
       return;
     }
 
@@ -949,14 +1013,14 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final rawHead = rawSelection['head'];
     if (!NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead)) {
-      pending.completer.completeError(StateError('invalid_snapshot_selection'));
+      pending.completer.completeError(StateError('protocol_mismatch'));
       return;
     }
     final anchor = rawAnchor as int;
     final head = rawHead as int;
     if (anchor > document.length || head > document.length) {
       pending.completer.completeError(
-        StateError('snapshot_selection_out_of_bounds'),
+        StateError('protocol_mismatch'),
       );
       return;
     }
@@ -965,7 +1029,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (mirror == null ||
         sequence < mirror.revision ||
         (pending.isResync && sequence < _resyncObservedRevision)) {
-      pending.completer.completeError(StateError('snapshot_superseded'));
+      pending.completer.completeError(StateError('snapshot_mismatch'));
       return;
     }
     final reconciliation = mirror.reconcileSnapshot(
@@ -976,7 +1040,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       checksum: checksum,
     );
     if (!reconciliation.accepted) {
-      pending.completer.completeError(StateError(reconciliation.reasonCode));
+      final decision = NoteEditorBridgeErrorContract.resolve(
+        reconciliation.reasonCode,
+      );
+      pending.completer.completeError(StateError(decision.canonicalCode));
       return;
     }
 
@@ -1123,10 +1190,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
   }
 
-  void _rejectBridgeMessage(String errorCode) {
-    _emit(NoteEditorHostEventType.error, errorCode: errorCode);
-  }
-
   @override
   Future<void> updatePresentation(NoteEditorPresentation presentation) async {
     _check();
@@ -1236,8 +1299,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             isResync: false,
           );
         } on StateError catch (error) {
-          if ((error.message == 'snapshot_superseded' ||
-                  error.message == 'snapshot_checksum_failed') &&
+          final action = NoteEditorBridgeErrorContract.resolve(error.message).action;
+          if ((action == NoteEditorBridgeErrorAction.retrySnapshot ||
+                  action == NoteEditorBridgeErrorAction.ignore) &&
               attempt + 1 < _maxSnapshotResyncAttempts &&
               _currentPage(hostGeneration, pageGeneration) &&
               documentGeneration == _documentGeneration &&
@@ -1249,11 +1313,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
       throw StateError('snapshot_retry_limit');
     } catch (error) {
-      final superseded =
+      final staleSession =
           error is StateError &&
-          (error.message == 'snapshot_superseded' ||
-              error.message == 'snapshot_checksum_failed');
-      if (!superseded &&
+          NoteEditorBridgeErrorContract.resolve(error.message).action ==
+              NoteEditorBridgeErrorAction.ignore;
+      if (!staleSession &&
           _currentPage(hostGeneration, pageGeneration) &&
           documentGeneration == _documentGeneration &&
           !_resyncRequired) {

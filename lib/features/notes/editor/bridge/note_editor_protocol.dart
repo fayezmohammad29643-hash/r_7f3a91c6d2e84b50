@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'note_editor_bridge_error_contract.dart';
+
 enum NoteEditorProtocolDirection { editorToHost, hostToEditor }
 
 class NoteEditorProtocolMessage {
@@ -567,5 +569,14 @@ class NoteEditorProtocol {
     }
   }
 
-  static Never _fail(String code) => throw FormatException(code);
+  static Never _fail(String code) => throw NoteEditorProtocolException(code);
+}
+
+class NoteEditorProtocolException extends FormatException {
+  NoteEditorProtocolException(this.code)
+    : decision = NoteEditorBridgeErrorContract.resolve(code),
+      super(code);
+
+  final String code;
+  final NoteEditorBridgeErrorDecision decision;
 }

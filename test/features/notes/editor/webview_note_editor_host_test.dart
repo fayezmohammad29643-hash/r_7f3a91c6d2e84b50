@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/editor/bridge/note_editor_changes.dart';
 import 'package:observant/features/notes/editor/host/note_editor_host.dart';
+import 'package:observant/features/notes/editor/host/note_editor_host_security.dart';
 import 'package:observant/features/notes/editor/host/note_editor_webview_driver.dart';
 import 'package:observant/features/notes/editor/host/note_editor_presentation.dart';
 import 'package:observant/features/notes/editor/host/webview_note_editor_host.dart';
@@ -188,6 +189,62 @@ void main() {
 
     tearDown(() async {
       await host.dispose();
+    });
+
+    test('protocol mismatch recreates the page from the last accepted mirror', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'protocol-mismatch',
+        sessionId: 'session-protocol-mismatch',
+        markdown: 'accepted mirror',
+      );
+      final initial = await drivers.single.initializeDocument();
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+      drivers.single.send({
+        'protocolVersion': 2,
+        'type': 'heartbeat',
+        'editorId': initial['editorId'],
+        'timestamp': 1,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(drivers, hasLength(2));
+      expect(events.any((event) => event.errorCode == 'protocol_mismatch'), isTrue);
+      final restored = await drivers[1].initializeDocument();
+      expect(restored['document'], 'accepted mirror');
+      expect(restored['revision'], 0);
+      expect(restored['editorId'], isNot(initial['editorId']));
+      await subscription.cancel();
+    });
+
+    test('oversized bridge events rebuild the page without exposing payloads', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'message-too-large',
+        sessionId: 'session-message-too-large',
+        markdown: 'accepted mirror',
+      );
+      final initial = await drivers.single.initializeDocument();
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+      final padding = List<String>.filled(
+        NoteEditorHostSecurity.maxEventMessageBytes + 1,
+        'x',
+      ).join();
+      drivers.single.send({
+        'type': 'heartbeat',
+        'editorId': initial['editorId'],
+        'timestamp': 1,
+        'padding': padding,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(drivers, hasLength(2));
+      expect(events.any((event) => event.errorCode == 'message_too_large'), isTrue);
+      expect(events.every((event) => event.payload == null), isTrue);
+      final restored = await drivers[1].initializeDocument();
+      expect(restored['document'], 'accepted mirror');
+      expect(restored['revision'], 0);
+      await subscription.cancel();
     });
 
     test(
@@ -445,11 +502,22 @@ void main() {
         isEmpty,
       );
 
-      drivers.single.failMainFrame();
       await Future<void>.delayed(Duration.zero);
-      final recovered = await drivers[1].initializeDocument();
-      expect(recovered['document'], 'abcdef');
-      expect(recovered['revision'], 0);
+      expect(host.isReady, isFalse);
+      expect(
+        drivers.single.scripts.last,
+        startsWith('window.ObservantCodeMirror.requestSnapshot('),
+      );
+      drivers.single.sendSnapshot(
+        editorId: payload['editorId'] as String,
+        requestId: drivers.single.latestSnapshotRequestId,
+        revision: 0,
+        document: 'abcdef',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(host.isReady, isTrue);
+      expect(host.documentMirrorSnapshot!.document, 'abcdef');
+      expect(host.documentMirrorSnapshot!.revision, 0);
       await subscription.cancel();
     });
 
@@ -1055,7 +1123,7 @@ void main() {
     );
 
     test(
-      'rejects a snapshot checksum mismatch without changing the mirror',
+      'retries a snapshot checksum mismatch with fresh request correlation',
       () async {
         await host.initialize();
         await host.openDocument(
@@ -1069,17 +1137,29 @@ void main() {
           timeout: const Duration(seconds: 1),
         );
         await Future<void>.delayed(Duration.zero);
+        final firstRequestId = drivers.single.latestSnapshotRequestId;
         drivers.single.sendSnapshot(
           editorId: initialized['editorId'] as String,
-          requestId: drivers.single.latestSnapshotRequestId,
+          requestId: firstRequestId,
           revision: 1,
           document: 'tampered snapshot',
           checksum: List.filled(64, '0').join(),
         );
-
-        await expectLater(pending, throwsA(isA<StateError>()));
+        await Future<void>.delayed(Duration.zero);
+        final retryRequestId = drivers.single.latestSnapshotRequestId;
+        expect(retryRequestId, isNot(firstRequestId));
         expect(host.documentMirrorSnapshot!.document, 'accepted document');
         expect(host.documentMirrorSnapshot!.revision, 0);
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: retryRequestId,
+          revision: 1,
+          document: 'verified fresh snapshot',
+        );
+        final accepted = await pending;
+        expect(accepted.document, 'verified fresh snapshot');
+        expect(host.documentMirrorSnapshot!.document, 'verified fresh snapshot');
+        expect(host.documentMirrorSnapshot!.revision, 1);
       },
     );
 

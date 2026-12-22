@@ -1776,3 +1776,29 @@ Runs: `50670286016` (CodeMirror), `50670285974` (Notes), `50670286001` (APK).
 - أضيفت اختبارات Host على callback renderer-gone، ورسالة قديمة من الصفحة السابقة، ومقارنة نص QA قبل وبعد الاستعادة. أضيف workflow artifact مستقل باسم `Observant-CodeMirror-Renderer-QA-32bit` ومعرّف تطبيق منفصل.
 - APK QA debuggable ولا يغيّر تثبيت التطبيق الاعتيادي؛ شاشة الاختبار معزولة عن NotesRepository وSQLite. يجب أن يجتاز اختبار الجهاز RECOVERY PASS مرتين، مع إعادة background/resume، ثم حفظ Snapshot النهائي قبل إعلان P03.3 مغلقة.
 - TextField يظل مسار الإنتاج الافتراضي. لا يتغير هذا القرار في هذه الحزمة.
+
+
+---
+
+## إغلاق P04.6 — Backpressure and Queue (22 ديسمبر 2026)
+
+**الحالة: IMPLEMENTED — تحققت اختبارات CI على HEAD e2b5aec7d9322c300bab9f01a068757d5a2b815f قبل بدء تغيير P04.7.**
+
+- RevisionChangeOutbox يطبق FIFO محدوداً، مع دفعة واحدة قيد الإرسال وإقرار Dart بعد تطبيق المرآة ذرياً.
+- الحدود المثبتة: 32 دفعة، 256 KiB للطابور، 128 KiB للدفعة، و3,000 ms لمهلة ACK. قياس الحجم يتم بعد ترميز الرسالة الكاملة UTF-8 بما في ذلك الـEnvelope وهوية المحرر.
+- Snapshot fence يحتفظ بتغييرات ما بعد اللقطة في Recovery Queue محدودة، ويعيد المحاولة عند تجاوز high-water mark أو امتلاء Queue.
+- CI: Node 123 tests، Dart targeted 180 tests، full Flutter 672 tests، Flutter analyze، وبناء Android 32-bit Release APK كلها Success. Runs: 51028485428 / 51028485374 / 51028485441.
+- لا تتغير SQLite أو content_md أو NotesRepository أو content_version أو note_revisions. يبقى TextField المسار الافتراضي والـfallback. يظل اختبار IME/Gboard على الجهاز QA منفصلاً.
+
+## إغلاق P04.7 — Error and Resync Contract (22 ديسمبر 2026)
+
+**الحالة البرمجية: IMPLEMENTED — تحقق CI النهائي يُسجل على SHA بعد تشغيل Actions.**
+
+المرجع التنفيذي: docs/architecture/codemirror6-p04-7-error-resync-contract-ar.md.
+
+- أضيف catalog مشترك لأخطاء الجسر في tool/codemirror6_spike/protocol/v2/errors.json مع مطابقات Dart/JavaScript واختبارات parity.
+- دمجت السياسة في المضيف الفعلي v1: protocolMismatch/messageTooLarge يعيدان إنشاء صفحة WebView من المرآة المقبولة؛ staleSession يُهمل؛ revisionGap/invalidRange يبدآن Snapshot Resync؛ snapshotMismatch يعيد Snapshot بـrequestId جديد ضمن حد ثلاث محاولات.
+- أصبحت أخطاء Protocol v2 تحمل قرار التعافي نفسه في Dart وJavaScript، دون تفعيل v2 على مسار WebView الإنتاجي.
+- لم تتغير ملكية النص الحي أو SQLite/Repository أو المحرر الاحتياطي TextField، ولم تُحذف المكونات القديمة.
+
+**حالة الحزمة P04:** التنفيذ البرمجي لـP04.1–P04.7 مكتمل؛ لا تُعلن بوابة القبول النهائي للحزمة قبل نجاح Actions على SHA النهائي وتسجيل نتيجة الاختبارات والبناء، كما تبقى اختبارات IME/Gboard الميدانية مستقلة عن CI.

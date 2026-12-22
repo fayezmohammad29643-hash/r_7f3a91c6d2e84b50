@@ -1,3 +1,5 @@
+import { resolveBridgeError } from './error_contract.js';
+
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const MAX_EVENT_MESSAGE_BYTES = 1024 * 1024;
 const MAX_BRIDGE_MESSAGE_BYTES = MAX_DOCUMENT_BYTES * 6 + 64 * 1024;
@@ -77,6 +79,7 @@ export class NoteEditorProtocolError extends TypeError {
     super(code);
     this.name = 'NoteEditorProtocolError';
     this.code = code;
+    this.decision = resolveBridgeError(code);
   }
 }
 

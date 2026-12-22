@@ -4,8 +4,10 @@ import { test } from 'node:test';
 
 import {
   decodeProtocolMessage,
+  NoteEditorProtocolError,
   NoteEditorProtocolV2,
 } from './protocol_v2.js';
+import { resolveBridgeError } from './error_contract.js';
 
 const fixtureUrl = new URL('../protocol/v2/fixtures.json', import.meta.url);
 const corpus = JSON.parse(readFileSync(fixtureUrl, 'utf8'));
@@ -37,4 +39,15 @@ test('published direction allowlists do not overlap', () => {
   for (const type of editorToHost) {
     assert.equal(hostToEditor.has(type), false);
   }
+});
+
+test('Protocol v2 failures carry a shared fail-closed recovery decision', () => {
+  assert.throws(() => decodeProtocolMessage('{"protocolVersion":1}', { direction: 'editorToHost' }), error => {
+    assert.ok(error instanceof NoteEditorProtocolError);
+    assert.equal(error.code, 'invalid_envelope_shape');
+    assert.deepEqual(error.decision, resolveBridgeError(error.code));
+    assert.equal(error.decision.category, 'protocolMismatch');
+    assert.equal(error.decision.action, 'recreatePage');
+    return true;
+  });
 });
