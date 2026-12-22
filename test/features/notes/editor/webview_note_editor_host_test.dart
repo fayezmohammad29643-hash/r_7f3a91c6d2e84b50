@@ -1347,8 +1347,19 @@ void main() {
           revision: 2,
           document: 'snapshot too old',
         );
-        await Future<void>.delayed(Duration.zero);
-        await Future<void>.delayed(Duration.zero);
+        // The rejected response completes an asynchronous request Future;
+        // wait for its bounded retry to dispatch the next correlation ID.
+        for (var attempt = 0; attempt < 10; attempt += 1) {
+          final requestCount = drivers.single.scripts
+              .where(
+                (script) => script.startsWith(
+                  'window.ObservantCodeMirror.requestSnapshot(',
+                ),
+              )
+              .length;
+          if (requestCount >= 2) break;
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
 
         expect(host.isReady, isFalse);
         expect(host.documentMirrorSnapshot!.document, 'base');
