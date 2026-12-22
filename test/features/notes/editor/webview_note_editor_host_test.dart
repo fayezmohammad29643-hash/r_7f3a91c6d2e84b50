@@ -16,6 +16,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   ValueChanged<String>? _onMessage;
 
   final scripts = <String>[];
+  final returningScripts = <String>[];
   Object? healthCheckResult = true;
 
   @override
@@ -42,8 +43,10 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   }
 
   @override
-  Future<Object?> runJavaScriptReturningResult(String source) async =>
-      healthCheckResult;
+  Future<Object?> runJavaScriptReturningResult(String source) async {
+    returningScripts.add(source);
+    return healthCheckResult;
+  }
 
   @override
   Future<void> dispose() async {}
@@ -1177,7 +1180,7 @@ void main() {
         expect(host.documentMirrorSnapshot!.document, 'ab');
         expect(host.documentMirrorSnapshot!.revision, 1);
         expect(
-          drivers.single.scripts,
+          drivers.single.returningScripts,
           contains('window.ObservantCodeMirror.acknowledgeChangeBatch(1);'),
         );
       },
@@ -1230,11 +1233,11 @@ void main() {
           'full snapshot after pressure',
         );
         expect(
-          drivers.single.scripts,
+          drivers.single.returningScripts,
           contains(
-            "window.ObservantCodeMirror.resumeOutboxFromSnapshot("
-            "'$requestId', 4, 'note-outbox-pressure', "
-            "'session-outbox-pressure');",
+            'window.ObservantCodeMirror.resumeOutboxFromSnapshot('
+            '"$requestId", 4, "note-outbox-pressure", '
+            '"session-outbox-pressure");',
           ),
         );
       },
