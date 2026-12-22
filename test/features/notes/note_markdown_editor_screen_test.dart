@@ -903,8 +903,7 @@ void main() {
         final now = DateTime.utc(2026, 12, 22);
         const originalMarkdown =
             '# Screen integration\r\n\r\nOriginal source مرحبا 🙂';
-        const updatedMarkdown =
-            '# Updated screen\r\n\r\n**Markdown** مرحبا 🙂';
+        const updatedMarkdown = '# Updated screen\r\n\r\n**Markdown** مرحبا 🙂';
         final page = NotePage(
           id: 'markdown-screen-integration-page',
           categoryId: category.id,
@@ -937,15 +936,23 @@ void main() {
           findsNothing,
         );
         expect(
-          tester.widget<TextField>(
-            find.byKey(const ValueKey<String>('note-markdown-title-field')),
-          ).controller!.text,
+          tester
+              .widget<TextField>(
+                find.byKey(const ValueKey<String>('note-markdown-title-field')),
+              )
+              .controller!
+              .text,
           'Screen integration title',
         );
         expect(
-          tester.widget<TextField>(
-            find.byKey(const ValueKey<String>('note-markdown-summary-field')),
-          ).controller!.text,
+          tester
+              .widget<TextField>(
+                find.byKey(
+                  const ValueKey<String>('note-markdown-summary-field'),
+                ),
+              )
+              .controller!
+              .text,
           'Flutter-owned note summary',
         );
         expect(find.byTooltip('Bold'), findsOneWidget);
@@ -982,9 +989,12 @@ void main() {
           findsNothing,
         );
         expect(
-          tester.widget<TextField>(
-            find.byKey(const ValueKey<String>('note-markdown-title-field')),
-          ).controller!.text,
+          tester
+              .widget<TextField>(
+                find.byKey(const ValueKey<String>('note-markdown-title-field')),
+              )
+              .controller!
+              .text,
           'Screen integration title',
         );
 
