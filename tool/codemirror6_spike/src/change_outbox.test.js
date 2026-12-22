@@ -144,6 +144,7 @@ test('a later snapshot fence subsumes changes made while blocked', () => {
   assert.equal(outbox.enqueue(batch(3, 4)), true);
   assert.equal(outbox.resumeFromSnapshot('host-snapshot-3', 3), true);
   assert.deepEqual(sent.map(message => message.sequence), [1, 4]);
+  assert.equal(outbox.acknowledge(4), true);
   assert.equal(overflows.length, 1);
 });
 

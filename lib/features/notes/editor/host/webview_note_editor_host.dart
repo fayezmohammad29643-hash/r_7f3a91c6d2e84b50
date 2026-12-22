@@ -649,7 +649,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         final result = await driver.runJavaScriptReturningResult(
           'window.ObservantCodeMirror.acknowledgeChangeBatch($revision);',
         );
-        if (result != true && result != 'true') {
+        if (result != true &&
+            result != 'true' &&
+            _currentPage(hostGeneration, pageGeneration) &&
+            documentGeneration == _documentGeneration) {
           _beginMirrorResync(
             'change_ack_rejected',
             observedRevision: revision,
@@ -1039,11 +1042,13 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       return;
     }
     try {
-      final result = await driver.runJavaScriptReturningResult(
-        'window.ObservantCodeMirror.resumeOutboxFromSnapshot('
-        '${jsonEncode(requestId)}, $revision, '
-        '${jsonEncode(documentId)}, ${jsonEncode(sessionId)});',
-      );
+      final result = await driver
+          .runJavaScriptReturningResult(
+            'window.ObservantCodeMirror.resumeOutboxFromSnapshot('
+            '${jsonEncode(requestId)}, $revision, '
+            '${jsonEncode(documentId)}, ${jsonEncode(sessionId)});',
+          )
+          .timeout(const Duration(seconds: 5));
       if (result != true &&
           result != 'true' &&
           !_resyncRequired &&
