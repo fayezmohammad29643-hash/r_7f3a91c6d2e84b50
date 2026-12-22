@@ -1,6 +1,7 @@
 const DEFAULT_MAX_PENDING_BATCHES = 32;
 const DEFAULT_MAX_PENDING_BYTES = 256 * 1024;
 const DEFAULT_MAX_BATCH_BYTES = 128 * 1024;
+const DEFAULT_ACK_TIMEOUT_MS = 3000;
 
 function isSafeRevision(value) {
   return Number.isSafeInteger(value) && value >= 0;
@@ -26,6 +27,7 @@ export class RevisionChangeOutbox {
     send,
     onOverflow,
     now = () => performance.now(),
+    ackTimeoutMs = DEFAULT_ACK_TIMEOUT_MS,
   }) {
     if (!Number.isSafeInteger(maxPendingBatches) || maxPendingBatches < 1 ||
         !Number.isSafeInteger(maxPendingBytes) || maxPendingBytes < 1 ||
@@ -33,7 +35,10 @@ export class RevisionChangeOutbox {
         typeof measureBytes !== 'function' ||
         typeof send !== 'function' ||
         typeof onOverflow !== 'function' ||
-        typeof now !== 'function') {
+        typeof now !== 'function' ||
+        !Number.isSafeInteger(ackTimeoutMs) ||
+        ackTimeoutMs < 1 ||
+        ackTimeoutMs > 60000) {
       throw new TypeError('invalid_outbox_configuration');
     }
     this.maxPendingBatches = maxPendingBatches;
@@ -43,10 +48,13 @@ export class RevisionChangeOutbox {
     this.send = send;
     this.onOverflow = onOverflow;
     this.now = now;
+    this.ackTimeoutMs = ackTimeoutMs;
+    this._ackTimer = null;
     this.reset(0);
   }
 
   reset(initialRevision) {
+    this._clearAckTimer();
     if (!isSafeRevision(initialRevision)) {
       throw new TypeError('invalid_initial_revision');
     }
@@ -171,6 +179,7 @@ export class RevisionChangeOutbox {
 
     const accepted = this._queue.shift();
     this._queuedBytes -= accepted.encodedBytes;
+    this._clearAckTimer();
     this._lastAckLatencyMs = accepted.sentAt === null
       ? 0
       : Math.max(0, Math.round(this.now() - accepted.sentAt));
@@ -197,9 +206,19 @@ export class RevisionChangeOutbox {
     this._blocked = true;
     this._awaitingSnapshotAck = true;
     this._snapshotFence = { requestId, revision };
-    this._lastSentRevision = revision;
     this._recoveryOverflow = false;
     this._observedRevision = revision;
+    return true;
+  }
+
+  markSnapshotSent(requestId, revision) {
+    if (!this._awaitingSnapshotAck ||
+        this._snapshotFence === null ||
+        this._snapshotFence.requestId !== requestId ||
+        this._snapshotFence.revision !== revision) {
+      return false;
+    }
+    this._lastSentRevision = revision;
     return true;
   }
 
@@ -246,6 +265,15 @@ export class RevisionChangeOutbox {
     const next = this._queue[0];
     this._inFlight = true;
     next.sentAt = this.now();
+    this._clearAckTimer();
+    this._ackTimer = setTimeout(() => {
+      this._ackTimer = null;
+      if (this._inFlight &&
+          this._queue.length > 0 &&
+          this._queue[0].sequence === next.sequence) {
+        this._overflow('ack_timeout', next.sequence);
+      }
+    }, this.ackTimeoutMs);
     try {
       if (this.send(next.message) !== true) {
         this._overflow('transport_unavailable', next.sequence);
@@ -266,6 +294,7 @@ export class RevisionChangeOutbox {
       this._recoveryOverflow = true;
       const depth = queueDepth ?? this._queue.length;
       const bytes = queuedBytes ?? this._queuedBytes;
+      this._clearAckTimer();
       this._notifyOverflow(reason, this._observedRevision, depth, bytes);
       this._queue = [];
       this._queuedBytes = 0;
@@ -277,10 +306,18 @@ export class RevisionChangeOutbox {
     this._blocked = true;
     const depth = queueDepth ?? this._queue.length;
     const bytes = queuedBytes ?? this._queuedBytes;
+    this._clearAckTimer();
     this._notifyOverflow(reason, this._observedRevision, depth, bytes);
     this._queue = [];
     this._queuedBytes = 0;
     this._inFlight = false;
+  }
+
+  _clearAckTimer() {
+    if (this._ackTimer !== null) {
+      clearTimeout(this._ackTimer);
+      this._ackTimer = null;
+    }
   }
 
   _notifyOverflow(reason, observedRevision, queueDepth, queuedBytes) {
@@ -313,4 +350,5 @@ export const RevisionChangeOutboxLimits = Object.freeze({
   maxPendingBatches: DEFAULT_MAX_PENDING_BATCHES,
   maxPendingBytes: DEFAULT_MAX_PENDING_BYTES,
   maxBatchBytes: DEFAULT_MAX_BATCH_BYTES,
+  ackTimeoutMs: DEFAULT_ACK_TIMEOUT_MS,
 });

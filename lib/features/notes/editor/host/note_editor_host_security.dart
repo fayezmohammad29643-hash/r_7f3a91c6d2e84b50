@@ -91,6 +91,7 @@ class NoteEditorHostSecurity {
     'max_pending_batches',
     'max_pending_bytes',
     'transport_unavailable',
+    'ack_timeout',
     'recovery_queue_overflow',
   }.contains(value);
 

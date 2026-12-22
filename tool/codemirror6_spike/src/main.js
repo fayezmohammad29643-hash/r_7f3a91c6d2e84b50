@@ -381,7 +381,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
           sessionId !== snapshotSessionId) {
         return;
       }
-      post({
+      const posted = post({
         type: 'snapshot',
         requestId,
         documentId: snapshotDocumentId,
@@ -391,6 +391,9 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         checksum,
         selection,
       });
+      if (isResync && posted) {
+        changeOutbox.markSnapshotSent(requestId, snapshotRevision);
+      }
     } catch {
       if (editorId === snapshotEditorId &&
           documentId === snapshotDocumentId &&
