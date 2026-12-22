@@ -1344,13 +1344,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         throw StateError('stale_session');
       }
       if (result != true && result != 'true') {
+        // The replacement waiter is deliberately not awaited until JavaScript
+        // confirms acceptance. On a compare-and-swap rejection, retire it
+        // without completing an unobserved Future with an error; this method
+        // reports the rejection directly to its caller below.
         if (pending != null && identical(_pendingReplacement, pending)) {
           _pendingReplacement = null;
-          if (!pending.completer.isCompleted) {
-            pending.completer.completeError(
-              StateError('stale_editor_revision'),
-            );
-          }
         }
         // The JavaScript realm has advanced beyond the last Host-accepted
         // revision. Reconcile from its immutable snapshot; do not retry this
