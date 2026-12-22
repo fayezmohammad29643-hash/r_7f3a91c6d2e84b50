@@ -3,12 +3,12 @@ import test from 'node:test';
 
 import { ensureSingletonRuntime } from './runtime_singleton.js';
 
-test('creates only one EditorView runtime for a page and protocol', () => {
+test('creates only one JavaScript runtime API per page and protocol', () => {
   const page = {};
-  let editorViewCreations = 0;
+  let apiCreations = 0;
   const createApi = () => {
-    editorViewCreations += 1;
-    return { editorView: {} };
+    apiCreations += 1;
+    return { runtimeId: {} };
   };
 
   const first = ensureSingletonRuntime(page, 1, createApi);
@@ -17,7 +17,7 @@ test('creates only one EditorView runtime for a page and protocol', () => {
   assert.equal(first.created, true);
   assert.equal(second.created, false);
   assert.equal(second.api, first.api);
-  assert.equal(editorViewCreations, 1);
+  assert.equal(apiCreations, 1);
 });
 
 test('disposes an incompatible runtime before replacing it', () => {

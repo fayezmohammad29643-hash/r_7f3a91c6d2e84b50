@@ -6,6 +6,10 @@ import { automaticLineDirection } from './bidi.js';
 import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
+import {
+  attachSingleEditorView,
+  createEditorStateFromDocument,
+} from './single_editor_view.js';
 import { sha256Utf8 } from './snapshot_checksum.js';
 import { RevisionChangeOutbox } from './change_outbox.js';
 import {
@@ -197,7 +201,7 @@ function applyPresentation(value) {
 }
 
 function postSelection() {
-  if (!view || !editorId) return;
+  if (!view || !editorId || suppressOutboundChanges) return;
   const selection = view.state.selection.main;
   post({
     type: 'selection',
@@ -207,54 +211,61 @@ function postSelection() {
   });
 }
 
-function createEditor() {
-  const mount = document.querySelector('#editor');
-  if (!mount) throw new Error('editor_mount_missing');
-
-  view = new EditorView({
-    state: EditorState.create({
-      doc: '',
-      extensions: [
-        basicSetup,
-        markdown(),
-        EditorView.lineWrapping,
-        presentationCompartment.of(
-          createPresentationExtensions(activePresentation),
-        ),
-        // Add native dir=auto to rendered lines, then let CodeMirror use each
-        // line's computed direction for bidi-aware cursor and selection logic.
-        automaticLineDirection,
-        EditorView.perLineTextDirection.of(true),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged && !suppressOutboundChanges) {
-            const changes = [];
-            update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-              changes.push({
-                from: fromA,
-                to: toA,
-                insert: inserted.toString(),
-              });
+function createEditorState(documentText) {
+  return createEditorStateFromDocument({
+    EditorState,
+    document: documentText,
+    extensions: [
+      basicSetup,
+      markdown(),
+      EditorView.lineWrapping,
+      presentationCompartment.of(
+        createPresentationExtensions(activePresentation),
+      ),
+      // Add native dir=auto to rendered lines, then let CodeMirror use each
+      // line's computed direction for bidi-aware cursor and selection logic.
+      automaticLineDirection,
+      EditorView.perLineTextDirection.of(true),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged && !suppressOutboundChanges) {
+          const changes = [];
+          update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+            changes.push({
+              from: fromA,
+              to: toA,
+              insert: inserted.toString(),
             });
+          });
 
-            const baseRevision = revision;
-            revision += 1;
-            changeOutbox.enqueue({
-              type: 'change',
-              sequence: revision,
-              baseRevision,
-              changes,
-            });
-          }
+          const baseRevision = revision;
+          revision += 1;
+          changeOutbox.enqueue({
+            type: 'change',
+            sequence: revision,
+            baseRevision,
+            changes,
+          });
+        }
 
-          if (update.selectionSet || update.focusChanged) {
-            postSelection();
-          }
-        }),
-      ],
-    }),
-    parent: mount,
+        if (update.selectionSet || update.focusChanged) {
+          postSelection();
+        }
+      }),
+    ],
   });
-  startEditorSizeObservation(mount);
+}
+
+function initializeEditor(documentText) {
+  const mount = view ? null : document.querySelector('#editor');
+  const result = attachSingleEditorView({
+    currentView: view,
+    state: createEditorState(documentText),
+    parent: mount,
+    createView: options => new EditorView(options),
+  });
+
+  view = result.view;
+  if (result.created) startEditorSizeObservation(mount);
 }
 
 function setFontSize(nextSize) {
@@ -264,7 +275,6 @@ function setFontSize(nextSize) {
 }
 
 const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
-  createEditor();
   return {
   initialize(payload) {
     if (!payload ||
@@ -278,28 +288,64 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       return;
     }
 
+    // Repeated initialization for the same identity must never replace a
+    // document that may already contain accepted or in-flight user edits.
+    if (editorId === payload.editorId) {
+      const sameSession =
+        documentId === payload.documentId &&
+        sessionId === payload.sessionId &&
+        view !== null &&
+        revision === payload.revision &&
+        view.state.doc.toString() === payload.document;
+      if (!sameSession) {
+        post({ type: 'error', code: 'protocol_mismatch' });
+        return;
+      }
+
+      const previousSuppress = suppressOutboundChanges;
+      suppressOutboundChanges = true;
+      const presentationAccepted = applyPresentation(
+        payload.presentation ?? DEFAULT_PRESENTATION,
+      );
+      suppressOutboundChanges = previousSuppress;
+      if (!presentationAccepted) {
+        post({ type: 'error', code: 'protocol_mismatch' });
+        return;
+      }
+
+      post({
+        type: 'initialized',
+        sequence: revision,
+        ...readRuntimeDiagnostics(),
+      });
+      postSelection();
+      return;
+    }
+
+    // A session starts with a fresh immutable EditorState built directly from
+    // the accepted Markdown source. The EditorView itself is created lazily
+    // once per page and reused for later document sessions via setState().
     editorId = payload.editorId;
     documentId = payload.documentId;
     sessionId = payload.sessionId;
-    if (!applyPresentation(payload.presentation ?? DEFAULT_PRESENTATION)) {
-      post({ type: 'error', code: 'invalid_presentation' });
-      editorId = null;
-      documentId = null;
-      sessionId = null;
-      return;
-    }
     revision = payload.revision;
     changeOutbox.reset(revision);
+
+    const previousSuppress = suppressOutboundChanges;
     suppressOutboundChanges = true;
-    view.dispatch({
-      changes: {
-        from: 0,
-        to: view.state.doc.length,
-        insert: payload.document,
-      },
-      selection: { anchor: payload.document.length },
-    });
-    suppressOutboundChanges = false;
+    try {
+      if (!applyPresentation(payload.presentation ?? DEFAULT_PRESENTATION)) {
+        post({ type: 'error', code: 'protocol_mismatch' });
+        return;
+      }
+      initializeEditor(payload.document);
+    } catch {
+      post({ type: 'error', code: 'protocol_mismatch' });
+      return;
+    } finally {
+      suppressOutboundChanges = previousSuppress;
+    }
+
     post({
       type: 'initialized',
       sequence: revision,
