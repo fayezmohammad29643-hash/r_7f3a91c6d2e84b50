@@ -567,8 +567,10 @@ void main() {
           createdAt: now,
           updatedAt: now,
         );
+        repository.page = page;
         final host = FakeNoteEditorHost();
         await openEditor(tester, page: page, editorHost: host);
+        expect(host.isReady, isTrue);
         host.emitSelectionChange(3, 8, hasFocus: true);
 
         await tester.tap(find.byTooltip('Find and replace'));
@@ -599,8 +601,10 @@ void main() {
           createdAt: now,
           updatedAt: now,
         );
+        repository.page = page;
         final host = FakeNoteEditorHost();
         await openEditor(tester, page: page, editorHost: host);
+        expect(host.isReady, isTrue);
         host.emitSelectionChange(2, 6, hasFocus: false);
         final focusCommandsBefore = host.commands
             .where((command) => command == NoteEditorCommand.focus)
@@ -632,6 +636,7 @@ void main() {
           createdAt: now,
           updatedAt: now,
         );
+        repository.page = page;
         final host = FakeNoteEditorHost();
         var keyboardInset = 240.0;
         late StateSetter updateShell;
@@ -658,6 +663,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(host.isReady, isTrue);
         host.emitSelectionChange(1, 4, hasFocus: true);
 
         await tester.binding.handlePopRoute();
