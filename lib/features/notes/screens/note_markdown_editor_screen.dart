@@ -1100,13 +1100,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   void _applyBodyEdit(TextEditingValue value) {
     final host = _editorHost;
     if (host != null) {
-      if (!_ready || !host.isReady) {
+      // The Host owns the live document and is the authoritative readiness
+      // signal. Do not drop a toolbar edit just because the screen's ready
+      // event has not yet been rendered into Flutter state.
+      if (!host.isReady) {
         setState(() => _saveError = 'editor_not_ready');
         return;
       }
-      // Toolbar/import helpers dispatch the calculated edit directly. The
-      // Dart controller remains the last acknowledged mirror until the Host
-      // emits documentChanged for the accepted CodeMirror transaction.
+      // The Dart controller remains the last acknowledged mirror until the
+      // Host emits documentChanged for the accepted CodeMirror transaction.
       _queueHostReplacement(value);
       return;
     }
