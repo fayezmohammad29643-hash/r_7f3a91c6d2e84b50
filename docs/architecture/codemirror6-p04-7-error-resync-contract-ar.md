@@ -41,3 +41,14 @@
 ## الحدود غير الداخلة في P04.7
 
 هذه المرحلة لا تفعل Protocol v2 ولا تغيّر عقد الرسائل v1 المستخدم فعلياً؛ لا تنقل المحرر إلى وضع الإنتاج الافتراضي ولا تستبدل TextField fallback؛ لا تغيّر Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView؛ ولا تغيّر التخزين الدائم. يظل اختبار IME/Gboard/الكتابة الفعلية على جهاز Android وQA الميداني شرطاً منفصلاً قبل تعميم المحرر.
+
+## نتيجة التحقق النهائي — 22 ديسمبر 2026
+
+**الحالة: IMPLEMENTED / TARGETED CI PASS / FULL FLUTTER PASS / ANDROID BUILD PASS.**
+
+- SHA الكود المتحقق: `358c1dd832fb239e8487efb78c8bca7631ab3446`.
+- CodeMirror validation Run `51047202171`: نجاح بناء الأصول والتحقق من سلامتها وRTL/LTR، و**126/126 Node tests**، و**182/182 Dart bridge/host tests**، وDart format/analyze.
+- Notes consolidated Run `51047202309`: نجاح التحليل الكامل وP02.3 fixture/percentile checks و**677/677 Flutter tests**.
+- Android APK Run `51047202207`: نجاح Flutter quality gate وبناء Release ARM32 وP02.3 Profile وP03.3 Renderer QA APKs ورفع Artifacts.
+
+أُصلحت في Host/Tests أربع نقاط ظهرت في CI: عدم رفع resync high-water mark لدفعة مرفوضة، عدم إعادة محاولة Snapshot بسبب stale-session كأنه snapshot-mismatch، التمييز بين diagnostics الآمنة ومحتوى الرسالة الكبيرة، والتعامل مع قياسات Outbox المزورة كخرق بروتوكول يؤدي إلى إعادة إنشاء الصفحة من المرآة المقبولة. لم تتغير ملكية النص الحي أو SQLite/Repository أو مسار TextField الاحتياطي.

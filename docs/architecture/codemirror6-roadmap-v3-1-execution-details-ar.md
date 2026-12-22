@@ -1802,3 +1802,51 @@ Runs: `50670286016` (CodeMirror), `50670285974` (Notes), `50670286001` (APK).
 - لم تتغير ملكية النص الحي أو SQLite/Repository أو المحرر الاحتياطي TextField، ولم تُحذف المكونات القديمة.
 
 **حالة الحزمة P04:** التنفيذ البرمجي لـP04.1–P04.7 مكتمل؛ لا تُعلن بوابة القبول النهائي للحزمة قبل نجاح Actions على SHA النهائي وتسجيل نتيجة الاختبارات والبناء، كما تبقى اختبارات IME/Gboard الميدانية مستقلة عن CI.
+
+---
+
+## الإغلاق البرمجي والتحقق النهائي للحزمة P04 — 22 ديسمبر 2026
+
+**الحالة: P04.1–P04.7 IMPLEMENTED / CI PASS على HEAD الكودي النهائي.**
+
+### SHA ونطاق التغيير
+
+الفرع: `research/codemirror6-integration-architecture-20261219`  
+PR: #13 — Open / Draft / Unmerged  
+SHA الكود الذي اجتاز التحقق: `358c1dd832fb239e8487efb78c8bca7631ab3446`.
+
+شملت إصلاحات P04.7 النهائية:
+
+1. في `WebViewNoteEditorHost._handleChangeBatch` لا ترفع ChangeSet المرفوضة Revision المصالحة؛ لذلك يمكن قبول Snapshot عند آخر Revision مقبولة بدلاً من رفضها باعتبارها أقدم من تغيير لم يُطبق.
+2. تقتصر إعادة محاولة Snapshot على `snapshotMismatch`؛ لا يعاد تصنيف رد من جلسة أخرى على أنه mismatch قابل لإعادة المحاولة، ولا تستبدل المرآة ببيانات غير مطابقة.
+3. اختبار الرسائل الكبيرة يتحقق من أن Diagnostics لا تكشف إلا `category/action` الآمنتين ولا تعكس الجسم غير الموثوق.
+4. قياسات `outboxOverflow` المزورة أو ذات العلاقة غير المتسقة تُعامل كخرق بروتوكول؛ تُرفض ولا تستخدم لإطلاق Snapshot Resync، وتُعاد صفحة WebView من المرآة المقبولة. أما إشارة الضغط الصحيحة فتستمر في Snapshot Fence/Resync الخاصة بـP04.6.
+5. تم تثبيت Dart formatting وإزالة تحذيرات `unnecessary_cast` الثلاثة.
+
+### نتائج Actions على SHA الكودي نفسه
+
+| Workflow | Run | النتيجة | التحقق |
+|---|---:|---|---|
+| CodeMirror 6 spike validation | `51047202171` | Success | بناء/التحقق من Runtime assets، RTL/LTR، **126 Node tests**، **182 Dart tests**، format/analyze |
+| Observant Notes - consolidated validation | `51047202309` | Success | Flutter analyze بلا Issues، P02.3 fixture/percentile checks، **677 Flutter tests** |
+| Build Observant APK | `51047202207` | Success | Quality gate، Release ARM32، P02.3 baseline profile، P03.3 renderer QA APKs |
+
+تم فحص Jobs وSteps وLogs لكل تشغيل. لا توجد اختبارات متجاوزة ولا ادعاء نجاح خارج ما سجله CI.
+
+### Artifacts
+
+- `Observant-Release-32bit` — ID `17542916649`.
+- `Observant-TextField-Baseline-Profile` — ID `17543165951`.
+- `Observant-CodeMirror-Renderer-QA-32bit` — ID `17543026203`.
+
+تاريخ انتهاء Artifacts المسجل: **29 ديسمبر 2026**.
+
+### قرار إغلاق P04 وحدود هذا الإغلاق
+
+تُعد الحزمة P04.1–P04.7 مكتملة برمجياً ومتحققة آلياً على SHA أعلاه؛ وأُعيد التحقق من P04.6 ضمن نفس HEAD النهائي بعد إضافة P04.7. لا يغير ذلك قرارات الملكية: CodeMirror مالك النص الحي، Lezer شجرة المحرر، Flutter/Dart خدمات Observant، وSQLite `note_pages.content_md` التخزين الدائم. لم يحدث أي تعديل في NotesRepository أو SQLite أو content_version أو note_revisions، ولم يُفعّل Protocol v2 على مسار WebView v1 الفعلي.
+
+يبقى TextField محرر الإنتاج الحالي ومسار الرجوع. لم يُفعّل CodeMirror كمحرر افتراضي، ولم يُحذف Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView أو أي مكوّن قديم. قبول IME/Gboard والجهاز الفعلي وبوابات P06/P15 ما زالت مستقلة ولم تُعتبر منجزة بمجرد نجاح CI.
+
+### ملاحظة تشغيلية عن محاولة سابقة
+
+يوجد تشغيل APK أقدم على SHA `8210f7505e2bbc28625f90917e61ddf68d386d0e` (`51046910146`) ظل بحالة `in_progress` أثناء توثيق الإغلاق، في خطوة بناء APK. هذا SHA استُبدل قبل التحقق النهائي؛ أما Run APK النهائي `51047202207` على SHA `358c1dd832fb239e8487efb78c8bca7631ab3446` فقد اكتمل بنجاح. لا يؤثر التشغيل الأقدم في نتيجة HEAD النهائي.

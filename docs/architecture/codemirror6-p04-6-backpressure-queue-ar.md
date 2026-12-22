@@ -73,3 +73,15 @@
 - Runs: CodeMirror 51028485428، Notes 51028485374، Android APK 51028485441. جرى فحص Jobs وSteps وLogs لكل تشغيل.
 
 **النتيجة:** P04.6 IMPLEMENTED / CI PASS على SHA المذكور. هذا الدليل يخص تنفيذ P04.6 قبل تغييرات P04.7؛ ستضاف نتيجة HEAD النهائي بعد تحقق CI من إغلاق الحزمة كاملة. يظل اختبار IME/Gboard الفعلي على جهاز Android خطوة QA ميدانية مستقلة، كما أن المضيف الإنتاجي ما زال يستخدم Envelope v1 ولا يعني إغلاق P04.6 تفعيل Protocol v2.
+
+## نتيجة التحقق التكاملي عند إغلاق P04 — 22 ديسمبر 2026
+
+تمت إعادة تشغيل اختبارات P04.6 على HEAD الذي يجمع P04.6 وP04.7:
+
+- Code commit: `358c1dd832fb239e8487efb78c8bca7631ab3446`.
+- JavaScript: **126/126** اختباراً ناجحاً، بما يشمل FIFO وACK المتسلسل وحدود الطابور وSnapshot Fence وRecovery Queue.
+- Dart المستهدف: **182/182** اختباراً ناجحاً، بما يشمل WebView Host وDocument Mirror وBridge وLifecycle.
+- مجموعة Flutter الكاملة: **677/677** اختباراً ناجحاً، مع نجاح `flutter analyze` وعدم وجود Issues.
+- بناء Android 32-bit Release وP02.3 TextField baseline profile وP03.3 Renderer QA APK: Success.
+
+Runs النهائية على SHA نفسه: CodeMirror `51047202171`، Notes `51047202309`، APK `51047202207`. نجحت Jobs وSteps في التشغيلات الثلاثة. هذه النتيجة تثبت استمرار P04.6 بعد دمج تغييرات P04.7، ولا تستبدل اختبارات IME/Gboard الميدانية المقررة ضمن قبول الجوال لاحقاً.
