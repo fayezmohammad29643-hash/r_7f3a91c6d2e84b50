@@ -83,6 +83,17 @@ class NoteEditorHostSecurity {
       value.length <= maxSnapshotRequestIdLength &&
       RegExp(r'^host-snapshot-[1-9][0-9]*$').hasMatch(value);
 
+  static bool isSafeOutboxOverflowReason(Object? value) => const {
+    'invalid_batch',
+    'revision_discontinuity',
+    'message_encoding_failed',
+    'batch_too_large',
+    'max_pending_batches',
+    'max_pending_bytes',
+    'transport_unavailable',
+    'recovery_queue_overflow',
+  }.contains(value);
+
   static bool isSafeSnapshotChecksum(Object? value) =>
       value is String && RegExp(r'^[a-f0-9]{64}$').hasMatch(value);
 }

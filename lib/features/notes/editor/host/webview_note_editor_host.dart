@@ -368,6 +368,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           _handleChangeBatch(decoded);
           break;
 
+        case 'outboxOverflow':
+          _handleOutboxOverflow(decoded);
+          break;
+
         case 'selection':
           if (_resyncRequired) return;
           final rawAnchor = decoded['anchor'];
@@ -513,9 +517,16 @@ class WebViewNoteEditorHost implements NoteEditorHost {
                 )
                 .toList(growable: false),
           );
+          unawaited(_acknowledgeChangeBatch(sequence as int));
           return;
         case NoteEditorDocumentMirrorDisposition.duplicate:
+          unawaited(_acknowledgeChangeBatch(sequence as int));
+          return;
         case NoteEditorDocumentMirrorDisposition.stale:
+          _beginMirrorResync(
+            'stale_change_batch',
+            observedRevision: observedRevision,
+          );
           return;
         case NoteEditorDocumentMirrorDisposition.gap:
           _beginMirrorResync('mirror_revision_gap', observedRevision: sequence);
@@ -539,6 +550,86 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         observedRevision: observedRevision,
       );
     }
+  }
+
+
+  void _handleOutboxOverflow(Map<String, dynamic> decoded) {
+    if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+          'protocolVersion',
+          'editorId',
+          'type',
+          'sequence',
+          'acknowledgedRevision',
+          'queueDepth',
+          'queuedBytes',
+          'reason',
+        }) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['sequence']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['acknowledgedRevision'],
+        ) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['queueDepth']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['queuedBytes']) ||
+        !NoteEditorHostSecurity.isSafeOutboxOverflowReason(decoded['reason'])) {
+      throw const FormatException('invalid_outbox_overflow_message');
+    }
+
+    final sequence = decoded['sequence'] as int;
+    final acknowledgedRevision = decoded['acknowledgedRevision'] as int;
+    final queueDepth = decoded['queueDepth'] as int;
+    final queuedBytes = decoded['queuedBytes'] as int;
+    final mirror = _mirror;
+    if (mirror == null) return;
+
+    if (acknowledgedRevision > sequence ||
+        acknowledgedRevision > mirror.revision ||
+        queueDepth > NoteEditorHostSecurity.maxOutboxPendingBatches + 1 ||
+        queuedBytes > NoteEditorHostSecurity.maxBridgeMessageBytes) {
+      throw const FormatException('invalid_outbox_overflow_metrics');
+    }
+    if (sequence < mirror.revision) return;
+
+    _beginMirrorResync(
+      'editor_outbox_overflow',
+      observedRevision: sequence,
+      diagnostics: {
+        'reason': decoded['reason'] as String,
+        'acknowledgedRevision': acknowledgedRevision,
+        'observedRevision': sequence,
+        'queueDepth': queueDepth,
+        'queuedBytes': queuedBytes,
+      },
+    );
+  }
+
+  void _acknowledgeChangeBatch(int revision) {
+    final driver = _driver;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    final documentGeneration = _documentGeneration;
+    if (driver == null || !_currentPage(hostGeneration, pageGeneration)) {
+      _beginMirrorResync(
+        'change_ack_unavailable',
+        observedRevision: revision,
+      );
+      return;
+    }
+
+    unawaited(() async {
+      try {
+        await driver.runJavaScriptReturningResult(
+          'window.ObservantCodeMirror.acknowledgeChangeBatch($revision);',
+        );
+      } catch (_) {
+        if (_currentPage(hostGeneration, pageGeneration) &&
+            documentGeneration == _documentGeneration) {
+          _beginMirrorResync(
+            'change_ack_failed',
+            observedRevision: revision,
+          );
+        }
+      }
+    }());
   }
 
   int? _observedRevisionFromChange(Map<String, dynamic> decoded) {
@@ -615,7 +706,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     return sequence as int;
   }
 
-  void _beginMirrorResync(String reasonCode, {int? observedRevision}) {
+  void _beginMirrorResync(
+    String reasonCode, {
+    int? observedRevision,
+    Map<String, Object?>? diagnostics,
+  }) {
     if (_disposed) return;
     if (_resyncRequired) {
       if (observedRevision != null &&
@@ -653,6 +748,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       NoteEditorHostEventType.recovering,
       revision: _revision,
       errorCode: reasonCode,
+      payload: diagnostics,
     );
 
     unawaited(
@@ -876,7 +972,52 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         'sha256': reconciliation.snapshot.sha256,
       },
     );
-    if (wasResync) _emit(NoteEditorHostEventType.ready, revision: _revision);
+    if (wasResync) {
+      _emit(NoteEditorHostEventType.ready, revision: _revision);
+      unawaited(
+        _resumeOutboxFromSnapshot(
+          requestId: requestId,
+          documentId: mirror.documentId,
+          sessionId: mirror.sessionId,
+          revision: mirror.revision,
+          hostGeneration: _generation,
+          pageGeneration: _pageGeneration,
+          documentGeneration: _documentGeneration,
+        ),
+      );
+    }
+  }
+
+  Future<void> _resumeOutboxFromSnapshot({
+    required String requestId,
+    required String documentId,
+    required String sessionId,
+    required int revision,
+    required int hostGeneration,
+    required int pageGeneration,
+    required int documentGeneration,
+  }) async {
+    final driver = _driver;
+    if (driver == null ||
+        !_currentPage(hostGeneration, pageGeneration) ||
+        documentGeneration != _documentGeneration) {
+      return;
+    }
+    try {
+      await driver.runJavaScript(
+        'window.ObservantCodeMirror.resumeOutboxFromSnapshot('
+        '${jsonEncode(requestId)}, $revision, '
+        '${jsonEncode(documentId)}, ${jsonEncode(sessionId)});',
+      );
+    } catch (_) {
+      if (_currentPage(hostGeneration, pageGeneration) &&
+          documentGeneration == _documentGeneration) {
+        _beginMirrorResync(
+          'outbox_resume_failed',
+          observedRevision: revision,
+        );
+      }
+    }
   }
 
   bool _pendingSnapshotMatchesCurrent(_PendingNoteEditorSnapshot pending) =>
@@ -928,7 +1069,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         'window.ObservantCodeMirror.requestSnapshot('
         '${jsonEncode(requestId)}, '
         '${jsonEncode(mirror.documentId)}, '
-        '${jsonEncode(mirror.sessionId)});',
+        '${jsonEncode(mirror.sessionId)}, '
+        '$isResync);',
       );
       return await completer.future.timeout(timeout);
     } finally {
