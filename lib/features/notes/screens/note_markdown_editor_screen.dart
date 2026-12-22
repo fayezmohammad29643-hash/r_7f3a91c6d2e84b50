@@ -1049,7 +1049,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       if (!host.isReady) throw StateError('editor_not_ready');
       await host.executeCommand(command);
     });
-    _hostUpdateQueue = operation.catchError((Object error, StackTrace stackTrace) {
+    _hostUpdateQueue = operation.catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.history',
         event: 'editor_history_command_failed',
