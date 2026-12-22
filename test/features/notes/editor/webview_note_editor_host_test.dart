@@ -191,61 +191,85 @@ void main() {
       await host.dispose();
     });
 
-    test('protocol mismatch recreates the page from the last accepted mirror', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'protocol-mismatch',
-        sessionId: 'session-protocol-mismatch',
-        markdown: 'accepted mirror',
-      );
-      final initial = await drivers.single.initializeDocument();
-      final events = <NoteEditorHostEvent>[];
-      final subscription = host.events.listen(events.add);
-      drivers.single.send({
-        'protocolVersion': 2,
-        'type': 'heartbeat',
-        'editorId': initial['editorId'],
-        'timestamp': 1,
-      });
-      await Future<void>.delayed(Duration.zero);
-      expect(drivers, hasLength(2));
-      expect(events.any((event) => event.errorCode == 'protocol_mismatch'), isTrue);
-      final restored = await drivers[1].initializeDocument();
-      expect(restored['document'], 'accepted mirror');
-      expect(restored['revision'], 0);
-      expect(restored['editorId'], isNot(initial['editorId']));
-      await subscription.cancel();
-    });
+    test(
+      'protocol mismatch recreates the page from the last accepted mirror',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'protocol-mismatch',
+          sessionId: 'session-protocol-mismatch',
+          markdown: 'accepted mirror',
+        );
+        final initial = await drivers.single.initializeDocument();
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
+        drivers.single.send({
+          'protocolVersion': 2,
+          'type': 'heartbeat',
+          'editorId': initial['editorId'],
+          'timestamp': 1,
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(drivers, hasLength(2));
+        expect(
+          events.any((event) => event.errorCode == 'protocol_mismatch'),
+          isTrue,
+        );
+        final restored = await drivers[1].initializeDocument();
+        expect(restored['document'], 'accepted mirror');
+        expect(restored['revision'], 0);
+        expect(restored['editorId'], isNot(initial['editorId']));
+        await subscription.cancel();
+      },
+    );
 
-    test('oversized bridge events rebuild the page without exposing payloads', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'message-too-large',
-        sessionId: 'session-message-too-large',
-        markdown: 'accepted mirror',
-      );
-      final initial = await drivers.single.initializeDocument();
-      final events = <NoteEditorHostEvent>[];
-      final subscription = host.events.listen(events.add);
-      final padding = List<String>.filled(
-        NoteEditorHostSecurity.maxEventMessageBytes + 1,
-        'x',
-      ).join();
-      drivers.single.send({
-        'type': 'heartbeat',
-        'editorId': initial['editorId'],
-        'timestamp': 1,
-        'padding': padding,
-      });
-      await Future<void>.delayed(Duration.zero);
-      expect(drivers, hasLength(2));
-      expect(events.any((event) => event.errorCode == 'message_too_large'), isTrue);
-      expect(events.every((event) => event.payload == null), isTrue);
-      final restored = await drivers[1].initializeDocument();
-      expect(restored['document'], 'accepted mirror');
-      expect(restored['revision'], 0);
-      await subscription.cancel();
-    });
+    test(
+      'oversized bridge events rebuild the page without exposing payloads',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'message-too-large',
+          sessionId: 'session-message-too-large',
+          markdown: 'accepted mirror',
+        );
+        final initial = await drivers.single.initializeDocument();
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
+        final padding = List<String>.filled(
+          NoteEditorHostSecurity.maxEventMessageBytes + 1,
+          'x',
+        ).join();
+        drivers.single.send({
+          'type': 'heartbeat',
+          'editorId': initial['editorId'],
+          'timestamp': 1,
+          'padding': padding,
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(drivers, hasLength(2));
+        expect(
+          events.any((event) => event.errorCode == 'message_too_large'),
+          isTrue,
+        );
+        // Error diagnostics may expose the bounded category/action only; the
+        // raw message and oversized payload are never reflected.
+        expect(
+          events
+              .where((event) => event.payload != null)
+              .every(
+                (event) => event.payload!.keys
+                    .toSet()
+                    .difference({'category', 'action'})
+                    .isEmpty,
+              ),
+          isTrue,
+        );
+        final restored = await drivers[1].initializeDocument();
+        expect(restored['document'], 'accepted mirror');
+        expect(restored['revision'], 0);
+        await subscription.cancel();
+      },
+    );
 
     test(
       'initialization is idempotent and commands require editorReady',
@@ -1117,6 +1141,13 @@ void main() {
         );
 
         await expectLater(pending, throwsA(isA<StateError>()));
+        expect(
+          drivers.single.scripts
+              .where((script) => script.startsWith(
+                    'window.ObservantCodeMirror.requestSnapshot(',
+                  )),
+          hasLength(1),
+        );
         expect(host.documentMirrorSnapshot!.document, 'accepted document');
         expect(host.documentMirrorSnapshot!.revision, 0);
       },
@@ -1158,7 +1189,10 @@ void main() {
         );
         final accepted = await pending;
         expect(accepted.document, 'verified fresh snapshot');
-        expect(host.documentMirrorSnapshot!.document, 'verified fresh snapshot');
+        expect(
+          host.documentMirrorSnapshot!.document,
+          'verified fresh snapshot',
+        );
         expect(host.documentMirrorSnapshot!.revision, 1);
       },
     );
@@ -1363,7 +1397,7 @@ void main() {
     });
 
     test(
-      'rejects malformed or forged outbox pressure metrics without resyncing',
+      'recreates the page when outbox pressure metrics are malformed or forged',
       () async {
         await host.initialize();
         await host.openDocument(
@@ -1372,6 +1406,8 @@ void main() {
           markdown: 'safe',
         );
         final initialized = await drivers.single.initializeDocument();
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
 
         drivers.single.sendOutboxOverflow(
           editorId: initialized['editorId'] as String,
@@ -1381,16 +1417,37 @@ void main() {
         );
         await Future<void>.delayed(Duration.zero);
 
-        expect(host.isReady, isTrue);
-        expect(host.documentMirrorSnapshot!.document, 'safe');
-        expect(host.documentMirrorSnapshot!.revision, 0);
+        expect(drivers, hasLength(2));
         expect(
-          drivers.single.scripts.where(
-            (value) =>
-                value.startsWith('window.ObservantCodeMirror.requestSnapshot('),
+          events.any((event) => event.errorCode == 'protocol_mismatch'),
+          isTrue,
+        );
+        expect(
+          drivers.first.scripts.where(
+            (value) => value.startsWith(
+              'window.ObservantCodeMirror.requestSnapshot(',
+            ),
           ),
           isEmpty,
         );
+
+        final restored = await drivers[1].initializeDocument();
+        expect(restored['document'], 'safe');
+        expect(restored['revision'], 0);
+        expect(restored['editorId'], isNot(initialized['editorId']));
+        expect(host.isReady, isTrue);
+        expect(
+          events
+              .where((event) => event.payload != null)
+              .every(
+                (event) => event.payload!.keys
+                    .toSet()
+                    .difference({'category', 'action'})
+                    .isEmpty,
+              ),
+          isTrue,
+        );
+        await subscription.cancel();
       },
     );
 

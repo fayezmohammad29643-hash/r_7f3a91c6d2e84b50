@@ -433,7 +433,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           throw const FormatException('unsupported_message_type');
       }
     } on FormatException catch (error) {
-      _applyBridgeError(error.message.toString(), hostGeneration, pageGeneration);
+      _applyBridgeError(
+        error.message.toString(),
+        hostGeneration,
+        pageGeneration,
+      );
     } catch (_) {
       _applyBridgeError('protocol_mismatch', hostGeneration, pageGeneration);
     }
@@ -538,8 +542,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         // Protocol v1 has no batchId. Scope a synthetic ID to this renderer
         // generation; v2 will provide its own stable wire batchId.
         batchId: 'v1-$_pageGeneration-$sequence',
-        baseRevision: baseRevision as int,
-        revision: sequence as int,
+        baseRevision: baseRevision,
+        revision: sequence,
         changes: typedChanges,
       );
 
@@ -569,7 +573,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             'revision_gap',
             _generation,
             _pageGeneration,
-            observedRevision: observedRevision ?? (sequence as int),
+            observedRevision: observedRevision ?? sequence,
           );
           return;
         case NoteEditorDocumentMirrorDisposition.rejected:
@@ -577,7 +581,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             result.reasonCode,
             _generation,
             _pageGeneration,
-            observedRevision: sequence as int,
           );
           return;
         case NoteEditorDocumentMirrorDisposition.snapshotReconciled:
@@ -866,9 +869,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           // platform bridge. The observed revision is a high-water mark:
           // retry rather than installing a snapshot that predates an event
           // already delivered to the host.
-          final action = NoteEditorBridgeErrorContract.resolve(error.message).action;
-          if ((action == NoteEditorBridgeErrorAction.retrySnapshot ||
-                  action == NoteEditorBridgeErrorAction.ignore) &&
+          final action = NoteEditorBridgeErrorContract.resolve(error.message)
+              .action;
+          if (action == NoteEditorBridgeErrorAction.retrySnapshot &&
               attempt + 1 < _maxSnapshotResyncAttempts &&
               _currentPage(hostGeneration, pageGeneration) &&
               documentGeneration == _documentGeneration) {
@@ -908,11 +911,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, baseKeys)) {
         throw const FormatException('invalid_editor_error');
       }
-      _applyBridgeError(
-        decision.canonicalCode,
-        _generation,
-        _pageGeneration,
-      );
+      _applyBridgeError(decision.canonicalCode, _generation, _pageGeneration);
       return;
     }
 
@@ -947,11 +946,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       pending.completer.completeError(StateError(decision.canonicalCode));
     }
     if (decision.action == NoteEditorBridgeErrorAction.recreatePage) {
-      _applyBridgeError(
-        decision.canonicalCode,
-        _generation,
-        _pageGeneration,
-      );
+      _applyBridgeError(decision.canonicalCode, _generation, _pageGeneration);
     }
   }
 
@@ -1019,9 +1014,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final anchor = rawAnchor as int;
     final head = rawHead as int;
     if (anchor > document.length || head > document.length) {
-      pending.completer.completeError(
-        StateError('protocol_mismatch'),
-      );
+      pending.completer.completeError(StateError('protocol_mismatch'));
       return;
     }
 
@@ -1299,9 +1292,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             isResync: false,
           );
         } on StateError catch (error) {
-          final action = NoteEditorBridgeErrorContract.resolve(error.message).action;
-          if ((action == NoteEditorBridgeErrorAction.retrySnapshot ||
-                  action == NoteEditorBridgeErrorAction.ignore) &&
+          final action = NoteEditorBridgeErrorContract.resolve(error.message)
+              .action;
+          if (action == NoteEditorBridgeErrorAction.retrySnapshot &&
               attempt + 1 < _maxSnapshotResyncAttempts &&
               _currentPage(hostGeneration, pageGeneration) &&
               documentGeneration == _documentGeneration &&
