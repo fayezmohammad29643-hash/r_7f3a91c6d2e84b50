@@ -1029,28 +1029,37 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final documents = await Directory.systemTemp.createTemp(
-          'observant-host-attachment-',
+        // Real filesystem operations must run outside the widget test's
+        // FakeAsync zone. Otherwise createTemp/create/write can leave the
+        // test and its Host queue waiting until the global ten-minute timeout.
+        final documents = await tester.runAsync(
+          () => Directory.systemTemp.createTemp('observant-host-attachment-'),
         );
+        expect(documents, isNotNull);
+        final tempDocuments = documents!;
         addTearDown(() async {
-          if (await documents.exists()) {
-            await documents.delete(recursive: true);
-          }
+          await tester.runAsync(() async {
+            if (await tempDocuments.exists()) {
+              await tempDocuments.delete(recursive: true);
+            }
+          });
         });
         final managedFile = File(
-          '${documents.path}/notes/pages/${page.id}/attachments/report.pdf',
+          '${tempDocuments.path}/notes/pages/${page.id}/attachments/report.pdf',
         );
-        await managedFile.create(recursive: true);
-        await managedFile.writeAsBytes(const <int>[
-          37,
-          80,
-          68,
-          70,
-          45,
-          49,
-          46,
-          55,
-        ], flush: true);
+        await tester.runAsync(() async {
+          await managedFile.create(recursive: true);
+          await managedFile.writeAsBytes(const <int>[
+            37,
+            80,
+            68,
+            70,
+            45,
+            49,
+            46,
+            55,
+          ], flush: true);
+        });
         final host = _DelayedReplaceNoteEditorHost();
 
         await openEditor(
@@ -1105,7 +1114,7 @@ void main() {
 
         // The old mirror is still authoritative until CodeMirror accepts the
         // replacement, so no autosave may prune the pending attachment yet.
-        expect(await managedFile.exists(), isTrue);
+        expect(await tester.runAsync(managedFile.exists), isTrue);
         expect(repository.savedAttachments, isEmpty);
 
         host.allowReplacement.complete();
@@ -1118,7 +1127,7 @@ void main() {
         expect(host.currentMarkdown, contains('observant-attachment://'));
         expect(repository.page!.contentMd, contains('observant-attachment://'));
         expect(repository.savedAttachments, hasLength(1));
-        expect(await managedFile.exists(), isTrue);
+        expect(await tester.runAsync(managedFile.exists), isTrue);
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
