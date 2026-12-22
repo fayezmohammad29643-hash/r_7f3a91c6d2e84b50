@@ -815,7 +815,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               mounted &&
               identical(_editorHost, host) &&
               host.isReady) {
-            await unawaited(_focusEditor());
+            await _focusEditor();
           }
           return;
         }
@@ -1038,9 +1038,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   Future<void> _dismissKeyboard() async {
     final host = _editorHost;
-    if (host != null && host.isReady && _hostHasFocus) {
+    if (host != null && host.isReady) {
       try {
-        await host.executeCommand(NoteEditorCommand.blur);
+        await _hostUpdateQueue;
+        if (mounted && identical(_editorHost, host) && host.isReady) {
+          await host.executeCommand(NoteEditorCommand.blur);
+        }
       } catch (error, stackTrace) {
         NoteLogService.instance.recordCaught(
           scope: 'notes.screens.note_markdown_editor_screen.focus',

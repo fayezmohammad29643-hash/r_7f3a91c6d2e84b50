@@ -64,6 +64,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   @override
   Future<Object?> runJavaScriptReturningResult(String source) async {
     returningScripts.add(source);
+    operations.add('javascript-result:$source');
     final handler = returningScriptHandler;
     if (handler != null) return await handler(source);
     return healthCheckResult;
@@ -319,8 +320,8 @@ void main() {
         await host.executeCommand(NoteEditorCommand.undo);
         await host.executeCommand(NoteEditorCommand.redo);
         expect(
-          drivers.single.scripts,
-          contains('window.ObservantCodeMirror.focusEditor();'),
+          drivers.single.returningScripts,
+          contains('window.ObservantCodeMirror.focusEditor(); true;'),
         );
         expect(
           drivers.single.scripts,
@@ -351,7 +352,7 @@ void main() {
           driver.operations.sublist(beforeFocus),
           [
             'requestNativeFocus',
-            'javascript:window.ObservantCodeMirror.focusEditor();',
+            'javascript-result:window.ObservantCodeMirror.focusEditor(); true;',
             'showKeyboard',
           ],
         );
@@ -361,7 +362,7 @@ void main() {
         expect(
           driver.operations.sublist(beforeBlur),
           [
-            'javascript:window.ObservantCodeMirror.blurEditor();',
+            'javascript-result:window.ObservantCodeMirror.blurEditor(); true;',
             'hideKeyboard',
           ],
         );

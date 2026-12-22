@@ -1395,7 +1395,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       NoteEditorCommand.undo => 'undo',
       NoteEditorCommand.redo => 'redo',
     };
-    await _runEditorScript('window.ObservantCodeMirror.$method();');
+    await _runEditorScript(
+      'window.ObservantCodeMirror.$method();',
+      waitForExecution: command == NoteEditorCommand.focus ||
+          command == NoteEditorCommand.blur,
+    );
 
     if (command == NoteEditorCommand.focus) {
       await driver.showKeyboard();
@@ -1447,13 +1451,22 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     await _runEditorScript('window.ObservantCodeMirror.setFontSize($value);');
   }
 
-  Future<void> _runEditorScript(String script) async {
+  Future<void> _runEditorScript(
+    String script, {
+    bool waitForExecution = false,
+  }) async {
     _readyCheck();
     final driver = _driver!;
     final hostGeneration = _generation;
     final pageGeneration = _pageGeneration;
     try {
-      await driver.runJavaScript(script);
+      if (waitForExecution) {
+        // JavaScript evaluation's result callback is the ordering fence: the
+        // native IME is shown/hidden only after CodeMirror has focused/blurred.
+        await driver.runJavaScriptReturningResult('$script true;');
+      } else {
+        await driver.runJavaScript(script);
+      }
     } catch (_) {
       unawaited(
         _handlePageFailure(
