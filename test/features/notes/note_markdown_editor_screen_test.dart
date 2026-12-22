@@ -1061,12 +1061,21 @@ void main() {
           ], flush: true);
         });
         final host = _DelayedReplaceNoteEditorHost();
+        // Always release the delayed Host operation during teardown, even when
+        // an assertion fails before the acknowledgement path is reached.
+        addTearDown(() {
+          if (!host.allowReplacement.isCompleted) {
+            host.allowReplacement.complete();
+          }
+        });
 
         await openEditor(
           tester,
           page: page,
           editorHost: host,
-          fileStore: NoteFileStore(documentsDirectory: () async => documents),
+          fileStore: NoteFileStore(
+            documentsDirectory: () async => tempDocuments,
+          ),
           pickFile: () async => PlatformFile(
             name: 'report.pdf',
             size: 8,
