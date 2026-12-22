@@ -85,9 +85,19 @@ abstract interface class NoteEditorHost {
   /// the active document, selection, focus or editor session.
   Future<void> updatePresentation(NoteEditorPresentation presentation);
 
-  /// Replaces the live document through the editor transaction API. The
-  /// editor remains the source of truth and reports the resulting change.
+  /// Applies an explicit Markdown replacement only when the expected
+  /// document, session, and [expectedRevision] still identify the live editor
+  /// state from which the command was created.
+  ///
+  /// These compare-and-swap preconditions prevent delayed Flutter toolbar,
+  /// import, or formatting commands from overwriting newer input or a
+  /// different document session. A changed document is accepted only after
+  /// its transaction is reflected in the Host's acknowledged mirror.
+  /// A selection-only update does not consume a document revision.
   Future<void> replaceDocument({
+    required String expectedDocumentId,
+    required String expectedSessionId,
+    required int expectedRevision,
     required String markdown,
     required int selectionAnchor,
     required int selectionHead,

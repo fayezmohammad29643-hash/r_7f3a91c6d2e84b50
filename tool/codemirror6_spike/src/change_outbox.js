@@ -167,6 +167,23 @@ export class RevisionChangeOutbox {
     return true;
   }
 
+  /**
+   * Fail closed when a local transaction cannot be represented as a valid
+   * bounded delta. The Host will establish a snapshot fence from this revision.
+   */
+  invalidate(reason, observedRevision) {
+    if (typeof reason !== 'string' ||
+        !/^[a-z_]{1,64}$/.test(reason) ||
+        !isSafeRevision(observedRevision)) {
+      return false;
+    }
+    const wasBlocked = this._blocked;
+    const wasRecoveryOverflow = this._recoveryOverflow;
+    this._overflow(reason, observedRevision);
+    return !wasBlocked && !wasRecoveryOverflow &&
+      (this._blocked || this._recoveryOverflow);
+  }
+
   acknowledge(revision) {
     if (!isSafeRevision(revision) ||
         this._blocked ||

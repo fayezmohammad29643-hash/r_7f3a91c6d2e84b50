@@ -128,3 +128,14 @@ The production-facing JavaScript runtime now uses a notes-oriented CodeMirror pr
 - Typed ReadOnly mode blocks user-originated edits while keeping the content surface focusable/selectable for copying. Explicit host replacement transactions remain possible, and the mode is restored if the WebView page is recovered.
 
 Automated Node and Dart tests cover editing transactions, Unicode/UTF-16 ranges, history, keymaps, wrapping configuration, ReadOnly transitions, host invocation and recovery. These tests do **not** substitute for physical Android WebView checks of touch selection handles, long-press Copy/Cut/Paste menus, IME composition or OEM keyboard behavior; those remain device QA/P06 gates.
+
+
+## P05.3 — Transaction flow and revision integrity
+
+The live editor now translates each CodeMirror document-changing update into a bounded v1 bridge delta against the immutable UTF-16 base document. A delta carries only `sequence`, `baseRevision`, and sorted non-overlapping `changes`; it never includes a full Markdown document. One CodeMirror update consumes one revision, including when its ChangeSet contains multiple disjoint ranges.
+
+The runtime maintains a UTF-8 byte count incrementally from the replaced and inserted ranges. The shared 2 MiB document limit is checked before a user transaction is admitted to `EditorState`. UTF-16 validity, surrogate-pair boundaries, range order, resulting length, and safe revision bounds are checked before a delta is enqueued. A transaction that cannot be represented safely is rejected; an unexpected post-dispatch invariant failure blocks the outbox and enters the existing snapshot-fence recovery path rather than silently dropping a change.
+
+Flutter-originated replacements now include the expected document ID, session ID, and `expectedRevision`. The Host checks those values before calling JavaScript; the JavaScript runtime additionally compare-and-swaps the active editor/document/session identity and revision, protecting against a command that arrives after a page or document switch. A successful replacement uses one CodeMirror transaction. The Host completes the command only after its in-memory mirror accepts the resulting revision (or an authoritative snapshot proves the result); a stale command is rejected and reconciled, never replayed over newer editor input. Selection-only changes do not consume a document revision.
+
+The bridge remains protocol v1. This package does not introduce protocol v2, change SQLite/Repository persistence, or switch the production screen away from its existing TextField fallback. Automated coverage includes multi-range transactions, Arabic/combining marks/emoji, UTF-16 and UTF-8 bounds, oversized edits, sequence exhaustion, stale compare-and-swap replacements, selection-only updates, and Host resynchronization.

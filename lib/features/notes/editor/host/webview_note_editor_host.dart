@@ -13,6 +13,33 @@ import 'note_editor_host_security.dart';
 import 'note_editor_presentation.dart';
 import 'note_editor_webview_driver.dart';
 
+
+bool _isWellFormedUtf16(String value) {
+  for (var index = 0; index < value.length;) {
+    final unit = value.codeUnitAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      if (index + 1 >= value.length) return false;
+      final next = value.codeUnitAt(index + 1);
+      if (next < 0xdc00 || next > 0xdfff) return false;
+      index += 2;
+    } else {
+      if (unit >= 0xdc00 && unit <= 0xdfff) return false;
+      index++;
+    }
+  }
+  return true;
+}
+
+bool _isSafeUtf16Boundary(String value, int offset) =>
+    offset >= 0 &&
+    offset <= value.length &&
+    !(offset > 0 &&
+        offset < value.length &&
+        value.codeUnitAt(offset - 1) >= 0xd800 &&
+        value.codeUnitAt(offset - 1) <= 0xdbff &&
+        value.codeUnitAt(offset) >= 0xdc00 &&
+        value.codeUnitAt(offset) <= 0xdfff);
+
 /// Local-asset production host. Platform WebView objects remain private.
 class WebViewNoteEditorHost implements NoteEditorHost {
   WebViewNoteEditorHost({NoteEditorWebViewDriverFactory? driverFactory})
@@ -25,6 +52,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   final NoteEditorWebViewDriverFactory _driverFactory;
   final StreamController<NoteEditorHostEvent> _events;
   final Map<String, _PendingNoteEditorSnapshot> _pending = {};
+  _PendingNoteEditorReplacement? _pendingReplacement;
 
   NoteEditorWebViewDriver? _driver;
   Future<void>? _initialization;
@@ -183,6 +211,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _ready = false;
     _recovering = false;
     _retirePending('editor_page_unavailable');
+    _retirePendingReplacement('editor_page_unavailable');
     _emit(
       NoteEditorHostEventType.error,
       errorCode: errorCode,
@@ -218,9 +247,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         sessionId.length > 256) {
       throw ArgumentError('invalid_document_or_session_id');
     }
-    if (utf8.encode(markdown).length >
-        NoteEditorHostSecurity.maxDocumentBytes) {
-      throw ArgumentError('document_too_large');
+    if (!_isWellFormedUtf16(markdown) ||
+        utf8.encode(markdown).length >
+            NoteEditorHostSecurity.maxDocumentBytes) {
+      throw ArgumentError('document_too_large_or_malformed');
     }
 
     final nextMirror = NoteEditorDocumentMirror.open(
@@ -239,6 +269,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       _recoveryAttempts = 0;
     }
     _retirePending('editor_session_replaced');
+    _retirePendingReplacement('editor_session_replaced');
 
     if (_pageReady) {
       await _sendInitialize(_generation, _pageGeneration);
@@ -568,6 +599,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
                 )
                 .toList(growable: false),
           );
+          _completePendingReplacementFromChangeBatch(sequence);
           _acknowledgeChangeBatch(sequence);
           return;
         case NoteEditorDocumentMirrorDisposition.duplicate:
@@ -1048,6 +1080,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       revision: mirror.revision,
       document: mirror.document,
     );
+    _completePendingReplacementFromSnapshot(snapshot);
     final wasResync = pending.isResync || _resyncRequired;
     if (wasResync) {
       _resyncRequired = false;
@@ -1063,6 +1096,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       NoteEditorHostEventType.snapshot,
       revision: snapshot.revision,
       payload: {
+        // A resync snapshot is forwarded as an in-process Host event so the
+        // screen can atomically adopt the recovered document. Normal explicit
+        // snapshot requests return the document through their Future instead.
+        if (wasResync) 'document': snapshot.document,
         'utf16Length': reconciliation.snapshot.utf16Length,
         'utf8ByteLength': reconciliation.snapshot.utf8ByteLength,
         'sha256': reconciliation.snapshot.sha256,
@@ -1212,28 +1249,140 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   @override
   Future<void> replaceDocument({
+    required String expectedDocumentId,
+    required String expectedSessionId,
+    required int expectedRevision,
     required String markdown,
     required int selectionAnchor,
     required int selectionHead,
   }) async {
     _readyCheck();
-    if (utf8.encode(markdown).length >
-        NoteEditorHostSecurity.maxDocumentBytes) {
-      throw ArgumentError('document_too_large');
+    if (expectedDocumentId != _documentId ||
+        expectedSessionId != _sessionId) {
+      throw StateError('stale_editor_session');
     }
-    if (selectionAnchor < 0 ||
-        selectionHead < 0 ||
-        selectionAnchor > markdown.length ||
-        selectionHead > markdown.length) {
-      throw RangeError('selection_out_of_bounds');
+    if (expectedRevision < 0 ||
+        expectedRevision > NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw ArgumentError.value(expectedRevision, 'expectedRevision');
     }
+    if (!_isWellFormedUtf16(markdown) ||
+        utf8.encode(markdown).length >
+            NoteEditorHostSecurity.maxDocumentBytes) {
+      throw ArgumentError('document_too_large_or_malformed');
+    }
+    if (!_isSafeUtf16Boundary(markdown, selectionAnchor) ||
+        !_isSafeUtf16Boundary(markdown, selectionHead)) {
+      throw RangeError('selection_out_of_bounds_or_surrogate_split');
+    }
+    if (expectedRevision != _revision) {
+      throw StateError('stale_editor_revision');
+    }
+    if (_pendingReplacement != null) {
+      throw StateError('editor_transaction_pending');
+    }
+
+    final documentChanged = markdown != _markdown;
+    if (documentChanged &&
+        expectedRevision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw StateError('editor_revision_exhausted');
+    }
+
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    final documentGeneration = _documentGeneration;
+    final editorId = _editorId!;
+    final documentId = _documentId!;
+    final sessionId = _sessionId!;
+    final targetRevision = documentChanged ? expectedRevision + 1 : expectedRevision;
+    final pending = documentChanged
+        ? _PendingNoteEditorReplacement(
+            document: markdown,
+            targetRevision: targetRevision,
+            documentId: documentId,
+            sessionId: sessionId,
+            editorId: editorId,
+            hostGeneration: hostGeneration,
+            pageGeneration: pageGeneration,
+            documentGeneration: documentGeneration,
+          )
+        : null;
+    if (pending != null) _pendingReplacement = pending;
+
     final payload = jsonEncode({
+      'expectedRevision': expectedRevision,
+      'editorId': editorId,
+      'documentId': documentId,
+      'sessionId': sessionId,
       'document': markdown,
       'selection': {'anchor': selectionAnchor, 'head': selectionHead},
     });
-    await _runEditorScript(
-      'window.ObservantCodeMirror.replaceDocument($payload);',
-    );
+
+    try {
+      Object? result;
+      try {
+        result = await driver
+            .runJavaScriptReturningResult(
+              'window.ObservantCodeMirror.replaceDocument($payload) === true',
+            )
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        if (_currentPage(hostGeneration, pageGeneration)) {
+          unawaited(
+            _handlePageFailure(
+              hostGeneration,
+              pageGeneration,
+              'editor_command_failed',
+            ),
+          );
+        }
+        rethrow;
+      }
+      if (!_currentPage(hostGeneration, pageGeneration) ||
+          documentGeneration != _documentGeneration ||
+          !_ready) {
+        throw StateError('stale_session');
+      }
+      if (result != true && result != 'true') {
+        if (pending != null &&
+            identical(_pendingReplacement, pending)) {
+          _pendingReplacement = null;
+          if (!pending.completer.isCompleted) {
+            pending.completer.completeError(
+              StateError('stale_editor_revision'),
+            );
+          }
+        }
+        // The JavaScript realm has advanced beyond the last Host-accepted
+        // revision. Reconcile from its immutable snapshot; do not retry this
+        // command against a different source.
+        _beginMirrorResync(
+          'revision_gap',
+          observedRevision: targetRevision,
+        );
+        throw StateError('stale_editor_revision');
+      }
+
+      if (pending == null) return;
+
+      try {
+        await pending.completer.future.timeout(const Duration(seconds: 5));
+      } on TimeoutException {
+        if (identical(_pendingReplacement, pending) &&
+            _currentPage(hostGeneration, pageGeneration) &&
+            documentGeneration == _documentGeneration) {
+          _beginMirrorResync(
+            'revision_gap',
+            observedRevision: targetRevision,
+          );
+        }
+        await pending.completer.future.timeout(const Duration(seconds: 5));
+      }
+    } finally {
+      if (pending != null && identical(_pendingReplacement, pending)) {
+        _pendingReplacement = null;
+      }
+    }
   }
 
   @override
@@ -1428,6 +1577,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _resyncRequired = false;
     _resyncObservedRevision = 0;
     _retirePending('editor_session_closed');
+    _retirePendingReplacement('editor_session_closed');
     if (!_events.isClosed) {
       _events.add(
         NoteEditorHostEvent(
@@ -1446,6 +1596,77 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       if (!pending.completer.isCompleted) {
         pending.completer.completeError(StateError(reason));
       }
+    }
+  }
+
+  bool _pendingReplacementIsCurrent(
+    _PendingNoteEditorReplacement pending,
+  ) =>
+      !_disposed &&
+      pending.hostGeneration == _generation &&
+      pending.pageGeneration == _pageGeneration &&
+      pending.documentGeneration == _documentGeneration &&
+      pending.documentId == _documentId &&
+      pending.sessionId == _sessionId &&
+      pending.editorId == _editorId &&
+      _mirror != null;
+
+  void _completePendingReplacementFromChangeBatch(int acceptedRevision) {
+    final pending = _pendingReplacement;
+    if (pending == null) return;
+    if (!_pendingReplacementIsCurrent(pending)) {
+      _retirePendingReplacement('stale_session');
+      return;
+    }
+    if (acceptedRevision < pending.targetRevision) return;
+
+    _pendingReplacement = null;
+    if (acceptedRevision != pending.targetRevision ||
+        _markdown != pending.document) {
+      if (!pending.completer.isCompleted) {
+        pending.completer.completeError(
+          StateError('editor_transaction_mismatch'),
+        );
+      }
+      _beginMirrorResync(
+        'revision_gap',
+        observedRevision: acceptedRevision,
+      );
+      return;
+    }
+    if (!pending.completer.isCompleted) pending.completer.complete();
+  }
+
+  void _completePendingReplacementFromSnapshot(NoteEditorSnapshot snapshot) {
+    final pending = _pendingReplacement;
+    if (pending == null) return;
+    if (!_pendingReplacementIsCurrent(pending)) {
+      _retirePendingReplacement('stale_session');
+      return;
+    }
+    if (snapshot.revision < pending.targetRevision) return;
+
+    _pendingReplacement = null;
+    if (snapshot.revision == pending.targetRevision &&
+        snapshot.document != pending.document) {
+      if (!pending.completer.isCompleted) {
+        pending.completer.completeError(
+          StateError('editor_transaction_mismatch'),
+        );
+      }
+      return;
+    }
+    // A later snapshot includes the replacement transaction followed by any
+    // subsequent edits; its higher revision proves the requested operation
+    // crossed the editor transaction boundary.
+    if (!pending.completer.isCompleted) pending.completer.complete();
+  }
+
+  void _retirePendingReplacement(String reason) {
+    final pending = _pendingReplacement;
+    _pendingReplacement = null;
+    if (pending != null && !pending.completer.isCompleted) {
+      pending.completer.completeError(StateError(reason));
     }
   }
 
@@ -1506,6 +1727,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _pageReady = false;
     _recovering = false;
     _retirePending('host_disposed');
+    _retirePendingReplacement('host_disposed');
 
     if (!_events.isClosed) {
       _events.add(
@@ -1531,6 +1753,29 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (driver != null) await driver.dispose();
     await _events.close();
   }
+}
+
+class _PendingNoteEditorReplacement {
+  _PendingNoteEditorReplacement({
+    required this.document,
+    required this.targetRevision,
+    required this.documentId,
+    required this.sessionId,
+    required this.editorId,
+    required this.hostGeneration,
+    required this.pageGeneration,
+    required this.documentGeneration,
+  });
+
+  final Completer<void> completer = Completer<void>();
+  final String document;
+  final int targetRevision;
+  final String documentId;
+  final String sessionId;
+  final String editorId;
+  final int hostGeneration;
+  final int pageGeneration;
+  final int documentGeneration;
 }
 
 class _PendingNoteEditorSnapshot {

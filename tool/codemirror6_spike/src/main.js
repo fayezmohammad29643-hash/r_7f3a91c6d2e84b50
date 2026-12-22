@@ -15,6 +15,12 @@ import {
   createEditorStateFromDocument,
 } from './single_editor_view.js';
 import { sha256Utf8 } from './snapshot_checksum.js';
+import {
+  applyExternalDocumentReplacement,
+  createDocumentChangeBatch,
+  createDocumentChangeFilter,
+  measureDocumentUtf8Bytes,
+} from './transaction_flow.js';
 import { RevisionChangeOutbox } from './change_outbox.js';
 import {
   createPresentationExtensions,
@@ -28,6 +34,8 @@ let editorId = null;
 let documentId = null;
 let sessionId = null;
 let revision = 0;
+let documentUtf8ByteLength = 0;
+let trackedDocument = null;
 let suppressOutboundChanges = false;
 let view = null;
 let editorFontSize = 16;
@@ -217,7 +225,7 @@ function postSelection() {
 }
 
 function createEditorState(documentText) {
-  return createEditorStateFromDocument({
+  const state = createEditorStateFromDocument({
     EditorState,
     document: documentText,
     extensions: [
@@ -227,25 +235,62 @@ function createEditorState(documentText) {
         automaticLineDirection,
         readOnly: editorReadOnly,
       }),
+      createDocumentChangeFilter({
+        getRevision: () => revision,
+        getDocumentUtf8ByteLength: (baseDocument) =>
+          baseDocument === trackedDocument
+            ? documentUtf8ByteLength
+            : measureDocumentUtf8Bytes(baseDocument.toString()),
+        onReject: (reason) => {
+          document.documentElement.dataset.editorEditRejected = reason;
+        },
+      }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !suppressOutboundChanges) {
-          const changes = [];
-          update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-            changes.push({
-              from: fromA,
-              to: toA,
-              insert: inserted.toString(),
+          let batch;
+          try {
+            batch = createDocumentChangeBatch({
+              changeSet: update.changes,
+              baseDocument: update.startState.doc,
+              nextDocument: update.state.doc,
+              baseRevision: revision,
+              baseDocumentUtf8ByteLength: documentUtf8ByteLength,
             });
-          });
+          } catch {
+            // The state filter normally rejects invalid/oversized transactions.
+            // If an invariant still fails after dispatch, block deltas and
+            // recover from one authoritative snapshot rather than dropping it.
+            if (revision < Number.MAX_SAFE_INTEGER) {
+              revision += 1;
+              try {
+                documentUtf8ByteLength = measureDocumentUtf8Bytes(
+                  update.state.doc.toString(),
+                );
+              } catch {
+                documentUtf8ByteLength = Number.MAX_SAFE_INTEGER;
+              }
+              trackedDocument = update.state.doc;
+              changeOutbox.invalidate('invalid_batch', revision);
+            } else {
+              post({ type: 'error', code: 'protocol_mismatch' });
+            }
+          }
 
-          const baseRevision = revision;
-          revision += 1;
-          changeOutbox.enqueue({
-            type: 'change',
-            sequence: revision,
-            baseRevision,
-            changes,
-          });
+          if (batch) {
+            revision = batch.message.sequence;
+            documentUtf8ByteLength = batch.documentUtf8ByteLength;
+            trackedDocument = update.state.doc;
+            delete document.documentElement.dataset.editorEditRejected;
+
+            try {
+              changeOutbox.enqueue(batch.message);
+            } catch {
+              // Serialization/transport failure occurs after this transaction
+              // has already consumed its revision. Invalidate at that exact
+              // revision; never increment it a second time.
+              changeOutbox.invalidate('invalid_batch', revision);
+            }
+          }
         }
 
         if (update.selectionSet || update.focusChanged) {
@@ -254,6 +299,8 @@ function createEditorState(documentText) {
       }),
     ],
   });
+  trackedDocument = state.doc;
+  return state;
 }
 
 function initializeEditor(documentText) {
@@ -316,6 +363,15 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     }
 
     const requestedReadOnly = payload.readOnly ?? false;
+    let initialDocumentUtf8ByteLength;
+    try {
+      initialDocumentUtf8ByteLength = measureDocumentUtf8Bytes(
+        payload.document,
+      );
+    } catch {
+      post({ type: 'error', code: 'invalid_initialize_payload' });
+      return;
+    }
 
     // Repeated initialization for the same identity must never replace a
     // document that may already contain accepted or in-flight user edits.
@@ -356,6 +412,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     // the accepted Markdown source. The EditorView itself is created lazily
     // once per page and reused for later document sessions via setState().
     editorReadOnly = requestedReadOnly;
+    documentUtf8ByteLength = initialDocumentUtf8ByteLength;
     editorId = payload.editorId;
     documentId = payload.documentId;
     sessionId = payload.sessionId;
@@ -386,30 +443,20 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   },
 
   replaceDocument(payload) {
-    if (!view || !editorId || !payload ||
-        typeof payload.document !== 'string' ||
-        !payload.selection ||
-        !Number.isInteger(payload.selection.anchor) ||
-        !Number.isInteger(payload.selection.head) ||
-        payload.selection.anchor < 0 ||
-        payload.selection.head < 0 ||
-        payload.selection.anchor > payload.document.length ||
-        payload.selection.head > payload.document.length) {
+    if (!view || !editorId) return false;
+    try {
+      return applyExternalDocumentReplacement({
+        view,
+        payload,
+        currentRevision: revision,
+        currentEditorId: editorId,
+        currentDocumentId: documentId,
+        currentSessionId: sessionId,
+      });
+    } catch {
       post({ type: 'error', code: 'invalid_replace_document_payload' });
-      return;
+      return false;
     }
-
-    view.dispatch({
-      changes: {
-        from: 0,
-        to: view.state.doc.length,
-        insert: payload.document,
-      },
-      selection: {
-        anchor: payload.selection.anchor,
-        head: payload.selection.head,
-      },
-    });
   },
 
   async requestSnapshot(
@@ -544,6 +591,8 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     documentId = null;
     sessionId = null;
     revision = 0;
+    documentUtf8ByteLength = 0;
+    trackedDocument = null;
     changeOutbox.reset(0);
     const previousSuppress = suppressOutboundChanges;
     suppressOutboundChanges = true;
@@ -561,6 +610,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         ),
       });
     } finally {
+      trackedDocument = view.state.doc;
       suppressOutboundChanges = previousSuppress;
     }
   },
@@ -574,6 +624,8 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     documentId = null;
     sessionId = null;
     revision = 0;
+    documentUtf8ByteLength = 0;
+    trackedDocument = null;
     editorReadOnly = false;
     changeOutbox.reset(0);
     stopEditorSizeObservation();

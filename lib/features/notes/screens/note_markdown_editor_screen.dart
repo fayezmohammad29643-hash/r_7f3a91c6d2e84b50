@@ -420,6 +420,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         _lastBodyValue = _body.value;
         break;
       case NoteEditorHostEventType.snapshot:
+        final snapshotDocument = event.payload?['document'];
+        final snapshotRevision = event.revision;
+        if (snapshotDocument is String &&
+            snapshotRevision != null &&
+            snapshotRevision >= _hostRevision) {
+          _hostRevision = snapshotRevision;
+          _setHostMirror(snapshotDocument);
+          _scheduleSave();
+        }
         break;
       case NoteEditorHostEventType.recovering:
         _hostRevision = event.revision ?? _hostRevision;
@@ -500,13 +509,27 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _hostUpdateQueue = _hostUpdateQueue
         .then((_) async {
           if (!mounted || !host.isReady) return;
+          // Read the latest acknowledged Host revision inside the serialized
+          // queue. The Host enforces this as a compare-and-swap condition so
+          // a delayed toolbar action cannot replace newer CodeMirror input.
           await host.replaceDocument(
+            expectedDocumentId: _hostDocumentId,
+            expectedSessionId: _hostSessionId,
+            expectedRevision: _hostRevision,
             markdown: markdown,
             selectionAnchor: selection.baseOffset,
             selectionHead: selection.extentOffset,
           );
         })
-        .catchError((Object error) {
+        .catchError((Object error) async {
+          if (!mounted) return;
+          if (error is StateError &&
+              error.message == 'stale_editor_revision' &&
+              host.isReady) {
+            // A newer WebView transaction won the compare-and-swap race.
+            // Refresh the accepted mirror; never retry the stale command.
+            await _refreshHostSnapshot();
+          }
           if (mounted) setState(() => _saveError = error.toString());
         });
   }

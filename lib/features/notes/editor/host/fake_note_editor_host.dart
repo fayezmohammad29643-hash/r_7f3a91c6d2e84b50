@@ -7,6 +7,42 @@ import 'note_editor_host.dart';
 import 'note_editor_host_security.dart';
 import 'note_editor_presentation.dart';
 
+bool _isWellFormedFakeUtf16(String value) {
+  for (var index = 0; index < value.length;) {
+    final unit = value.codeUnitAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      if (index + 1 >= value.length) return false;
+      final next = value.codeUnitAt(index + 1);
+      if (next < 0xdc00 || next > 0xdfff) return false;
+      index += 2;
+    } else {
+      if (unit >= 0xdc00 && unit <= 0xdfff) return false;
+      index++;
+    }
+  }
+  return true;
+}
+
+bool _isSafeFakeSelectionBoundary(String value, int offset) =>
+    offset >= 0 &&
+    offset <= value.length &&
+    !(offset > 0 &&
+        offset < value.length &&
+        value.codeUnitAt(offset - 1) >= 0xd800 &&
+        value.codeUnitAt(offset - 1) <= 0xdbff &&
+        value.codeUnitAt(offset) >= 0xdc00 &&
+        value.codeUnitAt(offset) <= 0xdfff);
+
+void _validateFakeMarkdown(String markdown) {
+  if (!_isWellFormedFakeUtf16(markdown)) {
+    throw ArgumentError('malformed_utf16');
+  }
+  if (utf8.encode(markdown).length >
+      NoteEditorHostSecurity.maxDocumentBytes) {
+    throw ArgumentError('document_too_large');
+  }
+}
+
 /// Deterministic in-memory host for widget and state-machine tests.
 class FakeNoteEditorHost implements NoteEditorHost {
   final _events = StreamController<NoteEditorHostEvent>.broadcast(sync: true);
@@ -63,10 +99,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
         sessionId.length > 256) {
       throw ArgumentError('invalid_document_or_session_id');
     }
-    if (utf8.encode(markdown).length >
-        NoteEditorHostSecurity.maxDocumentBytes) {
-      throw ArgumentError('document_too_large');
-    }
+    _validateFakeMarkdown(markdown);
 
     _documentId = documentId;
     _sessionId = sessionId;
@@ -97,6 +130,11 @@ class FakeNoteEditorHost implements NoteEditorHost {
   void emitDocumentChange(String markdown) {
     _readyCheck();
     if (_readOnly) throw StateError('editor_read_only');
+    _validateFakeMarkdown(markdown);
+    if (markdown != _markdown &&
+        _revision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw StateError('editor_revision_exhausted');
+    }
     _applyDocumentChange(markdown);
   }
 
@@ -118,11 +156,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
 
   void emitSelectionChange(int anchor, int head, {required bool hasFocus}) {
     _readyCheck();
-    if (anchor < 0 ||
-        head < 0 ||
-        anchor > _markdown.length ||
-        head > _markdown.length) {
-      throw RangeError('selection_out_of_bounds');
+    if (!_isSafeFakeSelectionBoundary(_markdown, anchor) ||
+        !_isSafeFakeSelectionBoundary(_markdown, head)) {
+      throw RangeError('selection_out_of_bounds_or_surrogate_split');
     }
     _selectionAnchor = anchor;
     _selectionHead = head;
@@ -134,6 +170,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
 
   void setDocumentWithoutEvent(String markdown) {
     _readyCheck();
+    _validateFakeMarkdown(markdown);
     _markdown = markdown;
   }
 
@@ -170,20 +207,33 @@ class FakeNoteEditorHost implements NoteEditorHost {
 
   @override
   Future<void> replaceDocument({
+    required String expectedDocumentId,
+    required String expectedSessionId,
+    required int expectedRevision,
     required String markdown,
     required int selectionAnchor,
     required int selectionHead,
   }) async {
     _readyCheck();
-    if (utf8.encode(markdown).length >
-        NoteEditorHostSecurity.maxDocumentBytes) {
-      throw ArgumentError('document_too_large');
+    if (expectedDocumentId != _documentId ||
+        expectedSessionId != _sessionId) {
+      throw StateError('stale_editor_session');
     }
-    if (selectionAnchor < 0 ||
-        selectionHead < 0 ||
-        selectionAnchor > markdown.length ||
-        selectionHead > markdown.length) {
-      throw RangeError('selection_out_of_bounds');
+    if (expectedRevision < 0 ||
+        expectedRevision > NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw ArgumentError.value(expectedRevision, 'expectedRevision');
+    }
+    if (expectedRevision != _revision) {
+      throw StateError('stale_editor_revision');
+    }
+    _validateFakeMarkdown(markdown);
+    if (!_isSafeFakeSelectionBoundary(markdown, selectionAnchor) ||
+        !_isSafeFakeSelectionBoundary(markdown, selectionHead)) {
+      throw RangeError('selection_out_of_bounds_or_surrogate_split');
+    }
+    if (markdown != _markdown &&
+        _revision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw StateError('editor_revision_exhausted');
     }
     replaceDocumentRequests++;
     _applyDocumentChange(markdown);

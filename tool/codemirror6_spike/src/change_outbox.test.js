@@ -222,3 +222,23 @@ test('a missing acknowledgement times out into a bounded snapshot recovery', asy
   assert.equal(overflows[0].lastSentRevision, 1);
   assert.equal(overflows[0].acknowledgedRevision, 0);
 });
+
+
+test('explicit invalidation blocks deltas and requests one authoritative snapshot', () => {
+  const { outbox, sent, overflows } = setup();
+  outbox.enqueue(batch(0, 1));
+  assert.equal(sent.length, 1);
+
+  assert.equal(outbox.invalidate('invalid_batch', 1), true);
+  assert.equal(outbox.stats.blocked, true);
+  assert.equal(outbox.stats.pendingBatches, 0);
+  assert.equal(overflows.length, 1);
+  assert.equal(overflows[0].reason, 'invalid_batch');
+  assert.equal(overflows[0].sequence, 1);
+  assert.equal(overflows[0].lastSentRevision, 1);
+  assert.equal(overflows[0].acknowledgedRevision, 0);
+
+  assert.equal(outbox.invalidate('invalid_batch', 2), false);
+  assert.equal(outbox.enqueue(batch(1, 2)), false);
+  assert.equal(overflows.length, 1);
+});
