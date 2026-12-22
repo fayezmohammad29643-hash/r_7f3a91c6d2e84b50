@@ -902,9 +902,9 @@ void main() {
       (tester) async {
         final now = DateTime.utc(2026, 12, 22);
         const originalMarkdown =
-            '# Screen integration\\r\\n\\r\\nOriginal source مرحبا 🙂';
+            '# Screen integration\r\n\r\nOriginal source مرحبا 🙂';
         const updatedMarkdown =
-            '# Updated screen\\r\\n\\r\\n**Markdown** مرحبا 🙂';
+            '# Updated screen\r\n\r\n**Markdown** مرحبا 🙂';
         final page = NotePage(
           id: 'markdown-screen-integration-page',
           categoryId: category.id,
