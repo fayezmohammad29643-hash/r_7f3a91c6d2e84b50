@@ -10,7 +10,8 @@ function setup(options = {}) {
   const sent = [];
   const overflows = [];
   const outbox = new RevisionChangeOutbox({
-    measureBytes: message => JSON.stringify(message).length,
+    measureBytes: message =>
+      new TextEncoder().encode(JSON.stringify(message)).length,
     send: message => {
       sent.push(message);
       return true;
@@ -44,15 +45,14 @@ test('sends one in-flight batch and preserves strict FIFO after each acknowledge
   assert.equal(outbox.acknowledge(2), true);
   assert.deepEqual(sent.map(message => message.sequence), [1, 2, 3]);
   assert.equal(outbox.acknowledge(3), true);
-  assert.deepEqual(outbox.stats, {
-    pendingBatches: 0,
-    pendingBytes: 0,
-    inFlight: false,
-    blocked: false,
-    awaitingSnapshotAck: false,
-    lastAcknowledgedRevision: 3,
-    observedRevision: 3,
-  });
+  assert.equal(outbox.stats.lastSentRevision, 3);
+  assert.equal(outbox.stats.lastAcknowledgedRevision, 3);
+  assert.equal(outbox.stats.observedRevision, 3);
+  assert.equal(outbox.stats.pendingBatches, 0);
+  assert.equal(outbox.stats.pendingBytes, 0);
+  assert.equal(outbox.stats.inFlight, false);
+  assert.equal(outbox.stats.blocked, false);
+  assert.equal(outbox.stats.awaitingSnapshotAck, false);
 });
 
 test('rejects out-of-order or duplicate acknowledgements without releasing the queue', () => {
@@ -174,4 +174,30 @@ test('default queue limits remain explicit and conservative', () => {
     maxPendingBytes: 256 * 1024,
     maxBatchBytes: 128 * 1024,
   });
+});
+
+test('tracks queue age, in-flight age and acknowledgement latency', () => {
+  let clock = 100;
+  const { outbox } = setup({
+    now: () => clock,
+  });
+  outbox.enqueue(batch(0, 1));
+  assert.equal(outbox.stats.lastSentRevision, 1);
+  assert.equal(outbox.stats.oldestPendingAgeMs, 0);
+  clock += 17;
+  assert.equal(outbox.stats.inFlightAgeMs, 17);
+  assert.equal(outbox.acknowledge(1), true);
+  assert.equal(outbox.stats.lastAckLatencyMs, 17);
+});
+
+test('rejects a stale or mismatched snapshot fence token without unblocking', () => {
+  const { outbox, sent } = setup();
+  outbox.enqueue(batch(0, 1));
+  outbox.beginSnapshotFence('host-snapshot-5', 1);
+  outbox.enqueue(batch(1, 2));
+  assert.equal(outbox.resumeFromSnapshot('host-snapshot-old', 1), false);
+  assert.equal(outbox.resumeFromSnapshot('host-snapshot-5', 2), false);
+  assert.equal(outbox.stats.blocked, true);
+  assert.equal(outbox.stats.awaitingSnapshotAck, true);
+  assert.deepEqual(sent.map(message => message.sequence), [1]);
 });

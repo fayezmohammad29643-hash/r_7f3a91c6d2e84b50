@@ -559,14 +559,26 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           'editorId',
           'type',
           'sequence',
+          'lastSentRevision',
           'acknowledgedRevision',
           'queueDepth',
           'queuedBytes',
+          'queueAgeMs',
+          'inFlightAgeMs',
           'reason',
+          'documentId',
+          'sessionId',
         }) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['sequence']) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['lastSentRevision'],
+        ) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
           decoded['acknowledgedRevision'],
+        ) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['queueAgeMs']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['inFlightAgeMs'],
         ) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['queueDepth']) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['queuedBytes']) ||
@@ -575,16 +587,24 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
 
     final sequence = decoded['sequence'] as int;
+    final lastSentRevision = decoded['lastSentRevision'] as int;
     final acknowledgedRevision = decoded['acknowledgedRevision'] as int;
     final queueDepth = decoded['queueDepth'] as int;
     final queuedBytes = decoded['queuedBytes'] as int;
+    final queueAgeMs = decoded['queueAgeMs'] as int;
+    final inFlightAgeMs = decoded['inFlightAgeMs'] as int;
     final mirror = _mirror;
     if (mirror == null) return;
 
-    if (acknowledgedRevision > sequence ||
+    if (decoded['documentId'] != mirror.documentId ||
+        decoded['sessionId'] != mirror.sessionId ||
+        acknowledgedRevision > lastSentRevision ||
+        lastSentRevision > sequence ||
         acknowledgedRevision > mirror.revision ||
         queueDepth > NoteEditorHostSecurity.maxOutboxPendingBatches + 1 ||
-        queuedBytes > NoteEditorHostSecurity.maxBridgeMessageBytes) {
+        queuedBytes > NoteEditorHostSecurity.maxBridgeMessageBytes ||
+        queueAgeMs > 24 * 60 * 60 * 1000 ||
+        inFlightAgeMs > 24 * 60 * 60 * 1000) {
       throw const FormatException('invalid_outbox_overflow_metrics');
     }
     if (sequence < mirror.revision) return;
@@ -594,10 +614,13 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       observedRevision: sequence,
       diagnostics: {
         'reason': decoded['reason'] as String,
+        'lastSentRevision': lastSentRevision,
         'acknowledgedRevision': acknowledgedRevision,
         'observedRevision': sequence,
         'queueDepth': queueDepth,
         'queuedBytes': queuedBytes,
+        'queueAgeMs': queueAgeMs,
+        'inFlightAgeMs': inFlightAgeMs,
       },
     );
   }

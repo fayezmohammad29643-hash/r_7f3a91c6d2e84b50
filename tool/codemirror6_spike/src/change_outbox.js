@@ -25,13 +25,15 @@ export class RevisionChangeOutbox {
     measureBytes,
     send,
     onOverflow,
+    now = () => performance.now(),
   }) {
     if (!Number.isSafeInteger(maxPendingBatches) || maxPendingBatches < 1 ||
         !Number.isSafeInteger(maxPendingBytes) || maxPendingBytes < 1 ||
         !Number.isSafeInteger(maxBatchBytes) || maxBatchBytes < 1 ||
         typeof measureBytes !== 'function' ||
         typeof send !== 'function' ||
-        typeof onOverflow !== 'function') {
+        typeof onOverflow !== 'function' ||
+        typeof now !== 'function') {
       throw new TypeError('invalid_outbox_configuration');
     }
     this.maxPendingBatches = maxPendingBatches;
@@ -40,6 +42,7 @@ export class RevisionChangeOutbox {
     this.measureBytes = measureBytes;
     this.send = send;
     this.onOverflow = onOverflow;
+    this.now = now;
     this.reset(0);
   }
 
@@ -51,6 +54,8 @@ export class RevisionChangeOutbox {
     this._queuedBytes = 0;
     this._inFlight = false;
     this._lastAcknowledgedRevision = initialRevision;
+    this._lastSentRevision = initialRevision;
+    this._lastAckLatencyMs = 0;
     this._blocked = false;
     this._awaitingSnapshotAck = false;
     this._snapshotFence = null;
@@ -59,14 +64,26 @@ export class RevisionChangeOutbox {
   }
 
   get stats() {
+    const currentTime = this.now();
+    const oldest = this._queue[0];
+    const inFlightAgeMs = this._inFlight && oldest?.sentAt !== null
+      ? Math.max(0, Math.round(currentTime - oldest.sentAt))
+      : 0;
+    const oldestPendingAgeMs = oldest
+      ? Math.max(0, Math.round(currentTime - oldest.enqueuedAt))
+      : 0;
     return Object.freeze({
       pendingBatches: this._queue.length,
       pendingBytes: this._queuedBytes,
       inFlight: this._inFlight,
       blocked: this._blocked,
       awaitingSnapshotAck: this._awaitingSnapshotAck,
+      lastSentRevision: this._lastSentRevision,
       lastAcknowledgedRevision: this._lastAcknowledgedRevision,
       observedRevision: this._observedRevision,
+      oldestPendingAgeMs,
+      inFlightAgeMs,
+      lastAckLatencyMs: this._lastAckLatencyMs,
     });
   }
 
@@ -130,7 +147,13 @@ export class RevisionChangeOutbox {
       return false;
     }
 
-    this._queue.push({ message, sequence: revision, encodedBytes });
+    this._queue.push({
+      message,
+      sequence: revision,
+      encodedBytes,
+      enqueuedAt: this.now(),
+      sentAt: null,
+    });
     this._queuedBytes += encodedBytes;
     if (!this._blocked && !this._awaitingSnapshotAck) this._flush();
     return true;
@@ -148,6 +171,9 @@ export class RevisionChangeOutbox {
 
     const accepted = this._queue.shift();
     this._queuedBytes -= accepted.encodedBytes;
+    this._lastAckLatencyMs = accepted.sentAt === null
+      ? 0
+      : Math.max(0, Math.round(this.now() - accepted.sentAt));
     this._lastAcknowledgedRevision = revision;
     this._inFlight = false;
     this._flush();
@@ -171,6 +197,7 @@ export class RevisionChangeOutbox {
     this._blocked = true;
     this._awaitingSnapshotAck = true;
     this._snapshotFence = { requestId, revision };
+    this._lastSentRevision = revision;
     this._recoveryOverflow = false;
     this._observedRevision = revision;
     return true;
@@ -206,6 +233,7 @@ export class RevisionChangeOutbox {
     this._blocked = false;
     this._snapshotFence = null;
     this._lastAcknowledgedRevision = revision;
+    this._lastSentRevision = revision;
     this._flush();
     return true;
   }
@@ -217,9 +245,12 @@ export class RevisionChangeOutbox {
     }
     const next = this._queue[0];
     this._inFlight = true;
+    next.sentAt = this.now();
     try {
       if (this.send(next.message) !== true) {
         this._overflow('transport_unavailable', next.sequence);
+      } else {
+        this._lastSentRevision = next.sequence;
       }
     } catch {
       this._overflow('transport_unavailable', next.sequence);
@@ -235,10 +266,10 @@ export class RevisionChangeOutbox {
       this._recoveryOverflow = true;
       const depth = queueDepth ?? this._queue.length;
       const bytes = queuedBytes ?? this._queuedBytes;
+      this._notifyOverflow(reason, this._observedRevision, depth, bytes);
       this._queue = [];
       this._queuedBytes = 0;
       this._inFlight = false;
-      this._notifyOverflow(reason, this._observedRevision, depth, bytes);
       return;
     }
 
@@ -246,20 +277,31 @@ export class RevisionChangeOutbox {
     this._blocked = true;
     const depth = queueDepth ?? this._queue.length;
     const bytes = queuedBytes ?? this._queuedBytes;
+    this._notifyOverflow(reason, this._observedRevision, depth, bytes);
     this._queue = [];
     this._queuedBytes = 0;
     this._inFlight = false;
-    this._notifyOverflow(reason, this._observedRevision, depth, bytes);
   }
 
   _notifyOverflow(reason, observedRevision, queueDepth, queuedBytes) {
     try {
+      const now = this.now();
+      const oldest = this._queue[0];
+      const queueAgeMs = oldest
+        ? Math.max(0, Math.round(now - oldest.enqueuedAt))
+        : 0;
+      const inFlightAgeMs = this._inFlight && oldest?.sentAt !== null
+        ? Math.max(0, Math.round(now - oldest.sentAt))
+        : 0;
       this.onOverflow({
         reason,
         sequence: observedRevision,
+        lastSentRevision: this._lastSentRevision,
         acknowledgedRevision: this._lastAcknowledgedRevision,
         queueDepth,
         queuedBytes,
+        queueAgeMs,
+        inFlightAgeMs,
       });
     } catch {
       // The outbox remains blocked even if diagnostics delivery fails.

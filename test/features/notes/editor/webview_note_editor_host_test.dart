@@ -124,10 +124,15 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       'type': 'outboxOverflow',
       'editorId': editorId,
       'sequence': sequence,
+      'lastSentRevision': acknowledgedRevision,
       'acknowledgedRevision': acknowledgedRevision,
       'queueDepth': queueDepth,
       'queuedBytes': queuedBytes,
+      'queueAgeMs': 12,
+      'inFlightAgeMs': 5,
       'reason': reason,
+      'documentId': latestInitializePayload['documentId'],
+      'sessionId': latestInitializePayload['sessionId'],
     });
   }
 

@@ -69,7 +69,12 @@ function createChangeOutbox() {
       acknowledgedRevision: detail.acknowledgedRevision,
       queueDepth: detail.queueDepth,
       queuedBytes: detail.queuedBytes,
+      queueAgeMs: detail.queueAgeMs,
+      inFlightAgeMs: detail.inFlightAgeMs,
+      lastSentRevision: detail.lastSentRevision,
       reason: detail.reason,
+      documentId,
+      sessionId,
     }),
   });
 }
