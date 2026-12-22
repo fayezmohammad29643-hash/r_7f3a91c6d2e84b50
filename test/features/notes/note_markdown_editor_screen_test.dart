@@ -725,7 +725,6 @@ void main() {
       },
     );
 
-
     testWidgets(
       'revision history restores the live CodeMirror source and repository together',
       (tester) async {
@@ -809,7 +808,10 @@ void main() {
         expect(host.currentMarkdown, 'Current Markdown source');
         expect(repository.page!.contentMd, 'Current Markdown source');
         expect(repository.page!.contentVersion, 4);
-        expect(find.textContaining('simulated_revision_restore_failure'), findsOneWidget);
+        expect(
+          find.textContaining('simulated_revision_restore_failure'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -940,7 +942,6 @@ void main() {
       expect(repository.savedAttachments.single.mimeType, 'application/pdf');
     });
 
-
     testWidgets(
       'Host attachment save waits for the CodeMirror replacement acknowledgement',
       (tester) async {
@@ -967,10 +968,16 @@ void main() {
           '${documents.path}/notes/pages/${page.id}/attachments/report.pdf',
         );
         await managedFile.create(recursive: true);
-        await managedFile.writeAsBytes(
-          const <int>[37, 80, 68, 70, 45, 49, 46, 55],
-          flush: true,
-        );
+        await managedFile.writeAsBytes(const <int>[
+          37,
+          80,
+          68,
+          70,
+          45,
+          49,
+          46,
+          55,
+        ], flush: true);
         final host = _DelayedReplaceNoteEditorHost();
 
         await openEditor(
@@ -981,7 +988,16 @@ void main() {
           pickFile: () async => PlatformFile(
             name: 'report.pdf',
             size: 8,
-            bytes: Uint8List.fromList(const <int>[37, 80, 68, 70, 45, 49, 46, 55]),
+            bytes: Uint8List.fromList(const <int>[
+              37,
+              80,
+              68,
+              70,
+              45,
+              49,
+              46,
+              55,
+            ]),
           ),
           storePlatformFile:
               ({
