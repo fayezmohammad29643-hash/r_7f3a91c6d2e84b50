@@ -877,7 +877,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         scope: 'notes.screens.note_markdown_editor_screen.fallback',
         event: 'detached_editor_host_subscription_cancel_failed',
         level: 'warning',
-        message: 'A detached CodeMirror host stream could not be cancelled cleanly.',
+        message:
+            'A detached CodeMirror host stream could not be cancelled cleanly.',
         error: error,
         stackTrace: stackTrace,
       );
