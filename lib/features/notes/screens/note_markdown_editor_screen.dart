@@ -819,10 +819,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       if (!mounted) return;
       final usedAcceptedMirrorOnly = _hostEverReady && !snapshotConfirmed;
 
-      // Remove the WebView/PlatformView from Flutter's tree before disposing
-      // its driver. Some platform implementations complete teardown only after
-      // the view has been detached. Keep the screen on its loading surface so
-      // TextField cannot appear until Host disposal has completed.
+      // Detach the WebView/PlatformView first. Complete the transition from
+      // a post-frame callback rather than awaiting endOfFrame: the frame is
+      // already scheduled by setState, and the callback runs only after Flutter
+      // has removed the Host surface from the widget tree.
       setState(() {
         _editorHost = null;
         _hostRevision = 0;
@@ -830,37 +830,34 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         _loading = true;
         _loadError = null;
       });
-      await WidgetsBinding.instance.endOfFrame;
-
-      // The Host has been invalidated and its surface is detached. Start native
-      // teardown now, but do not keep the user's editor unavailable waiting
-      // for platform-specific disposal acknowledgements. WebView/PlatformView
-      // ownership has already left the widget tree; all late Host callbacks are
-      // rejected by the disposed generation.
-      unawaited(_retireDetachedEditorHost(host));
-
-      if (!mounted) return;
-      setState(() {
-        _ready = true;
-        _loading = false;
-        _fallbackTransition = false;
-      });
-
-      // The initial load may have failed before CodeMirror ever reached Ready.
-      // In that case the callback belongs to the now-active TextField.
-      if (!_hostEverReady) _notifyEditorReady();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _editorHost == null) _bodyFocus.requestFocus();
+        // The Host is now detached. Native teardown may complete asynchronously;
+        // it must not block switching to the single TextField fallback.
+        unawaited(_retireDetachedEditorHost(host));
+        if (!mounted) return;
+
+        setState(() {
+          _ready = true;
+          _loading = false;
+          _fallbackTransition = false;
+        });
+
+        // The initial load may have failed before CodeMirror ever reached Ready.
+        // In that case the callback belongs to the now-active TextField.
+        if (!_hostEverReady) _notifyEditorReady();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _editorHost == null) _bodyFocus.requestFocus();
+        });
+        _message(
+          usedAcceptedMirrorOnly
+              ? (_rtl
+                    ? 'تم الرجوع إلى محرر النص باستخدام آخر نسخة قبلتها Flutter. راجع حالة الحفظ قبل الإغلاق.'
+                    : 'Switched to TextField using Flutter’s latest accepted Markdown. Check the save status before closing.')
+              : (_rtl
+                    ? 'تم الرجوع إلى محرر النص مع الاحتفاظ بمحتوى الملاحظة.'
+                    : 'Switched to TextField and retained the note content.'),
+        );
       });
-      _message(
-        usedAcceptedMirrorOnly
-            ? (_rtl
-                  ? 'تم الرجوع إلى محرر النص باستخدام آخر نسخة قبلتها Flutter. راجع حالة الحفظ قبل الإغلاق.'
-                  : 'Switched to TextField using Flutter’s latest accepted Markdown. Check the save status before closing.')
-            : (_rtl
-                  ? 'تم الرجوع إلى محرر النص مع الاحتفاظ بمحتوى الملاحظة.'
-                  : 'Switched to TextField and retained the note content.'),
-      );
     } catch (error, stackTrace) {
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.fallback',
