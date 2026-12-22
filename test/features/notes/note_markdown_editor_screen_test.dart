@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -44,6 +45,36 @@ class _DelayedSurfaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
+class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
+  final replacementStarted = Completer<void>();
+  final allowReplacement = Completer<void>();
+  bool _delayNextReplacement = true;
+
+  @override
+  Future<void> replaceDocument({
+    required String expectedDocumentId,
+    required String expectedSessionId,
+    required int expectedRevision,
+    required String markdown,
+    required int selectionAnchor,
+    required int selectionHead,
+  }) async {
+    if (_delayNextReplacement) {
+      _delayNextReplacement = false;
+      replacementStarted.complete();
+      await allowReplacement.future;
+    }
+    await super.replaceDocument(
+      expectedDocumentId: expectedDocumentId,
+      expectedSessionId: expectedSessionId,
+      expectedRevision: expectedRevision,
+      markdown: markdown,
+      selectionAnchor: selectionAnchor,
+      selectionHead: selectionHead,
+    );
+  }
+}
+
 void main() {
   group('NoteMarkdownEditorScreen', () {
     late _MemoryNotesRepository repository;
@@ -67,6 +98,7 @@ void main() {
       NoteMarkdownFilePicker? pickFile,
       NoteMarkdownImageStore? storeImage,
       NoteMarkdownPlatformFileStore? storePlatformFile,
+      NoteFileStore? fileStore,
       NoteEditorHost? editorHost,
       NoteEditorHost Function()? editorHostFactory,
       String? initialAnchorId,
@@ -77,6 +109,7 @@ void main() {
             category: category,
             page: page,
             repository: repository,
+            fileStore: fileStore,
             pickImage: pickImage,
             pickFile: pickFile,
             storeImage: storeImage,
@@ -692,6 +725,94 @@ void main() {
       },
     );
 
+
+    testWidgets(
+      'revision history restores the live CodeMirror source and repository together',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10, 12);
+        final page = NotePage(
+          id: 'markdown-host-revision-page',
+          categoryId: category.id,
+          title: 'Host revision metadata',
+          summary: 'Must remain unchanged',
+          contentMd: 'Current Markdown source',
+          contentVersion: 4,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        repository.revisions = [
+          NoteRevision(
+            id: 'markdown-host-revision-2',
+            pageId: page.id,
+            revisionNumber: 2,
+            contentMd: '# Restored Markdown source',
+            createdAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ];
+        final host = FakeNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+        await tester.tap(find.byTooltip('Revision history'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Markdown revision 2'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
+        await tester.pumpAndSettle();
+
+        expect(host.currentMarkdown, '# Restored Markdown source');
+        expect(repository.page!.contentMd, '# Restored Markdown source');
+        expect(repository.page!.contentVersion, 5);
+        expect(repository.page!.title, 'Host revision metadata');
+        expect(repository.page!.summary, 'Must remain unchanged');
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'failed repository revision restore rolls the CodeMirror source back',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10, 12);
+        final page = NotePage(
+          id: 'markdown-host-rollback-page',
+          categoryId: category.id,
+          title: 'Rollback metadata',
+          contentMd: 'Current Markdown source',
+          contentVersion: 4,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        repository.failRevisionRestore = true;
+        repository.revisions = [
+          NoteRevision(
+            id: 'markdown-host-rollback-revision',
+            pageId: page.id,
+            revisionNumber: 2,
+            contentMd: '# Must not remain in the editor',
+            createdAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ];
+        final host = FakeNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+        await tester.tap(find.byTooltip('Revision history'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Markdown revision 2'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
+        await tester.pumpAndSettle();
+
+        expect(host.currentMarkdown, 'Current Markdown source');
+        expect(repository.page!.contentMd, 'Current Markdown source');
+        expect(repository.page!.contentVersion, 4);
+        expect(find.textContaining('simulated_revision_restore_failure'), findsOneWidget);
+      },
+    );
+
     testWidgets(
       'image insertion stores a page-owned attachment and Markdown URI',
       (tester) async {
@@ -818,6 +939,89 @@ void main() {
       expect(repository.savedAttachments, hasLength(1));
       expect(repository.savedAttachments.single.mimeType, 'application/pdf');
     });
+
+
+    testWidgets(
+      'Host attachment save waits for the CodeMirror replacement acknowledgement',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-host-attachment-page',
+          categoryId: category.id,
+          title: 'Host attachment',
+          contentMd: '',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final documents = await Directory.systemTemp.createTemp(
+          'observant-host-attachment-',
+        );
+        addTearDown(() async {
+          if (await documents.exists()) {
+            await documents.delete(recursive: true);
+          }
+        });
+        final managedFile = File(
+          '${documents.path}/notes/pages/${page.id}/attachments/report.pdf',
+        );
+        await managedFile.create(recursive: true);
+        await managedFile.writeAsBytes(
+          const <int>[37, 80, 68, 70, 45, 49, 46, 55],
+          flush: true,
+        );
+        final host = _DelayedReplaceNoteEditorHost();
+
+        await openEditor(
+          tester,
+          page: page,
+          editorHost: host,
+          fileStore: NoteFileStore(documentsDirectory: () async => documents),
+          pickFile: () async => PlatformFile(
+            name: 'report.pdf',
+            size: 8,
+            bytes: Uint8List.fromList(const <int>[37, 80, 68, 70, 45, 49, 46, 55]),
+          ),
+          storePlatformFile:
+              ({
+                required pickedFile,
+                required pageId,
+                required folder,
+                required maxBytes,
+              }) async => StoredNoteFile(
+                path: managedFile.path,
+                sizeBytes: pickedFile.size,
+                mimeType: 'application/pdf',
+              ),
+        );
+
+        await tester.tap(find.byTooltip('Attach file'));
+        await tester.pump();
+        await host.replacementStarted.future;
+        await tester.pump(const Duration(milliseconds: 650));
+
+        // The old mirror is still authoritative until CodeMirror accepts the
+        // replacement, so no autosave may prune the pending attachment yet.
+        expect(await managedFile.exists(), isTrue);
+        expect(repository.savedAttachments, isEmpty);
+
+        host.allowReplacement.complete();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.savedAttachments.isNotEmpty) break;
+        }
+
+        expect(host.currentMarkdown, contains('observant-attachment://'));
+        expect(repository.page!.contentMd, contains('observant-attachment://'));
+        expect(repository.savedAttachments, hasLength(1));
+        expect(await managedFile.exists(), isTrue);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
 
     testWidgets('find and replace edits the Markdown source buffer', (
       tester,
@@ -1081,6 +1285,7 @@ class _MemoryNotesRepository extends NotesRepository {
   NotePage? page;
   List<NoteRevision> revisions = <NoteRevision>[];
   bool failMarkdownSave = false;
+  bool failRevisionRestore = false;
   final List<String> savedBodies = <String>[];
   final List<NoteAttachment> savedAttachments = <NoteAttachment>[];
 
@@ -1107,6 +1312,9 @@ class _MemoryNotesRepository extends NotesRepository {
     required String pageId,
     required String revisionId,
   }) async {
+    if (failRevisionRestore) {
+      throw StateError('simulated_revision_restore_failure');
+    }
     final current = page;
     if (current == null || current.id != pageId) {
       throw StateError('Test note not found.');

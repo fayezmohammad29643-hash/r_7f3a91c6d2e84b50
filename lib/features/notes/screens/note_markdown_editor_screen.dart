@@ -149,6 +149,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   _autosave;
   bool _suppressEditorChanges = false;
   bool _applyingMarkdownHistory = false;
+  bool _restoringRevision = false;
   TextEditingValue _lastBodyValue = TextEditingValue.empty;
   // Bounded transient history belongs only to the TextField fallback.
   // Active CodeMirror sessions keep history in their single EditorState.
@@ -420,7 +421,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           }
           _hostRevision = revision;
           _setHostMirror(updated);
-          _scheduleSave();
+          if (!_restoringRevision) _scheduleSave();
         } catch (_) {
           unawaited(_refreshHostSnapshot());
         }
@@ -451,7 +452,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             snapshotRevision >= _hostRevision) {
           _hostRevision = snapshotRevision;
           _setHostMirror(snapshotDocument);
-          _scheduleSave();
+          if (!_restoringRevision) _scheduleSave();
         }
         break;
       case NoteEditorHostEventType.recovering:
@@ -517,7 +518,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       }
       _hostRevision = snapshot.revision;
       _setHostMirror(snapshot.document);
-      _scheduleSave();
+      if (!_restoringRevision) _scheduleSave();
       return true;
     } catch (error) {
       if (mounted) setState(() => _saveError = error.toString());
@@ -585,7 +586,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _markdownRedoStack.clear();
     }
 
-    if (!_ready || !mounted || _suppressEditorChanges) {
+    if (!_ready || !mounted || _suppressEditorChanges || _restoringRevision) {
       _lastBodyValue = currentValue;
       return;
     }
@@ -614,6 +615,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   void _metadataChanged() {
     if (!_ready || !mounted || _suppressEditorChanges) return;
     setState(() => _saveError = null);
+    _scheduleSave();
+  }
+
+  /// Only the TextField fallback owns Flutter-originated body persistence.
+  /// In Host mode, the accepted CodeMirror transaction schedules the save after
+  /// its document-change acknowledgement; saving the previous mirror here can
+  /// incorrectly prune a just-inserted attachment while a Host replacement is
+  /// still in flight.
+  void _scheduleFlutterBodySave() {
+    if (_editorHost != null) return;
     _scheduleSave();
   }
 
@@ -1031,9 +1042,14 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     NoteEditorHost host,
     NoteEditorCommand command,
   ) async {
-    try {
+    // Keep History commands in the same FIFO as Flutter-originated
+    // replacements so a rapid toolbar Undo/Redo cannot overtake an edit.
+    final operation = _hostUpdateQueue.then((_) async {
+      if (!mounted || !identical(_editorHost, host)) return;
+      if (!host.isReady) throw StateError('editor_not_ready');
       await host.executeCommand(command);
-    } catch (error, stackTrace) {
+    });
+    _hostUpdateQueue = operation.catchError((Object error, StackTrace stackTrace) {
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.history',
         event: 'editor_history_command_failed',
@@ -1045,7 +1061,33 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       if (mounted && identical(_editorHost, host)) {
         setState(() => _saveError = error.toString());
       }
+    });
+    await _hostUpdateQueue;
+  }
+
+  Future<void> _replaceHostDocument({
+    required NoteEditorHost host,
+    required String markdown,
+    required TextSelection selection,
+  }) async {
+    await _hostUpdateQueue;
+    if (!mounted || !identical(_editorHost, host) || !host.isReady) {
+      throw StateError('editor_host_unavailable');
     }
+    final safeSelection =
+        selection.isValid &&
+            selection.baseOffset <= markdown.length &&
+            selection.extentOffset <= markdown.length
+        ? selection
+        : TextSelection.collapsed(offset: markdown.length);
+    await host.replaceDocument(
+      expectedDocumentId: _hostDocumentId,
+      expectedSessionId: _hostSessionId,
+      expectedRevision: _hostRevision,
+      markdown: markdown,
+      selectionAnchor: safeSelection.baseOffset,
+      selectionHead: safeSelection.extentOffset,
+    );
   }
 
   void _applyMarkdownHistory(TextEditingValue value) {
@@ -1312,7 +1354,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             attachment.id +
             ')',
       );
-      _scheduleSave();
+      _scheduleFlutterBodySave();
     } catch (error) {
       if (storedPath != null) {
         try {
@@ -1384,7 +1426,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           attachment.id +
           ')';
       _insertAtCursor(marker);
-      _scheduleSave();
+      _scheduleFlutterBodySave();
     } catch (error) {
       if (storedPath != null) {
         try {
@@ -1921,7 +1963,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       text: updated,
       selection: TextSelection.collapsed(offset: start),
     );
-    _scheduleSave();
+    _scheduleFlutterBodySave();
     _message(
       _rtl ? 'أزيل مرجع المرفق؛ ستحتفظ به المراجعات التي ما زالت تستخدمه.' : 'Attachment reference removed; retained revisions keep their files.',
     );
@@ -2075,29 +2117,123 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
     if (confirmed != true || !mounted || !await _flush()) return;
 
+    final host = _editorHost;
+    final previousValue = _body.value;
+    var hostReplacementAttempted = false;
+    var repositoryRestoreCommitted = false;
+    var hostRollbackFailed = false;
+    _restoringRevision = true;
     try {
+      if (host != null) {
+        if (!host.isReady) throw StateError('editor_host_unavailable');
+        hostReplacementAttempted = true;
+        // The live CodeMirror document is authoritative. Apply the restored
+        // source through the Host before committing the repository revision.
+        await _replaceHostDocument(
+          host: host,
+          markdown: selected.contentMd,
+          selection: TextSelection.collapsed(offset: selected.contentMd.length),
+        );
+      }
+
       await _repository.restorePageRevision(
         pageId: pageId,
         revisionId: selected.id,
       );
+      repositoryRestoreCommitted = true;
       final restored = await _repository.getPageById(pageId);
-      if (!mounted || restored == null) return;
-      _suppressEditorChanges = true;
+      if (!mounted) return;
+      if (restored == null) {
+        throw StateError('restored_note_page_not_found');
+      }
+      if (restored.contentMd != selected.contentMd) {
+        throw StateError('restored_note_page_content_mismatch');
+      }
+
+      if (host == null) {
+        _suppressEditorChanges = true;
+        _body.value = TextEditingValue(
+          text: restored.contentMd,
+          selection: TextSelection.collapsed(offset: restored.contentMd.length),
+        );
+        _suppressEditorChanges = false;
+        _lastBodyValue = _body.value;
+      } else if (_body.text != restored.contentMd) {
+        throw StateError('editor_restore_mirror_mismatch');
+      }
+
       _contentVersion = restored.contentVersion;
       _savedBody = restored.contentMd;
-      _body.value = TextEditingValue(
-        text: restored.contentMd,
-        selection: TextSelection.collapsed(offset: restored.contentMd.length),
-      );
-      _suppressEditorChanges = false;
+      _markdownUndoStack.clear();
+      _markdownRedoStack.clear();
       setState(() {
         _didSave = true;
         _saveError = null;
       });
       _message(_rtl ? 'تمت استعادة المراجعة.' : 'Revision restored.');
-    } catch (error) {
+    } catch (error, stackTrace) {
       _suppressEditorChanges = false;
+      if (!repositoryRestoreCommitted &&
+          host != null &&
+          hostReplacementAttempted &&
+          mounted &&
+          identical(_editorHost, host) &&
+          host.isReady) {
+        try {
+          // A failed repository restore must not leave the live editor and
+          // SQLite pointing at different source documents.
+          await _replaceHostDocument(
+            host: host,
+            markdown: previousValue.text,
+            selection: previousValue.selection,
+          );
+        } catch (rollbackError, rollbackStackTrace) {
+          hostRollbackFailed = true;
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.screens.note_markdown_editor_screen.revisions',
+            event: 'revision_restore_host_rollback_failed',
+            level: 'error',
+            message: 'The editor source could not be rolled back after a failed revision restore.',
+            error: rollbackError,
+            stackTrace: rollbackStackTrace,
+          );
+        }
+      }
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.revisions',
+        event: 'revision_restore_failed',
+        level: 'warning',
+        message: 'The selected Markdown revision could not be restored.',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (mounted) _message(error.toString());
+    } finally {
+      _restoringRevision = false;
+      if (hostRollbackFailed &&
+          mounted &&
+          host != null &&
+          identical(_editorHost, host) &&
+          host.isReady) {
+        // If rollback itself failed, refresh and persist the currently accepted
+        // Host source rather than leaving SQLite permanently behind the editor.
+        final recovered = await _refreshHostSnapshot();
+        if (recovered) {
+          try {
+            await _autosave.flush();
+          } catch (error, stackTrace) {
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.screens.note_markdown_editor_screen.revisions',
+              event: 'revision_restore_reconciliation_failed',
+              level: 'error',
+              message: 'The accepted editor source could not be persisted after rollback failure.',
+              error: error,
+              stackTrace: stackTrace,
+            );
+            if (mounted) setState(() => _saveError = error.toString());
+          }
+        }
+      }
     }
   }
 
