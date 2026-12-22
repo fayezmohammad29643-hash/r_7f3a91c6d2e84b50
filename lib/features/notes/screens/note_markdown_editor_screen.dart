@@ -14,8 +14,10 @@ import '../data/note_id_generator.dart';
 import '../data/note_markdown_autosave_coordinator.dart';
 import '../data/note_transfer_service.dart';
 import '../data/notes_repository.dart';
+import '../editor/host/note_editor_feature_flag.dart';
 import '../editor/host/note_editor_host.dart';
 import '../editor/host/note_editor_presentation.dart';
+import '../editor/host/webview_note_editor_host.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../markdown/note_markdown_engine.dart';
 import '../markdown/note_markdown_renderer.dart';
@@ -70,11 +72,15 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
     this.storeImage,
     this.storePlatformFile,
     this.editorHost,
+    this.editorHostFactory,
     this.initialHeading,
     this.initialBlockId,
     this.initialAnchorId,
     this.onEditorReady,
-  });
+  }) : assert(
+         editorHost == null || editorHostFactory == null,
+         'Provide either editorHost or editorHostFactory, not both.',
+       );
 
   final NoteCategory category;
   final NotePage? page;
@@ -88,6 +94,10 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
   /// Optional host seam used by the staged CodeMirror migration.
   /// Normal routes keep this null and continue using the TextField fallback.
   final NoteEditorHost? editorHost;
+
+  /// Test seam for verifying automatic host selection without a real WebView.
+  /// Production routes should leave this unset and use the build-time flag.
+  final NoteEditorHost Function()? editorHostFactory;
 
   /// Optional benchmark hook called after the editor's ready state is laid out.
   /// Normal application routes leave this null and are unaffected.
@@ -121,12 +131,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       widget.page?.id ?? NoteIdGenerator.create('note_draft');
   late final String _hostSessionId = NoteIdGenerator.create('editor_session');
   StreamSubscription<NoteEditorHostEvent>? _hostSubscription;
+  late NoteEditorHost? _editorHost;
   Future<void> _hostUpdateQueue = Future<void>.value();
   Future<void> _presentationUpdateQueue = Future<void>.value();
   int _presentationGeneration = 0;
   NoteEditorPresentation? _lastPresentation;
   int _hostRevision = 0;
   bool _hostEventMutation = false;
+  bool _hostEverReady = false;
+  bool _fallbackTransition = false;
   final _bodyUndo = UndoHistoryController();
   final _titleUndo = UndoHistoryController();
   final _bodyFocus = FocusNode();
@@ -175,7 +188,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _queueHostPresentation(NoteEditorPresentation presentation) {
-    final host = widget.editorHost;
+    final host = _editorHost;
     if (host == null ||
         !presentation.isValid ||
         _lastPresentation == presentation) {
@@ -186,7 +199,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
     _presentationUpdateQueue = _presentationUpdateQueue.then((_) async {
       if (!mounted ||
-          !identical(widget.editorHost, host) ||
+          !identical(_editorHost, host) ||
           generation != _presentationGeneration) {
         return;
       }
@@ -229,7 +242,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       },
     );
     _body.addListener(_bodyChanged);
-    final editorHost = widget.editorHost;
+    _editorHost = widget.editorHost ??
+        widget.editorHostFactory?.call() ??
+        (NoteEditorFeatureFlag.isCodeMirrorEnabled
+            ? WebViewNoteEditorHost()
+            : null);
+    final editorHost = _editorHost;
     if (editorHost != null) {
       _hostSubscription = editorHost.events.listen(_handleHostEvent);
     }
@@ -280,7 +298,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _title.text = _savedTitle;
       _summary.text = _savedSummary;
       if (!mounted) return;
-      final editorHost = widget.editorHost;
+      final editorHost = _editorHost;
       if (editorHost != null) {
         await editorHost.initialize();
         if (!mounted) return;
@@ -313,7 +331,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _retryLoad() async {
-    final editorHost = widget.editorHost;
+    final editorHost = _editorHost;
     if (editorHost == null || !_documentDataLoaded) {
       await _load();
       return;
@@ -345,7 +363,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _handleHostEvent(NoteEditorHostEvent event) {
-    if (!mounted) return;
+    if (!mounted || _fallbackTransition) return;
 
     // The first Android PlatformView must be mounted before the driver can
     // finish loading the local asset, so its initial event has no document ID.
@@ -363,6 +381,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         // Handled above before checking document/session identity.
         break;
       case NoteEditorHostEventType.ready:
+        _hostEverReady = true;
         _hostRevision = event.revision ?? 0;
         setState(() {
           _ready = true;
@@ -440,7 +459,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         });
         break;
       case NoteEditorHostEventType.error:
-        if (widget.editorHost?.isReady != true) {
+        if (_editorHost?.isReady != true) {
           setState(() {
             _ready = false;
             _loading = false;
@@ -451,9 +470,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         break;
       case NoteEditorHostEventType.terminated:
-        if (!_closing) {
+        if (!_closing && !_fallbackTransition) {
           setState(() {
             _ready = false;
+            _loading = false;
+            _loadError ??= 'editor_host_terminated';
             _saveError ??= 'editor_host_terminated';
           });
         }
@@ -479,7 +500,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<bool> _refreshHostSnapshot() async {
-    final host = widget.editorHost;
+    final host = _editorHost;
     if (host == null || !host.isReady) return false;
     try {
       final snapshot = await host.requestSnapshot();
@@ -500,7 +521,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _queueHostReplacement(TextEditingValue value) {
-    final host = widget.editorHost;
+    final host = _editorHost;
     if (host == null || !host.isReady) return;
     final markdown = value.text;
     final selection = value.selection.isValid
@@ -563,8 +584,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
     if (!_hostEventMutation &&
         textChanged &&
-        widget.editorHost != null &&
-        widget.editorHost!.isReady) {
+        _editorHost != null &&
+        _editorHost!.isReady) {
       // Flutter toolbar/import actions are commands against CodeMirror, not
       // edits to a competing Dart buffer. Restore the last acknowledged mirror
       // until the host transaction returns through documentChanged.
@@ -685,7 +706,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Future<bool> _flush() async {
     try {
       await _hostUpdateQueue;
-      final host = widget.editorHost;
+      final host = _editorHost;
       if (host != null && host.isReady) {
         if (!await _refreshHostSnapshot()) return false;
       }
@@ -693,6 +714,141 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       return !_dirty;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<void> _switchToTextFieldFallback() async {
+    final host = _editorHost;
+    if (host == null || _fallbackTransition || _closing) return;
+
+    var snapshotConfirmed = false;
+    try {
+      // Drain host-originated screen commands and presentation updates before
+      // asking for a final snapshot or retiring the WebView.
+      await _hostUpdateQueue;
+      await _presentationUpdateQueue;
+      if (!mounted || !identical(_editorHost, host)) return;
+
+      if (host.isReady) {
+        snapshotConfirmed = await _refreshHostSnapshot();
+        // A live host that cannot provide a final snapshot must not be
+        // discarded silently. The user can retry or explicitly close later.
+        if (!snapshotConfirmed && host.isReady) {
+          if (mounted) {
+            setState(() {
+              _saveError ??= 'editor_snapshot_unavailable_before_fallback';
+            });
+          }
+          return;
+        }
+      }
+
+      // If the renderer stopped after becoming ready, Flutter's controller
+      // contains only the last accepted mirror. Ask before abandoning any
+      // potentially unacknowledged edits still inside the WebView.
+      if (!snapshotConfirmed && _hostEverReady) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              _rtl ? 'الرجوع إلى محرر النص؟' : 'Switch to TextField?',
+            ),
+            content: Text(
+              _rtl
+                  ? 'تعذر الحصول على لقطة نهائية من WebView. سيحتفظ محرر النص بآخر نسخة قبلتها مرآة Flutter وحُفظت أو ستبقى ظاهرة كغير محفوظة. قد لا تتضمن هذه النسخة تعديلات لم يؤكدها الجسر بعد.'
+                  : 'The WebView could not provide a final snapshot. TextField will resume from the latest Markdown accepted by Flutter and will preserve it as unsaved if persistence fails. Changes that the bridge had not acknowledged may be missing.',
+            ),
+            actions: [
+              TextButton(
+                key: const ValueKey<String>('note-editor-fallback-cancel'),
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(_rtl ? 'إبقاء المحرر' : 'Keep editor'),
+              ),
+              FilledButton(
+                key: const ValueKey<String>('note-editor-fallback-confirm'),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(
+                  _rtl ? 'المتابعة بآخر نسخة مقبولة' : 'Continue with accepted copy',
+                ),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+      }
+
+      if (!mounted || !identical(_editorHost, host)) return;
+      setState(() => _fallbackTransition = true);
+
+      // Flush the accepted Flutter mirror before detaching the editor. A save
+      // failure does not block fallback: the same controller remains mounted
+      // as the TextField source and the screen continues to protect dirty data.
+      try {
+        await _autosave.flush();
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.screens.note_markdown_editor_screen.fallback',
+          event: 'fallback_mirror_flush_failed',
+          level: 'warning',
+          message: 'The accepted Markdown mirror could not be flushed before fallback.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        if (mounted) setState(() => _saveError = error.toString());
+      }
+
+      try {
+        await host.closeDocument();
+      } catch (_) {
+        // dispose() remains the final attempt to retire the WebView runtime.
+      }
+      await host.dispose();
+      await _hostSubscription?.cancel();
+      _hostSubscription = null;
+
+      if (!mounted) return;
+      final usedAcceptedMirrorOnly = _hostEverReady && !snapshotConfirmed;
+      setState(() {
+        _editorHost = null;
+        _hostRevision = 0;
+        _ready = true;
+        _loading = false;
+        _loadError = null;
+        _fallbackTransition = false;
+      });
+
+      // The initial load may have failed before CodeMirror ever reached Ready.
+      // In that case the callback belongs to the now-active TextField.
+      if (!_hostEverReady) _notifyEditorReady();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _editorHost == null) _bodyFocus.requestFocus();
+      });
+      _message(
+        usedAcceptedMirrorOnly
+            ? (_rtl
+                ? 'تم الرجوع إلى محرر النص باستخدام آخر نسخة قبلتها Flutter. راجع حالة الحفظ قبل الإغلاق.'
+                : 'Switched to TextField using Flutter’s latest accepted Markdown. Check the save status before closing.')
+            : (_rtl
+                ? 'تم الرجوع إلى محرر النص مع الاحتفاظ بمحتوى الملاحظة.'
+                : 'Switched to TextField and retained the note content.'),
+      );
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.fallback',
+        event: 'editor_host_fallback_failed',
+        level: 'warning',
+        message: 'The CodeMirror host could not be safely retired for TextField fallback.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        setState(() {
+          _fallbackTransition = false;
+          _loadError = 'editor_host_fallback_shutdown_failed';
+          _saveError = error.toString();
+        });
+      }
     }
   }
 
@@ -717,7 +873,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      final host = widget.editorHost;
+      final host = _editorHost;
       if (host != null) unawaited(host.handleAppResume());
       return;
     }
@@ -735,7 +891,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _disposeEditorHost() async {
-    final host = widget.editorHost;
+    final host = _editorHost;
     if (host == null) return;
     try {
       await _hostUpdateQueue;
@@ -747,7 +903,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _focusEditor() {
-    final host = widget.editorHost;
+    final host = _editorHost;
     if (host != null && host.isReady) {
       unawaited(host.executeCommand(NoteEditorCommand.focus));
     } else {
@@ -1364,7 +1520,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       );
     }
 
-    final editorHost = widget.editorHost;
+    final editorHost = _editorHost;
     if (editorHost != null) {
       return LayoutBuilder(
         builder: (context, constraints) {
@@ -1956,13 +2112,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         body: SafeArea(
           top: false,
           bottom: true,
-          child: _loading && widget.editorHost != null
+          child: _loading && _editorHost != null
               ? Stack(
                   fit: StackFit.expand,
                   children: [
                     ClipRect(
                       child: SizedBox.expand(
-                        child: widget.editorHost!.buildSurface(),
+                        child: _editorHost!.buildSurface(),
                       ),
                     ),
                     const Center(child: CircularProgressIndicator()),
@@ -1982,15 +2138,48 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                         Text(_loadError!, textAlign: TextAlign.center),
                         const SizedBox(height: 12),
                         FilledButton(
-                          onPressed: () {
-                            setState(() {
-                              _loading = true;
-                              _loadError = null;
-                            });
-                            _retryLoad();
-                          },
+                          onPressed: _fallbackTransition
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _loading = true;
+                                    _loadError = null;
+                                  });
+                                  _retryLoad();
+                                },
                           child: const Text('Retry'),
                         ),
+                        if (_editorHost != null && _documentDataLoaded) ...[
+                          const SizedBox(height: 8),
+                          if (_hostEverReady)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text(
+                                _rtl
+                                    ? 'عند تعذر استعادة WebView يمكنك الرجوع إلى TextField. سيُطلب تأكيد إضافي إذا لم تتوفر لقطة نهائية.'
+                                    : 'If WebView recovery is unavailable, you can return to TextField. An additional confirmation is required when no final snapshot is available.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            key: const ValueKey<String>(
+                              'note-editor-textfield-fallback',
+                            ),
+                            onPressed: _fallbackTransition
+                                ? null
+                                : _switchToTextFieldFallback,
+                            icon: const Icon(Icons.edit_note_rounded),
+                            label: Text(
+                              _fallbackTransition
+                                  ? (_rtl ? 'جارٍ التبديل…' : 'Switching…')
+                                  : (_rtl
+                                      ? 'استخدام محرر النص'
+                                      : 'Use TextField editor'),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

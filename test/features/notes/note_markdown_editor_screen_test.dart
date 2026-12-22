@@ -18,6 +18,13 @@ import 'package:observant/features/notes/models/note_revision.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
 
+class _FailingInitializeNoteEditorHost extends FakeNoteEditorHost {
+  @override
+  Future<void> initialize() async {
+    throw StateError('local_asset_manifest_invalid');
+  }
+}
+
 class _DelayedSurfaceNoteEditorHost extends FakeNoteEditorHost {
   final initializationStarted = Completer<void>();
   final finishInitialization = Completer<void>();
@@ -61,6 +68,7 @@ void main() {
       NoteMarkdownImageStore? storeImage,
       NoteMarkdownPlatformFileStore? storePlatformFile,
       NoteEditorHost? editorHost,
+      NoteEditorHost Function()? editorHostFactory,
       String? initialAnchorId,
     }) async {
       await tester.pumpWidget(
@@ -74,11 +82,13 @@ void main() {
             storeImage: storeImage,
             storePlatformFile: storePlatformFile,
             editorHost: editorHost,
+            editorHostFactory: editorHostFactory,
             initialAnchorId: initialAnchorId,
           ),
         ),
       );
-      final editorFinder = editorHost == null
+      final hasHost = editorHost != null || editorHostFactory != null;
+      final editorFinder = !hasHost
           ? find.byKey(const ValueKey<String>('note-markdown-content-field'))
           : find.text('Fake editor ready');
       for (var attempt = 0; attempt < 8; attempt++) {
@@ -145,6 +155,10 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Fake editor ready'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          findsNothing,
+        );
         expect(host.activeDocumentId, page.id);
         expect(host.activeSessionId, isNotEmpty);
 
@@ -185,6 +199,141 @@ void main() {
 
         expect(host.snapshotRequests, greaterThan(0));
         expect(repository.page?.contentMd, finalSnapshot);
+      },
+    );
+
+    testWidgets(
+      'selects one host through the injected factory without mounting a body TextField',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        var factoryCalls = 0;
+
+        await openEditor(
+          tester,
+          editorHostFactory: () {
+            factoryCalls++;
+            return host;
+          },
+        );
+
+        expect(factoryCalls, 1);
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'falls back to TextField after host startup failure without opening a second editor',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-host-startup-fallback-page',
+          categoryId: category.id,
+          title: 'Startup fallback',
+          contentMd: 'Persisted startup source',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final host = _FailingInitializeNoteEditorHost();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: NoteMarkdownEditorScreen(
+              category: category,
+              page: page,
+              repository: repository,
+              editorHost: host,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('local_asset_manifest_invalid'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('note-editor-textfield-fallback')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          findsNothing,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('note-editor-textfield-fallback')),
+        );
+        await tester.pumpAndSettle();
+
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        );
+        expect(field.controller!.text, 'Persisted startup source');
+        expect(find.text('Fake editor ready'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'requires confirmation and preserves the latest Flutter-accepted mirror on runtime fallback',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-host-runtime-fallback-page',
+          categoryId: category.id,
+          title: 'Runtime fallback',
+          contentMd: 'Persisted version',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final host = FakeNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+        const latestMarkdown = '# Latest accepted mirror\n\nمرحبا 🙂';
+        host.emitDocumentChange(latestMarkdown);
+        await tester.pump();
+
+        host.simulatePageFailure('main_frame_failed');
+        await tester.pump();
+
+        expect(
+          find.byKey(const ValueKey('note-editor-textfield-fallback')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          findsNothing,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('note-editor-textfield-fallback')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('note-editor-fallback-confirm')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          findsNothing,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('note-editor-fallback-confirm')),
+        );
+        await tester.pumpAndSettle();
+
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+        );
+        expect(field.controller!.text, latestMarkdown);
+        expect(repository.page!.contentMd, latestMarkdown);
+        expect(find.text('Fake editor ready'), findsNothing);
       },
     );
 
