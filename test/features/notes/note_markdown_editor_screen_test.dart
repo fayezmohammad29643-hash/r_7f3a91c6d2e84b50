@@ -45,6 +45,33 @@ class _DelayedSurfaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
+class _RevisionRaceNoteEditorHost extends FakeNoteEditorHost {
+  bool _injectConcurrentEdit = true;
+
+  @override
+  Future<void> replaceDocument({
+    required String expectedDocumentId,
+    required String expectedSessionId,
+    required int expectedRevision,
+    required String markdown,
+    required int selectionAnchor,
+    required int selectionHead,
+  }) async {
+    if (_injectConcurrentEdit) {
+      _injectConcurrentEdit = false;
+      emitDocumentChange('Concurrent CodeMirror edit');
+    }
+    await super.replaceDocument(
+      expectedDocumentId: expectedDocumentId,
+      expectedSessionId: expectedSessionId,
+      expectedRevision: expectedRevision,
+      markdown: markdown,
+      selectionAnchor: selectionAnchor,
+      selectionHead: selectionHead,
+    );
+  }
+}
+
 class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
   final replacementStarted = Completer<void>();
   final allowReplacement = Completer<void>();
@@ -812,6 +839,53 @@ void main() {
           find.textContaining('simulated_revision_restore_failure'),
           findsOneWidget,
         );
+      },
+    );
+
+
+    testWidgets(
+      'stale revision restore preserves and persists a newer CodeMirror edit',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10, 12);
+        final page = NotePage(
+          id: 'markdown-host-revision-race-page',
+          categoryId: category.id,
+          title: 'Concurrent edit metadata',
+          contentMd: 'Current Markdown source',
+          contentVersion: 4,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        repository.revisions = [
+          NoteRevision(
+            id: 'markdown-host-revision-race',
+            pageId: page.id,
+            revisionNumber: 2,
+            contentMd: '# Older selected revision',
+            createdAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ];
+        final host = _RevisionRaceNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+        await tester.tap(find.byTooltip('Revision history'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Markdown revision 2'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
+        await tester.pumpAndSettle();
+
+        expect(host.currentMarkdown, 'Concurrent CodeMirror edit');
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page!.contentMd == 'Concurrent CodeMirror edit') {
+            break;
+          }
+        }
+        expect(repository.page!.contentMd, 'Concurrent CodeMirror edit');
+        expect(repository.page!.contentVersion, 5);
       },
     );
 

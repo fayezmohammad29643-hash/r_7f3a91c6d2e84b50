@@ -2122,14 +2122,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
     final host = _editorHost;
     final previousValue = _body.value;
-    var hostReplacementAttempted = false;
+    var hostReplacementApplied = false;
+    var hostReplacementRevision = -1;
     var repositoryRestoreCommitted = false;
+    var reconcileHostAfterFailure = false;
     var hostRollbackFailed = false;
     _restoringRevision = true;
     try {
       if (host != null) {
         if (!host.isReady) throw StateError('editor_host_unavailable');
-        hostReplacementAttempted = true;
         // The live CodeMirror document is authoritative. Apply the restored
         // source through the Host before committing the repository revision.
         await _replaceHostDocument(
@@ -2137,6 +2138,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           markdown: selected.contentMd,
           selection: TextSelection.collapsed(offset: selected.contentMd.length),
         );
+        hostReplacementApplied = true;
+        hostReplacementRevision = _hostRevision;
       }
 
       await _repository.restorePageRevision(
@@ -2149,6 +2152,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       if (restored == null) {
         throw StateError('restored_note_page_not_found');
       }
+      // Update the SQLite version baseline before validating the live mirror.
+      // If the user makes a newer Host edit while the repository read is in
+      // flight, the reconciliation path below must save against this version.
+      _contentVersion = restored.contentVersion;
+      _savedBody = restored.contentMd;
+
       if (restored.contentMd != selected.contentMd) {
         throw StateError('restored_note_page_content_mismatch');
       }
@@ -2165,8 +2174,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         throw StateError('editor_restore_mirror_mismatch');
       }
 
-      _contentVersion = restored.contentVersion;
-      _savedBody = restored.contentMd;
       _markdownUndoStack.clear();
       _markdownRedoStack.clear();
       setState(() {
@@ -2176,30 +2183,45 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _message(_rtl ? 'تمت استعادة المراجعة.' : 'Revision restored.');
     } catch (error, stackTrace) {
       _suppressEditorChanges = false;
-      if (!repositoryRestoreCommitted &&
-          host != null &&
-          hostReplacementAttempted &&
+      if (host != null &&
           mounted &&
           identical(_editorHost, host) &&
           host.isReady) {
-        try {
-          // A failed repository restore must not leave the live editor and
-          // SQLite pointing at different source documents.
-          await _replaceHostDocument(
-            host: host,
-            markdown: previousValue.text,
-            selection: previousValue.selection,
-          );
-        } catch (rollbackError, rollbackStackTrace) {
-          hostRollbackFailed = true;
-          NoteLogService.instance.recordCaught(
-            scope: 'notes.screens.note_markdown_editor_screen.revisions',
-            event: 'revision_restore_host_rollback_failed',
-            level: 'error',
-            message: 'The editor source could not be rolled back after a failed revision restore.',
-            error: rollbackError,
-            stackTrace: rollbackStackTrace,
-          );
+        // A CAS rejection may mean the user typed while restoration was
+        // starting. Read the actual accepted Host revision before deciding
+        // whether it is safe to roll back; never overwrite a newer edit.
+        final snapshotRecovered = await _refreshHostSnapshot();
+        if (snapshotRecovered) {
+          final hostStillAtRestoredRevision =
+              hostReplacementApplied &&
+              _hostRevision == hostReplacementRevision &&
+              _body.text == selected.contentMd;
+          if (!repositoryRestoreCommitted &&
+              hostStillAtRestoredRevision) {
+            try {
+              await _replaceHostDocument(
+                host: host,
+                markdown: previousValue.text,
+                selection: previousValue.selection,
+              );
+            } catch (rollbackError, rollbackStackTrace) {
+              hostRollbackFailed = true;
+              reconcileHostAfterFailure = true;
+              NoteLogService.instance.recordCaught(
+                scope: 'notes.screens.note_markdown_editor_screen.revisions',
+                event: 'revision_restore_host_rollback_failed',
+                level: 'error',
+                message: 'The editor source could not be rolled back after a failed revision restore.',
+                error: rollbackError,
+                stackTrace: rollbackStackTrace,
+              );
+            }
+          } else {
+            final expectedBody = repositoryRestoreCommitted
+                ? selected.contentMd
+                : _savedBody;
+            reconcileHostAfterFailure = _body.text != expectedBody;
+          }
         }
       }
       NoteLogService.instance.recordCaught(
@@ -2213,13 +2235,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       if (mounted) _message(error.toString());
     } finally {
       _restoringRevision = false;
-      if (hostRollbackFailed &&
+      if ((reconcileHostAfterFailure || hostRollbackFailed) &&
           mounted &&
           host != null &&
           identical(_editorHost, host) &&
           host.isReady) {
-        // If rollback itself failed, refresh and persist the currently accepted
-        // Host source rather than leaving SQLite permanently behind the editor.
+        // Preserve a newer Host edit when the restore CAS loses a race, or
+        // reconcile the accepted source if a compensating rollback failed.
         final recovered = await _refreshHostSnapshot();
         if (recovered) {
           try {
@@ -2229,7 +2251,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               scope: 'notes.screens.note_markdown_editor_screen.revisions',
               event: 'revision_restore_reconciliation_failed',
               level: 'error',
-              message: 'The accepted editor source could not be persisted after rollback failure.',
+              message: 'The accepted editor source could not be persisted after revision restore failed.',
               error: error,
               stackTrace: stackTrace,
             );
