@@ -1433,8 +1433,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     return page.id;
   }
 
-  Future<void> _pickImage() =>
-      _withEditorFocusRestoration(_pickImageImpl);
+  Future<void> _pickImage() => _withEditorFocusRestoration(_pickImageImpl);
 
   Future<void> _pickImageImpl() async {
     if (_picking || _preview || _saving) return;
@@ -1500,8 +1499,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-  Future<void> _pickFile() =>
-      _withEditorFocusRestoration(_pickFileImpl);
+  Future<void> _pickFile() => _withEditorFocusRestoration(_pickFileImpl);
 
   Future<void> _pickFileImpl() async {
     if (_picking || _preview || _saving) return;
@@ -2468,8 +2466,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               ),
             PopupMenuButton<String>(
               tooltip: _rtl ? 'استيراد وتصدير' : 'Import and export',
-              onOpened: () =>
-                  _transferMenuHadEditorFocus = _editorHasFocus,
+              onOpened: () => _transferMenuHadEditorFocus = _editorHasFocus,
               onCanceled: () {
                 final restoreFocus = _transferMenuHadEditorFocus;
                 _transferMenuHadEditorFocus = false;

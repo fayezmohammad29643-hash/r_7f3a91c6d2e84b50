@@ -348,24 +348,18 @@ void main() {
         final driver = drivers.single;
         final beforeFocus = driver.operations.length;
         await host.executeCommand(NoteEditorCommand.focus);
-        expect(
-          driver.operations.sublist(beforeFocus),
-          [
-            'requestNativeFocus',
-            'javascript-result:window.ObservantCodeMirror.focusEditor(); true;',
-            'showKeyboard',
-          ],
-        );
+        expect(driver.operations.sublist(beforeFocus), [
+          'requestNativeFocus',
+          'javascript-result:window.ObservantCodeMirror.focusEditor(); true;',
+          'showKeyboard',
+        ]);
 
         final beforeBlur = driver.operations.length;
         await host.executeCommand(NoteEditorCommand.blur);
-        expect(
-          driver.operations.sublist(beforeBlur),
-          [
-            'javascript-result:window.ObservantCodeMirror.blurEditor(); true;',
-            'hideKeyboard',
-          ],
-        );
+        expect(driver.operations.sublist(beforeBlur), [
+          'javascript-result:window.ObservantCodeMirror.blurEditor(); true;',
+          'hideKeyboard',
+        ]);
         expect(host.isReady, isTrue);
         expect(host.documentMirrorSnapshot!.document, 'keep selection');
       },
