@@ -346,47 +346,50 @@ void main() {
       },
     );
 
-    test('read-only mode survives page recovery and resets for a new document', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'readonly-one',
-        sessionId: 'readonly-session-one',
-        markdown: 'protected source',
-      );
-      final initial = await drivers.single.initializeDocument();
-      expect(initial['readOnly'], isFalse);
+    test(
+      'read-only mode survives page recovery and resets for a new document',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'readonly-one',
+          sessionId: 'readonly-session-one',
+          markdown: 'protected source',
+        );
+        final initial = await drivers.single.initializeDocument();
+        expect(initial['readOnly'], isFalse);
 
-      await host.setReadOnly(readOnly: true);
-      expect(host.isReadOnly, isTrue);
-      expect(
-        drivers.single.returningScripts,
-        contains('window.ObservantCodeMirror?.setReadOnly(true) === true'),
-      );
+        await host.setReadOnly(readOnly: true);
+        expect(host.isReadOnly, isTrue);
+        expect(
+          drivers.single.returningScripts,
+          contains('window.ObservantCodeMirror?.setReadOnly(true) === true'),
+        );
 
-      drivers.single.failMainFrame();
-      await Future<void>.delayed(Duration.zero);
-      expect(drivers, hasLength(2));
-      final recovered = await drivers[1].initializeDocument();
-      expect(recovered['document'], 'protected source');
-      expect(recovered['readOnly'], isTrue);
-      expect(host.isReadOnly, isTrue);
+        drivers.single.failMainFrame();
+        await Future<void>.delayed(Duration.zero);
+        expect(drivers, hasLength(2));
+        final recovered = await drivers[1].initializeDocument();
+        expect(recovered['document'], 'protected source');
+        expect(recovered['readOnly'], isTrue);
+        expect(host.isReadOnly, isTrue);
 
-      await host.openDocument(
-        documentId: 'readonly-two',
-        sessionId: 'readonly-session-two',
-        markdown: 'editable again',
-      );
-      final next = drivers[1].latestInitializePayload;
-      expect(next['readOnly'], isFalse);
-      drivers[1].send({
-        'type': 'initialized',
-        'editorId': next['editorId'],
-        'sequence': next['revision'],
-      });
-      await Future<void>.delayed(Duration.zero);
-      expect(host.isReady, isTrue);
-      expect(host.isReadOnly, isFalse);
-    });
+        await host.openDocument(
+          documentId: 'readonly-two',
+          sessionId: 'readonly-session-two',
+          markdown: 'editable again',
+        );
+        final next = drivers[1].latestInitializePayload;
+        expect(next['readOnly'], isFalse);
+        drivers[1].send({
+          'type': 'initialized',
+          'editorId': next['editorId'],
+          'sequence': next['revision'],
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(host.isReady, isTrue);
+        expect(host.isReadOnly, isFalse);
+      },
+    );
 
     test('ignores events from replaced documents and disposed hosts', () async {
       await host.initialize();
