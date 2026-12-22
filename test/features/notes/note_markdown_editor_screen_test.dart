@@ -897,6 +897,102 @@ void main() {
       expect(field.controller!.text, markdown);
     });
 
+    testWidgets(
+      'integrates the host through the compatibility route and reopens exact Markdown',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 22);
+        const originalMarkdown =
+            '# Screen integration\\r\\n\\r\\nOriginal source مرحبا 🙂';
+        const updatedMarkdown =
+            '# Updated screen\\r\\n\\r\\n**Markdown** مرحبا 🙂';
+        final page = NotePage(
+          id: 'markdown-screen-integration-page',
+          categoryId: category.id,
+          title: 'Screen integration title',
+          summary: 'Flutter-owned note summary',
+          contentMd: originalMarkdown,
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final firstHost = FakeNoteEditorHost();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: NotePageEditorScreen(
+              category: category,
+              page: page,
+              repository: repository,
+              editorHost: firstHost,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(firstHost.currentMarkdown, originalMarkdown);
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          findsNothing,
+        );
+        expect(
+          tester.widget<TextField>(
+            find.byKey(const ValueKey<String>('note-markdown-title-field')),
+          ).controller!.text,
+          'Screen integration title',
+        );
+        expect(
+          tester.widget<TextField>(
+            find.byKey(const ValueKey<String>('note-markdown-summary-field')),
+          ).controller!.text,
+          'Flutter-owned note summary',
+        );
+        expect(find.byTooltip('Bold'), findsOneWidget);
+
+        firstHost.emitDocumentChange(updatedMarkdown);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == updatedMarkdown) break;
+        }
+        expect(repository.page?.contentMd, updatedMarkdown);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+
+        final reopenedHost = FakeNoteEditorHost();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: NotePageEditorScreen(
+              category: category,
+              page: page,
+              repository: repository,
+              editorHost: reopenedHost,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(reopenedHost.currentMarkdown, updatedMarkdown);
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-content-field')),
+          findsNothing,
+        );
+        expect(
+          tester.widget<TextField>(
+            find.byKey(const ValueKey<String>('note-markdown-title-field')),
+          ).controller!.text,
+          'Screen integration title',
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+
     testWidgets('legacy editor route name delegates to Markdown editor', (
       tester,
     ) async {
