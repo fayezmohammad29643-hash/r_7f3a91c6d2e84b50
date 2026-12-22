@@ -2157,8 +2157,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                           if (_hostEverReady)
                             Padding(
                               padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                            ),
+                                horizontal: 8,
+                              ),
                               child: Text(
                                 _rtl
                                     ? 'عند تعذر استعادة WebView يمكنك الرجوع إلى TextField. سيُطلب تأكيد إضافي إذا لم تتوفر لقطة نهائية.'
