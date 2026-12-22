@@ -1397,7 +1397,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     };
     await _runEditorScript(
       'window.ObservantCodeMirror.$method();',
-      waitForExecution: command == NoteEditorCommand.focus ||
+      waitForExecution:
+          command == NoteEditorCommand.focus ||
           command == NoteEditorCommand.blur,
     );
 
