@@ -806,9 +806,18 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       } catch (_) {
         // dispose() remains the final attempt to retire the WebView runtime.
       }
-      await host.dispose();
-      await _hostSubscription?.cancel();
+
+      // Detach the stream listener before disposing the host. A broadcast
+      // StreamController.close() may wait for active listeners to finish;
+      // disposing first would deadlock while this screen still subscribes.
+      final subscription = _hostSubscription;
       _hostSubscription = null;
+      try {
+        await subscription?.cancel();
+      } catch (_) {
+        // Host disposal must still run if stream cancellation reports an error.
+      }
+      await host.dispose();
 
       if (!mounted) return;
       final usedAcceptedMirrorOnly = _hostEverReady && !snapshotConfirmed;

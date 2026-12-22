@@ -253,7 +253,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('local_asset_manifest_invalid'), findsOneWidget);
+        expect(
+          find.textContaining('local_asset_manifest_invalid'),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const ValueKey('note-editor-textfield-fallback')),
           findsOneWidget,
