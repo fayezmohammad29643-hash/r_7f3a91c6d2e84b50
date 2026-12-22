@@ -34,6 +34,8 @@ function createState(document = '') {
 class StateCommandView {
   constructor(state) {
     this.state = state;
+    // CodeMirror StateCommands may extract view.dispatch before invoking it.
+    this.dispatch = this.dispatch.bind(this);
   }
 
   dispatch(transaction) {
