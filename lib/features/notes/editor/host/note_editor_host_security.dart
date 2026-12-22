@@ -9,6 +9,9 @@ class NoteEditorHostSecurity {
   static const maxEventMessageBytes = 1024 * 1024;
   static const maxBridgeMessageBytes = maxDocumentBytes * 6 + 64 * 1024;
   static const maxChangesPerBatch = 256;
+  static const maxOutboxPendingBatches = 32;
+  static const maxOutboxPendingBytes = 256 * 1024;
+  static const maxOutboxBatchBytes = 128 * 1024;
   static const maxBridgeErrorCodeLength = 64;
   static const maxSnapshotRequestIdLength = 64;
   static const maxSafeJavaScriptInteger = 9007199254740991;
@@ -51,6 +54,7 @@ class NoteEditorHostSecurity {
     'change',
     'selection',
     'snapshot',
+    'outboxOverflow',
     'error',
     'heartbeat',
   }.contains(type);

@@ -7,6 +7,7 @@ import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
 import { sha256Utf8 } from './snapshot_checksum.js';
+import { RevisionChangeOutbox } from './change_outbox.js';
 import {
   createPresentationExtensions,
   DEFAULT_PRESENTATION,
@@ -34,15 +35,46 @@ function isValidIdentity(value) {
     !/[\x00-\x1f\x7f]/.test(value);
 }
 
-function post(message) {
-  const channel = window.ObservantBridge;
-  if (!channel || typeof channel.postMessage !== 'function') return;
-  channel.postMessage(JSON.stringify({
+function serializeBridgeMessage(message) {
+  return JSON.stringify({
     protocolVersion,
     editorId,
     ...message,
-  }));
+  });
 }
+
+function postSerialized(serialized) {
+  const channel = window.ObservantBridge;
+  if (!channel || typeof channel.postMessage !== 'function') return false;
+  channel.postMessage(serialized);
+  return true;
+}
+
+function post(message) {
+  try {
+    return postSerialized(serializeBridgeMessage(message));
+  } catch {
+    return false;
+  }
+}
+
+function createChangeOutbox() {
+  return new RevisionChangeOutbox({
+    measureBytes: message =>
+      new TextEncoder().encode(serializeBridgeMessage(message)).length,
+    send: message => post(message),
+    onOverflow: detail => post({
+      type: 'outboxOverflow',
+      sequence: detail.sequence,
+      acknowledgedRevision: detail.acknowledgedRevision,
+      queueDepth: detail.queueDepth,
+      queuedBytes: detail.queuedBytes,
+      reason: detail.reason,
+    }),
+  });
+}
+
+let changeOutbox = createChangeOutbox();
 
 function readRuntimeDiagnostics() {
   const memory = performance.memory;
@@ -201,7 +233,7 @@ function createEditor() {
 
             const baseRevision = revision;
             revision += 1;
-            post({
+            changeOutbox.enqueue({
               type: 'change',
               sequence: revision,
               baseRevision,
@@ -252,6 +284,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       return;
     }
     revision = payload.revision;
+    changeOutbox.reset(revision);
     suppressOutboundChanges = true;
     view.dispatch({
       changes: {
@@ -297,7 +330,12 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     });
   },
 
-  async requestSnapshot(requestId, requestedDocumentId, requestedSessionId) {
+  async requestSnapshot(
+    requestId,
+    requestedDocumentId,
+    requestedSessionId,
+    isResync = false,
+  ) {
     if (typeof requestId !== 'string' ||
         requestId.length > 64 ||
         !/^host-snapshot-[1-9][0-9]*$/.test(requestId) ||
@@ -314,6 +352,17 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     const snapshotDocumentId = documentId;
     const snapshotSessionId = sessionId;
     const snapshotRevision = revision;
+    if (isResync &&
+        !changeOutbox.beginSnapshotFence(requestId, snapshotRevision)) {
+      post({
+        type: 'error',
+        requestId,
+        documentId: snapshotDocumentId,
+        sessionId: snapshotSessionId,
+        code: 'snapshot_fence_failed',
+      });
+      return;
+    }
     const snapshotDocument = view.state.doc.toString();
     const selection = {
       anchor: view.state.selection.main.anchor,
@@ -350,6 +399,23 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         });
       }
     }
+  },
+
+  acknowledgeChangeBatch(acceptedRevision) {
+    if (!Number.isSafeInteger(acceptedRevision) || acceptedRevision < 0) {
+      return false;
+    }
+    return changeOutbox.acknowledge(acceptedRevision);
+  },
+
+  resumeOutboxFromSnapshot(requestId, acceptedRevision, acceptedDocumentId, acceptedSessionId) {
+    if (acceptedDocumentId !== documentId ||
+        acceptedSessionId !== sessionId ||
+        !Number.isSafeInteger(acceptedRevision) ||
+        acceptedRevision < 0) {
+      return false;
+    }
+    return changeOutbox.resumeFromSnapshot(requestId, acceptedRevision);
   },
 
   selectAll() {
@@ -390,6 +456,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     documentId = null;
     sessionId = null;
     revision = 0;
+    changeOutbox.reset(0);
     suppressOutboundChanges = true;
     view.dispatch({
       changes: {
@@ -411,6 +478,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     documentId = null;
     sessionId = null;
     revision = 0;
+    changeOutbox.reset(0);
     stopEditorSizeObservation();
     if (heartbeatTimer !== null) {
       window.clearInterval(heartbeatTimer);

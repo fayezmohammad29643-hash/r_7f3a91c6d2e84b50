@@ -1,0 +1,274 @@
+const DEFAULT_MAX_PENDING_BATCHES = 32;
+const DEFAULT_MAX_PENDING_BYTES = 256 * 1024;
+const DEFAULT_MAX_BATCH_BYTES = 128 * 1024;
+
+function isSafeRevision(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+/**
+ * Bounded, ordered, acknowledgement-driven queue for CodeMirror document
+ * transitions. It never waits on the keyboard/update listener. One batch is
+ * in flight at a time; all other batches remain in a strict FIFO.
+ *
+ * When pressure exceeds a configured bound, queued deltas are discarded only
+ * after entering a blocked state and an overflow callback is emitted. A
+ * snapshot fence then establishes a new authoritative base; edits made after
+ * that fence are retained in a separately bounded recovery queue until Dart
+ * accepts that exact snapshot.
+ */
+export class RevisionChangeOutbox {
+  constructor({
+    maxPendingBatches = DEFAULT_MAX_PENDING_BATCHES,
+    maxPendingBytes = DEFAULT_MAX_PENDING_BYTES,
+    maxBatchBytes = DEFAULT_MAX_BATCH_BYTES,
+    measureBytes,
+    send,
+    onOverflow,
+  }) {
+    if (!Number.isSafeInteger(maxPendingBatches) || maxPendingBatches < 1 ||
+        !Number.isSafeInteger(maxPendingBytes) || maxPendingBytes < 1 ||
+        !Number.isSafeInteger(maxBatchBytes) || maxBatchBytes < 1 ||
+        typeof measureBytes !== 'function' ||
+        typeof send !== 'function' ||
+        typeof onOverflow !== 'function') {
+      throw new TypeError('invalid_outbox_configuration');
+    }
+    this.maxPendingBatches = maxPendingBatches;
+    this.maxPendingBytes = maxPendingBytes;
+    this.maxBatchBytes = maxBatchBytes;
+    this.measureBytes = measureBytes;
+    this.send = send;
+    this.onOverflow = onOverflow;
+    this.reset(0);
+  }
+
+  reset(initialRevision) {
+    if (!isSafeRevision(initialRevision)) {
+      throw new TypeError('invalid_initial_revision');
+    }
+    this._queue = [];
+    this._queuedBytes = 0;
+    this._inFlight = false;
+    this._lastAcknowledgedRevision = initialRevision;
+    this._blocked = false;
+    this._awaitingSnapshotAck = false;
+    this._snapshotFence = null;
+    this._recoveryOverflow = false;
+    this._observedRevision = initialRevision;
+  }
+
+  get stats() {
+    return Object.freeze({
+      pendingBatches: this._queue.length,
+      pendingBytes: this._queuedBytes,
+      inFlight: this._inFlight,
+      blocked: this._blocked,
+      awaitingSnapshotAck: this._awaitingSnapshotAck,
+      lastAcknowledgedRevision: this._lastAcknowledgedRevision,
+      observedRevision: this._observedRevision,
+    });
+  }
+
+  enqueue(message) {
+    if (!message || typeof message !== 'object' ||
+        !isSafeRevision(message.baseRevision) ||
+        !isSafeRevision(message.sequence) ||
+        message.baseRevision >= Number.MAX_SAFE_INTEGER ||
+        message.sequence !== message.baseRevision + 1 ||
+        !Array.isArray(message.changes) ||
+        message.changes.length < 1 ||
+        message.changes.length > 256) {
+      this._overflow('invalid_batch', message?.sequence);
+      return false;
+    }
+
+    const revision = message.sequence;
+    this._observedRevision = Math.max(this._observedRevision, revision);
+
+    if (this._blocked && !this._awaitingSnapshotAck) {
+      return false;
+    }
+    if (this._awaitingSnapshotAck && this._recoveryOverflow) {
+      return false;
+    }
+
+    const expectedBase = this._queue.length > 0
+      ? this._queue[this._queue.length - 1].sequence
+      : (this._awaitingSnapshotAck
+        ? this._snapshotFence.revision
+        : this._lastAcknowledgedRevision);
+    if (message.baseRevision !== expectedBase) {
+      this._overflow('revision_discontinuity', revision);
+      return false;
+    }
+
+    let encodedBytes;
+    try {
+      encodedBytes = this.measureBytes(message);
+    } catch {
+      this._overflow('message_encoding_failed', revision);
+      return false;
+    }
+    if (!Number.isSafeInteger(encodedBytes) || encodedBytes < 1) {
+      this._overflow('message_encoding_failed', revision);
+      return false;
+    }
+    if (encodedBytes > this.maxBatchBytes) {
+      this._overflow('batch_too_large', revision, this._queue.length + 1,
+        this._queuedBytes + encodedBytes);
+      return false;
+    }
+    if (this._queue.length >= this.maxPendingBatches) {
+      this._overflow('max_pending_batches', revision, this._queue.length + 1,
+        this._queuedBytes + encodedBytes);
+      return false;
+    }
+    if (this._queuedBytes + encodedBytes > this.maxPendingBytes) {
+      this._overflow('max_pending_bytes', revision, this._queue.length + 1,
+        this._queuedBytes + encodedBytes);
+      return false;
+    }
+
+    this._queue.push({ message, sequence: revision, encodedBytes });
+    this._queuedBytes += encodedBytes;
+    if (!this._blocked && !this._awaitingSnapshotAck) this._flush();
+    return true;
+  }
+
+  acknowledge(revision) {
+    if (!isSafeRevision(revision) ||
+        this._blocked ||
+        this._awaitingSnapshotAck ||
+        !this._inFlight ||
+        this._queue.length === 0 ||
+        this._queue[0].sequence !== revision) {
+      return false;
+    }
+
+    const accepted = this._queue.shift();
+    this._queuedBytes -= accepted.encodedBytes;
+    this._lastAcknowledgedRevision = revision;
+    this._inFlight = false;
+    this._flush();
+    return true;
+  }
+
+  beginSnapshotFence(requestId, revision) {
+    if (typeof requestId !== 'string' ||
+        requestId.length < 1 ||
+        requestId.length > 64 ||
+        !isSafeRevision(revision)) {
+      return false;
+    }
+
+    // The snapshot includes all local changes through revision. Earlier
+    // unacknowledged deltas are now redundant; subsequent changes are queued
+    // against this exact revision until Dart accepts this request.
+    this._queue = [];
+    this._queuedBytes = 0;
+    this._inFlight = false;
+    this._blocked = true;
+    this._awaitingSnapshotAck = true;
+    this._snapshotFence = { requestId, revision };
+    this._recoveryOverflow = false;
+    this._observedRevision = revision;
+    return true;
+  }
+
+  resumeFromSnapshot(requestId, revision) {
+    const fence = this._snapshotFence;
+    if (!this._awaitingSnapshotAck ||
+        fence === null ||
+        fence.requestId !== requestId ||
+        fence.revision !== revision) {
+      return false;
+    }
+
+    if (this._recoveryOverflow) {
+      this._awaitingSnapshotAck = false;
+      this._blocked = true;
+      this._snapshotFence = null;
+      this._queue = [];
+      this._queuedBytes = 0;
+      // Repeat the overflow signal so it cannot be lost behind the snapshot
+      // response. Dart will take another snapshot at the new high-water mark.
+      this._notifyOverflow(
+        'recovery_queue_overflow',
+        this._observedRevision,
+        0,
+        0,
+      );
+      return false;
+    }
+
+    this._awaitingSnapshotAck = false;
+    this._blocked = false;
+    this._snapshotFence = null;
+    this._lastAcknowledgedRevision = revision;
+    this._flush();
+    return true;
+  }
+
+  _flush() {
+    if (this._blocked || this._awaitingSnapshotAck ||
+        this._inFlight || this._queue.length === 0) {
+      return;
+    }
+    const next = this._queue[0];
+    this._inFlight = true;
+    try {
+      if (this.send(next.message) !== true) {
+        this._overflow('transport_unavailable', next.sequence);
+      }
+    } catch {
+      this._overflow('transport_unavailable', next.sequence);
+    }
+  }
+
+  _overflow(reason, observedRevision, queueDepth, queuedBytes) {
+    if (!isSafeRevision(observedRevision)) return;
+    this._observedRevision = Math.max(this._observedRevision, observedRevision);
+
+    if (this._awaitingSnapshotAck) {
+      if (this._recoveryOverflow) return;
+      this._recoveryOverflow = true;
+      const depth = queueDepth ?? this._queue.length;
+      const bytes = queuedBytes ?? this._queuedBytes;
+      this._queue = [];
+      this._queuedBytes = 0;
+      this._inFlight = false;
+      this._notifyOverflow(reason, this._observedRevision, depth, bytes);
+      return;
+    }
+
+    if (this._blocked) return;
+    this._blocked = true;
+    const depth = queueDepth ?? this._queue.length;
+    const bytes = queuedBytes ?? this._queuedBytes;
+    this._queue = [];
+    this._queuedBytes = 0;
+    this._inFlight = false;
+    this._notifyOverflow(reason, this._observedRevision, depth, bytes);
+  }
+
+  _notifyOverflow(reason, observedRevision, queueDepth, queuedBytes) {
+    try {
+      this.onOverflow({
+        reason,
+        sequence: observedRevision,
+        acknowledgedRevision: this._lastAcknowledgedRevision,
+        queueDepth,
+        queuedBytes,
+      });
+    } catch {
+      // The outbox remains blocked even if diagnostics delivery fails.
+    }
+  }
+}
+
+export const RevisionChangeOutboxLimits = Object.freeze({
+  maxPendingBatches: DEFAULT_MAX_PENDING_BATCHES,
+  maxPendingBytes: DEFAULT_MAX_PENDING_BYTES,
+  maxBatchBytes: DEFAULT_MAX_BATCH_BYTES,
+});
