@@ -1252,9 +1252,8 @@ void main() {
       expect(host.documentMirrorSnapshot!.document, 'initial');
       expect(host.documentMirrorSnapshot!.revision, 0);
       final requestScript = drivers.single.scripts.lastWhere(
-        (value) => value.startsWith(
-          'window.ObservantCodeMirror.requestSnapshot(',
-        ),
+        (value) =>
+            value.startsWith('window.ObservantCodeMirror.requestSnapshot('),
       );
       expect(requestScript, contains('true);'));
 
