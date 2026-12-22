@@ -577,11 +577,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           );
           return;
         case NoteEditorDocumentMirrorDisposition.rejected:
-          _applyBridgeError(
-            result.reasonCode,
-            _generation,
-            _pageGeneration,
-          );
+          _applyBridgeError(result.reasonCode, _generation, _pageGeneration);
           return;
         case NoteEditorDocumentMirrorDisposition.snapshotReconciled:
           _applyBridgeError(

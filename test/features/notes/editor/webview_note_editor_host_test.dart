@@ -257,10 +257,10 @@ void main() {
           events
               .where((event) => event.payload != null)
               .every(
-                (event) => event.payload!.keys
-                    .toSet()
-                    .difference({'category', 'action'})
-                    .isEmpty,
+                (event) => event.payload!.keys.toSet().difference({
+                  'category',
+                  'action',
+                }).isEmpty,
               ),
           isTrue,
         );
@@ -1142,10 +1142,11 @@ void main() {
 
         await expectLater(pending, throwsA(isA<StateError>()));
         expect(
-          drivers.single.scripts
-              .where((script) => script.startsWith(
-                    'window.ObservantCodeMirror.requestSnapshot(',
-                  )),
+          drivers.single.scripts.where(
+            (script) => script.startsWith(
+              'window.ObservantCodeMirror.requestSnapshot(',
+            ),
+          ),
           hasLength(1),
         );
         expect(host.documentMirrorSnapshot!.document, 'accepted document');
@@ -1424,9 +1425,8 @@ void main() {
         );
         expect(
           drivers.first.scripts.where(
-            (value) => value.startsWith(
-              'window.ObservantCodeMirror.requestSnapshot(',
-            ),
+            (value) =>
+                value.startsWith('window.ObservantCodeMirror.requestSnapshot('),
           ),
           isEmpty,
         );
@@ -1440,10 +1440,10 @@ void main() {
           events
               .where((event) => event.payload != null)
               .every(
-                (event) => event.payload!.keys
-                    .toSet()
-                    .difference({'category', 'action'})
-                    .isEmpty,
+                (event) => event.payload!.keys.toSet().difference({
+                  'category',
+                  'action',
+                }).isEmpty,
               ),
           isTrue,
         );
