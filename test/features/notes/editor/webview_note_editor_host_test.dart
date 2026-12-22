@@ -1329,6 +1329,7 @@ void main() {
           editorId: initialized['editorId'] as String,
           sequence: 2,
           acknowledgedRevision: 0,
+          queueDepth: 33,
         );
         await Future<void>.delayed(Duration.zero);
         final firstRequestId = drivers.single.latestSnapshotRequestId;
