@@ -277,7 +277,8 @@ void main() {
         expect(
           bodyFieldFinder,
           findsOneWidget,
-          reason: 'Startup fallback did not activate TextField. Visible text: '
+          reason:
+              'Startup fallback did not activate TextField. Visible text: '
               '${tester.widgetList<Text>(find.byType(Text)).map((widget) => widget.data ?? widget.textSpan?.toPlainText() ?? '').toList()}',
         );
         final field = tester.widget<TextField>(bodyFieldFinder);
