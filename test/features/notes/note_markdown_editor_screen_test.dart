@@ -1087,7 +1087,20 @@ void main() {
 
         await tester.tap(find.byTooltip('Attach file'));
         await tester.pump();
-        await host.replacementStarted.future;
+        // Fail quickly with a useful assertion instead of leaving an unresolved
+        // Future that makes the entire suite wait for the ten-minute test limit.
+        for (
+          var attempt = 0;
+          attempt < 10 && !host.replacementStarted.isCompleted;
+          attempt++
+        ) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(
+          host.replacementStarted.isCompleted,
+          isTrue,
+          reason: 'A Host-backed attachment must dispatch its Markdown edit.',
+        );
         await tester.pump(const Duration(milliseconds: 650));
 
         // The old mirror is still authoritative until CodeMirror accepts the
