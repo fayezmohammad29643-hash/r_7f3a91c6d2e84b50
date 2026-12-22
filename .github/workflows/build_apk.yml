@@ -537,6 +537,40 @@ jobs:
           cp build/app/outputs/flutter-apk/app-debug.apk \
             build/app/outputs/flutter-apk/Observant-CodeMirror-Renderer-QA-32bit.apk
 
+      # Build an isolated Profile APK with the P05.4 editor opt-in enabled.
+      # This app has a unique applicationId, so it can coexist with the
+      # production, TextField baseline, and renderer-lifecycle QA installs.
+      - name: Build P05.4 CodeMirror feature-flag QA APK
+        if: success() && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          gradle_text = gradle_file.read_text(encoding="utf-8")
+          old_app_id = 'applicationId = "com.example.observant.codemirror6qa"'
+          new_app_id = 'applicationId = "com.example.observant.codemirror6featureqa"'
+          if gradle_text.count(old_app_id) != 1:
+              raise SystemExit("Could not uniquely locate the renderer QA applicationId")
+          gradle_file.write_text(gradle_text.replace(old_app_id, new_app_id, 1), encoding="utf-8")
+
+          manifest_file = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_text = manifest_file.read_text(encoding="utf-8")
+          old_label = 'android:label="Observant CodeMirror Renderer QA"'
+          new_label = 'android:label="Observant CodeMirror Feature QA"'
+          if manifest_text.count(old_label) != 1:
+              raise SystemExit("Could not uniquely locate the renderer QA app label")
+          manifest_file.write_text(manifest_text.replace(old_label, new_label, 1), encoding="utf-8")
+          PY
+
+          flutter build apk --profile --target-platform android-arm \
+            --target=lib/main.dart \
+            --dart-define=OBSERVANT_ENABLE_CODEMIRROR_EDITOR=true
+          cp build/app/outputs/flutter-apk/app-profile.apk \
+            build/app/outputs/flutter-apk/Observant-CodeMirror-Feature-Flag-QA-32bit.apk
+
       # تجهيز ملف الـ APK
       - name: Prepare APK File
         run: |
@@ -595,6 +629,15 @@ jobs:
         with:
           name: Observant-CodeMirror-Renderer-QA-32bit
           path: build/app/outputs/flutter-apk/Observant-CodeMirror-Renderer-QA-32bit.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload P05.4 CodeMirror feature-flag QA APK
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Observant-CodeMirror-Feature-Flag-QA-32bit
+          path: build/app/outputs/flutter-apk/Observant-CodeMirror-Feature-Flag-QA-32bit.apk
           if-no-files-found: error
           retention-days: 7
 
