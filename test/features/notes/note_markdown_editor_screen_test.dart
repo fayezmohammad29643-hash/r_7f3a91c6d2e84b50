@@ -966,6 +966,28 @@ void main() {
         }
         expect(repository.page?.contentMd, updatedMarkdown);
 
+        await tester.tap(find.byTooltip('Undo'));
+        await tester.pump();
+        expect(firstHost.commands, contains(NoteEditorCommand.undo));
+        expect(firstHost.currentMarkdown, originalMarkdown);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == originalMarkdown) break;
+        }
+        expect(repository.page?.contentMd, originalMarkdown);
+
+        await tester.tap(find.byTooltip('Redo'));
+        await tester.pump();
+        expect(firstHost.commands, contains(NoteEditorCommand.redo));
+        expect(firstHost.currentMarkdown, updatedMarkdown);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == updatedMarkdown) break;
+        }
+        expect(repository.page?.contentMd, updatedMarkdown);
+
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
 

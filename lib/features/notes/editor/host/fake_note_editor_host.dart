@@ -49,6 +49,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
   bool _readOnly = false;
   String? _documentId, _sessionId;
   String _markdown = '';
+  final List<String> _undoHistory = <String>[];
+  final List<String> _redoHistory = <String>[];
   int _revision = 0;
   int _selectionAnchor = 0, _selectionHead = 0;
   int snapshotRequests = 0, replaceDocumentRequests = 0, resumeChecks = 0;
@@ -103,6 +105,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _documentId = documentId;
     _sessionId = sessionId;
     _markdown = markdown;
+    _undoHistory.clear();
+    _redoHistory.clear();
     _revision = 0;
     _readOnly = false;
     _selectionAnchor = markdown.length;
@@ -137,8 +141,12 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _applyDocumentChange(markdown);
   }
 
-  void _applyDocumentChange(String markdown) {
+  void _applyDocumentChange(String markdown, {bool recordHistory = true}) {
     if (_markdown == markdown) return;
+    if (recordHistory) {
+      _undoHistory.add(_markdown);
+      _redoHistory.clear();
+    }
     final previousLength = _markdown.length;
     _markdown = markdown;
     _revision++;
@@ -182,6 +190,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _documentId = null;
     _sessionId = null;
     _markdown = '';
+    _undoHistory.clear();
+    _redoHistory.clear();
     _revision = 0;
     _selectionAnchor = 0;
     _selectionHead = 0;
@@ -244,10 +254,26 @@ class FakeNoteEditorHost implements NoteEditorHost {
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
     commands.add(command);
-    if (command == NoteEditorCommand.selectAll) {
-      _selectionAnchor = 0;
-      _selectionHead = _markdown.length;
-      emitSelectionChange(0, _markdown.length, hasFocus: true);
+    switch (command) {
+      case NoteEditorCommand.selectAll:
+        _selectionAnchor = 0;
+        _selectionHead = _markdown.length;
+        emitSelectionChange(0, _markdown.length, hasFocus: true);
+      case NoteEditorCommand.undo:
+        if (_undoHistory.isNotEmpty) {
+          _redoHistory.add(_markdown);
+          final previous = _undoHistory.removeLast();
+          _applyDocumentChange(previous, recordHistory: false);
+        }
+      case NoteEditorCommand.redo:
+        if (_redoHistory.isNotEmpty) {
+          _undoHistory.add(_markdown);
+          final next = _redoHistory.removeLast();
+          _applyDocumentChange(next, recordHistory: false);
+        }
+      case NoteEditorCommand.focus:
+      case NoteEditorCommand.blur:
+        break;
     }
   }
 

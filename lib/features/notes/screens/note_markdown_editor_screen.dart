@@ -150,8 +150,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   bool _suppressEditorChanges = false;
   bool _applyingMarkdownHistory = false;
   TextEditingValue _lastBodyValue = TextEditingValue.empty;
-  // Bounded, transient editing history supports Undo/Redo without persisting
-  // a second current-body representation alongside note_pages.content_md.
+  // Bounded transient history belongs only to the TextField fallback.
+  // Active CodeMirror sessions keep history in their single EditorState.
   final List<TextEditingValue> _markdownUndoStack = <TextEditingValue>[];
   final List<TextEditingValue> _markdownRedoStack = <TextEditingValue>[];
   static const int _maximumMarkdownHistory = 100;
@@ -574,7 +574,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final currentValue = _body.value;
     final previousValue = _lastBodyValue;
     final textChanged = currentValue.text != previousValue.text;
-    if (!_hostEventMutation && !_applyingMarkdownHistory && textChanged) {
+    if (_editorHost == null &&
+        !_hostEventMutation &&
+        !_applyingMarkdownHistory &&
+        textChanged) {
       _markdownUndoStack.add(previousValue);
       if (_markdownUndoStack.length > _maximumMarkdownHistory) {
         _markdownUndoStack.removeAt(0);
@@ -997,6 +1000,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _undoMarkdown() {
+    final host = _editorHost;
+    if (host != null) {
+      if (host.isReady) {
+        unawaited(_executeHostHistoryCommand(host, NoteEditorCommand.undo));
+      }
+      return;
+    }
     if (_markdownUndoStack.isEmpty) return;
     _markdownRedoStack.add(_body.value);
     final previous = _markdownUndoStack.removeLast();
@@ -1004,10 +1014,38 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _redoMarkdown() {
+    final host = _editorHost;
+    if (host != null) {
+      if (host.isReady) {
+        unawaited(_executeHostHistoryCommand(host, NoteEditorCommand.redo));
+      }
+      return;
+    }
     if (_markdownRedoStack.isEmpty) return;
     _markdownUndoStack.add(_body.value);
     final next = _markdownRedoStack.removeLast();
     _applyMarkdownHistory(next);
+  }
+
+  Future<void> _executeHostHistoryCommand(
+    NoteEditorHost host,
+    NoteEditorCommand command,
+  ) async {
+    try {
+      await host.executeCommand(command);
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.history',
+        event: 'editor_history_command_failed',
+        level: 'warning',
+        message: 'A CodeMirror history command could not be completed.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted && identical(_editorHost, host)) {
+        setState(() => _saveError = error.toString());
+      }
+    }
   }
 
   void _applyMarkdownHistory(TextEditingValue value) {
