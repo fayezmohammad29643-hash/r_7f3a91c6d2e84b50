@@ -517,10 +517,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
                 )
                 .toList(growable: false),
           );
-          unawaited(_acknowledgeChangeBatch(sequence as int));
+          _acknowledgeChangeBatch(sequence);
           return;
         case NoteEditorDocumentMirrorDisposition.duplicate:
-          unawaited(_acknowledgeChangeBatch(sequence as int));
+          _acknowledgeChangeBatch(sequence);
           return;
         case NoteEditorDocumentMirrorDisposition.stale:
           _beginMirrorResync(
