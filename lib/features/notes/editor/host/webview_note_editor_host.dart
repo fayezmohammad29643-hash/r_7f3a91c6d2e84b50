@@ -13,7 +13,6 @@ import 'note_editor_host_security.dart';
 import 'note_editor_presentation.dart';
 import 'note_editor_webview_driver.dart';
 
-
 bool _isWellFormedUtf16(String value) {
   for (var index = 0; index < value.length;) {
     final unit = value.codeUnitAt(index);
@@ -1257,8 +1256,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     required int selectionHead,
   }) async {
     _readyCheck();
-    if (expectedDocumentId != _documentId ||
-        expectedSessionId != _sessionId) {
+    if (expectedDocumentId != _documentId || expectedSessionId != _sessionId) {
       throw StateError('stale_editor_session');
     }
     if (expectedRevision < 0 ||
@@ -1294,7 +1292,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final editorId = _editorId!;
     final documentId = _documentId!;
     final sessionId = _sessionId!;
-    final targetRevision = documentChanged ? expectedRevision + 1 : expectedRevision;
+    final targetRevision = documentChanged
+        ? expectedRevision + 1
+        : expectedRevision;
     final pending = documentChanged
         ? _PendingNoteEditorReplacement(
             document: markdown,
@@ -1344,8 +1344,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         throw StateError('stale_session');
       }
       if (result != true && result != 'true') {
-        if (pending != null &&
-            identical(_pendingReplacement, pending)) {
+        if (pending != null && identical(_pendingReplacement, pending)) {
           _pendingReplacement = null;
           if (!pending.completer.isCompleted) {
             pending.completer.completeError(
@@ -1356,10 +1355,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         // The JavaScript realm has advanced beyond the last Host-accepted
         // revision. Reconcile from its immutable snapshot; do not retry this
         // command against a different source.
-        _beginMirrorResync(
-          'revision_gap',
-          observedRevision: targetRevision,
-        );
+        _beginMirrorResync('revision_gap', observedRevision: targetRevision);
         throw StateError('stale_editor_revision');
       }
 
@@ -1371,10 +1367,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         if (identical(_pendingReplacement, pending) &&
             _currentPage(hostGeneration, pageGeneration) &&
             documentGeneration == _documentGeneration) {
-          _beginMirrorResync(
-            'revision_gap',
-            observedRevision: targetRevision,
-          );
+          _beginMirrorResync('revision_gap', observedRevision: targetRevision);
         }
         await pending.completer.future.timeout(const Duration(seconds: 5));
       }
@@ -1599,9 +1592,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
   }
 
-  bool _pendingReplacementIsCurrent(
-    _PendingNoteEditorReplacement pending,
-  ) =>
+  bool _pendingReplacementIsCurrent(_PendingNoteEditorReplacement pending) =>
       !_disposed &&
       pending.hostGeneration == _generation &&
       pending.pageGeneration == _pageGeneration &&
@@ -1628,10 +1619,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           StateError('editor_transaction_mismatch'),
         );
       }
-      _beginMirrorResync(
-        'revision_gap',
-        observedRevision: acceptedRevision,
-      );
+      _beginMirrorResync('revision_gap', observedRevision: acceptedRevision);
       return;
     }
     if (!pending.completer.isCompleted) pending.completer.complete();

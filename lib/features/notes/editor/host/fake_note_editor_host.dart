@@ -37,8 +37,7 @@ void _validateFakeMarkdown(String markdown) {
   if (!_isWellFormedFakeUtf16(markdown)) {
     throw ArgumentError('malformed_utf16');
   }
-  if (utf8.encode(markdown).length >
-      NoteEditorHostSecurity.maxDocumentBytes) {
+  if (utf8.encode(markdown).length > NoteEditorHostSecurity.maxDocumentBytes) {
     throw ArgumentError('document_too_large');
   }
 }
@@ -215,8 +214,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     required int selectionHead,
   }) async {
     _readyCheck();
-    if (expectedDocumentId != _documentId ||
-        expectedSessionId != _sessionId) {
+    if (expectedDocumentId != _documentId || expectedSessionId != _sessionId) {
       throw StateError('stale_editor_session');
     }
     if (expectedRevision < 0 ||

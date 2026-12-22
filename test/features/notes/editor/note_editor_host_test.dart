@@ -161,90 +161,108 @@ void main() {
       },
     );
 
+    test(
+      'replaceDocument rejects stale revisions without mutating the mirror',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'cas-note',
+          sessionId: 'cas-session',
+          markdown: 'accepted source',
+        );
 
-    test('replaceDocument rejects stale revisions without mutating the mirror', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'cas-note',
-        sessionId: 'cas-session',
-        markdown: 'accepted source',
-      );
-
-      await expectLater(
-        host.replaceDocument(
-          expectedDocumentId: 'cas-note',
-          expectedSessionId: 'cas-session',
-          expectedRevision: 1,
-          markdown: 'stale overwrite',
-          selectionAnchor: 0,
-          selectionHead: 5,
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            'stale_editor_revision',
+        await expectLater(
+          host.replaceDocument(
+            expectedDocumentId: 'cas-note',
+            expectedSessionId: 'cas-session',
+            expectedRevision: 1,
+            markdown: 'stale overwrite',
+            selectionAnchor: 0,
+            selectionHead: 5,
           ),
-        ),
-      );
-      expect(host.currentMarkdown, 'accepted source');
-      expect(host.replaceDocumentRequests, 0);
-      expect((await host.requestSnapshot()).revision, 0);
-    });
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'stale_editor_revision',
+            ),
+          ),
+        );
+        expect(host.currentMarkdown, 'accepted source');
+        expect(host.replaceDocumentRequests, 0);
+        expect((await host.requestSnapshot()).revision, 0);
+      },
+    );
 
-    test('replaceDocument rejects a retired document or session identity', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'identity-note',
-        sessionId: 'identity-session',
-        markdown: 'accepted source',
-      );
+    test(
+      'replaceDocument rejects a retired document or session identity',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'identity-note',
+          sessionId: 'identity-session',
+          markdown: 'accepted source',
+        );
 
-      await expectLater(
-        host.replaceDocument(
-          expectedDocumentId: 'previous-note',
-          expectedSessionId: 'previous-session',
+        await expectLater(
+          host.replaceDocument(
+            expectedDocumentId: 'previous-note',
+            expectedSessionId: 'previous-session',
+            expectedRevision: 0,
+            markdown: 'stale session overwrite',
+            selectionAnchor: 0,
+            selectionHead: 5,
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'stale_editor_session',
+            ),
+          ),
+        );
+        expect(host.currentMarkdown, 'accepted source');
+        expect(host.replaceDocumentRequests, 0);
+      },
+    );
+
+    test(
+      'selection-only replacement does not consume a document revision',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'selection-only-note',
+          sessionId: 'selection-only-session',
+          markdown: 'unchanged source',
+        );
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
+
+        await host.replaceDocument(
+          expectedDocumentId: 'selection-only-note',
+          expectedSessionId: 'selection-only-session',
           expectedRevision: 0,
-          markdown: 'stale session overwrite',
+          markdown: 'unchanged source',
           selectionAnchor: 0,
-          selectionHead: 5,
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            'stale_editor_session',
+          selectionHead: 4,
+        );
+
+        expect((await host.requestSnapshot()).revision, 0);
+        expect(
+          events.where(
+            (event) => event.type == NoteEditorHostEventType.documentChanged,
           ),
-        ),
-      );
-      expect(host.currentMarkdown, 'accepted source');
-      expect(host.replaceDocumentRequests, 0);
-    });
-
-    test('selection-only replacement does not consume a document revision', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'selection-only-note',
-        sessionId: 'selection-only-session',
-        markdown: 'unchanged source',
-      );
-      final events = <NoteEditorHostEvent>[];
-      final subscription = host.events.listen(events.add);
-
-      await host.replaceDocument(
-        expectedDocumentId: 'selection-only-note',
-        expectedSessionId: 'selection-only-session',
-        expectedRevision: 0,
-        markdown: 'unchanged source',
-        selectionAnchor: 0,
-        selectionHead: 4,
-      );
-
-      expect((await host.requestSnapshot()).revision, 0);
-      expect(events.where((event) => event.type == NoteEditorHostEventType.documentChanged), isEmpty);
-      expect(events.where((event) => event.type == NoteEditorHostEventType.selectionChanged), hasLength(1));
-      await subscription.cancel();
-    });
+          isEmpty,
+        );
+        expect(
+          events.where(
+            (event) => event.type == NoteEditorHostEventType.selectionChanged,
+          ),
+          hasLength(1),
+        );
+        await subscription.cancel();
+      },
+    );
 
     test('rejects malformed UTF-16 documents and selections that split a surrogate pair', () async {
       await host.initialize();

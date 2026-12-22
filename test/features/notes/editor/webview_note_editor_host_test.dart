@@ -394,7 +394,6 @@ void main() {
       },
     );
 
-
     test('external replacement is a compare-and-swap transaction acknowledged by the mirror', () async {
       await host.initialize();
       await host.openDocument(
@@ -435,12 +434,15 @@ void main() {
       expect(host.documentMirrorSnapshot!.document, 'updated');
       expect(host.documentMirrorSnapshot!.revision, 1);
       expect(
-        emitted.where((event) => event.type == NoteEditorHostEventType.documentChanged),
+        emitted.where(
+          (event) => event.type == NoteEditorHostEventType.documentChanged,
+        ),
         hasLength(1),
       );
       expect(
         driver.returningScripts.any(
-          (script) => script.contains('replaceDocument(') &&
+          (script) =>
+              script.contains('replaceDocument(') &&
               script.contains('"expectedRevision":0'),
         ),
         isTrue,
@@ -448,178 +450,194 @@ void main() {
       await subscription.cancel();
     });
 
-    test('stale Host revision rejects replacement before executing JavaScript', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'stale-replace-note',
-        sessionId: 'stale-replace-session',
-        markdown: 'source',
-      );
-      await drivers.single.initializeDocument();
+    test(
+      'stale Host revision rejects replacement before executing JavaScript',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'stale-replace-note',
+          sessionId: 'stale-replace-session',
+          markdown: 'source',
+        );
+        await drivers.single.initializeDocument();
 
-      await expectLater(
-        host.replaceDocument(
-          expectedDocumentId: 'stale-replace-note',
-          expectedSessionId: 'stale-replace-session',
-          expectedRevision: 1,
-          markdown: 'stale replacement',
-          selectionAnchor: 0,
-          selectionHead: 5,
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            'stale_editor_revision',
+        await expectLater(
+          host.replaceDocument(
+            expectedDocumentId: 'stale-replace-note',
+            expectedSessionId: 'stale-replace-session',
+            expectedRevision: 1,
+            markdown: 'stale replacement',
+            selectionAnchor: 0,
+            selectionHead: 5,
           ),
-        ),
-      );
-      expect(host.documentMirrorSnapshot!.document, 'source');
-      expect(
-        drivers.single.returningScripts.where(
-          (script) => script.contains('ObservantCodeMirror.replaceDocument('),
-        ),
-        isEmpty,
-      );
-    });
-
-    test('document and session identity are checked before JavaScript replacement', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'identity-webview-note',
-        sessionId: 'identity-webview-session',
-        markdown: 'accepted source',
-      );
-      await drivers.single.initializeDocument();
-
-      await expectLater(
-        host.replaceDocument(
-          expectedDocumentId: 'previous-webview-note',
-          expectedSessionId: 'previous-webview-session',
-          expectedRevision: 0,
-          markdown: 'stale session overwrite',
-          selectionAnchor: 0,
-          selectionHead: 5,
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            'stale_editor_session',
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'stale_editor_revision',
+            ),
           ),
-        ),
-      );
-      expect(host.documentMirrorSnapshot!.document, 'accepted source');
-      expect(
-        drivers.single.returningScripts.where(
-          (script) => script.contains('ObservantCodeMirror.replaceDocument('),
-        ),
-        isEmpty,
-      );
-    });
+        );
+        expect(host.documentMirrorSnapshot!.document, 'source');
+        expect(
+          drivers.single.returningScripts.where(
+            (script) => script.contains('ObservantCodeMirror.replaceDocument('),
+          ),
+          isEmpty,
+        );
+      },
+    );
 
-    test('JavaScript compare-and-swap rejection starts snapshot reconciliation', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'js-stale-replace-note',
-        sessionId: 'js-stale-replace-session',
-        markdown: 'accepted source',
-      );
-      await drivers.single.initializeDocument();
-      drivers.single.returningScriptHandler = (source) {
-        if (source.contains('ObservantCodeMirror.replaceDocument(')) return false;
-        return true;
-      };
+    test(
+      'document and session identity are checked before JavaScript replacement',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'identity-webview-note',
+          sessionId: 'identity-webview-session',
+          markdown: 'accepted source',
+        );
+        await drivers.single.initializeDocument();
 
-      await expectLater(
-        host.replaceDocument(
-          expectedDocumentId: 'js-stale-replace-note',
-          expectedSessionId: 'js-stale-replace-session',
+        await expectLater(
+          host.replaceDocument(
+            expectedDocumentId: 'previous-webview-note',
+            expectedSessionId: 'previous-webview-session',
+            expectedRevision: 0,
+            markdown: 'stale session overwrite',
+            selectionAnchor: 0,
+            selectionHead: 5,
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'stale_editor_session',
+            ),
+          ),
+        );
+        expect(host.documentMirrorSnapshot!.document, 'accepted source');
+        expect(
+          drivers.single.returningScripts.where(
+            (script) => script.contains('ObservantCodeMirror.replaceDocument('),
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'JavaScript compare-and-swap rejection starts snapshot reconciliation',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'js-stale-replace-note',
+          sessionId: 'js-stale-replace-session',
+          markdown: 'accepted source',
+        );
+        await drivers.single.initializeDocument();
+        drivers.single.returningScriptHandler = (source) {
+          if (source.contains('ObservantCodeMirror.replaceDocument('))
+            return false;
+          return true;
+        };
+
+        await expectLater(
+          host.replaceDocument(
+            expectedDocumentId: 'js-stale-replace-note',
+            expectedSessionId: 'js-stale-replace-session',
+            expectedRevision: 0,
+            markdown: 'must not overwrite',
+            selectionAnchor: 0,
+            selectionHead: 4,
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'stale_editor_revision',
+            ),
+          ),
+        );
+
+        expect(host.documentMirrorSnapshot!.document, 'accepted source');
+        expect(host.isReady, isFalse);
+        expect(
+          drivers.single.scripts,
+          contains(
+            'window.ObservantCodeMirror.requestSnapshot('
+            '"host-snapshot-1", "js-stale-replace-note", '
+            '"js-stale-replace-session", true);',
+          ),
+        );
+
+        final payload = drivers.single.latestInitializePayload;
+        drivers.single.sendSnapshot(
+          editorId: payload['editorId'] as String,
+          requestId: drivers.single.latestSnapshotRequestId,
+          revision: 1,
+          document: 'accepted source',
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(host.isReady, isTrue);
+        expect(host.documentMirrorSnapshot!.revision, 1);
+        expect(host.documentMirrorSnapshot!.document, 'accepted source');
+      },
+    );
+
+    test(
+      'selection-only replacement keeps the current document revision',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'selection-replace-note',
+          sessionId: 'selection-replace-session',
+          markdown: 'same source',
+        );
+        await drivers.single.initializeDocument();
+
+        await host.replaceDocument(
+          expectedDocumentId: 'selection-replace-note',
+          expectedSessionId: 'selection-replace-session',
           expectedRevision: 0,
-          markdown: 'must not overwrite',
+          markdown: 'same source',
           selectionAnchor: 0,
           selectionHead: 4,
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            'stale_editor_revision',
-          ),
-        ),
-      );
+        );
 
-      expect(host.documentMirrorSnapshot!.document, 'accepted source');
-      expect(host.isReady, isFalse);
-      expect(
-        drivers.single.scripts,
-        contains(
-          'window.ObservantCodeMirror.requestSnapshot('
-          '"host-snapshot-1", "js-stale-replace-note", '
-          '"js-stale-replace-session", true);',
-        ),
-      );
+        expect(host.documentMirrorSnapshot!.document, 'same source');
+        expect(host.documentMirrorSnapshot!.revision, 0);
+        expect(host.isReady, isTrue);
+      },
+    );
 
-      final payload = drivers.single.latestInitializePayload;
-      drivers.single.sendSnapshot(
-        editorId: payload['editorId'] as String,
-        requestId: drivers.single.latestSnapshotRequestId,
-        revision: 1,
-        document: 'accepted source',
-      );
-      await Future<void>.delayed(Duration.zero);
-      expect(host.isReady, isTrue);
-      expect(host.documentMirrorSnapshot!.revision, 1);
-      expect(host.documentMirrorSnapshot!.document, 'accepted source');
-    });
+    test(
+      'page loss retires an unconfirmed external replacement waiter',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'pending-replace-note',
+          sessionId: 'pending-replace-session',
+          markdown: 'source',
+        );
+        await drivers.single.initializeDocument();
+        drivers.single.returningScriptHandler = (source) => true;
 
-    test('selection-only replacement keeps the current document revision', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'selection-replace-note',
-        sessionId: 'selection-replace-session',
-        markdown: 'same source',
-      );
-      await drivers.single.initializeDocument();
+        final pending = host.replaceDocument(
+          expectedDocumentId: 'pending-replace-note',
+          expectedSessionId: 'pending-replace-session',
+          expectedRevision: 0,
+          markdown: 'unconfirmed replacement',
+          selectionAnchor: 0,
+          selectionHead: 5,
+        );
+        await Future<void>.delayed(Duration.zero);
+        drivers.single.failMainFrame();
 
-      await host.replaceDocument(
-        expectedDocumentId: 'selection-replace-note',
-        expectedSessionId: 'selection-replace-session',
-        expectedRevision: 0,
-        markdown: 'same source',
-        selectionAnchor: 0,
-        selectionHead: 4,
-      );
-
-      expect(host.documentMirrorSnapshot!.document, 'same source');
-      expect(host.documentMirrorSnapshot!.revision, 0);
-      expect(host.isReady, isTrue);
-    });
-
-    test('page loss retires an unconfirmed external replacement waiter', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'pending-replace-note',
-        sessionId: 'pending-replace-session',
-        markdown: 'source',
-      );
-      await drivers.single.initializeDocument();
-      drivers.single.returningScriptHandler = (source) => true;
-
-      final pending = host.replaceDocument(
-        expectedDocumentId: 'pending-replace-note',
-        expectedSessionId: 'pending-replace-session',
-        expectedRevision: 0,
-        markdown: 'unconfirmed replacement',
-        selectionAnchor: 0,
-        selectionHead: 5,
-      );
-      await Future<void>.delayed(Duration.zero);
-      drivers.single.failMainFrame();
-
-      await expectLater(pending, throwsA(isA<StateError>()));
-      expect(host.isReady, isFalse);
-    });
+        await expectLater(pending, throwsA(isA<StateError>()));
+        expect(host.isReady, isFalse);
+      },
+    );
 
     test('rejects malformed UTF-16 and surrogate-splitting replacements before JavaScript', () async {
       await host.initialize();
