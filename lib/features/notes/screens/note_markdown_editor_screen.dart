@@ -2196,8 +2196,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               hostReplacementApplied &&
               _hostRevision == hostReplacementRevision &&
               _body.text == selected.contentMd;
-          if (!repositoryRestoreCommitted &&
-              hostStillAtRestoredRevision) {
+          if (!repositoryRestoreCommitted && hostStillAtRestoredRevision) {
             try {
               await _replaceHostDocument(
                 host: host,
@@ -2217,11 +2216,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               );
             }
           } else {
-            final expectedBody = repositoryRestoreCommitted
-                ? selected.contentMd
-                : _savedBody;
-            reconcileHostAfterFailure = _body.text != expectedBody;
+            reconcileHostAfterFailure = _body.text != _savedBody;
           }
+        } else {
+          // Snapshot recovery can itself time out. Retry after clearing the
+          // restore guard so a recovered live document can still be persisted.
+          reconcileHostAfterFailure = true;
         }
       }
       NoteLogService.instance.recordCaught(
