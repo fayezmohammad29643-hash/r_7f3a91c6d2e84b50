@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Local, privacy-conscious diagnostics for the notes feature.
@@ -15,7 +16,7 @@ import 'package:path_provider/path_provider.dart';
 /// asynchronous batches. No note body, title, raw Delta, clipboard content,
 /// formula source, diagram source, attachment path, or stable database ID is
 /// written to the log.
-class NoteLogService extends ChangeNotifier {
+class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   NoteLogService._({Future<Directory> Function()? directoryProvider})
       : _directoryProvider =
             directoryProvider ?? getApplicationSupportDirectory;
@@ -49,6 +50,7 @@ class NoteLogService extends ChangeNotifier {
   bool _initialized = false;
   bool _handlersInstalled = false;
   bool _frameObserverInstalled = false;
+  bool _lifecycleObserverInstalled = false;
   bool _notifyScheduled = false;
   bool _disposed = false;
   bool _detailedTracingEnabled = kDebugMode;
@@ -65,6 +67,11 @@ class NoteLogService extends ChangeNotifier {
   int _traceSequence = 0;
   int _sessionSequence = 0;
   int _droppedPendingEvents = 0;
+  int _droppedEntriesTotal = 0;
+  int _persistenceFailureCount = 0;
+  int _persistedEntriesSinceStart = 0;
+  DateTime? _lastPersistAt;
+  AppLifecycleState? _lastLifecycleState;
   Timer? _persistTimer;
   FlutterExceptionHandler? _previousFlutterErrorHandler;
   bool Function(Object, StackTrace)? _previousPlatformErrorHandler;
@@ -73,6 +80,11 @@ class NoteLogService extends ChangeNotifier {
   int get count => _entries.length;
   int get errorCount =>
       _entries.where((entry) => entry.level == 'error').length;
+  int get pendingEntryCount => _pendingEntries.length;
+  int get droppedEntryCount => _droppedEntriesTotal;
+  int get persistenceFailureCount => _persistenceFailureCount;
+  int get persistedEntryCount => _persistedEntriesSinceStart;
+  DateTime? get lastPersistAt => _lastPersistAt;
   int get sessionCount =>
       _entries.map((entry) => entry.sessionId).whereType<String>().toSet().length;
 
@@ -234,6 +246,66 @@ class NoteLogService extends ChangeNotifier {
   }
 
   int nextTraceId() => ++_traceSequence;
+
+  NoteDiagnosticSpan beginSpan({
+    required String scope,
+    required String operation,
+    Map<String, Object?> metadata = const <String, Object?>{},
+    int? parentTraceId,
+    String? sessionId,
+  }) {
+    final traceId = nextTraceId();
+    final safeOperation = _safeLabel(operation, fallback: 'operation');
+    log(level: 'info', scope: scope, event: '${safeOperation}_started',
+        traceId: traceId, parentTraceId: parentTraceId,
+        sessionId: sessionId, metadata: metadata);
+    return NoteDiagnosticSpan._(service: this, scope: scope,
+        operation: safeOperation, traceId: traceId,
+        parentTraceId: parentTraceId, sessionId: sessionId);
+  }
+
+  Future<T> traceOperation<T>({
+    required String scope,
+    required String operation,
+    required Future<T> Function() action,
+    Map<String, Object?> metadata = const <String, Object?>{},
+    int? parentTraceId,
+    String? sessionId,
+  }) async {
+    final span = beginSpan(scope: scope, operation: operation,
+        metadata: metadata, parentTraceId: parentTraceId, sessionId: sessionId);
+    try {
+      final result = await action();
+      span.succeed();
+      return result;
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace);
+      rethrow;
+    }
+  }
+
+  Future<void> runHealthCheck() async {
+    final span = beginSpan(scope: 'diagnostics.health',
+        operation: 'diagnostics_health_check');
+    try {
+      if (!_initialized) await initialize();
+      final file = _logFile;
+      if (!_initialized || file == null) {
+        throw StateError('diagnostics_storage_unavailable');
+      }
+      await file.parent.create(recursive: true);
+      await file.writeAsString('', mode: FileMode.append, flush: true);
+      span.succeed(metadata: {'storage_ready': true,
+        'pending_count': _pendingEntries.length,
+        'dropped_entry_count': _droppedEntriesTotal,
+        'persistence_failure_count': _persistenceFailureCount});
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {
+        'storage_ready': _initialized && _logFile != null,
+        'pending_count': _pendingEntries.length,
+        'persistence_failure_count': _persistenceFailureCount});
+    }
+  }
 
   /// Starts a correlated editor session. The page reference is a salted
   /// pseudonym, not the database page ID or title.
@@ -430,6 +502,32 @@ class NoteLogService extends ChangeNotifier {
     SchedulerBinding.instance.addTimingsCallback(_handleFrameTimings);
   }
 
+  void installLifecycleObserver() {
+    if (_lifecycleObserverInstalled) return;
+    _lifecycleObserverInstalled = true;
+    WidgetsBinding.instance.addObserver(this);
+    log(level: 'info', scope: 'diagnostics.lifecycle',
+        event: 'diagnostics_lifecycle_observer_installed');
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_lastLifecycleState == state) return;
+    final previous = _lastLifecycleState;
+    _lastLifecycleState = state;
+    log(level: 'info', scope: 'application.lifecycle',
+        event: 'application_lifecycle_changed', metadata: {
+          'lifecycle_state': state.name,
+          if (previous != null) 'previous_lifecycle_state': previous.name,
+          'has_active_session': _activeSessionStack.isNotEmpty,
+        });
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(flush());
+    }
+  }
+
   void _handleFrameTimings(List<ui.FrameTiming> timings) {
     if (_activeSessionId == null) return;
     for (final timing in timings) {
@@ -526,11 +624,13 @@ class NoteLogService extends ChangeNotifier {
     _entries.addLast(entry);
     while (_entries.length > maxEntries) {
       _entries.removeFirst();
+      _droppedEntriesTotal++;
     }
     if (_pendingEntries.length >= _maxPendingEntries) {
       final overflow = _pendingEntries.length - _maxPendingEntries + 1;
       _pendingEntries.removeRange(0, overflow);
       _droppedPendingEvents += overflow;
+      _droppedEntriesTotal += overflow;
     }
     _pendingEntries.add(entry);
     _scheduleNotify();
@@ -546,6 +646,8 @@ class NoteLogService extends ChangeNotifier {
     String level = 'warning',
     String? sessionId,
     int? traceId,
+    int? parentTraceId,
+    Map<String, Object?> metadata = const <String, Object?>{},
   }) {
     log(
       level: level,
@@ -556,6 +658,8 @@ class NoteLogService extends ChangeNotifier {
       stackTrace: stackTrace,
       sessionId: sessionId,
       traceId: traceId,
+      parentTraceId: parentTraceId,
+      metadata: metadata,
     );
   }
 
@@ -1281,6 +1385,9 @@ class NoteLogService extends ChangeNotifier {
     if (_frameObserverInstalled) {
       SchedulerBinding.instance.removeTimingsCallback(_handleFrameTimings);
     }
+    if (_lifecycleObserverInstalled) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     super.dispose();
   }
 }
@@ -1415,4 +1522,36 @@ class NoteLogEntry {
         if (stackTrace != null) 'stack_trace': stackTrace,
         if (metadata.isNotEmpty) 'metadata': metadata,
       };
+}
+
+/// Single-use operation span used to build causal diagnostic timelines.
+class NoteDiagnosticSpan {
+  NoteDiagnosticSpan._({required NoteLogService service, required this.scope,
+    required this.operation, required this.traceId, required this.parentTraceId,
+    required this.sessionId}) : _service = service, _stopwatch = Stopwatch()..start();
+  final NoteLogService _service;
+  final String scope;
+  final String operation;
+  final int traceId;
+  final int? parentTraceId;
+  final String? sessionId;
+  final Stopwatch _stopwatch;
+  bool _completed = false;
+  void succeed({Map<String, Object?> metadata = const <String, Object?>{}}) {
+    if (_completed) return;
+    _completed = true;
+    _stopwatch.stop();
+    _service.log(level: 'info', scope: scope, event: '${operation}_succeeded',
+      traceId: traceId, parentTraceId: parentTraceId, sessionId: sessionId,
+      durationMs: _stopwatch.elapsedMilliseconds, metadata: metadata);
+  }
+  void fail(Object error, StackTrace stackTrace, {
+    Map<String, Object?> metadata = const <String, Object?>{}, String level = 'error'}) {
+    if (_completed) return;
+    _completed = true;
+    _stopwatch.stop();
+    _service.recordCaught(scope: scope, event: '${operation}_failed', error: error,
+      stackTrace: stackTrace, level: level, sessionId: sessionId,
+      traceId: traceId, parentTraceId: parentTraceId, metadata: metadata);
+  }
 }
