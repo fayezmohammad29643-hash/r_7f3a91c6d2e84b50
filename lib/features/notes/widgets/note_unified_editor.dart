@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:developer' as developer;
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart' show compute, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/gestures.dart';

@@ -11,7 +11,9 @@ void main() {
   setUp(NotesSearchIndex.resetRetryBackoffForTesting);
 
 
-  test('persists FTS5 module absence as a non-retrying capability circuit', () async {
+  test(
+    'persists FTS5 module absence as a non-retrying capability circuit',
+    () async {
     final directory = await Directory.systemTemp.createTemp(
       'observant-search-fts5-disabled-',
     );
@@ -45,8 +47,8 @@ void main() {
     } finally {
       await db.close();
       if (await directory.exists()) await directory.delete(recursive: true);
-    }
-  });
+    },
+  );
 
   test('classifies SQLite errors without retaining schema identifiers', () async {
     final directory = await Directory.systemTemp.createTemp(

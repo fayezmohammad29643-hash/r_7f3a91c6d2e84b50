@@ -10,7 +10,9 @@ import 'package:observant/features/notes/data/notes_repository.dart';
 void main() {
   setUpAll(sqfliteFfiInit);
 
-  test('literal search and Markdown writes remain available with FTS5 disabled', () async {
+  test(
+    'literal search and Markdown writes remain available with FTS5 disabled',
+    () async {
     final directory = await Directory.systemTemp.createTemp(
       'observant-notes-search-fts5-disabled-',
     );
@@ -45,7 +47,9 @@ void main() {
       });
       final repository = NotesRepository(database: database);
       await repository.initialize();
-      final results = await repository.searchPageEntries('searchablewithoutfts5');
+      final results = await repository.searchPageEntries(
+        'searchablewithoutfts5',
+      );
       expect(results.map((entry) => entry.page.id), ['fts5-disabled-page']);
       await repository.saveMarkdownContent(
         pageId: 'fts5-disabled-page',
@@ -58,13 +62,16 @@ void main() {
         where: 'id = ?',
         whereArgs: ['fts5-disabled-page'],
       );
-      expect(persisted.single['content_md'], 'updated content still saved without fts5');
+      expect(
+        persisted.single['content_md'],
+        'updated content still saved without fts5',
+      );
       expect(await repository.getPageById('fts5-disabled-page'), isNotNull);
     } finally {
       await database.close();
       if (await directory.exists()) await directory.delete(recursive: true);
-    }
-  });
+    },
+  );
 
   test('search falls back to literal Markdown matching when FTS query is unavailable', () async {
     final directory = await Directory.systemTemp.createTemp(

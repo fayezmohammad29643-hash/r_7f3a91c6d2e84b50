@@ -761,7 +761,9 @@ class NotesSearchIndex {
     } catch (error, stackTrace) {
       final sqliteDetails = _sqliteFailureDetails(error);
       final errorCode =
-          sqliteDetails['sqlite_error_family']?.toString() ?? 'unknown';
+          sqliteDetails['sqlite_error_detail']?.toString() ??
+          sqliteDetails['sqlite_error_family']?.toString() ??
+          'unknown';
       Map<String, int>? retry;
       try {
         retry = await _scheduleRetry(db, errorCode: errorCode);
@@ -845,7 +847,9 @@ class NotesSearchIndex {
     } catch (error, stackTrace) {
       final sqliteDetails = _sqliteFailureDetails(error);
       final errorCode =
-          sqliteDetails['sqlite_error_family']?.toString() ?? 'unknown';
+          sqliteDetails['sqlite_error_detail']?.toString() ??
+          sqliteDetails['sqlite_error_family']?.toString() ??
+          'unknown';
       Map<String, int>? retry;
       try {
         retry = await _scheduleRetry(db, errorCode: errorCode);
@@ -1153,7 +1157,9 @@ class NotesSearchIndex {
     } catch (error, stackTrace) {
       final sqliteDetails = _sqliteFailureDetails(error);
       final errorCode =
-          sqliteDetails['sqlite_error_family']?.toString() ?? 'unknown';
+          sqliteDetails['sqlite_error_detail']?.toString() ??
+          sqliteDetails['sqlite_error_family']?.toString() ??
+          'unknown';
       Map<String, int>? retry;
       try {
         retry = await _scheduleRetry(db, errorCode: errorCode);
