@@ -2852,7 +2852,6 @@ Map<String, dynamic> _decodeLinkMetadata(Object? rawValue) {
   return <String, dynamic>{};
 }
 
-
 class _NotesDerivedIndexState {
   bool searchReady = false;
   bool referenceReady = false;
