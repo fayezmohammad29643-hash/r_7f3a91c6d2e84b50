@@ -1764,6 +1764,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final documentGeneration = _documentGeneration;
     final documentId = _documentId;
     final sessionId = _sessionId;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
     if (command == NoteEditorCommand.selectAll ||
         command == NoteEditorCommand.undo ||
         command == NoteEditorCommand.redo) {
@@ -1780,7 +1782,20 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       // Android WebView must own native input focus before its contenteditable
       // DOM node is focused; otherwise the IME can remain hidden after a
       // Flutter route (dialog/menu) temporarily took focus.
-      await driver.requestNativeFocus();
+      try {
+        await driver.requestNativeFocus();
+      } catch (_) {
+        if (_currentPage(hostGeneration, pageGeneration)) {
+          unawaited(
+            _handlePageFailure(
+              hostGeneration,
+              pageGeneration,
+              'editor_native_focus_failed',
+            ),
+          );
+        }
+        rethrow;
+      }
     }
 
     final method = switch (command) {

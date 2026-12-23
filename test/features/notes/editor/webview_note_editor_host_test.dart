@@ -21,6 +21,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   final operations = <String>[];
   FutureOr<Object?> Function(String source)? returningScriptHandler;
   Object? healthCheckResult = true;
+  Object? nativeFocusFailure;
 
   @override
   Future<void> configure({
@@ -49,6 +50,8 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   @override
   Future<void> requestNativeFocus() async {
     operations.add('requestNativeFocus');
+    final failure = nativeFocusFailure;
+    if (failure != null) throw failure;
   }
 
   @override
@@ -399,6 +402,36 @@ void main() {
         ]);
         expect(host.isReady, isTrue);
         expect(host.documentMirrorSnapshot!.document, 'keep selection');
+      },
+    );
+
+    test(
+      'native focus channel failure invalidates the page and recovers a fresh driver',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'native-focus-failure-note',
+          sessionId: 'native-focus-failure-session',
+          markdown: 'accepted source',
+        );
+        final initialized = await drivers.single.initializeDocument();
+        drivers.single.nativeFocusFailure = StateError('missing_platform_channel');
+
+        await expectLater(
+          host.executeCommand(NoteEditorCommand.focus),
+          throwsA(isA<StateError>()),
+        );
+
+        for (var attempt = 0; attempt < 20 && drivers.length == 1; attempt++) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        expect(drivers, hasLength(2));
+        expect(host.isReady, isFalse);
+
+        final recovered = await drivers[1].initializeDocument();
+        expect(recovered['document'], 'accepted source');
+        expect(recovered['editorId'], isNot(initialized['editorId']));
+        expect(host.isReady, isTrue);
       },
     );
 
