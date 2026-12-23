@@ -85,6 +85,7 @@ void main() async {
   await NoteLogService.instance.initialize();
   NoteLogService.instance.installGlobalHandlers();
   NoteLogService.instance.installFrameTimingsObserver();
+  NoteLogService.instance.installLifecycleObserver();
   NoteLogService.instance.log(
     level: 'info',
     scope: 'application',

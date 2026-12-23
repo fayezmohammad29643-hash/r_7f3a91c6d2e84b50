@@ -57,6 +57,25 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
     }
   }
 
+  Future<void> _runHealthCheck(bool isArabic) async {
+    await _logs.runHealthCheck();
+    if (!mounted) return;
+    final healthy = _logs.isStorageReady && _logs.storageError == null;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(_t(
+          healthy
+              ? 'اجتاز مخزن التشخيص الفحص الذاتي.'
+              : 'فشل الفحص الذاتي لمخزن التشخيص. راجع حالة التخزين والسجلات.',
+          healthy
+              ? 'Diagnostics storage passed its self-check.'
+              : 'Diagnostics storage self-check failed. Review storage status and logs.',
+          isArabic,
+        )),
+      ),
+    );
+  }
+
   Future<void> _clearLogs(bool isArabic) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -298,6 +317,30 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
                       const SizedBox(height: 8),
                       Text(_logs.storageError!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 11)),
                     ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [
+                        Text(_t('معلّق: ${_logs.pendingEntryCount}', 'Pending: ${_logs.pendingEntryCount}', isArabic),
+                            style: Theme.of(context).textTheme.bodySmall),
+                        Text(_t('مفقود: ${_logs.droppedEntryCount}', 'Dropped: ${_logs.droppedEntryCount}', isArabic),
+                            style: Theme.of(context).textTheme.bodySmall),
+                        Text(_t('محفوظ: ${_logs.persistedEntryCount}', 'Persisted: ${_logs.persistedEntryCount}', isArabic),
+                            style: Theme.of(context).textTheme.bodySmall),
+                        Text(_t('إخفاقات التخزين: ${_logs.persistenceFailureCount}', 'Storage failures: ${_logs.persistenceFailureCount}', isArabic),
+                            style: Theme.of(context).textTheme.bodySmall),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _runHealthCheck(isArabic),
+                        icon: const Icon(Icons.health_and_safety_outlined),
+                        label: Text(_t('فحص التشخيص الآن', 'Run diagnostics self-check', isArabic)),
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
