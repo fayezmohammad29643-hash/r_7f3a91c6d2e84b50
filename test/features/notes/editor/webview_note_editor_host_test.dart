@@ -1577,35 +1577,38 @@ void main() {
       await subscription.cancel();
     });
 
-    test('accepts a current-revision Arabic selection and preserves its direction', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'note-selection-arabic',
-        sessionId: 'session-selection-arabic',
-        markdown: 'مرحبا English 🙂',
-      );
-      final initialized = await drivers.single.initializeDocument();
-      final events = <NoteEditorHostEvent>[];
-      final subscription = host.events.listen(events.add);
+    test(
+      'accepts a current-revision Arabic selection and preserves its direction',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-selection-arabic',
+          sessionId: 'session-selection-arabic',
+          markdown: 'مرحبا English 🙂',
+        );
+        final initialized = await drivers.single.initializeDocument();
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
 
-      drivers.single.sendSelection(
-        editorId: initialized['editorId'] as String,
-        revision: 0,
-        selectionSequence: 1,
-        anchor: 'مرحبا'.length,
-        head: 0,
-        hasFocus: true,
-      );
+        drivers.single.sendSelection(
+          editorId: initialized['editorId'] as String,
+          revision: 0,
+          selectionSequence: 1,
+          anchor: 'مرحبا'.length,
+          head: 0,
+          hasFocus: true,
+        );
 
-      final selection = events.singleWhere(
-        (event) => event.type == NoteEditorHostEventType.selectionChanged,
-      );
-      expect(selection.revision, 0);
-      expect(selection.payload, containsPair('anchor', 'مرحبا'.length));
-      expect(selection.payload, containsPair('head', 0));
-      expect(selection.payload, containsPair('hasFocus', true));
-      await subscription.cancel();
-    });
+        final selection = events.singleWhere(
+          (event) => event.type == NoteEditorHostEventType.selectionChanged,
+        );
+        expect(selection.revision, 0);
+        expect(selection.payload, containsPair('anchor', 'مرحبا'.length));
+        expect(selection.payload, containsPair('head', 0));
+        expect(selection.payload, containsPair('hasFocus', true));
+        await subscription.cancel();
+      },
+    );
 
     test('buffers a future selection until its document revision reaches the mirror', () async {
       await host.initialize();
@@ -1627,7 +1630,9 @@ void main() {
         hasFocus: true,
       );
       expect(
-        events.where((event) => event.type == NoteEditorHostEventType.selectionChanged),
+        events.where(
+          (event) => event.type == NoteEditorHostEventType.selectionChanged,
+        ),
         isEmpty,
       );
 
@@ -1689,7 +1694,9 @@ void main() {
         hasFocus: true,
       );
       expect(
-        events.where((event) => event.type == NoteEditorHostEventType.selectionChanged),
+        events.where(
+          (event) => event.type == NoteEditorHostEventType.selectionChanged,
+        ),
         hasLength(1),
       );
 
@@ -1711,11 +1718,17 @@ void main() {
         hasFocus: true,
       );
       expect(
-        events.where((event) => event.type == NoteEditorHostEventType.selectionChanged),
+        events.where(
+          (event) => event.type == NoteEditorHostEventType.selectionChanged,
+        ),
         hasLength(1),
       );
       expect(
-        events.firstWhere((event) => event.type == NoteEditorHostEventType.selectionChanged).payload,
+        events
+            .firstWhere(
+              (event) => event.type == NoteEditorHostEventType.selectionChanged,
+            )
+            .payload,
         containsPair('head', 2),
       );
       await subscription.cancel();
@@ -1741,7 +1754,9 @@ void main() {
         hasFocus: true,
       );
       expect(
-        events.where((event) => event.type == NoteEditorHostEventType.selectionChanged),
+        events.where(
+          (event) => event.type == NoteEditorHostEventType.selectionChanged,
+        ),
         isEmpty,
       );
 

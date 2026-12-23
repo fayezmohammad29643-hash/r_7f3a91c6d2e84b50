@@ -172,6 +172,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       },
     );
   }
+
   void _resetCompositionState() {
     _compositionActive = false;
     _compositionSequence = 0;
