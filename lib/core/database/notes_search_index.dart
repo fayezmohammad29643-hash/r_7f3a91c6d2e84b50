@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'notes_schema.dart';
@@ -28,6 +29,12 @@ class NotesSearchIndex {
   static bool _runtimeDiagnosticsLogged = false;
   static int _memoryRetryFailures = 0;
   static DateTime? _memoryRetryAfter;
+
+  @visibleForTesting
+  static void resetRetryBackoffForTesting() {
+    _memoryRetryFailures = 0;
+    _memoryRetryAfter = null;
+  }
 
   static const _batchTriggerNames = <String>[
     'trg_note_pages_fts_batch_insert',

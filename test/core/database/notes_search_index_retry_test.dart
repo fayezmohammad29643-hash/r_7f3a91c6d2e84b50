@@ -8,6 +8,7 @@ import 'package:observant/core/database/notes_search_index.dart';
 
 void main() {
   setUpAll(sqfliteFfiInit);
+  setUp(NotesSearchIndex.resetRetryBackoffForTesting);
 
   test('persists retry backoff and skips repeated initialization attempts', () async {
     final directory = await Directory.systemTemp.createTemp(
