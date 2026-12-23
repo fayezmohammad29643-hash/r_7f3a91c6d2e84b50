@@ -61,7 +61,9 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
   Future<void> _runHealthCheck(bool isArabic) async {
     await _logs.runHealthCheck();
     if (!mounted) return;
-    final healthy = _logs.isStorageReady && _logs.storageError == null;
+    final healthy = _logs.isStorageReady &&
+        _logs.storageError == null &&
+        _logs.pendingEntryCount == 0;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(_t(
@@ -342,6 +344,8 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
                         Text(_t('معلّق: ${_logs.pendingEntryCount}', 'Pending: ${_logs.pendingEntryCount}', isArabic),
                             style: Theme.of(context).textTheme.bodySmall),
                         Text(_t('مفقود: ${_logs.droppedEntryCount}', 'Dropped: ${_logs.droppedEntryCount}', isArabic),
+                            style: Theme.of(context).textTheme.bodySmall),
+                        Text(_t('سجلات تالفة: ${_logs.corruptRecordCount}', 'Corrupt: ${_logs.corruptRecordCount}', isArabic),
                             style: Theme.of(context).textTheme.bodySmall),
                         Text(_t('محفوظ: ${_logs.persistedEntryCount}', 'Persisted: ${_logs.persistedEntryCount}', isArabic),
                             style: Theme.of(context).textTheme.bodySmall),

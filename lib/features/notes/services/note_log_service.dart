@@ -350,6 +350,9 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
         'persisted_entry_count': _persistedEntriesSinceStart,
         'persistence_failure_count': _persistenceFailureCount,
       });
+      // Persist the successful self-check result as well as the events that
+      // preceded it, so the UI's healthy state refers to a durable record.
+      await flush();
     } catch (error, stackTrace) {
       span.fail(error, stackTrace, metadata: {
         'storage_ready': _initialized && _logFile != null,
