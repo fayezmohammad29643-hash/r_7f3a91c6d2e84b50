@@ -57,6 +57,7 @@ class NoteEditorHostSecurity {
     'outboxOverflow',
     'error',
     'heartbeat',
+    'composition',
   }.contains(type);
 
   static bool hasOnlyKeys(

@@ -69,6 +69,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   NoteEditorDocumentMirror? _mirror;
   bool _resyncRequired = false;
   bool _readOnly = false;
+  bool _compositionActive = false;
+  int _compositionSequence = 0;
+  int _compositionRevisionFence = 0;
+  Completer<void>? _compositionSettledWaiter;
+  bool _mirrorResyncInFlight = false;
   int _resyncObservedRevision = 0;
   NoteEditorPresentation _presentation = NoteEditorPresentation.defaults;
 
@@ -76,6 +81,109 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   String? get _sessionId => _mirror?.sessionId;
   String get _markdown => _mirror?.document ?? '';
   int get _revision => _mirror?.revision ?? 0;
+
+  @override
+  bool get isComposing =>
+      _compositionActive || _compositionRevisionFence > _revision;
+  void _resetCompositionState() {
+    _compositionActive = false;
+    _compositionSequence = 0;
+    _compositionRevisionFence = _revision;
+    final waiter = _compositionSettledWaiter;
+    _compositionSettledWaiter = null;
+    if (waiter != null && !waiter.isCompleted) waiter.complete();
+  }
+
+  void _refreshCompositionSettlement() {
+    if (isComposing) return;
+    final waiter = _compositionSettledWaiter;
+    _compositionSettledWaiter = null;
+    if (waiter != null && !waiter.isCompleted) waiter.complete();
+    if (_resyncRequired) _scheduleMirrorResyncSnapshot();
+  }
+
+  Future<void> _waitForComposition({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (!isComposing) return;
+    final waiter = _compositionSettledWaiter ??= Completer<void>();
+    try {
+      await waiter.future.timeout(timeout);
+    } on TimeoutException {
+      throw StateError('editor_composition_active_timeout');
+    }
+    if (isComposing) {
+      throw StateError('editor_composition_active_timeout');
+    }
+  }
+
+  void _handleCompositionMessage(Map<String, dynamic> decoded) {
+    if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+          'protocolVersion',
+          'editorId',
+          'type',
+          'documentId',
+          'sessionId',
+          'revision',
+          'compositionSequence',
+          'composing',
+        }) ||
+        !_pageReady ||
+        _mirror == null ||
+        decoded['documentId'] != _documentId ||
+        decoded['sessionId'] != _sessionId ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['revision']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['compositionSequence'],
+        ) ||
+        (decoded['compositionSequence'] as int) == 0 ||
+        decoded['composing'] is! bool) {
+      throw const FormatException('invalid_composition_message');
+    }
+
+    final sequence = decoded['compositionSequence'] as int;
+    if (sequence <= _compositionSequence) return;
+
+    final revision = decoded['revision'] as int;
+    _compositionSequence = sequence;
+    if (revision > _compositionRevisionFence) {
+      _compositionRevisionFence = revision;
+    }
+    _compositionActive = decoded['composing'] as bool;
+    _refreshCompositionSettlement();
+  }
+
+  void _scheduleMirrorResyncSnapshot() {
+    if (!_resyncRequired ||
+        _mirrorResyncInFlight ||
+        isComposing ||
+        _disposed ||
+        !_pageReady ||
+        _mirror == null) {
+      return;
+    }
+
+    _mirrorResyncInFlight = true;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    final documentGeneration = _documentGeneration;
+    unawaited(
+      _requestMirrorSnapshot(
+        hostGeneration,
+        pageGeneration,
+        documentGeneration,
+      ).whenComplete(() {
+        _mirrorResyncInFlight = false;
+        if (_currentPage(hostGeneration, pageGeneration) &&
+            documentGeneration == _documentGeneration &&
+            _resyncRequired &&
+            !isComposing) {
+          _scheduleMirrorResyncSnapshot();
+        }
+      }),
+    );
+  }
+
 
   /// Last fully accepted in-memory document state for the active session.
   /// It is intentionally distinct from the Repository's durable saved copy.
@@ -133,6 +241,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Future<void> _createDriverAndLoad(int hostGeneration) async {
     if (!_current(hostGeneration)) return;
     final pageGeneration = ++_pageGeneration;
+    _resetCompositionState();
+    _mirrorResyncInFlight = false;
     if (pageGeneration > 1 && _documentId != null && _sessionId != null) {
       // A replacement JavaScript realm gets a fresh editor identity even when
       // it restores the same document and accepted revision.
@@ -209,6 +319,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _pageReady = false;
     _ready = false;
     _recovering = false;
+    _resetCompositionState();
+    _mirrorResyncInFlight = false;
     _retirePending('editor_page_unavailable');
     _retirePendingReplacement('editor_page_unavailable');
     _emit(
@@ -262,6 +374,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _readOnly = false;
     _mirror = nextMirror;
     _editorId = 'observant-$sessionId-$_documentGeneration';
+    _resetCompositionState();
     _resyncRequired = false;
     _resyncObservedRevision = 0;
     if (_pageReady || !_recovering) {
@@ -404,6 +517,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
         case 'change':
           _handleChangeBatch(decoded);
+          break;
+
+        case 'composition':
+          _handleCompositionMessage(decoded);
           break;
 
         case 'outboxOverflow':
@@ -585,6 +702,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
       switch (result.disposition) {
         case NoteEditorDocumentMirrorDisposition.applied:
+          _refreshCompositionSettlement();
           _emit(
             NoteEditorHostEventType.documentChanged,
             revision: result.currentRevision,
@@ -875,9 +993,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       payload: diagnostics,
     );
 
-    unawaited(
-      _requestMirrorSnapshot(_generation, _pageGeneration, _documentGeneration),
-    );
+    _scheduleMirrorResyncSnapshot();
   }
 
   Future<void> _requestMirrorSnapshot(
@@ -914,6 +1030,16 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         }
       }
       throw StateError('snapshot_resync_retry_limit');
+    } on StateError catch (error) {
+      if (error.message == 'editor_composition_active_timeout') return;
+      if (_currentPage(hostGeneration, pageGeneration) &&
+          documentGeneration == _documentGeneration) {
+        await _handlePageFailure(
+          hostGeneration,
+          pageGeneration,
+          'editor_resync_failed',
+        );
+      }
     } catch (_) {
       if (_currentPage(hostGeneration, pageGeneration) &&
           documentGeneration == _documentGeneration) {
@@ -1073,6 +1199,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       return;
     }
 
+    _refreshCompositionSettlement();
     final snapshot = NoteEditorSnapshot(
       documentId: mirror.documentId,
       sessionId: mirror.sessionId,
@@ -1184,6 +1311,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         (!isResync && !_ready)) {
       throw StateError('editor_not_ready_for_snapshot');
     }
+    await _waitForComposition(timeout: timeout);
+    if (!_currentPage(_generation, _pageGeneration) ||
+        !identical(_mirror, mirror) ||
+        _editorId != editorId) {
+      throw StateError('stale_session');
+    }
     if (_pending.length >= 4) {
       throw StateError('too_many_pending_snapshot_requests');
     }
@@ -1275,6 +1408,14 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (expectedRevision != _revision) {
       throw StateError('stale_editor_revision');
     }
+    await _waitForComposition();
+    _readyCheck();
+    if (expectedDocumentId != _documentId || expectedSessionId != _sessionId) {
+      throw StateError('stale_editor_session');
+    }
+    if (expectedRevision != _revision) {
+      throw StateError('stale_editor_revision');
+    }
     if (_pendingReplacement != null) {
       throw StateError('editor_transaction_pending');
     }
@@ -1323,7 +1464,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       try {
         result = await driver
             .runJavaScriptReturningResult(
-              'window.ObservantCodeMirror.replaceDocument($payload) === true',
+              'window.ObservantCodeMirror.replaceDocument($payload)',
             )
             .timeout(const Duration(seconds: 5));
       } catch (_) {
@@ -1342,6 +1483,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           documentGeneration != _documentGeneration ||
           !_ready) {
         throw StateError('stale_session');
+      }
+      if (result == 'composition_active') {
+        if (pending != null && identical(_pendingReplacement, pending)) {
+          _pendingReplacement = null;
+        }
+        throw StateError('editor_composition_active');
       }
       if (result != true && result != 'true') {
         // The replacement waiter is deliberately not awaited until JavaScript
@@ -1380,6 +1527,20 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   @override
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
+    final documentGeneration = _documentGeneration;
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    if (command == NoteEditorCommand.selectAll ||
+        command == NoteEditorCommand.undo ||
+        command == NoteEditorCommand.redo) {
+      await _waitForComposition();
+      _readyCheck();
+      if (documentGeneration != _documentGeneration ||
+          documentId != _documentId ||
+          sessionId != _sessionId) {
+        throw StateError('stale_session');
+      }
+    }
     final driver = _driver!;
     if (command == NoteEditorCommand.focus) {
       // Android WebView must own native input focus before its contenteditable
@@ -1395,12 +1556,20 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       NoteEditorCommand.undo => 'undo',
       NoteEditorCommand.redo => 'redo',
     };
-    await _runEditorScript(
-      'window.ObservantCodeMirror.$method();',
-      waitForExecution:
-          command == NoteEditorCommand.focus ||
-          command == NoteEditorCommand.blur,
-    );
+    if (command == NoteEditorCommand.focus ||
+        command == NoteEditorCommand.blur) {
+      await _runEditorScript(
+        'window.ObservantCodeMirror.$method();',
+        waitForExecution: true,
+      );
+    } else {
+      final result = await driver.runJavaScriptReturningResult(
+        'window.ObservantCodeMirror.$method();',
+      );
+      if (result == 'composition_active') {
+        throw StateError('editor_composition_active');
+      }
+    }
 
     if (command == NoteEditorCommand.focus) {
       await driver.showKeyboard();
@@ -1413,6 +1582,17 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Future<void> setReadOnly({required bool readOnly}) async {
     _readyCheck();
     if (_readOnly == readOnly) return;
+    final documentGeneration = _documentGeneration;
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    await _waitForComposition();
+    _readyCheck();
+    if (documentGeneration != _documentGeneration ||
+        documentId != _documentId ||
+        sessionId != _sessionId) {
+      throw StateError('stale_session');
+    }
+    if (_readOnly == readOnly) return;
 
     final driver = _driver!;
     final hostGeneration = _generation;
@@ -1420,9 +1600,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     try {
       final result = await driver
           .runJavaScriptReturningResult(
-            'window.ObservantCodeMirror?.setReadOnly($readOnly) === true',
+            'window.ObservantCodeMirror?.setReadOnly($readOnly)',
           )
           .timeout(const Duration(seconds: 5));
+      if (result == 'composition_active') {
+        throw StateError('editor_composition_active');
+      }
       if (result != true && result != 'true') {
         throw StateError('editor_read_only_update_failed');
       }
@@ -1430,6 +1613,21 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         throw StateError('stale_session');
       }
       _readOnly = readOnly;
+    } on StateError catch (error) {
+      if (error.message == 'editor_composition_active' ||
+          error.message == 'editor_composition_active_timeout') {
+        rethrow;
+      }
+      if (_currentPage(hostGeneration, pageGeneration)) {
+        unawaited(
+          _handlePageFailure(
+            hostGeneration,
+            pageGeneration,
+            'editor_command_failed',
+          ),
+        );
+      }
+      rethrow;
     } catch (_) {
       if (_currentPage(hostGeneration, pageGeneration)) {
         unawaited(
@@ -1514,11 +1712,14 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
       throw StateError('snapshot_retry_limit');
     } catch (error) {
+      final compositionBusy = error is StateError &&
+          error.message == 'editor_composition_active_timeout';
       final staleSession =
           error is StateError &&
           NoteEditorBridgeErrorContract.resolve(error.message).action ==
               NoteEditorBridgeErrorAction.ignore;
-      if (!staleSession &&
+      if (!compositionBusy &&
+          !staleSession &&
           _currentPage(hostGeneration, pageGeneration) &&
           documentGeneration == _documentGeneration &&
           !_resyncRequired) {
@@ -1576,19 +1777,33 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   @override
   Future<void> closeDocument() async {
     _check();
+    final documentGeneration = _documentGeneration;
     final documentId = _documentId;
     final sessionId = _sessionId;
+    await _waitForComposition();
+    if (documentGeneration != _documentGeneration ||
+        documentId != _documentId ||
+        sessionId != _sessionId) {
+      throw StateError('stale_session');
+    }
     final driver = _driver;
     if (isReady && driver != null) {
       try {
-        await driver.runJavaScript(
-          'window.ObservantCodeMirror?.closeDocument();',
+        final result = await driver.runJavaScriptReturningResult(
+          'window.ObservantCodeMirror?.closeDocument()',
         );
+        if (result == 'composition_active') {
+          throw StateError('editor_composition_active');
+        }
+      } on StateError catch (error) {
+        if (error.message == 'editor_composition_active') rethrow;
+        // Closing the native surface must still retire this document session.
       } catch (_) {
         // Closing the native surface must still retire this document session.
       }
     }
 
+    _resetCompositionState();
     _documentGeneration++;
     _ready = false;
     _readOnly = false;

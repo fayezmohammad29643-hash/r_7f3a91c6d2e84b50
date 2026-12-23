@@ -20,6 +20,9 @@ import android.webkit.WebViewClient
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -208,7 +211,19 @@ internal class NotesEditorWebViewPlatformView(
                     return
                 }
                 currentWebView.evaluateJavascript(source) { raw ->
-                    if (!destroyed) result.success(raw == "true" || raw == "\"true\"")
+                    if (destroyed) return@evaluateJavascript
+                    val value = try {
+                        JSONTokener(raw ?: "null").nextValue()
+                    } catch (_: Exception) {
+                        raw
+                    }
+                    val decoded: Any? = when (value) {
+                        JSONObject.NULL -> null
+                        is JSONObject -> value.toString()
+                        is JSONArray -> value.toString()
+                        else -> value
+                    }
+                    result.success(decoded)
                 }
             }
             "requestNativeFocus" -> {

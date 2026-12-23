@@ -533,8 +533,6 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     // platform's compositionend and CodeMirror's final input transaction, then
     // capture the document/revision/selection tuple atomically.
     const requestedEditorId = editorId;
-    const requestedDocumentId = documentId;
-    const requestedSessionId = sessionId;
     if (compositionBlockReason() === 'composition_active') {
       await compositionFence.whenSettled();
     }

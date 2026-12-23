@@ -47,6 +47,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
   final _events = StreamController<NoteEditorHostEvent>.broadcast(sync: true);
   bool _initialized = false, _disposed = false, _ready = false;
   bool _readOnly = false;
+  bool _isComposing = false;
   String? _documentId, _sessionId;
   String _markdown = '';
   final List<String> _undoHistory = <String>[];
@@ -68,6 +69,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
 
   @override
   bool get isReadOnly => _readOnly;
+
+  @override
+  bool get isComposing => _isComposing;
 
   @override
   bool get isReady => _ready && !_disposed;
@@ -108,6 +112,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
 
     _documentId = documentId;
     _sessionId = sessionId;
+    _isComposing = false;
     _markdown = markdown;
     _undoHistory.clear();
     _redoHistory.clear();
@@ -121,6 +126,12 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   void simulatePageFailure(String errorCode) {
+  void setCompositionActiveForTesting(bool active) {
+    _readyCheck();
+    _isComposing = active;
+  }
+
+
     _ready = false;
     _emit(NoteEditorHostEventType.error, errorCode: errorCode);
   }
@@ -189,7 +200,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
   @override
   Future<void> closeDocument() async {
     _check();
+    if (_isComposing) throw StateError('editor_composition_active');
     final d = _documentId, s = _sessionId;
+    _isComposing = false;
     _ready = false;
     _readOnly = false;
     _documentId = null;
@@ -239,6 +252,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     if (expectedRevision != _revision) {
       throw StateError('stale_editor_revision');
     }
+    if (_isComposing) throw StateError('editor_composition_active');
     _validateFakeMarkdown(markdown);
     if (!_isSafeFakeSelectionBoundary(markdown, selectionAnchor) ||
         !_isSafeFakeSelectionBoundary(markdown, selectionHead)) {
@@ -258,6 +272,12 @@ class FakeNoteEditorHost implements NoteEditorHost {
   @override
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
+    if (_isComposing &&
+        (command == NoteEditorCommand.selectAll ||
+            command == NoteEditorCommand.undo ||
+            command == NoteEditorCommand.redo)) {
+      throw StateError('editor_composition_active');
+    }
     commands.add(command);
     switch (command) {
       case NoteEditorCommand.selectAll:
@@ -286,6 +306,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
   @override
   Future<void> setReadOnly({required bool readOnly}) async {
     _readyCheck();
+    if (_isComposing) throw StateError('editor_composition_active');
     _readOnly = readOnly;
   }
 
@@ -323,6 +344,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _disposed = true;
     _ready = false;
     _readOnly = false;
+    _isComposing = false;
     await _events.close();
   }
 
