@@ -166,6 +166,46 @@ test('keeps the fence closed while CodeMirror still reports composing changes', 
   assert.deepEqual(updates, [true, false]);
 });
 
+test('blur settles a composition when Android omits compositionend after CodeMirror clears composing', async () => {
+  const clock = new FakeClock();
+  const updates = [];
+  const fence = createFence(clock, updates);
+  const view = { composing: true };
+
+  fence.start(view);
+  const settled = fence.whenSettled();
+  view.composing = false;
+
+  fence.blur(view);
+  assert.equal(fence.active, true);
+  clock.advance(99);
+  assert.equal(fence.active, true);
+  clock.advance(1);
+  await settled;
+
+  assert.equal(fence.active, false);
+  assert.deepEqual(updates, [true, false]);
+});
+
+test('blur never clears the fence while CodeMirror still owns an active composing range', () => {
+  const clock = new FakeClock();
+  const updates = [];
+  const fence = createFence(clock, updates);
+  const view = { composing: true };
+
+  fence.start(view);
+  fence.blur(view);
+  clock.advance(300);
+
+  assert.equal(fence.active, true);
+  assert.deepEqual(updates, [true]);
+
+  view.composing = false;
+  clock.advance(10);
+  assert.equal(fence.active, false);
+  assert.deepEqual(updates, [true, false]);
+});
+
 test('a new composition cancels a pending end from the previous composition', () => {
   const clock = new FakeClock();
   const updates = [];

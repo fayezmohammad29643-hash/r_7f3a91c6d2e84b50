@@ -666,6 +666,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   blurEditor() {
     if (!view) return false;
     view.contentDOM.blur();
+    compositionFence.blur(view);
     postSelection();
     return true;
   },

@@ -115,6 +115,19 @@ export class ImeCompositionFence {
     this._scheduleSettle(this._settleDelayMs);
   }
 
+  /**
+   * Native blur is a second signal that the platform is ending composition.
+   * Some Android WebViews omit compositionend after focus leaves contentDOM.
+   * Keep the fence active until CodeMirror reports that its composing range
+   * has settled; never clear it merely because blur was requested.
+   */
+  blur(view = null) {
+    if (this._disposed) return;
+    this.observe(view);
+    if (!this._active) return;
+    this.end(view);
+  }
+
   documentChanged(view) {
     if (view?.composing && !this._active) this.start(view);
     if (this._active && this._ending) {
