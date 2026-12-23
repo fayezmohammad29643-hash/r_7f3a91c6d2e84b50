@@ -64,6 +64,7 @@ class NoteEditorHostEvent {
 abstract interface class NoteEditorHost {
   bool get isReady;
   bool get isReadOnly;
+
   /// True while the platform/CodeMirror IME pre-edit range is unsettled.
   bool get isComposing;
   String? get activeDocumentId;

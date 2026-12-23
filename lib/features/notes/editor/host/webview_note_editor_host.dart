@@ -169,10 +169,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       // incremental mirror (for example if its change event was delayed or
       // dropped). Reconcile from CodeMirror before releasing a Flutter
       // replacement/undo/selection operation.
-      await _requestSnapshotInternal(
-        timeout: remaining,
-        isResync: false,
-      );
+      await _requestSnapshotInternal(timeout: remaining, isResync: false);
     }
   }
 
@@ -245,7 +242,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }),
     );
   }
-
 
   /// Last fully accepted in-memory document state for the active session.
   /// It is intentionally distinct from the Repository's durable saved copy.
@@ -1784,7 +1780,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
       throw StateError('snapshot_retry_limit');
     } catch (error) {
-      final compositionBusy = error is StateError &&
+      final compositionBusy =
+          error is StateError &&
           error.message == 'editor_composition_active_timeout';
       final staleSession =
           error is StateError &&

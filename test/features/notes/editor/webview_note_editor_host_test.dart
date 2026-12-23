@@ -462,59 +462,56 @@ void main() {
     );
 
 
-    test(
-      'opening another document waits until the active IME pre-edit range settles',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'ime-open-current-note',
-          sessionId: 'ime-open-current-session',
-          markdown: 'current source',
-        );
-        final initialized = await drivers.single.initializeDocument();
-        final driver = drivers.single;
+    test('opening another document waits until the active IME pre-edit range settles', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'ime-open-current-note',
+        sessionId: 'ime-open-current-session',
+        markdown: 'current source',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final driver = drivers.single;
 
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 0,
-          compositionSequence: 1,
-          composing: true,
-        );
-        expect(host.isComposing, isTrue);
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        compositionSequence: 1,
+        composing: true,
+      );
+      expect(host.isComposing, isTrue);
 
-        final openingNext = host.openDocument(
-          documentId: 'ime-open-next-note',
-          sessionId: 'ime-open-next-session',
-          markdown: 'next source',
-        );
-        await Future<void>.delayed(Duration.zero);
+      final openingNext = host.openDocument(
+        documentId: 'ime-open-next-note',
+        sessionId: 'ime-open-next-session',
+        markdown: 'next source',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-        expect(host.activeDocumentId, 'ime-open-current-note');
-        expect(host.documentMirrorSnapshot!.document, 'current source');
-        expect(driver.latestInitializePayload['document'], 'current source');
+      expect(host.activeDocumentId, 'ime-open-current-note');
+      expect(host.documentMirrorSnapshot!.document, 'current source');
+      expect(driver.latestInitializePayload['document'], 'current source');
 
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 0,
-          compositionSequence: 2,
-          composing: false,
-        );
-        await openingNext;
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        compositionSequence: 2,
+        composing: false,
+      );
+      await openingNext;
 
-        expect(host.activeDocumentId, 'ime-open-next-note');
-        expect(host.activeSessionId, 'ime-open-next-session');
-        expect(host.isComposing, isFalse);
-        final next = driver.latestInitializePayload;
-        expect(next['document'], 'next source');
-        driver.send({
-          'type': 'initialized',
-          'editorId': next['editorId'],
-          'sequence': next['revision'],
-        });
-        await Future<void>.delayed(Duration.zero);
-        expect(host.isReady, isTrue);
-      },
-    );
+      expect(host.activeDocumentId, 'ime-open-next-note');
+      expect(host.activeSessionId, 'ime-open-next-session');
+      expect(host.isComposing, isFalse);
+      final next = driver.latestInitializePayload;
+      expect(next['document'], 'next source');
+      driver.send({
+        'type': 'initialized',
+        'editorId': next['editorId'],
+        'sequence': next['revision'],
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(host.isReady, isTrue);
+    });
 
     test(
       'composition end is not settled until the final document revision reaches the mirror',
