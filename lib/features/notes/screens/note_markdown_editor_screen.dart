@@ -1420,10 +1420,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Widget _tool(IconData icon, String name, VoidCallback action) => IconButton(
     visualDensity: VisualDensity.compact,
     tooltip: name,
-    onPressed: _preview ||
-            _saving ||
-            _picking ||
-            (_editorHost != null && !_ready)
+    onPressed:
+        _preview || _saving || _picking || (_editorHost != null && !_ready)
         ? null
         : action,
     icon: Icon(icon, size: 20),
@@ -1857,12 +1855,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                 Positioned.fill(
                   child: AbsorbPointer(
                     child: ColoredBox(
-                      color: Theme.of(context).colorScheme.surface.withValues(
-                        alpha: 0.78,
-                      ),
-                      child: const Center(
-                        child: CircularProgressIndicator(),
-                      ),
+                      color: Theme.of(context).colorScheme.surface
+                          .withValues(alpha: 0.78),
+                      child: const Center(child: CircularProgressIndicator()),
                     ),
                   ),
                 ),
