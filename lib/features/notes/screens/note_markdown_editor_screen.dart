@@ -637,6 +637,14 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           snapshot.documentId != _hostDocumentId ||
           snapshot.sessionId != _hostSessionId ||
           snapshot.revision < _hostRevision) {
+        span.fail(
+          StateError('snapshot_identity_or_revision_mismatch'),
+          StackTrace.current,
+          metadata: {
+            'received_revision': snapshot.revision,
+            'expected_revision': _hostRevision,
+          },
+        );
         return false;
       }
       _hostRevision = snapshot.revision;
@@ -649,14 +657,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       return true;
     } catch (error, stackTrace) {
       span.fail(error, stackTrace, metadata: {'revision': _hostRevision});
-      NoteLogService.instance.recordCaught(
-        scope: 'notes.screens.note_markdown_editor_screen.snapshot',
-        event: 'editor_snapshot_request_failed',
-        level: 'error',
-        message: 'The CodeMirror host could not provide an authoritative document snapshot.',
-        error: error,
-        stackTrace: stackTrace,
-      );
       if (mounted) setState(() => _saveError = error.toString());
       return false;
     }
@@ -684,8 +684,20 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             selectionHead: selection.extentOffset,
           );
         })
-        .catchError((Object error) async {
-          if (!mounted) return;
+        .catchError((Object error, StackTrace stackTrace) async {
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.markdown_editor.commands',
+            event: 'host_document_replacement_failed',
+            level: 'error',
+            error: error,
+            stackTrace: stackTrace,
+            sessionId: _diagnosticSessionId,
+            metadata: {
+              'revision': _hostRevision,
+              'text_length': markdown.length,
+              'editor_mode': 'codemirror',
+            },
+          );
           if (error is StateError &&
               error.message == 'stale_editor_revision' &&
               host.isReady) {
@@ -734,6 +746,26 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       return;
     }
 
+    final selectionChanged = currentValue.selection != previousValue.selection;
+    if (textChanged || selectionChanged) {
+      NoteLogService.instance.log(
+        level: 'debug',
+        scope: 'notes.markdown_editor.input',
+        event: textChanged
+            ? 'markdown_source_changed'
+            : 'markdown_selection_changed',
+        sessionId: _diagnosticSessionId,
+        metadata: {
+          'text_length': currentValue.text.length,
+          'selection_base': currentValue.selection.baseOffset,
+          'selection_extent': currentValue.selection.extentOffset,
+          'is_composing': currentValue.composing.isValid &&
+              !currentValue.composing.isCollapsed,
+          'editor_mode': _editorHost == null ? 'textfield' : 'codemirror',
+        },
+      );
+    }
+
     if (textChanged && _editorHost != null && _editorHost!.isReady) {
       // External controller edits are commands against CodeMirror, not edits
       // to a competing Dart buffer. Restore the last acknowledged mirror
@@ -754,6 +786,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   void _metadataChanged() {
     if (!_ready || !mounted || _suppressEditorChanges) return;
+    NoteLogService.instance.log(
+      level: 'debug',
+      scope: 'notes.markdown_editor.metadata',
+      event: 'note_metadata_changed',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'title_char_count': _title.text.trim().length,
+        'summary_char_count': _summary.text.trim().length,
+      },
+    );
     setState(() => _saveError = null);
     _scheduleSave();
   }
@@ -770,6 +812,18 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   void _scheduleSave() {
     if (!_dirty) return;
+    NoteLogService.instance.log(
+      level: 'debug',
+      scope: 'notes.markdown_editor.autosave',
+      event: 'markdown_save_scheduled',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'has_pending_changes': true,
+        'text_length': _body.text.length,
+        'attachment_count': _pendingAttachments.length,
+        'editor_mode': _editorHost == null ? 'textfield' : 'codemirror',
+      },
+    );
     _autosave.markDirty();
   }
 
@@ -901,17 +955,21 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         'dirty': _dirty,
         'save_state': saved ? 'saved' : 'still_dirty',
       });
+      if (!saved) {
+        NoteLogService.instance.log(
+          level: 'warning',
+          scope: 'notes.markdown_editor.save',
+          event: 'editor_flush_completed_with_dirty_state',
+          sessionId: _diagnosticSessionId,
+          metadata: {
+            'dirty': _dirty,
+            'text_length': _body.text.length,
+          },
+        );
+      }
       return saved;
     } catch (error, stackTrace) {
       span.fail(error, stackTrace, metadata: {'dirty': _dirty});
-      NoteLogService.instance.recordCaught(
-        scope: 'notes.screens.note_markdown_editor_screen.save',
-        event: 'editor_flush_failed',
-        level: 'error',
-        message: 'The editor command queue or Markdown autosave could not be flushed.',
-        error: error,
-        stackTrace: stackTrace,
-      );
       return false;
     }
   }
@@ -1334,6 +1392,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         message: 'A CodeMirror history command could not be completed.',
         error: error,
         stackTrace: stackTrace,
+        sessionId: _diagnosticSessionId,
+        metadata: {
+          'component': 'history',
+          'editor_mode': 'codemirror',
+        },
       );
       if (mounted && identical(_editorHost, host)) {
         setState(() => _saveError = error.toString());
