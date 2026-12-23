@@ -176,3 +176,17 @@ export function createImeCompositionExtension(fence) {
     },
   });
 }
+
+/**
+ * Shared fail-closed guard for commands that replace document text or move
+ * the selection. It also recovers a missed compositionstart from CodeMirror's
+ * own composing state without consulting compositionStarted (which may be
+ * true for long stretches on Android while the cursor is on a word).
+ */
+export function compositionGuardResult(fence, view) {
+  if (!fence || typeof fence.observe !== 'function') {
+    throw new TypeError('ime_composition_fence_required');
+  }
+  fence.observe(view);
+  return fence.active ? 'composition_active' : null;
+}

@@ -23,6 +23,11 @@ import {
 } from './transaction_flow.js';
 import { RevisionChangeOutbox } from './change_outbox.js';
 import {
+  compositionGuardResult,
+  createImeCompositionExtension,
+  ImeCompositionFence,
+} from './ime_composition.js';
+import {
   createPresentationExtensions,
   DEFAULT_PRESENTATION,
   normalizePresentation,
@@ -41,6 +46,7 @@ let view = null;
 let editorFontSize = 16;
 let activePresentation = DEFAULT_PRESENTATION;
 let editorReadOnly = false;
+let compositionSequence = 0;
 const presentationCompartment = new Compartment();
 let editorResizeObserver = null;
 let resizeFrame = null;
@@ -73,6 +79,33 @@ function post(message) {
   } catch {
     return false;
   }
+}
+
+function postCompositionState(composing) {
+  if (!view || !editorId || !documentId || !sessionId) return;
+  if (compositionSequence >= Number.MAX_SAFE_INTEGER) {
+    post({ type: 'error', code: 'protocol_mismatch' });
+    return;
+  }
+  compositionSequence += 1;
+  post({
+    type: 'composition',
+    documentId,
+    sessionId,
+    revision,
+    compositionSequence,
+    composing,
+  });
+}
+
+const compositionFence = new ImeCompositionFence({
+  onChange: postCompositionState,
+  setTimer: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimer: timer => window.clearTimeout(timer),
+});
+
+function compositionBlockReason() {
+  return compositionGuardResult(compositionFence, view);
 }
 
 function createChangeOutbox() {
@@ -235,6 +268,7 @@ function createEditorState(documentText) {
         automaticLineDirection,
         readOnly: editorReadOnly,
       }),
+      createImeCompositionExtension(compositionFence),
       createDocumentChangeFilter({
         getRevision: () => revision,
         getDocumentUtf8ByteLength: (baseDocument) =>
@@ -246,6 +280,7 @@ function createEditorState(documentText) {
         },
       }),
       EditorView.updateListener.of((update) => {
+        if (update.docChanged) compositionFence.documentChanged(update.view);
         if (update.docChanged && !suppressOutboundChanges) {
           let batch;
           try {
@@ -324,6 +359,9 @@ function setFontSize(nextSize) {
 
 function setReadOnly(readOnly) {
   if (typeof readOnly !== 'boolean' || !view || !editorId) return false;
+  if (compositionBlockReason() === 'composition_active') {
+    return 'composition_active';
+  }
   if (editorReadOnly === readOnly) return true;
 
   try {
@@ -340,11 +378,19 @@ function setReadOnly(readOnly) {
 }
 
 function undoEditorChange() {
-  return Boolean(view && !editorReadOnly && undo(view));
+  if (!view || !editorId || editorReadOnly) return false;
+  if (compositionBlockReason() === 'composition_active') {
+    return 'composition_active';
+  }
+  return Boolean(undo(view));
 }
 
 function redoEditorChange() {
-  return Boolean(view && !editorReadOnly && redo(view));
+  if (!view || !editorId || editorReadOnly) return false;
+  if (compositionBlockReason() === 'composition_active') {
+    return 'composition_active';
+  }
+  return Boolean(redo(view));
 }
 
 const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
@@ -411,6 +457,11 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     // A session starts with a fresh immutable EditorState built directly from
     // the accepted Markdown source. The EditorView itself is created lazily
     // once per page and reused for later document sessions via setState().
+    // A new editor identity cannot inherit a preedit range from the previous
+    // document. Reset silently so an old state event is never labelled with
+    // the next document's bridge identity.
+    compositionFence.reset();
+    compositionSequence = 0;
     editorReadOnly = requestedReadOnly;
     documentUtf8ByteLength = initialDocumentUtf8ByteLength;
     editorId = payload.editorId;
@@ -444,6 +495,9 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
 
   replaceDocument(payload) {
     if (!view || !editorId) return false;
+    if (compositionBlockReason() === 'composition_active') {
+      return 'composition_active';
+    }
     try {
       return applyExternalDocumentReplacement({
         view,
@@ -475,8 +529,21 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       return;
     }
 
-    // Capture one immutable tuple before hashing; its revision and text refer
-    // to the same CodeMirror state, regardless of async digest duration.
+    // A snapshot must never persist an in-flight preedit buffer. Wait for the
+    // platform's compositionend and CodeMirror's final input transaction, then
+    // capture the document/revision/selection tuple atomically.
+    const requestedEditorId = editorId;
+    const requestedDocumentId = documentId;
+    const requestedSessionId = sessionId;
+    if (compositionBlockReason() === 'composition_active') {
+      await compositionFence.whenSettled();
+    }
+    if (editorId !== requestedEditorId ||
+        documentId !== requestedDocumentId ||
+        sessionId !== requestedSessionId ||
+        !view) {
+      return;
+    }
     const snapshotEditorId = editorId;
     const snapshotDocumentId = documentId;
     const snapshotSessionId = sessionId;
@@ -551,7 +618,10 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   },
 
   selectAll() {
-    if (!view) return;
+    if (!view || !editorId) return false;
+    if (compositionBlockReason() === 'composition_active') {
+      return 'composition_active';
+    }
     view.dispatch({
       selection: {
         anchor: 0,
@@ -560,18 +630,21 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     });
     view.focus();
     postSelection();
+    return true;
   },
 
   focusEditor() {
-    if (!view) return;
+    if (!view) return false;
     view.focus();
     postSelection();
+    return true;
   },
 
   blurEditor() {
-    if (!view) return;
+    if (!view) return false;
     view.contentDOM.blur();
     postSelection();
+    return true;
   },
 
   undo: undoEditorChange,
@@ -586,10 +659,15 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   },
 
   closeDocument() {
-    if (!view) return;
+    if (!view) return false;
+    if (compositionBlockReason() === 'composition_active') {
+      return 'composition_active';
+    }
     editorId = null;
     documentId = null;
     sessionId = null;
+    compositionFence.reset();
+    compositionSequence = 0;
     revision = 0;
     documentUtf8ByteLength = 0;
     trackedDocument = null;
@@ -613,10 +691,15 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       trackedDocument = view.state.doc;
       suppressOutboundChanges = previousSuppress;
     }
+    return true;
   },
 
   healthCheck() {
     return Boolean(view && view.dom.isConnected);
+  },
+
+  isComposing() {
+    return compositionBlockReason() === 'composition_active';
   },
 
   disposeEditor() {
@@ -627,6 +710,8 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     documentUtf8ByteLength = 0;
     trackedDocument = null;
     editorReadOnly = false;
+    compositionFence.reset();
+    compositionSequence = 0;
     changeOutbox.reset(0);
     stopEditorSizeObservation();
     if (heartbeatTimer !== null) {

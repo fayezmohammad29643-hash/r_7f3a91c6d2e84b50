@@ -4,6 +4,7 @@ import test from 'node:test';
 import { EditorState } from '@codemirror/state';
 
 import {
+  compositionGuardResult,
   createImeCompositionExtension,
   ImeCompositionFence,
 } from './ime_composition.js';
@@ -157,5 +158,23 @@ test('composition observers are valid CodeMirror extensions and do not require a
 
   assert.equal(state.doc.toString(), 'text');
   assert.equal(fence.active, false);
+  fence.dispose();
+});
+
+test('composition guard blocks programmatic operations if CodeMirror reports an active composition', async () => {
+  const clock = new FakeClock();
+  const updates = [];
+  const fence = createFence(clock, updates);
+  const view = { composing: true };
+
+  assert.equal(compositionGuardResult(fence, view), 'composition_active');
+  assert.equal(fence.active, true);
+
+  const settled = fence.whenSettled();
+  view.composing = false;
+  fence.end(view);
+  clock.advance(100);
+  await settled;
+  assert.equal(compositionGuardResult(fence, view), null);
   fence.dispose();
 });
