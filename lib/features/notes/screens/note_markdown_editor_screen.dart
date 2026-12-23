@@ -269,6 +269,18 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           },
         );
       },
+      onRetryScheduled: (attempt, delay) {
+        NoteLogService.instance.log(
+          level: 'warning',
+          scope: 'notes.markdown_editor.autosave',
+          event: 'markdown_autosave_retry_scheduled',
+          sessionId: _diagnosticSessionId,
+          metadata: {
+            'retry_attempt': attempt,
+            'retry_delay_ms': delay.inMilliseconds,
+          },
+        );
+      },
     );
     _body.addListener(_bodyChanged);
     _editorHost =

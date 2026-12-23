@@ -22,6 +22,7 @@ class NoteMarkdownAutosaveCoordinator<T> {
     this.shouldRetry,
     this.onError,
     this.onStateChanged,
+    this.onRetryScheduled,
   });
 
   final NoteMarkdownSnapshotCapture<T> captureSnapshot;
@@ -33,6 +34,7 @@ class NoteMarkdownAutosaveCoordinator<T> {
   final NoteMarkdownRetryPolicy? shouldRetry;
   final void Function(Object error, StackTrace stackTrace)? onError;
   final void Function(bool isDirty, bool isSaving)? onStateChanged;
+  final void Function(int attempt, Duration delay)? onRetryScheduled;
 
   Timer? _debounceTimer;
   Timer? _maxWaitTimer;
@@ -108,8 +110,8 @@ class NoteMarkdownAutosaveCoordinator<T> {
   Future<void> _drain() async {
     while (_dirty && !_disposed) {
       final capturedGeneration = _generation;
-      final snapshot = captureSnapshot();
       try {
+        final snapshot = captureSnapshot();
         await persistSnapshot(snapshot);
       } catch (error, stackTrace) {
         onError?.call(error, stackTrace);
@@ -145,7 +147,13 @@ class NoteMarkdownAutosaveCoordinator<T> {
         .clamp(0, retryMaximum.inMilliseconds)
         .toInt();
     _retryAttempt++;
-    _retryTimer = Timer(Duration(milliseconds: retryMillis), () {
+    final delay = Duration(milliseconds: retryMillis);
+    try {
+      onRetryScheduled?.call(_retryAttempt, delay);
+    } catch (_) {
+      // Telemetry callbacks must never interrupt the persistence retry path.
+    }
+    _retryTimer = Timer(delay, () {
       _retryTimer = null;
       _drainInBackground();
     });

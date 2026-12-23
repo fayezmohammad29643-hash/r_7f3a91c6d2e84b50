@@ -116,6 +116,60 @@ void main() {
       expect(coordinator.isDirty, isFalse);
     });
 
+    test('reports bounded retry attempts and backoff delay', () async {
+      final retries = <(int, Duration)>[];
+      var attempts = 0;
+      final coordinator = NoteMarkdownAutosaveCoordinator<String>(
+        captureSnapshot: () => 'retained source',
+        debounce: const Duration(hours: 1),
+        maxWait: const Duration(hours: 1),
+        retryBase: const Duration(milliseconds: 12),
+        retryMaximum: const Duration(milliseconds: 30),
+        onRetryScheduled: (attempt, delay) => retries.add((attempt, delay)),
+        persistSnapshot: (snapshot) async {
+          attempts++;
+          if (attempts <= 2) throw StateError('transient failure');
+        },
+      );
+      addTearDown(coordinator.dispose);
+
+      coordinator.markDirty();
+      await expectLater(coordinator.flush(), throwsA(isA<StateError>()));
+      expect(retries, [(1, const Duration(milliseconds: 12))]);
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+      expect(coordinator.isDirty, isFalse);
+      expect(attempts, 2);
+    });
+
+    test('captures snapshot failures through the same error and retry path', () async {
+      var captures = 0;
+      var errors = 0;
+      final retries = <int>[];
+      final coordinator = NoteMarkdownAutosaveCoordinator<String>(
+        captureSnapshot: () {
+          captures++;
+          if (captures == 1) throw StateError('snapshot capture failed');
+          return 'safe snapshot';
+        },
+        debounce: const Duration(hours: 1),
+        maxWait: const Duration(hours: 1),
+        retryBase: const Duration(milliseconds: 10),
+        retryMaximum: const Duration(milliseconds: 10),
+        onError: (error, stackTrace) => errors++,
+        onRetryScheduled: (attempt, delay) => retries.add(attempt),
+        persistSnapshot: (_) async {},
+      );
+      addTearDown(coordinator.dispose);
+
+      coordinator.markDirty();
+      await expectLater(coordinator.flush(), throwsA(isA<StateError>()));
+      expect(errors, 1);
+      expect(retries, [1]);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(captures, 2);
+      expect(coordinator.isDirty, isFalse);
+    });
+
     test(
       'does not auto-retry a non-retriable content-version conflict',
       () async {
