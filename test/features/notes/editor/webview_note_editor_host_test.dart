@@ -461,7 +461,6 @@ void main() {
       },
     );
 
-
     test('opening another document waits until the active IME pre-edit range settles', () async {
       await host.initialize();
       await host.openDocument(
@@ -513,189 +512,180 @@ void main() {
       expect(host.isReady, isTrue);
     });
 
-    test(
-      'composition end is not settled until the final document revision reaches the mirror',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'ime-fence-note',
-          sessionId: 'ime-fence-session',
-          markdown: 'source',
-        );
-        final initialized = await drivers.single.initializeDocument();
-        final driver = drivers.single;
+    test('composition end is not settled until the final document revision reaches the mirror', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'ime-fence-note',
+        sessionId: 'ime-fence-session',
+        markdown: 'source',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final driver = drivers.single;
 
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 0,
-          compositionSequence: 1,
-          composing: true,
-        );
-        expect(host.isComposing, isTrue);
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        compositionSequence: 1,
+        composing: true,
+      );
+      expect(host.isComposing, isTrue);
 
-        // The end event can arrive before CodeMirror's last input change has
-        // been delivered to Flutter. The revision fence keeps operations
-        // blocked until the mirror catches up.
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 1,
-          compositionSequence: 2,
-          composing: false,
-        );
-        expect(host.isComposing, isTrue);
+      // The end event can arrive before CodeMirror's last input change has
+      // been delivered to Flutter. The revision fence keeps operations
+      // blocked until the mirror catches up.
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 1,
+        compositionSequence: 2,
+        composing: false,
+      );
+      expect(host.isComposing, isTrue);
 
-        driver.send({
-          'type': 'change',
-          'editorId': initialized['editorId'],
-          'sequence': 1,
-          'baseRevision': 0,
-          'changes': [
-            {'from': 0, 'to': 6, 'insert': 'composed'},
-          ],
-        });
-        expect(host.isComposing, isFalse);
-        expect(host.documentMirrorSnapshot!.document, 'composed');
+      driver.send({
+        'type': 'change',
+        'editorId': initialized['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 0, 'to': 6, 'insert': 'composed'},
+        ],
+      });
+      expect(host.isComposing, isFalse);
+      expect(host.documentMirrorSnapshot!.document, 'composed');
 
-        // Delayed or duplicated state messages cannot reopen a settled range.
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 0,
-          compositionSequence: 1,
-          composing: true,
-        );
-        expect(host.isComposing, isFalse);
-      },
-    );
+      // Delayed or duplicated state messages cannot reopen a settled range.
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        compositionSequence: 1,
+        composing: true,
+      );
+      expect(host.isComposing, isFalse);
+    });
 
-    test(
-      'stale Flutter replacement waits for composition then rejects its old revision',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'ime-stale-replace-note',
-          sessionId: 'ime-stale-replace-session',
-          markdown: 'source',
-        );
-        final initialized = await drivers.single.initializeDocument();
-        final driver = drivers.single;
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 0,
-          compositionSequence: 1,
-          composing: true,
-        );
+    test('stale Flutter replacement waits for composition then rejects its old revision', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'ime-stale-replace-note',
+        sessionId: 'ime-stale-replace-session',
+        markdown: 'source',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final driver = drivers.single;
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        compositionSequence: 1,
+        composing: true,
+      );
 
-        final replacement = host.replaceDocument(
-          expectedDocumentId: 'ime-stale-replace-note',
-          expectedSessionId: 'ime-stale-replace-session',
-          expectedRevision: 0,
-          markdown: 'old toolbar result',
-          selectionAnchor: 0,
-          selectionHead: 3,
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(
-          driver.returningScripts.where(
-            (script) => script.contains('replaceDocument('),
+      final replacement = host.replaceDocument(
+        expectedDocumentId: 'ime-stale-replace-note',
+        expectedSessionId: 'ime-stale-replace-session',
+        expectedRevision: 0,
+        markdown: 'old toolbar result',
+        selectionAnchor: 0,
+        selectionHead: 3,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        driver.returningScripts.where(
+          (script) => script.contains('replaceDocument('),
+        ),
+        isEmpty,
+      );
+
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 1,
+        compositionSequence: 2,
+        composing: false,
+      );
+      expect(host.isComposing, isTrue);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        driver.scripts.where((script) => script.contains('requestSnapshot(')),
+        hasLength(1),
+      );
+      final requestId = driver.latestSnapshotRequestId;
+      driver.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: requestId,
+        revision: 1,
+        document: 'composed',
+      );
+
+      await expectLater(
+        replacement,
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'stale_editor_revision',
           ),
-          isEmpty,
-        );
+        ),
+      );
+      expect(host.documentMirrorSnapshot!.document, 'composed');
+      expect(
+        driver.returningScripts.where(
+          (script) => script.contains('replaceDocument('),
+        ),
+        isEmpty,
+      );
+    });
 
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 1,
-          compositionSequence: 2,
-          composing: false,
-        );
-        expect(host.isComposing, isTrue);
-        await Future<void>.delayed(Duration.zero);
+    test('snapshot waits for platform composition end and reconciles the final mirror', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'ime-snapshot-note',
+        sessionId: 'ime-snapshot-session',
+        markdown: 'source',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final driver = drivers.single;
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        compositionSequence: 1,
+        composing: true,
+      );
 
-        expect(
-          driver.scripts.where((script) => script.contains('requestSnapshot(')),
-          hasLength(1),
-        );
-        final requestId = driver.latestSnapshotRequestId;
-        driver.sendSnapshot(
-          editorId: initialized['editorId'] as String,
-          requestId: requestId,
-          revision: 1,
-          document: 'composed',
-        );
+      final snapshotFuture = host.requestSnapshot();
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        driver.scripts.where(
+          (script) => script.contains('requestSnapshot('),
+        ),
+        isEmpty,
+      );
 
-        await expectLater(
-          replacement,
-          throwsA(
-            isA<StateError>().having(
-              (error) => error.message,
-              'message',
-              'stale_editor_revision',
-            ),
-          ),
-        );
-        expect(host.documentMirrorSnapshot!.document, 'composed');
-        expect(
-          driver.returningScripts.where(
-            (script) => script.contains('replaceDocument('),
-          ),
-          isEmpty,
-        );
-      },
-    );
+      // Composition has ended but the incremental change event is delayed.
+      // The authoritative snapshot may now retrieve and reconcile it.
+      driver.sendComposition(
+        editorId: initialized['editorId'] as String,
+        revision: 1,
+        compositionSequence: 2,
+        composing: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        driver.scripts.any((script) => script.contains('requestSnapshot(')),
+        isTrue,
+      );
+      final requestId = driver.latestSnapshotRequestId;
+      driver.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: requestId,
+        revision: 1,
+        document: 'composed',
+      );
 
-    test(
-      'snapshot waits for platform composition end and reconciles the final mirror',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'ime-snapshot-note',
-          sessionId: 'ime-snapshot-session',
-          markdown: 'source',
-        );
-        final initialized = await drivers.single.initializeDocument();
-        final driver = drivers.single;
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 0,
-          compositionSequence: 1,
-          composing: true,
-        );
-
-        final snapshotFuture = host.requestSnapshot();
-        await Future<void>.delayed(Duration.zero);
-        expect(
-          driver.scripts.where(
-            (script) => script.contains('requestSnapshot('),
-          ),
-          isEmpty,
-        );
-
-        // Composition has ended but the incremental change event is delayed.
-        // The authoritative snapshot may now retrieve and reconcile it.
-        driver.sendComposition(
-          editorId: initialized['editorId'] as String,
-          revision: 1,
-          compositionSequence: 2,
-          composing: false,
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(
-          driver.scripts.any((script) => script.contains('requestSnapshot(')),
-          isTrue,
-        );
-        final requestId = driver.latestSnapshotRequestId;
-        driver.sendSnapshot(
-          editorId: initialized['editorId'] as String,
-          requestId: requestId,
-          revision: 1,
-          document: 'composed',
-        );
-
-        final snapshot = await snapshotFuture;
-        expect(snapshot.document, 'composed');
-        expect(snapshot.revision, 1);
-        expect(host.isComposing, isFalse);
-      },
-    );
+      final snapshot = await snapshotFuture;
+      expect(snapshot.document, 'composed');
+      expect(snapshot.revision, 1);
+      expect(host.isComposing, isFalse);
+    });
 
     test('external replacement is a compare-and-swap transaction acknowledged by the mirror', () async {
       await host.initialize();

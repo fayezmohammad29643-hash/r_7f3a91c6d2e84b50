@@ -50,7 +50,6 @@ void main() {
       },
     );
 
-
     test('FakeNoteEditorHost refuses external edits, selection and snapshots during composition', () async {
       await host.initialize();
       await host.openDocument(
