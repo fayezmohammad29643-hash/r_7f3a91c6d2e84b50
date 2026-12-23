@@ -79,6 +79,31 @@ test('composition stays active through compositionend quiet period and final inp
   assert.deepEqual(updates, [true, false]);
 });
 
+test('native isComposing input cancels a premature end while WebView state lags', () => {
+  const clock = new FakeClock();
+  const updates = [];
+  const fence = createFence(clock, updates);
+  const view = { composing: false };
+
+  fence.start(view);
+  fence.end(view);
+  clock.advance(50);
+
+  fence.observeInput(
+    { isComposing: true, inputType: 'insertCompositionText' },
+    view,
+  );
+  clock.advance(100);
+
+  assert.equal(fence.active, true);
+  assert.deepEqual(updates, [true]);
+
+  fence.end(view);
+  clock.advance(100);
+  assert.equal(fence.active, false);
+  assert.deepEqual(updates, [true, false]);
+});
+
 test('late insertFromComposition input reopens the fence after compositionend', async () => {
   const clock = new FakeClock();
   const updates = [];
@@ -91,7 +116,7 @@ test('late insertFromComposition input reopens the fence after compositionend', 
   assert.equal(fence.active, false);
 
   fence.observeInput(
-    { isComposing: false, inputType: 'insertFromComposition' },
+    { isComposing: false, inputType: 'insertReplacementText' },
     view,
   );
   assert.equal(fence.active, true);

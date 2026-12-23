@@ -80,15 +80,21 @@ export class ImeCompositionFence {
 
   observeInput(event, view) {
     if (event?.isComposing || event?.inputType === 'insertCompositionText') {
-      if (!this._active) this.start(view);
-      else this.observe(view);
+      // The InputEvent is authoritative even when CodeMirror's composing
+      // flag has already flipped during a delayed WebView event sequence.
+      if (!this._active || this._ending) {
+        this.start(view);
+      } else {
+        this._pendingView = view;
+      }
       return;
     }
 
-    // Chromium may dispatch insertFromComposition after compositionend.
-    // Re-open the fence and start a fresh quiet window so a late final
-    // transaction cannot be overtaken by a Flutter replacement or selection.
-    if (event?.inputType === 'insertFromComposition') {
+    // Chromium may dispatch the final composition transaction after
+    // compositionend. Android autocorrect may also report a replacement
+    // transaction as insertReplacementText. Both restart the quiet window.
+    if (event?.inputType === 'insertFromComposition' ||
+        event?.inputType === 'insertReplacementText') {
       this.finalInput(view);
     }
   }
