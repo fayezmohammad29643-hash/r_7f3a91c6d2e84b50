@@ -850,6 +850,10 @@ void main() {
             ),
           ),
         );
+        // Resync is deliberately scheduled asynchronously after the failed
+        // compare-and-swap returns; let the Host start the authoritative
+        // snapshot request before asserting the JavaScript channel.
+        await Future<void>.delayed(Duration.zero);
 
         expect(host.documentMirrorSnapshot!.document, 'accepted source');
         expect(host.isReady, isFalse);
@@ -2209,8 +2213,8 @@ void main() {
         expect(host.isReady, isFalse);
         expect(host.activeDocumentId, isNull);
         expect(
-          drivers.single.scripts,
-          contains('window.ObservantCodeMirror?.closeDocument();'),
+          drivers.single.returningScripts,
+          contains('window.ObservantCodeMirror?.closeDocument()'),
         );
 
         await host.openDocument(
