@@ -326,25 +326,38 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> runHealthCheck() async {
-    final span = beginSpan(scope: 'diagnostics.health',
-        operation: 'diagnostics_health_check');
+    final span = beginSpan(
+      scope: 'diagnostics.health',
+      operation: 'diagnostics_health_check',
+    );
     try {
       if (!_initialized) await initialize();
+      await flush();
       final file = _logFile;
       if (!_initialized || file == null) {
         throw StateError('diagnostics_storage_unavailable');
       }
+      if (_storageError != null || _pendingEntries.isNotEmpty) {
+        throw StateError('diagnostics_storage_not_drained');
+      }
       await file.parent.create(recursive: true);
       await file.writeAsString('', mode: FileMode.append, flush: true);
-      span.succeed(metadata: {'storage_ready': true,
+      span.succeed(metadata: {
+        'storage_ready': true,
         'pending_count': _pendingEntries.length,
         'dropped_entry_count': _droppedEntriesTotal,
-        'persistence_failure_count': _persistenceFailureCount});
+        'corrupt_record_count': _corruptRecordCount,
+        'persisted_entry_count': _persistedEntriesSinceStart,
+        'persistence_failure_count': _persistenceFailureCount,
+      });
     } catch (error, stackTrace) {
       span.fail(error, stackTrace, metadata: {
         'storage_ready': _initialized && _logFile != null,
         'pending_count': _pendingEntries.length,
-        'persistence_failure_count': _persistenceFailureCount});
+        'dropped_entry_count': _droppedEntriesTotal,
+        'corrupt_record_count': _corruptRecordCount,
+        'persistence_failure_count': _persistenceFailureCount,
+      });
     }
   }
 
