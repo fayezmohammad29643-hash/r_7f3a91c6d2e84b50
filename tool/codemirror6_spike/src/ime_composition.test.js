@@ -79,6 +79,48 @@ test('composition stays active through compositionend quiet period and final inp
   assert.deepEqual(updates, [true, false]);
 });
 
+test('late insertFromComposition input reopens the fence after compositionend', async () => {
+  const clock = new FakeClock();
+  const updates = [];
+  const fence = createFence(clock, updates);
+  const view = { composing: false };
+
+  fence.start(view);
+  fence.end(view);
+  clock.advance(100);
+  assert.equal(fence.active, false);
+
+  fence.observeInput(
+    { isComposing: false, inputType: 'insertFromComposition' },
+    view,
+  );
+  assert.equal(fence.active, true);
+  const settled = fence.whenSettled();
+
+  clock.advance(99);
+  assert.equal(fence.active, true);
+  clock.advance(1);
+  await settled;
+
+  assert.equal(fence.active, false);
+  assert.deepEqual(updates, [true, false, true, false]);
+});
+
+test('recovers a missed compositionstart from native InputEvent state', () => {
+  const clock = new FakeClock();
+  const updates = [];
+  const fence = createFence(clock, updates);
+  const view = { composing: false };
+
+  fence.observeInput(
+    { isComposing: true, inputType: 'insertCompositionText' },
+    view,
+  );
+
+  assert.equal(fence.active, true);
+  assert.deepEqual(updates, [true]);
+});
+
 test('keeps the fence closed while CodeMirror still reports composing changes', () => {
   const clock = new FakeClock();
   const updates = [];

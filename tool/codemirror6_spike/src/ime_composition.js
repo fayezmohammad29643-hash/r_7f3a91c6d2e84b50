@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view';
 
-const DEFAULT_SETTLE_DELAY_MS = 160;
+const DEFAULT_SETTLE_DELAY_MS = 300;
 const DEFAULT_POLL_INTERVAL_MS = 16;
 
 /**
@@ -8,8 +8,10 @@ const DEFAULT_POLL_INTERVAL_MS = 16;
  * CodeMirror's composing range or intercepting native input events.
  *
  * compositionend is followed by a quiet window so the final platform input
- * event can reach CodeMirror. If CodeMirror still reports a composing change,
- * the fence remains closed and is checked again on the next frame interval.
+ * event can reach CodeMirror. The final insertFromComposition InputEvent also
+ * restarts that window if it arrives after compositionend. If CodeMirror still
+ * reports a composing change, the fence remains closed and is checked again
+ * on the next frame interval.
  */
 export class ImeCompositionFence {
   constructor({
@@ -74,6 +76,29 @@ export class ImeCompositionFence {
       this._pendingView = view;
       this._scheduleSettle(this._pollIntervalMs);
     }
+  }
+
+  observeInput(event, view) {
+    if (event?.isComposing || event?.inputType === 'insertCompositionText') {
+      if (!this._active) this.start(view);
+      else this.observe(view);
+      return;
+    }
+
+    // Chromium may dispatch insertFromComposition after compositionend.
+    // Re-open the fence and start a fresh quiet window so a late final
+    // transaction cannot be overtaken by a Flutter replacement or selection.
+    if (event?.inputType === 'insertFromComposition') {
+      this.finalInput(view);
+    }
+  }
+
+  finalInput(view = null) {
+    if (this._disposed) return;
+    if (!this._active) this.start(view);
+    this._ending = true;
+    this._pendingView = view;
+    this._scheduleSettle(this._settleDelayMs);
   }
 
   end(view = null) {
@@ -160,7 +185,8 @@ export function createImeCompositionExtension(fence) {
   if (!fence ||
       typeof fence.start !== 'function' ||
       typeof fence.update !== 'function' ||
-      typeof fence.end !== 'function') {
+      typeof fence.end !== 'function' ||
+      typeof fence.observeInput !== 'function') {
     throw new TypeError('ime_composition_fence_required');
   }
 
@@ -173,6 +199,9 @@ export function createImeCompositionExtension(fence) {
     },
     compositionend(_event, view) {
       fence.end(view);
+    },
+    input(event, view) {
+      fence.observeInput(event, view);
     },
   });
 }
