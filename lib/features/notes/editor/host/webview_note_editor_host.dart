@@ -71,6 +71,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   bool _readOnly = false;
   bool _compositionActive = false;
   int _compositionSequence = 0;
+  int _selectionSequence = 0;
+  Map<String, Object?>? _pendingSelection;
   int _compositionRevisionFence = 0;
   Completer<void>? _compositionEndedWaiter;
   Completer<void>? _compositionSettledWaiter;
@@ -86,6 +88,90 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   @override
   bool get isComposing =>
       _compositionActive || _compositionRevisionFence > _revision;
+
+  void _resetSelectionState() {
+    _selectionSequence = 0;
+    _pendingSelection = null;
+  }
+
+  void _handleSelectionMessage(Map<String, dynamic> decoded) {
+    if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+          'protocolVersion',
+          'editorId',
+          'type',
+          'revision',
+          'selectionSequence',
+          'anchor',
+          'head',
+          'hasFocus',
+        }) ||
+        !_pageReady ||
+        _mirror == null ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['revision']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['selectionSequence'],
+        ) ||
+        (decoded['selectionSequence'] as int) == 0 ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['anchor']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['head']) ||
+        decoded['hasFocus'] is! bool) {
+      throw const FormatException('invalid_selection_message');
+    }
+
+    final sequence = decoded['selectionSequence'] as int;
+    if (sequence <= _selectionSequence) return;
+    _selectionSequence = sequence;
+
+    final revision = decoded['revision'] as int;
+    if (revision < _revision ||
+        revision - _revision > NoteEditorHostSecurity.maxOutboxPendingBatches) {
+      _pendingSelection = null;
+      return;
+    }
+
+    // Keep only the newest selection. Its source revision may be ahead of the
+    // Flutter mirror because change and selection callbacks cross the WebView
+    // bridge independently; never validate offsets against an older document.
+    _pendingSelection = {
+      'revision': revision,
+      'selectionSequence': sequence,
+      'anchor': decoded['anchor'] as int,
+      'head': decoded['head'] as int,
+      'hasFocus': decoded['hasFocus'] as bool,
+    };
+    _flushPendingSelection();
+  }
+
+  void _flushPendingSelection() {
+    final pending = _pendingSelection;
+    if (pending == null || !_ready || _resyncRequired) return;
+
+    final revision = pending['revision'] as int;
+    if (revision > _revision) return;
+    _pendingSelection = null;
+    if (revision != _revision) return;
+
+    final anchor = pending['anchor'] as int;
+    final head = pending['head'] as int;
+    final markdown = _markdown;
+    if (anchor > markdown.length ||
+        head > markdown.length ||
+        !_isSafeUtf16Boundary(markdown, anchor) ||
+        !_isSafeUtf16Boundary(markdown, head)) {
+      return;
+    }
+
+    _emit(
+      NoteEditorHostEventType.selectionChanged,
+      revision: revision,
+      payload: {
+        'anchor': anchor,
+        'head': head,
+        'hasFocus': pending['hasFocus'],
+        'selectionSequence': pending['selectionSequence'],
+      },
+    );
+  }
   void _resetCompositionState() {
     _compositionActive = false;
     _compositionSequence = 0;
@@ -299,6 +385,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Future<void> _createDriverAndLoad(int hostGeneration) async {
     if (!_current(hostGeneration)) return;
     final pageGeneration = ++_pageGeneration;
+    _resetSelectionState();
     _resetCompositionState();
     _mirrorResyncInFlight = false;
     if (pageGeneration > 1 && _documentId != null && _sessionId != null) {
@@ -443,6 +530,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _mirror = nextMirror;
     _editorId = 'observant-$sessionId-$_documentGeneration';
     _resetCompositionState();
+    _resetSelectionState();
     _resyncRequired = false;
     _resyncObservedRevision = 0;
     if (_pageReady || !_recovering) {
@@ -581,6 +669,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           _recovering = false;
           _recoveryAttempts = 0;
           _emit(NoteEditorHostEventType.ready, revision: _revision);
+          _flushPendingSelection();
           break;
 
         case 'change':
@@ -596,36 +685,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           break;
 
         case 'selection':
-          if (_resyncRequired) return;
-          final rawAnchor = decoded['anchor'];
-          final rawHead = decoded['head'];
-          if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
-                'protocolVersion',
-                'editorId',
-                'type',
-                'anchor',
-                'head',
-                'hasFocus',
-              }) ||
-              !_ready ||
-              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawAnchor) ||
-              !NoteEditorHostSecurity.isSafeJavaScriptInteger(rawHead) ||
-              decoded['hasFocus'] is! bool) {
-            throw const FormatException('invalid_selection_message');
-          }
-          final anchor = rawAnchor as int;
-          final head = rawHead as int;
-          if (anchor > _markdown.length || head > _markdown.length) {
-            throw const FormatException('selection_out_of_bounds');
-          }
-          _emit(
-            NoteEditorHostEventType.selectionChanged,
-            payload: {
-              'anchor': anchor,
-              'head': head,
-              'hasFocus': decoded['hasFocus'],
-            },
-          );
+          _handleSelectionMessage(decoded);
           break;
 
         case 'snapshot':
@@ -784,6 +844,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
                 )
                 .toList(growable: false),
           );
+          _flushPendingSelection();
           _completePendingReplacementFromChangeBatch(sequence);
           _acknowledgeChangeBatch(sequence);
           return;
@@ -1046,6 +1107,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
 
     _resyncRequired = true;
+    _pendingSelection = null;
     _resyncObservedRevision = _revision;
     if (observedRevision != null &&
         observedRevision > _resyncObservedRevision) {
@@ -1301,6 +1363,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     );
     if (wasResync) {
       _emit(NoteEditorHostEventType.ready, revision: _revision);
+      _flushPendingSelection();
       unawaited(
         _resumeOutboxFromSnapshot(
           requestId: requestId,
@@ -1873,6 +1936,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
 
     _resetCompositionState();
+    _resetSelectionState();
     _documentGeneration++;
     _ready = false;
     _readOnly = false;

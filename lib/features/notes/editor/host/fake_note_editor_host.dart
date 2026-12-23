@@ -188,6 +188,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _hasFocus = hasFocus;
     _emit(
       NoteEditorHostEventType.selectionChanged,
+      revision: _revision,
       payload: {'anchor': anchor, 'head': head, 'hasFocus': hasFocus},
     );
   }

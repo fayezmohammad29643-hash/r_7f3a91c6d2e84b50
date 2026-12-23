@@ -431,6 +431,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         break;
       case NoteEditorHostEventType.selectionChanged:
+        if (event.revision == null || event.revision != _hostRevision) return;
         final anchor = event.payload?['anchor'];
         final head = event.payload?['head'];
         final hasFocus = event.payload?['hasFocus'];

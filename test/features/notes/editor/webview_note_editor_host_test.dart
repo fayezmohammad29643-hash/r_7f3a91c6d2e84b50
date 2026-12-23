@@ -82,6 +82,25 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     );
   }
 
+  void sendSelection({
+    required String editorId,
+    required int revision,
+    required int selectionSequence,
+    required int anchor,
+    required int head,
+    required bool hasFocus,
+  }) {
+    send({
+      'type': 'selection',
+      'editorId': editorId,
+      'revision': revision,
+      'selectionSequence': selectionSequence,
+      'anchor': anchor,
+      'head': head,
+      'hasFocus': hasFocus,
+    });
+  }
+
   void failMainFrame() {
     _onMainFrameError?.call(-2, 'main frame load failed');
   }
@@ -1540,13 +1559,14 @@ void main() {
       final events = <NoteEditorHostEvent>[];
       final subscription = host.events.listen(events.add);
 
-      drivers.single.send({
-        'type': 'selection',
-        'editorId': payload['editorId'],
-        'anchor': 999,
-        'head': 0,
-        'hasFocus': true,
-      });
+      drivers.single.sendSelection(
+        editorId: payload['editorId'] as String,
+        revision: 0,
+        selectionSequence: 1,
+        anchor: 999,
+        head: 0,
+        hasFocus: true,
+      );
 
       expect(
         events.where(
@@ -1554,6 +1574,194 @@ void main() {
         ),
         isEmpty,
       );
+      await subscription.cancel();
+    });
+
+    test(
+      'updates presentation without replacing the active editor session',
+
+    test('accepts a current-revision Arabic selection and preserves its direction', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-selection-arabic',
+        sessionId: 'session-selection-arabic',
+        markdown: 'مرحبا English 🙂',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+
+      drivers.single.sendSelection(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        selectionSequence: 1,
+        anchor: 'مرحبا'.length,
+        head: 0,
+        hasFocus: true,
+      );
+
+      final selection = events.singleWhere(
+        (event) => event.type == NoteEditorHostEventType.selectionChanged,
+      );
+      expect(selection.revision, 0);
+      expect(selection.payload, containsPair('anchor', 'مرحبا'.length));
+      expect(selection.payload, containsPair('head', 0));
+      expect(selection.payload, containsPair('hasFocus', true));
+      await subscription.cancel();
+    });
+
+    test('buffers a future selection until its document revision reaches the mirror', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-selection-future',
+        sessionId: 'session-selection-future',
+        markdown: 'old',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+
+      drivers.single.sendSelection(
+        editorId: initialized['editorId'] as String,
+        revision: 1,
+        selectionSequence: 1,
+        anchor: 5,
+        head: 3,
+        hasFocus: true,
+      );
+      expect(
+        events.where((event) => event.type == NoteEditorHostEventType.selectionChanged),
+        isEmpty,
+      );
+
+      drivers.single.send({
+        'type': 'change',
+        'editorId': initialized['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 3, 'to': 3, 'insert': '🙂'},
+        ],
+      });
+
+      expect(host.documentMirrorSnapshot!.document, 'old🙂');
+      expect(events.map((event) => event.type), [
+        NoteEditorHostEventType.documentChanged,
+        NoteEditorHostEventType.selectionChanged,
+      ]);
+      final selection = events.last;
+      expect(selection.revision, 1);
+      expect(selection.payload, containsPair('anchor', 5));
+      expect(selection.payload, containsPair('head', 3));
+      await subscription.cancel();
+    });
+
+    test('ignores stale and duplicate selection sequences', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-selection-stale',
+        sessionId: 'session-selection-stale',
+        markdown: 'text',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+
+      drivers.single.sendSelection(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        selectionSequence: 2,
+        anchor: 0,
+        head: 2,
+        hasFocus: true,
+      );
+      drivers.single.sendSelection(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        selectionSequence: 2,
+        anchor: 1,
+        head: 3,
+        hasFocus: true,
+      );
+      drivers.single.sendSelection(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        selectionSequence: 1,
+        anchor: 2,
+        head: 4,
+        hasFocus: true,
+      );
+      expect(
+        events.where((event) => event.type == NoteEditorHostEventType.selectionChanged),
+        hasLength(1),
+      );
+
+      drivers.single.send({
+        'type': 'change',
+        'editorId': initialized['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 4, 'to': 4, 'insert': '!'},
+        ],
+      });
+      drivers.single.sendSelection(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        selectionSequence: 3,
+        anchor: 0,
+        head: 1,
+        hasFocus: true,
+      );
+      expect(
+        events.where((event) => event.type == NoteEditorHostEventType.selectionChanged),
+        hasLength(1),
+      );
+      expect(
+        events.firstWhere((event) => event.type == NoteEditorHostEventType.selectionChanged).payload,
+        containsPair('head', 2),
+      );
+      await subscription.cancel();
+    });
+
+    test('rejects a selection boundary inside a UTF-16 surrogate pair without poisoning the host', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-selection-surrogate',
+        sessionId: 'session-selection-surrogate',
+        markdown: 'A🙂B',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+
+      drivers.single.sendSelection(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        selectionSequence: 1,
+        anchor: 2,
+        head: 2,
+        hasFocus: true,
+      );
+      expect(
+        events.where((event) => event.type == NoteEditorHostEventType.selectionChanged),
+        isEmpty,
+      );
+
+      drivers.single.sendSelection(
+        editorId: initialized['editorId'] as String,
+        revision: 0,
+        selectionSequence: 2,
+        anchor: 3,
+        head: 1,
+        hasFocus: true,
+      );
+      final selection = events.singleWhere(
+        (event) => event.type == NoteEditorHostEventType.selectionChanged,
+      );
+      expect(selection.payload, containsPair('anchor', 3));
+      expect(selection.payload, containsPair('head', 1));
+      expect(host.isReady, isTrue);
       await subscription.cancel();
     });
 

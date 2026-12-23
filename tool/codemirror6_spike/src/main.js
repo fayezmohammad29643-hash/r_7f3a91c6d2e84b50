@@ -22,6 +22,7 @@ import {
   measureDocumentUtf8Bytes,
 } from './transaction_flow.js';
 import { RevisionChangeOutbox } from './change_outbox.js';
+import { createSelectionMessage } from './selection_bridge.js';
 import {
   compositionGuardResult,
   createImeCompositionExtension,
@@ -47,6 +48,7 @@ let editorFontSize = 16;
 let activePresentation = DEFAULT_PRESENTATION;
 let editorReadOnly = false;
 let compositionSequence = 0;
+let selectionSequence = 0;
 const presentationCompartment = new Compartment();
 let editorResizeObserver = null;
 let resizeFrame = null;
@@ -247,14 +249,31 @@ function applyPresentation(value) {
 }
 
 function postSelection() {
-  if (!view || !editorId || suppressOutboundChanges) return;
+  if (!view || !editorId || suppressOutboundChanges) return false;
+  if (selectionSequence >= Number.MAX_SAFE_INTEGER) {
+    post({ type: 'error', code: 'protocol_mismatch' });
+    return false;
+  }
+
   const selection = view.state.selection.main;
-  post({
-    type: 'selection',
-    anchor: selection.anchor,
-    head: selection.head,
-    hasFocus: view.hasFocus,
-  });
+  const nextSequence = selectionSequence + 1;
+  let message;
+  try {
+    message = createSelectionMessage({
+      anchor: selection.anchor,
+      head: selection.head,
+      hasFocus: view.hasFocus,
+      revision,
+      selectionSequence: nextSequence,
+    });
+  } catch {
+    post({ type: 'error', code: 'protocol_mismatch' });
+    return false;
+  }
+
+  if (!post(message)) return false;
+  selectionSequence = nextSequence;
+  return true;
 }
 
 function createEditorState(documentText) {
@@ -462,6 +481,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     // the next document's bridge identity.
     compositionFence.reset();
     compositionSequence = 0;
+    selectionSequence = 0;
     editorReadOnly = requestedReadOnly;
     documentUtf8ByteLength = initialDocumentUtf8ByteLength;
     editorId = payload.editorId;
@@ -580,8 +600,13 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         checksum,
         selection,
       });
-      if (isResync && posted) {
-        changeOutbox.markSnapshotSent(requestId, snapshotRevision);
+      if (posted) {
+        if (isResync) {
+          changeOutbox.markSnapshotSent(requestId, snapshotRevision);
+        }
+        // Re-announce the authoritative selection after the snapshot. The
+        // Host buffers it until the reconciled mirror is visible to Flutter.
+        postSelection();
       }
     } catch {
       if (editorId === snapshotEditorId &&
@@ -666,6 +691,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     sessionId = null;
     compositionFence.reset();
     compositionSequence = 0;
+    selectionSequence = 0;
     revision = 0;
     documentUtf8ByteLength = 0;
     trackedDocument = null;
@@ -710,6 +736,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     editorReadOnly = false;
     compositionFence.reset();
     compositionSequence = 0;
+    selectionSequence = 0;
     changeOutbox.reset(0);
     stopEditorSizeObservation();
     if (heartbeatTimer !== null) {

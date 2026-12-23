@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 
 import {
   defaultKeymap,
@@ -195,4 +196,51 @@ test('rejects invalid ReadOnly and incomplete core-editor configuration', () => 
     }),
     /editor_line_direction_extension_required/,
   );
+});
+
+test('keeps CodeMirror content selectable by the native WebView text-selection and clipboard path', async () => {
+  const css = await readFile(new URL('./style.css', import.meta.url), 'utf8');
+  const contentRule = css.match(/\.cm-content\s*\{[^}]*\}/s)?.[0] ?? '';
+
+  assert.match(contentRule, /user-select:\s*text/);
+  assert.match(contentRule, /-webkit-user-select:\s*text/);
+  assert.doesNotMatch(contentRule, /user-select:\s*none/);
+
+  const readOnly = createReadOnlyExtensions(true);
+  const state = EditorState.create({ doc: 'نص قابل للتحديد 🙂', extensions: readOnly });
+  assert.equal(state.facet(EditorState.readOnly), true);
+  assert.equal(state.facet(EditorView.editable), true);
+});
+
+test('preserves plain-text and multiline Markdown paste as exact source transactions', () => {
+  const plainText = 'first line\n\nsecond line';
+  let state = createState('beforeafter');
+  state = state.update({
+    changes: { from: 6, insert: plainText },
+    selection: { anchor: 6 + plainText.length, head: 6 + plainText.length },
+  }).state;
+  assert.equal(state.doc.toString(), 'beforefirst line\n\nsecond lineafter');
+  assert.equal(state.selection.main.anchor, 6 + plainText.length);
+
+  const markdown = [
+    '## عنوان',
+    '',
+    '- بند أول',
+    '- بند ثان',
+    '',
+    '| الاسم | القيمة |',
+    '| --- | --- |',
+    '| Observant | 42 |',
+    '',
+    '[مرجع](https://example.invalid/path)',
+    '![صورة مرجعية](obsidian://open?vault=private&file=image.png)',
+  ].join('\n');
+  state = createState('startend');
+  state = state.update({
+    changes: { from: 5, insert: markdown },
+    selection: { anchor: 5 + markdown.length, head: 5 + markdown.length },
+  }).state;
+  assert.equal(state.doc.toString(), 'start' + markdown + 'end');
+  assert.equal(state.doc.toString().includes('![صورة مرجعية](obsidian://open?vault=private&file=image.png)'), true);
+  assert.equal(state.selection.main.anchor, 5 + markdown.length);
 });
