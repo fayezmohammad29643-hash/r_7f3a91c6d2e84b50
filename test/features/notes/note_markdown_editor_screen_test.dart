@@ -558,6 +558,10 @@ void main() {
       await tester.pump();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.inactive,
+      );
+      await tester.pump();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
@@ -943,6 +947,8 @@ void main() {
         expect(host.isComposing, isFalse);
         expect(host.snapshotRequests, greaterThan(snapshotsBeforeInactive));
 
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
