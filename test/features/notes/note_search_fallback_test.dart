@@ -41,6 +41,9 @@ void main() {
       expect(await NotesSearchIndex.rebuildPage(database, 'fallback-page'), isTrue);
       expect(await NotesSearchIndex.isFullyCurrent(database), isTrue);
 
+      final repository = NotesRepository(database: database);
+      await repository.initialize();
+
       // Keep the table name/state but replace FTS5 with an ordinary SQLite
       // table. The index-state check still passes; MATCH then fails at query
       // time and NotesRepository must switch to its literal instr() fallback.
@@ -55,7 +58,6 @@ void main() {
         )
       ''');
 
-      final repository = NotesRepository(database: database);
       final english = await repository.searchPageEntries('fallbackneedle');
       final arabic = await repository.searchPageEntries('البحث الدقيق');
 
@@ -98,11 +100,20 @@ void main() {
         'updated_at': now,
       });
 
-      // The named FTS table exists, but its projection columns are unavailable.
-      // Both the eager rebuild and the later query therefore remain pending.
+      final repository = NotesRepository(database: database);
+      await repository.initialize();
+
+      // Simulate an interrupted projection after the schema has initialized.
+      // The current search call must use literal matching and leave the row
+      // pending for a later maintenance pass.
       await database.execute('DROP TABLE note_pages_fts');
       await database.execute('CREATE TABLE note_pages_fts (rowid INTEGER)');
-      final repository = NotesRepository(database: database);
+      await database.update(
+        'note_index_state',
+        {'status': 'pending', 'indexed_at': null},
+        where: 'page_id = ? AND index_name = ?',
+        whereArgs: ['pending-page', 'search'],
+      );
       final results = await repository.searchPageEntries('recovery phrase');
 
       expect(results.map((entry) => entry.page.id), ['pending-page']);

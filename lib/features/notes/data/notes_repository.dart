@@ -728,6 +728,7 @@ class NotesRepository {
       );
       if (changed == 0) throw StateError('القسم المطلوب غير موجود.');
     });
+    await NoteReferenceIndex.rebuildPending(db);
   }
 
   Future<void> restoreCategory(String categoryId) async {
@@ -742,6 +743,7 @@ class NotesRepository {
       );
       if (changed == 0) throw StateError('القسم المطلوب غير موجود.');
     });
+    await NoteReferenceIndex.rebuildPending(db);
   }
 
   Future<void> _rebuildCreatedPageIndexes(Database db, String pageId) async {
@@ -1645,7 +1647,8 @@ class NotesRepository {
 
     await initialize();
     final db = await _database;
-    return db.transaction<NotePage>((txn) async {
+    var titleChanged = false;
+    final updatedPage = await db.transaction<NotePage>((txn) async {
       return NotesSearchIndex.withPageBatch(txn, normalizedPageId, () async {
         final rows = await txn.query(
           'note_pages',
@@ -1658,6 +1661,7 @@ class NotesRepository {
         }
 
         final current = NotePage.fromMap(rows.single);
+        titleChanged = current.title != normalizedTitle;
         if (current.title == normalizedTitle &&
             current.summary == normalizedSummary) {
           return current;
@@ -1686,6 +1690,8 @@ class NotesRepository {
         return NotePage.fromMap(updatedRows.single);
       });
     });
+    if (titleChanged) await NoteReferenceIndex.rebuildPending(db);
+    return updatedPage;
   }
 
   Future<NotePage?> getPageById(String pageId) async {
@@ -2046,6 +2052,7 @@ class NotesRepository {
     required Iterable<NotePagePropertyValue> properties,
   }) async {
     final db = await _database;
+    var aliasesChanged = false;
     await db.transaction((txn) async {
       final page = await _getPageOrThrow(txn, pageId);
       final currentRows = await txn.query(
@@ -2072,7 +2079,7 @@ class NotesRepository {
           .where((link) => link.targetType == 'obsidian_alias')
           .map((link) => link.targetId.toLowerCase())
           .toSet();
-      final aliasesChanged =
+      aliasesChanged =
           currentAliasIds.length != nextAliasIds.length ||
           !currentAliasIds.containsAll(nextAliasIds);
 
@@ -2160,7 +2167,6 @@ class NotesRepository {
         metadataChanged = true;
       }
 
-      if (aliasesChanged) {}
       if (metadataChanged) {
         final updatedAt = DateTime.now().toIso8601String();
         await txn.update(
@@ -2171,6 +2177,7 @@ class NotesRepository {
         );
       }
     });
+    if (aliasesChanged) await NoteReferenceIndex.rebuildPending(db);
   }
 
   /// Rebuilds Markdown-derived relationships and search projections.
@@ -2528,6 +2535,7 @@ class NotesRepository {
       await txn.delete('note_pages', where: 'id = ?', whereArgs: [pageId]);
     });
     await cleanup.drainCleanupQueue();
+    await NoteReferenceIndex.rebuildPending(db);
 
     // This marker remains for compatibility with the retired block editor's
     // old recovery artifacts. The Markdown editor creates no durable drafts.
@@ -2855,6 +2863,7 @@ class NotesRepository {
     if (!allowed.contains(column)) throw ArgumentError.value(column, 'column');
     final db = await _database;
     final serializedValue = value?.toIso8601String();
+    var referencesChanged = false;
     await db.transaction((txn) async {
       final rows = await txn.query(
         'note_pages',
@@ -2866,16 +2875,18 @@ class NotesRepository {
       if (rows.isEmpty) throw StateError('الصفحة المطلوبة غير موجودة.');
       // Archive/trash state is also organizational metadata. Do not rewrite
       // the note's last-content-edit timestamp when moving it between views.
-      await txn.update(
+      final changed = await txn.update(
         'note_pages',
         {column: serializedValue},
         where: 'id = ?',
         whereArgs: [pageId],
       );
+      referencesChanged = changed > 0;
 
       // Archive/trash/restore changes affect whether other pages can resolve
       // this page as an active Wiki Link or embed target.
     });
+    if (referencesChanged) await NoteReferenceIndex.rebuildPending(db);
   }
 
   Future<NoteCategory> _getCategoryOrThrow(
