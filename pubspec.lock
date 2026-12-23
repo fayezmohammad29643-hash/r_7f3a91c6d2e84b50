@@ -1289,6 +1289,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.6"
+  sqflite_ffi:
+    dependency: "direct main"
+    description:
+      name: sqflite_ffi
+      sha256: "9d9004e45f396c45aa1909bc8a2f986dfc6cd93925daf5b6adf7f61602be218b"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.1+2"
   sqflite_platform_interface:
     dependency: transitive
     description:

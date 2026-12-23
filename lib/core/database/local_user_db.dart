@@ -141,6 +141,13 @@ class LocalUserDB {
       },
     );
 
+    if (Platform.isAndroid &&
+        await NotesSearchIndex.resetFts5CapabilityCircuitIfAvailable(db)) {
+      // The bundled SQLite engine now exposes FTS5. Re-enable the disposable
+      // projection on databases previously opened with Android's system SQLite.
+      await NotesSearchIndex.ensure(db, rebuildPendingOnExisting: false);
+    }
+
     if (clearLegacyNoteFiles) {
       try {
         final documents = await getApplicationDocumentsDirectory();

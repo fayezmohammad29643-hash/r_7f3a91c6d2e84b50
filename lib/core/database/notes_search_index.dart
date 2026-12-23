@@ -30,6 +30,44 @@ class NotesSearchIndex {
   static int _memoryRetryFailures = 0;
   static DateTime? _memoryRetryAfter;
 
+  /// Re-probes FTS5 after switching from Android's system SQLite to the
+  /// bundled sqlite3 engine. Old app versions persisted a circuit marker when
+  /// the platform module was missing; clear it only after a real temp-table
+  /// probe succeeds. The main database schema and note source are untouched.
+  static Future<bool> resetFts5CapabilityCircuitIfAvailable(
+    DatabaseExecutor db,
+  ) async {
+    try {
+      final rows = await db.query(
+        'note_index_retry_control',
+        columns: ['last_error_code'],
+        where: 'index_name = ?',
+        whereArgs: ['search'],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      final errorCode = rows.single['last_error_code']?.toString();
+      if (!const {
+        'fts5_module_missing',
+        'fts5_unavailable',
+        // Previous releases persisted only SQLite's primary error family.
+        'sqlite_error',
+      }.contains(errorCode)) {
+        return false;
+      }
+
+      await db.execute(
+        'CREATE VIRTUAL TABLE temp.observant_fts5_capability_probe USING fts5(value)',
+      );
+      await db.execute('DROP TABLE temp.observant_fts5_capability_probe');
+      await _clearRetryControl(db);
+      return true;
+    } catch (_) {
+      // Keep the circuit open when FTS5 is still unavailable.
+      return false;
+    }
+  }
+
   @visibleForTesting
   static void resetRetryBackoffForTesting() {
     _memoryRetryFailures = 0;

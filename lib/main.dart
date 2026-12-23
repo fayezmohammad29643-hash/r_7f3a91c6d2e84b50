@@ -7,6 +7,10 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_ffi/sqflite_ffi.dart' as sqflite_ffi;
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -78,8 +82,25 @@ class AppRouteObserver extends NavigatorObserver {
   }
 }
 
+Future<void> _configureAndroidBundledSqlite() async {
+  if (!Platform.isAndroid) return;
+
+  // Match sqflite's existing Android location exactly. The engine changes,
+  // not the database file or its schema.
+  final supportDirectory = await getApplicationSupportDirectory();
+  final databasesPath = path.join(
+    path.dirname(supportDirectory.path),
+    'databases',
+  );
+  final factory = sqflite_ffi.sqfliteDatabaseFactoryFfi;
+  await factory.setDatabasesPath(databasesPath);
+  // Both plugins register with ??=. Select FFI before any feature opens DBs.
+  sqflite.databaseFactory = factory;
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _configureAndroidBundledSqlite();
 
   // Initialize bounded, local-only notes diagnostics before feature services.
   await NoteLogService.instance.initialize();
