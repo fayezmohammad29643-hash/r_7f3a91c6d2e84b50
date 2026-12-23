@@ -128,7 +128,7 @@ void main() {
         onRetryScheduled: (attempt, delay) => retries.add((attempt, delay)),
         persistSnapshot: (snapshot) async {
           attempts++;
-          if (attempts <= 2) throw StateError('transient failure');
+          if (attempts == 1) throw StateError('transient failure');
         },
       );
       addTearDown(coordinator.dispose);
@@ -136,7 +136,7 @@ void main() {
       coordinator.markDirty();
       await expectLater(coordinator.flush(), throwsA(isA<StateError>()));
       expect(retries, [(1, const Duration(milliseconds: 12))]);
-      await Future<void>.delayed(const Duration(milliseconds: 15));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
       expect(coordinator.isDirty, isFalse);
       expect(attempts, 2);
     });

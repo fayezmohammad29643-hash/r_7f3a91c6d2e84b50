@@ -1678,6 +1678,7 @@ class NoteLogEntry {
         if (durationMs != null) 'duration_ms': durationMs,
         if (errorType != null) 'error_type': errorType,
         if (stackTrace != null) 'stack_trace': stackTrace,
+        if (errorFingerprint != null) 'error_fingerprint': errorFingerprint,
         if (metadata.isNotEmpty) 'metadata': metadata,
       };
 }
