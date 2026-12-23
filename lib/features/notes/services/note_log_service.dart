@@ -686,26 +686,52 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     _writeQueue = _writeQueue.then((_) async {
       if (!_initialized) await initialize();
       final file = _logFile;
-      if (file == null) return;
-      final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
+      if (file == null) throw StateError('diagnostics_storage_unavailable');
+      final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\\n');
       await file.writeAsString(
-        '$contents\n',
+        '$contents\\n',
         mode: FileMode.append,
         flush: false,
       );
-      if (await file.length() > _maxFileBytes) {
-        await _trimLogFile(file);
-      }
+      _persistedEntriesSinceStart += batch.length;
+      _lastPersistAt = DateTime.now().toUtc();
+      _persistenceFailureCount = 0;
       if (_storageError != null) {
         _storageError = null;
         _scheduleNotify();
       }
+      try {
+        if (await file.length() > _maxFileBytes) {
+          await _trimLogFile(file);
+        }
+      } catch (error, stackTrace) {
+        // Compaction is maintenance; a completed append must never be replayed.
+        log(level: 'warning', scope: 'diagnostics.storage',
+            event: 'diagnostics_log_trim_failed', error: error,
+            stackTrace: stackTrace);
+      }
     }).catchError((Object error, StackTrace stackTrace) {
+      _persistenceFailureCount++;
       _storageError =
           'تعذرت كتابة سجل الملاحظات (${error.runtimeType}).';
+      _pendingEntries.insertAll(0, batch);
+      if (_pendingEntries.length > _maxPendingEntries) {
+        final overflow = _pendingEntries.length - _maxPendingEntries;
+        _pendingEntries.removeRange(0, overflow);
+        _droppedPendingEvents += overflow;
+        _droppedEntriesTotal += overflow;
+      }
+      _schedulePersistenceRetry();
       _scheduleNotify();
-      // The in-memory ring and export remain available when disk storage fails.
     });
+  }
+
+  void _schedulePersistenceRetry() {
+    if (_disposed || _persistTimer != null) return;
+    final exponent = (_persistenceFailureCount - 1).clamp(0, 5);
+    final seconds =
+        (1 << exponent).clamp(1, _maximumPersistenceRetrySeconds).toInt();
+    _persistTimer = Timer(Duration(seconds: seconds), _enqueuePersistBatch);
   }
 
   Future<void> _trimLogFile(File file) async {
@@ -737,24 +763,27 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> flush() async {
     _persistTimer?.cancel();
     _persistTimer = null;
-    while (true) {
+    var passes = 0;
+    while (_pendingEntries.isNotEmpty && passes < _maxFlushPasses) {
       _enqueuePersistBatch();
       final queuedWrite = _writeQueue;
       await queuedWrite;
-      if (_pendingEntries.isEmpty && identical(queuedWrite, _writeQueue)) {
-        break;
-      }
+      passes++;
+      if (_storageError != null) break;
+      if (_pendingEntries.isEmpty && identical(queuedWrite, _writeQueue)) break;
     }
-    // Normal batches avoid fsync to keep diagnostics lightweight. A lifecycle
-    // or exit flush explicitly asks the filesystem to commit the completed
-    // append before the caller leaves the editor or backgrounds the app.
     final file = _logFile;
-    if (file != null) {
-      await file.writeAsString(
-        '',
-        mode: FileMode.append,
-        flush: true,
-      );
+    if (file != null && _pendingEntries.isEmpty) {
+      try {
+        await file.writeAsString('', mode: FileMode.append, flush: true);
+      } catch (error, stackTrace) {
+        _persistenceFailureCount++;
+        _storageError =
+            'تعذر تأكيد حفظ سجل الملاحظات (${error.runtimeType}).';
+        _schedulePersistenceRetry();
+        _scheduleNotify();
+        debugPrintStack(stackTrace: stackTrace);
+      }
     }
   }
 
