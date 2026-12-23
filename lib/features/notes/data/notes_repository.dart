@@ -127,7 +127,8 @@ class NotesRepository {
 
   Future<void> _ensureDerivedIndexes(Database db) async {
     final state = _stateFor(db);
-    final shouldRetrySearchEnsure = !state.searchReady &&
+    final shouldRetrySearchEnsure =
+        !state.searchReady &&
         (state.searchEnsureRetryAfter == null ||
             !DateTime.now().toUtc().isBefore(state.searchEnsureRetryAfter!));
 
