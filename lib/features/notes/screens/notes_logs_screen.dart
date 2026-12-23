@@ -17,6 +17,7 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
   String _filter = 'all';
   String? _selectedSessionId;
   int? _selectedTraceId;
+  String? _selectedErrorFingerprint;
   bool _isExporting = false;
 
   String _t(String ar, String en, bool isArabic) => isArabic ? ar : en;
@@ -102,6 +103,7 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
     await _logs.clear();
     _selectedSessionId = null;
     _selectedTraceId = null;
+    _selectedErrorFingerprint = null;
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_t('تم حذف السجل.', 'Diagnostics were cleared.', isArabic))),
@@ -152,6 +154,13 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
                 ],
                 const SizedBox(height: 12),
                 Text(entry.message.isEmpty ? '—' : entry.message),
+                if (entry.errorFingerprint != null) ...[
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    'Fingerprint: ${entry.errorFingerprint}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
                 if (entry.errorType != null || entry.errorMessage != null) ...[
                   const SizedBox(height: 16),
                   Text(_t('تفاصيل الخطأ', 'Error details', isArabic), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -251,6 +260,9 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
               .toSet()
               .toList(growable: false);
           final visibleTraceIds = traceIds.take(8).toList(growable: false);
+          final errorGroups = _logs.errorFingerprintCounts.entries.toList()
+            ..sort((a, b) => b.value.compareTo(a.value));
+          final visibleErrorGroups = errorGroups.take(6).toList(growable: false);
           final filteredEntries = allEntries.where((entry) {
             final levelMatches = switch (_filter) {
               'errors' => entry.level == 'error',
@@ -263,7 +275,12 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
             final traceMatches = _selectedTraceId == null ||
                 entry.traceId == _selectedTraceId ||
                 entry.parentTraceId == _selectedTraceId;
-            return levelMatches && sessionMatches && traceMatches;
+            final errorMatches = _selectedErrorFingerprint == null ||
+                entry.errorFingerprint == _selectedErrorFingerprint;
+            return levelMatches &&
+                sessionMatches &&
+                traceMatches &&
+                errorMatches;
           }).toList(growable: false);
           // A selected trace is displayed in causal sequence (oldest first).
           // The unfiltered view remains newest first for quick inspection.
@@ -299,8 +316,8 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
                                 const SizedBox(height: 3),
                                 Text(
                                   _t(
-                                    '${_logs.count} سجل · ${_logs.errorCount} أخطاء · ${_logs.sessionCount} جلسة · ${_logs.unclosedSessionCount} جلسة غير مكتملة',
-                                    '${_logs.count} entries · ${_logs.errorCount} errors · ${_logs.sessionCount} sessions · ${_logs.unclosedSessionCount} unclosed',
+                                    '${_logs.count} سجل · ${_logs.errorCount} أخطاء · ${_logs.uniqueErrorCount} أنماط أخطاء · ${_logs.sessionCount} جلسة · ${_logs.unclosedSessionCount} غير مكتملة',
+                                    '${_logs.count} entries · ${_logs.errorCount} errors · ${_logs.uniqueErrorCount} unique error signatures · ${_logs.sessionCount} sessions · ${_logs.unclosedSessionCount} unclosed',
                                     isArabic,
                                   ),
                                   style: Theme.of(context).textTheme.bodySmall,
@@ -341,6 +358,35 @@ class _NotesLogsScreenState extends State<NotesLogsScreen> {
                         label: Text(_t('فحص التشخيص الآن', 'Run diagnostics self-check', isArabic)),
                       ),
                     ),
+                    if (visibleErrorGroups.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _t('المشكلات المتكررة', 'Recurring error signatures', isArabic),
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          ChoiceChip(
+                            label: Text(_t('كل الأخطاء', 'All errors', isArabic)),
+                            selected: _selectedErrorFingerprint == null,
+                            onSelected: (_) => setState(
+                              () => _selectedErrorFingerprint = null,
+                            ),
+                          ),
+                          for (final group in visibleErrorGroups)
+                            ChoiceChip(
+                              label: Text('${group.key} · ${group.value}'),
+                              selected: _selectedErrorFingerprint == group.key,
+                              onSelected: (_) => setState(
+                                () => _selectedErrorFingerprint = group.key,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
