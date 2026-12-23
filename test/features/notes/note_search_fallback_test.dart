@@ -10,6 +10,62 @@ import 'package:observant/features/notes/data/notes_repository.dart';
 void main() {
   setUpAll(sqfliteFfiInit);
 
+  test('literal search and Markdown writes remain available with FTS5 disabled', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'observant-notes-search-fts5-disabled-',
+    );
+    final database = await databaseFactoryFfi.openDatabase(
+      '${directory.path}/notes.db',
+    );
+    try {
+      await database.execute('PRAGMA foreign_keys = ON');
+      await NotesSchema.create(database);
+      const now = '2026-12-23T08:00:00.000Z';
+      await database.insert('note_categories', {
+        'id': 'fts5-disabled-category',
+        'name': 'FTS5 disabled',
+        'created_at': now,
+        'updated_at': now,
+      });
+      await database.insert('note_pages', {
+        'id': 'fts5-disabled-page',
+        'category_id': 'fts5-disabled-category',
+        'title': 'Literal fallback',
+        'content_md': 'persisted markdown searchablewithoutfts5',
+        'created_at': now,
+        'updated_at': now,
+      });
+      await database.insert('note_index_retry_control', {
+        'index_name': 'search',
+        'consecutive_failures': 1,
+        'retry_after': null,
+        'last_error_code': 'fts5_module_missing',
+        'last_failure_at': now,
+        'updated_at': now,
+      });
+      final repository = NotesRepository(database: database);
+      await repository.initialize();
+      final results = await repository.searchPageEntries('searchablewithoutfts5');
+      expect(results.map((entry) => entry.page.id), ['fts5-disabled-page']);
+      await repository.saveMarkdownContent(
+        pageId: 'fts5-disabled-page',
+        contentMd: 'updated content still saved without fts5',
+        expectedContentVersion: 1,
+      );
+      final persisted = await database.query(
+        'note_pages',
+        columns: ['content_md'],
+        where: 'id = ?',
+        whereArgs: ['fts5-disabled-page'],
+      );
+      expect(persisted.single['content_md'], 'updated content still saved without fts5');
+      expect(await repository.getPageById('fts5-disabled-page'), isNotNull);
+    } finally {
+      await database.close();
+      if (await directory.exists()) await directory.delete(recursive: true);
+    }
+  });
+
   test('search falls back to literal Markdown matching when FTS query is unavailable', () async {
     final directory = await Directory.systemTemp.createTemp(
       'observant-notes-search-fallback-',

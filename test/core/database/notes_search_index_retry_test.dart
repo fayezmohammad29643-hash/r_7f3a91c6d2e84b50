@@ -11,6 +11,43 @@ void main() {
   setUp(NotesSearchIndex.resetRetryBackoffForTesting);
 
 
+  test('persists FTS5 module absence as a non-retrying capability circuit', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'observant-search-fts5-disabled-',
+    );
+    final db = await databaseFactoryFfi.openDatabase(
+      '${directory.path}/notes.db',
+    );
+    try {
+      await NotesSchema.create(db);
+      await db.insert('note_index_retry_control', {
+        'index_name': 'search',
+        'consecutive_failures': 1,
+        'retry_after': null,
+        'last_error_code': 'fts5_module_missing',
+        'last_failure_at': DateTime.now().toUtc().toIso8601String(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      expect(await NotesSearchIndex.ensure(db), isFalse);
+      expect(
+        await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'note_pages_fts'",
+        ),
+        isEmpty,
+      );
+      final control = (await db.query(
+        'note_index_retry_control',
+        where: 'index_name = ?',
+        whereArgs: ['search'],
+      )).single;
+      expect(control['last_error_code'], 'fts5_module_missing');
+      expect(control['retry_after'], isNull);
+    } finally {
+      await db.close();
+      if (await directory.exists()) await directory.delete(recursive: true);
+    }
+  });
+
   test('classifies SQLite errors without retaining schema identifiers', () async {
     final directory = await Directory.systemTemp.createTemp(
       'observant-sqlite-message-class-',

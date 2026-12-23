@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:developer' as developer;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -2776,7 +2777,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => developer.Timeline.timeSync(
+    'notes.markdown_editor.build',
+    () => _buildEditorScaffold(context),
+    arguments: const {'surface': 'markdown_editor'},
+  );
+
+  Widget _buildEditorScaffold(BuildContext context) {
     final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
     return PopScope<bool>(
       canPop: !keyboardVisible && !_dirty && !_saving && _saveError == null,

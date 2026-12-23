@@ -291,12 +291,16 @@ class NotesSearchIndex {
     try {
       final rows = await db.query(
         'note_index_retry_control',
-        columns: ['retry_after'],
+        columns: ['retry_after', 'last_error_code'],
         where: 'index_name = ?',
         whereArgs: ['search'],
         limit: 1,
       );
       if (rows.isEmpty) return memoryFallbackIsActive();
+      // Missing FTS5 is a runtime capability limitation, not a transient
+      // indexing failure. Persist a circuit-open marker and use literal search
+      // until an explicit capability reset or database rebuild occurs.
+      if (rows.single['last_error_code'] == 'fts5_module_missing') return true;
       final value = rows.single['retry_after']?.toString();
       if (value == null || value.isEmpty) return memoryFallbackIsActive();
       final retryAfter = DateTime.tryParse(value);
@@ -599,7 +603,9 @@ class NotesSearchIndex {
     } catch (error, stackTrace) {
       final sqliteDetails = _sqliteFailureDetails(error);
       final errorCode =
-          sqliteDetails['sqlite_error_family']?.toString() ?? 'unknown';
+          sqliteDetails['sqlite_error_detail']?.toString() ??
+          sqliteDetails['sqlite_error_family']?.toString() ??
+          'unknown';
 
       try {
         await _markPending(db, pageId, errorCode: errorCode);
