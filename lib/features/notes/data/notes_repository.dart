@@ -88,10 +88,8 @@ class NotesRepository {
   final Database? _databaseOverride;
   final NoteAutosaveJournalStore _autosaveJournalStore;
   final NoteFileStore _noteFileStore;
-  static final Expando<bool> _derivedIndexesReady =
-      Expando<bool>('NotesRepository.derivedIndexesReady');
-  static final Expando<Future<void>?> _derivedIndexInitializationTasks =
-      Expando<Future<void>?>('NotesRepository.derivedIndexInitializationTasks');
+  static final Expando<_NotesDerivedIndexState> _derivedIndexStates =
+      Expando<_NotesDerivedIndexState>('NotesRepository.derivedIndexStates');
 
   Future<void>? _initializeTask;
 
@@ -107,29 +105,36 @@ class NotesRepository {
       _databaseOverride ?? await _localUserDB.database;
 
   Future<void> _ensureDerivedIndexes(Database db) async {
-    if (_derivedIndexesReady[db] == true) return;
+    var state = _derivedIndexStates[db];
+    if (state == null) {
+      state = _NotesDerivedIndexState();
+      _derivedIndexStates[db] = state;
+    }
+    if (state.searchReady && state.referenceReady) return;
 
-    final pending = _derivedIndexInitializationTasks[db];
+    final pending = state.task;
     if (pending != null) {
       await pending;
       return;
     }
 
     final task = Future<void>(() async {
-      final searchReady = await NotesSearchIndex.ensure(
-        db,
-        rebuildPendingOnExisting: false,
-      );
-      await NoteReferenceIndex.ensure(db);
-      _derivedIndexesReady[db] = searchReady;
+      if (!state!.searchReady) {
+        state.searchReady = await NotesSearchIndex.ensure(
+          db,
+          rebuildPendingOnExisting: false,
+        );
+      }
+      if (!state.referenceReady) {
+        await NoteReferenceIndex.ensure(db);
+        state.referenceReady = true;
+      }
     });
-    _derivedIndexInitializationTasks[db] = task;
+    state.task = task;
     try {
       await task;
     } finally {
-      if (identical(_derivedIndexInitializationTasks[db], task)) {
-        _derivedIndexInitializationTasks[db] = null;
-      }
+      state.task = null;
     }
   }
 
@@ -175,10 +180,12 @@ class NotesRepository {
         );
       }
 
-      span.succeed(metadata: {
-        'search_indexed_count': searchIndexed,
-        'reference_indexed_count': referencesIndexed,
-      });
+      span.succeed(
+        metadata: {
+          'search_indexed_count': searchIndexed,
+          'reference_indexed_count': referencesIndexed,
+        },
+      );
     } catch (error, stackTrace) {
       span.fail(error, stackTrace);
       rethrow;
@@ -2843,4 +2850,11 @@ Map<String, dynamic> _decodeLinkMetadata(Object? rawValue) {
     // Malformed optional metadata must not prevent note access.
   }
   return <String, dynamic>{};
+}
+
+
+class _NotesDerivedIndexState {
+  bool searchReady = false;
+  bool referenceReady = false;
+  Future<void>? task;
 }

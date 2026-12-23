@@ -99,13 +99,15 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
       final previewWatch = Stopwatch()..start();
       final previews = await _repository.getPagePreviews(allPageIds);
       previewWatch.stop();
-      loadSpan.succeed(metadata: {
-        'page_count': pages.length,
-        'archived_page_count': archivedPages.length,
-        'preview_count': previews.length,
-        'page_query_duration_ms': pageQueryWatch.elapsedMilliseconds,
-        'preview_duration_ms': previewWatch.elapsedMilliseconds,
-      });
+      loadSpan.succeed(
+        metadata: {
+          'page_count': pages.length,
+          'archived_page_count': archivedPages.length,
+          'preview_count': previews.length,
+          'page_query_duration_ms': pageQueryWatch.elapsedMilliseconds,
+          'preview_duration_ms': previewWatch.elapsedMilliseconds,
+        },
+      );
       if (!mounted) return;
       setState(() {
         _pages = pages;
