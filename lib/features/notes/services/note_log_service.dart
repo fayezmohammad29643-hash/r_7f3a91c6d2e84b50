@@ -36,7 +36,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   static const int _maxStackLines = 24;
   static const int _persistBatchSize = 48;
   static const Duration _persistInterval = Duration(milliseconds: 250);
-  static const int _frameBudgetMicros = 16667;
+  static const int _fallbackFrameBudgetMicros = 16667;
   static const int _slowFrameLogIntervalMicros = 1000000;
   static const int _maxFlushPasses = 8;
   static const int _maximumPersistenceRetrySeconds = 30;
@@ -61,6 +61,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   int _lastSlowFrameLogAtMicros = 0;
   int _suppressedSlowFrameCount = 0;
   String? _activeRoute;
+  String? _activeRouteFamily;
   String? _activeSessionId;
   int? _activeSessionStartedAtMicros;
   final List<String> _activeSessionStack = <String>[];
@@ -133,6 +134,101 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   bool get isStorageReady => _initialized && _logFile != null;
   bool get detailedTracingEnabled => _detailedTracingEnabled;
   String? get activeSessionId => _activeSessionId;
+
+  int _frameBudgetMicrosForCurrentDisplay() {
+    final views = ui.PlatformDispatcher.instance.views;
+    if (views.isEmpty) return _fallbackFrameBudgetMicros;
+    final refreshRate = views.first.display.refreshRate;
+    if (!refreshRate.isFinite || refreshRate <= 0) {
+      return _fallbackFrameBudgetMicros;
+    }
+    return (1000000 / refreshRate).round().clamp(1, 1000000).toInt();
+  }
+
+  double _currentDisplayRefreshRate() {
+    final views = ui.PlatformDispatcher.instance.views;
+    if (views.isEmpty) return 60;
+    final refreshRate = views.first.display.refreshRate;
+    return refreshRate.isFinite && refreshRate > 0 ? refreshRate : 60;
+  }
+
+  String _flutterBuildMode() {
+    if (kReleaseMode) return 'release';
+    if (kProfileMode) return 'profile';
+    return 'debug';
+  }
+
+  Map<String, Object?> _unclosedSessionRecoverySummary() {
+    final started = <String, int>{};
+    final ended = <String>{};
+    final lastChange = <String, int>{};
+    final lastPersist = <String, int>{};
+    String? previousLifecycleState;
+
+    for (final entry in _entries) {
+      if (entry.event == 'unclean_previous_sessions_detected') {
+        started.clear();
+        ended.clear();
+        lastChange.clear();
+        lastPersist.clear();
+      }
+
+      if (entry.event == 'application_lifecycle_changed') {
+        final state = entry.metadata['lifecycle_state'];
+        if (state is String) previousLifecycleState = state;
+      }
+
+      final sessionId = entry.sessionId;
+      if (sessionId == null) continue;
+      if (entry.event == 'session_started') {
+        started[sessionId] = entry.sequence;
+        ended.remove(sessionId);
+      } else if (entry.event == 'session_ended') {
+        ended.add(sessionId);
+      } else if (entry.event == 'editor_host_documentChanged' ||
+          entry.event == 'markdown_save_scheduled') {
+        lastChange[sessionId] = entry.sequence;
+      } else if (entry.event == 'markdown_snapshot_persist_succeeded' ||
+          entry.event == 'editor_exit_flush_succeeded') {
+        lastPersist[sessionId] = entry.sequence;
+      }
+    }
+
+    final unclosedIds =
+        started.keys.where((id) => !ended.contains(id)).toList(growable: false);
+    var checkpointed = 0;
+    var unflushed = 0;
+    var unknown = 0;
+    for (final id in unclosedIds) {
+      final changedAt = lastChange[id];
+      final persistedAt = lastPersist[id];
+      if (changedAt == null) {
+        unknown++;
+      } else if (persistedAt != null && persistedAt >= changedAt) {
+        checkpointed++;
+      } else {
+        unflushed++;
+      }
+    }
+
+    final recoveryStatus = unflushed > 0
+        ? 'possible_unflushed_changes'
+        : unknown > 0
+            ? 'unknown'
+            : unclosedIds.isNotEmpty
+                ? 'all_changes_persisted'
+                : 'unknown';
+
+    return {
+      'unclosed_session_count': unclosedIds.length,
+      'checkpointed_unclosed_session_count': checkpointed,
+      'unflushed_unclosed_session_count': unflushed,
+      'unknown_unclosed_session_count': unknown,
+      'recovery_status': recoveryStatus,
+      if (previousLifecycleState != null)
+        'previous_process_lifecycle_state': previousLifecycleState,
+    };
+  }
 
   Future<void> initialize() {
     if (_initialized) return Future<void>.value();
@@ -372,14 +468,15 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     required String scope,
     String? noteReference,
   }) {
-    final unclosed = unclosedSessionCount;
+    final recovery = _unclosedSessionRecoverySummary();
+    final unclosed = recovery['unclosed_session_count'] as int;
     if (_activeSessionStack.isEmpty && unclosed > 0) {
       log(
         level: 'warning',
         scope: scope,
         event: 'unclean_previous_sessions_detected',
         message: 'A prior note editor session has no recorded clean exit.',
-        metadata: {'unclosed_session_count': unclosed},
+        metadata: recovery,
       );
     }
     if (_activeSessionStack.isEmpty) {
@@ -491,6 +588,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   /// Captures only a safe route family, never route parameters or note IDs.
   void setActiveRoute(String? routeName) {
     _activeRoute = routeName;
+    _activeRouteFamily = null;
     final normalized = (routeName ?? '').toLowerCase();
     if (normalized.startsWith('/notes')) {
       final parts = normalized.split('/').where((part) => part.isNotEmpty).toList();
@@ -501,6 +599,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
                 '/notes/${parts[1]}',
               _ => '/notes/other',
             };
+      _activeRouteFamily = family;
       log(
         level: 'debug',
         scope: 'navigation',
@@ -588,28 +687,60 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
 
   void _handleFrameTimings(List<ui.FrameTiming> timings) {
     if (_activeSessionId == null) return;
+    final refreshRate = _currentDisplayRefreshRate();
+    final frameBudgetUs = _frameBudgetMicrosForCurrentDisplay();
     for (final timing in timings) {
       final totalUs = timing.totalSpan.inMicroseconds;
-      if (totalUs < _frameBudgetMicros) continue;
+      if (totalUs < frameBudgetUs) continue;
       final now = _monotonicClock.elapsedMicroseconds;
       if (_lastSlowFrameLogAtMicros != 0 &&
           now - _lastSlowFrameLogAtMicros < _slowFrameLogIntervalMicros) {
         _suppressedSlowFrameCount++;
         continue;
       }
+
       final suppressed = _suppressedSlowFrameCount;
       _suppressedSlowFrameCount = 0;
       _lastSlowFrameLogAtMicros = now;
+      final buildUs = timing.buildDuration.inMicroseconds;
+      final rasterUs = timing.rasterDuration.inMicroseconds;
+      final vsyncUs = timing.vsyncOverhead.inMicroseconds;
+      final buildOverBudget = buildUs >= frameBudgetUs;
+      final rasterOverBudget = rasterUs >= frameBudgetUs;
+      final vsyncOverBudget = vsyncUs >= frameBudgetUs;
+      final bottleneck = buildOverBudget && rasterOverBudget
+          ? 'mixed'
+          : buildOverBudget
+              ? 'build'
+              : rasterOverBudget
+                  ? 'raster'
+                  : vsyncOverBudget
+                      ? 'vsync'
+                      : 'pipeline';
+
       log(
         level: 'warning',
         scope: 'performance',
         event: 'frame_over_budget',
-        message: 'A notes screen frame exceeded the 60 Hz frame budget.',
+        message: 'A notes screen frame exceeded the active display frame budget.',
         metadata: {
-          'frame_budget_us': _frameBudgetMicros,
+          'frame_budget_us': frameBudgetUs,
           'frame_total_us': totalUs,
-          'frame_build_us': timing.buildDuration.inMicroseconds,
-          'frame_raster_us': timing.rasterDuration.inMicroseconds,
+          'frame_build_us': buildUs,
+          'frame_raster_us': rasterUs,
+          'frame_vsync_overhead_us': vsyncUs,
+          'frame_number': timing.frameNumber,
+          'frame_refresh_rate_hz': refreshRate,
+          'frame_build_over_budget': buildOverBudget,
+          'frame_raster_over_budget': rasterOverBudget,
+          'frame_vsync_over_budget': vsyncOverBudget,
+          'frame_bottleneck': bottleneck,
+          'flutter_mode': _flutterBuildMode(),
+          'route_family': _activeRouteFamily ?? '/notes/other',
+          'layer_cache_count': timing.layerCacheCount,
+          'layer_cache_bytes': timing.layerCacheBytes,
+          'picture_cache_count': timing.pictureCacheCount,
+          'picture_cache_bytes': timing.pictureCacheBytes,
           'suppressed_frame_count': suppressed,
         },
       );
@@ -1000,6 +1131,20 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
     'frame_total_us',
     'frame_build_us',
     'frame_raster_us',
+    'frame_vsync_overhead_us',
+    'frame_number',
+    'frame_refresh_rate_hz',
+    'layer_cache_count',
+    'layer_cache_bytes',
+    'picture_cache_count',
+    'picture_cache_bytes',
+    'sqlite_result_code',
+    'sqlite_primary_code',
+    'checkpointed_unclosed_session_count',
+    'unflushed_unclosed_session_count',
+    'unknown_unclosed_session_count',
+    'page_query_duration_ms',
+    'preview_duration_ms',
     'generation',
     'dirty_generation',
     'saved_generation',
@@ -1075,6 +1220,11 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
     'editor_ready',
     'has_page',
     'has_pending_changes',
+    'frame_build_over_budget',
+    'frame_raster_over_budget',
+    'frame_vsync_over_budget',
+    'sqlite_fts5_compile_option_present',
+    'fts_table_exists',
     'timed_out',
     'scan_failed',
 
@@ -1106,6 +1256,80 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
   static const Map<String, Set<String>> _enumMetadataValues =
       <String, Set<String>>{
     'operation': <String>{'insert', 'delete', 'format', 'mixed', 'unknown'},
+    'sqlite_error_family': <String>{
+      'sqlite_error',
+      'sqlite_internal',
+      'sqlite_permission',
+      'sqlite_abort',
+      'busy',
+      'locked',
+      'out_of_memory',
+      'read_only',
+      'interrupted',
+      'io_error',
+      'corrupt',
+      'not_found',
+      'full',
+      'cannot_open',
+      'protocol',
+      'empty',
+      'schema_changed',
+      'too_big',
+      'constraint',
+      'type_mismatch',
+      'misuse',
+      'no_large_file_support',
+      'authorization',
+      'format',
+      'range',
+      'not_a_database',
+      'unknown',
+      'non_sqlite_exception',
+      'sqlite_code_unavailable',
+      'fts5_unavailable',
+    },
+    'sqlite_operation_stage': <String>{
+      'begin_transaction',
+      'read_page_version',
+      'check_fts_table',
+      'check_fts_table_for_deleted_page',
+      'fts_table_unavailable',
+      'delete_existing_projection',
+      'insert_projection',
+      'write_index_state',
+      'ensure_batch_table',
+      'ensure_derived_schema',
+      'create_fts_table',
+      'replace_fts_triggers',
+      'ensure_search_state',
+      'initial_rebuild',
+      'rebuild_existing_pending_pages',
+      'mark_search_pending',
+      'clear_fts_table',
+      'load_page_ids',
+      'query_pending_pages',
+      'persist_retry_control',
+    },
+    'recovery_status': <String>{
+      'possible_unflushed_changes',
+      'all_changes_persisted',
+      'unknown',
+    },
+    'previous_process_lifecycle_state': <String>{
+      'inactive',
+      'hidden',
+      'paused',
+      'resumed',
+      'detached',
+    },
+    'frame_bottleneck': <String>{
+      'build',
+      'raster',
+      'mixed',
+      'vsync',
+      'pipeline',
+    },
+    'flutter_mode': <String>{'debug', 'profile', 'release'},
     'clipboard_source': <String>{'plain_text', 'html', 'plain_text_and_html', 'native_uri', 'none'},
     'parser_type': <String>{'markdown_text', 'html_markdown', 'mixed_markdown', 'native_quill'},
     'previous_state': <String>{'rendered', 'markdown_source', 'checked', 'unchecked', 'enabled', 'disabled'},
@@ -1415,7 +1639,602 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
         } else if (key == 'locale') {
           if (_safeLocaleValue.hasMatch(normalized)) safe[key] = normalized;
         } else if (key == 'error_type') {
-          if (RegExp(r'^[A-Za-z][A-Za-z0-9_]{0,63}$')
+          if (RegExp(r'^[A-Za-z][A-Za-z0-9_]{0,63}
+            _safeEnumValue.hasMatch(normalized)) {
+          safe[key] = normalized;
+        } else if (const {
+              'operation',
+              'component',
+              'phase',
+              'error_code',
+              'failure_code',
+              'editor_mode',
+              'bridge_message_type',
+              'lifecycle_state',
+              'previous_lifecycle_state',
+              'storage_state',
+              'outcome',
+              'save_state',
+            }.contains(key) &&
+            _safeEnumValue.hasMatch(normalized)) {
+          safe[key] = normalized;
+        }
+      }
+    }
+    return safe;
+  }
+
+  static String _fingerprintError(String errorType, String? stackTrace) {
+    final frames = (stackTrace ?? '').split('\n').take(5).join('\n');
+    final value = '$errorType|$frames';
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return 'err_${hash.toRadixString(16).padLeft(8, '0')}';
+  }
+
+  static String _eventMessage(String event) {
+    final label = event.replaceAll(RegExp(r'[_./-]+'), ' ').trim();
+    if (label.isEmpty) return 'diagnostic event';
+    return label.length > 160 ? label.substring(0, 160) : label;
+  }
+
+  static String _normalizeKey(String value) => value
+      .replaceAllMapped(
+        RegExp(r'[A-Z]'),
+        (match) => '_${match.group(0)!.toLowerCase()}',
+      )
+      .replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')
+      .toLowerCase()
+      .replaceAll(RegExp(r'_+'), '_')
+      .replaceAll(RegExp(r'^_|_$'), '');
+
+  static String _safeLabel(String value, {required String fallback}) {
+    final normalized =
+        value.trim().replaceAll(RegExp(r'[^A-Za-z0-9_./-]'), '_');
+    if (normalized.isEmpty) return fallback;
+    return normalized.length > 80 ? normalized.substring(0, 80) : normalized;
+  }
+
+  static String? _safeSessionId(String? value) {
+    if (value == null) return null;
+    final parts = value.split('_');
+    if (parts.length != 3 ||
+        parts[0] != 'ns' ||
+        parts[1].isEmpty ||
+        parts[2].isEmpty ||
+        int.tryParse(parts[2]) == null ||
+        RegExp(r'[^a-z0-9]').hasMatch(parts[1])) {
+      return null;
+    }
+    return value;
+  }
+
+  static String _sanitizeText(String value) {
+    var result = value.replaceAll(
+      RegExp(
+        r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}',
+        caseSensitive: false,
+      ),
+      '[redacted-email]',
+    );
+    result = result.replaceAll(
+      RegExp(r'''(["'])[^"']{24,}(["'])'''),
+      '[redacted-value]',
+    );
+    result = result.replaceAll(
+      RegExp(r'(?<![A-Za-z0-9._-])(?:(?:[A-Za-z]:)?[\\/](?:[^\s:]+[\\/])+[^\s:]*)'),
+      '[redacted-path]',
+    );
+    result = result.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (result.length > 240) result = '${result.substring(0, 240)}…';
+    return result;
+  }
+
+  static String _sanitizeStack(StackTrace stackTrace) {
+    final lines = stackTrace
+        .toString()
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty);
+    return lines
+        .take(_maxStackLines)
+        .map(_sanitizeText)
+        .where((line) => line.isNotEmpty)
+        .join('\n');
+  }
+
+  void _notifySafely() {
+    if (_disposed) return;
+    try {
+      notifyListeners();
+    } catch (_) {
+      // Diagnostics must never become a reason for the application to fail.
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _persistTimer?.cancel();
+    if (_frameObserverInstalled) {
+      SchedulerBinding.instance.removeTimingsCallback(_handleFrameTimings);
+    }
+    if (_lifecycleObserverInstalled) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    super.dispose();
+  }
+}
+
+class NoteLogEntry {
+  const NoteLogEntry({
+    required this.timestamp,
+    required this.level,
+    required this.scope,
+    required this.event,
+    required this.message,
+    required this.metadata,
+    this.schemaVersion = 1,
+    this.sequence = 0,
+    this.monotonicMicros,
+    this.sessionId,
+    this.traceId,
+    this.parentTraceId,
+    this.durationMs,
+    this.errorType,
+    this.errorMessage,
+    this.stackTrace,
+  });
+
+  final int schemaVersion;
+  final int sequence;
+  final String timestamp;
+  final int? monotonicMicros;
+  final String level;
+  final String scope;
+  final String event;
+  final String message;
+  final String? sessionId;
+  final int? traceId;
+  final int? parentTraceId;
+  final int? durationMs;
+  final String? errorType;
+
+  /// Kept as a nullable compatibility field for callers reading older records.
+  /// New entries never serialize exception text.
+  final String? errorMessage;
+  final String? stackTrace;
+  String? get errorFingerprint => errorType == null
+      ? null
+      : NoteLogService._fingerprintError(errorType!, stackTrace);
+  final Map<String, Object?> metadata;
+
+  NoteLogEntry withSequence(int nextSequence) => NoteLogEntry(
+        schemaVersion: schemaVersion,
+        sequence: nextSequence,
+        timestamp: timestamp,
+        monotonicMicros: monotonicMicros,
+        level: level,
+        scope: scope,
+        event: event,
+        message: message,
+        sessionId: sessionId,
+        traceId: traceId,
+        parentTraceId: parentTraceId,
+        durationMs: durationMs,
+        errorType: errorType,
+        errorMessage: errorMessage,
+        stackTrace: stackTrace,
+        metadata: metadata,
+      );
+
+  factory NoteLogEntry.fromJson(Map<String, dynamic> json) {
+    final rawMetadata = json['metadata'];
+    final schemaVersion = (json['schema_version'] as num?)?.toInt() ?? 1;
+    final sessionId = NoteLogService._safeSessionId(
+      json['session_id']?.toString(),
+    );
+    final event = NoteLogService._safeLabel(
+      json['event']?.toString() ?? 'unknown',
+      fallback: 'unknown',
+    );
+    final rawErrorType = json['error_type'];
+    final errorType = rawErrorType is String &&
+            rawErrorType.isNotEmpty &&
+            rawErrorType.length <= 64 &&
+            RegExp(r'[^A-Za-z0-9_]').hasMatch(rawErrorType) == false
+        ? rawErrorType
+        : null;
+    return NoteLogEntry(
+      schemaVersion: schemaVersion,
+      sequence: (json['sequence'] as num?)?.toInt() ?? 0,
+      timestamp: json['timestamp']?.toString() ??
+          DateTime.now().toUtc().toIso8601String(),
+      monotonicMicros: (json['monotonic_micros'] as num?)?.toInt(),
+      level: json['level']?.toString() ?? 'info',
+      scope: NoteLogService._safeLabel(
+        json['scope']?.toString() ?? 'notes',
+        fallback: 'notes',
+      ),
+      event: event,
+      // Older JSONL versions accepted arbitrary messages. Rebuild a display
+      // label from the controlled event identifier instead of re-exporting
+      // potentially sensitive legacy text.
+      message: NoteLogService._eventMessage(event),
+      sessionId: sessionId,
+      traceId: (json['trace_id'] as num?)?.toInt(),
+      parentTraceId: (json['parent_trace_id'] as num?)?.toInt(),
+      durationMs: (json['duration_ms'] as num?)?.toInt(),
+      errorType: errorType,
+      // Deliberately discard legacy exception text; prior versions could
+      // persist arbitrary exception strings supplied by platform libraries.
+      errorMessage: null,
+      stackTrace: json['stack_trace'] == null
+          ? null
+          : NoteLogService._sanitizeText(json['stack_trace'].toString()),
+      metadata: rawMetadata is Map
+          ? NoteLogService._safeMetadata(
+              rawMetadata.map(
+                (key, value) => MapEntry(key.toString(), value),
+              ),
+            )
+          : const <String, Object?>{},
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'schema_version': schemaVersion,
+        'sequence': sequence,
+        'timestamp': timestamp,
+        if (monotonicMicros != null) 'monotonic_micros': monotonicMicros,
+        'level': level,
+        'scope': scope,
+        'event': event,
+        'message': message,
+        if (sessionId != null) 'session_id': sessionId,
+        if (traceId != null) 'trace_id': traceId,
+        if (parentTraceId != null) 'parent_trace_id': parentTraceId,
+        if (durationMs != null) 'duration_ms': durationMs,
+        if (errorType != null) 'error_type': errorType,
+        if (stackTrace != null) 'stack_trace': stackTrace,
+        if (errorFingerprint != null) 'error_fingerprint': errorFingerprint,
+        if (metadata.isNotEmpty) 'metadata': metadata,
+      };
+}
+
+/// Single-use operation span used to build causal diagnostic timelines.
+class NoteDiagnosticSpan {
+  NoteDiagnosticSpan._({required NoteLogService service, required this.scope,
+    required this.operation, required this.traceId, required this.parentTraceId,
+    required this.sessionId}) : _service = service, _stopwatch = Stopwatch()..start();
+  final NoteLogService _service;
+  final String scope;
+  final String operation;
+  final int traceId;
+  final int? parentTraceId;
+  final String? sessionId;
+  final Stopwatch _stopwatch;
+  bool _completed = false;
+  void succeed({Map<String, Object?> metadata = const <String, Object?>{}}) {
+    if (_completed) return;
+    _completed = true;
+    _stopwatch.stop();
+    _service.log(level: 'info', scope: scope, event: '${operation}_succeeded',
+      traceId: traceId, parentTraceId: parentTraceId, sessionId: sessionId,
+      durationMs: _stopwatch.elapsedMilliseconds, metadata: metadata);
+  }
+  void fail(Object error, StackTrace stackTrace, {
+    Map<String, Object?> metadata = const <String, Object?>{}, String level = 'error'}) {
+    if (_completed) return;
+    _completed = true;
+    _stopwatch.stop();
+    _service.recordCaught(scope: scope, event: '${operation}_failed', error: error,
+      stackTrace: stackTrace, level: level, sessionId: sessionId,
+      traceId: traceId, parentTraceId: parentTraceId, metadata: metadata);
+  }
+}
+)
+              .hasMatch(normalized)) {
+            safe[key] = normalized;
+          }
+        } else if (key == 'sqlite_version') {
+          if (RegExp(r'^\d{1,3}\.\d{1,3}\.\d{1,3}
+            _safeEnumValue.hasMatch(normalized)) {
+          safe[key] = normalized;
+        } else if (const {
+              'operation',
+              'component',
+              'phase',
+              'error_code',
+              'failure_code',
+              'editor_mode',
+              'bridge_message_type',
+              'lifecycle_state',
+              'previous_lifecycle_state',
+              'storage_state',
+              'outcome',
+              'save_state',
+            }.contains(key) &&
+            _safeEnumValue.hasMatch(normalized)) {
+          safe[key] = normalized;
+        }
+      }
+    }
+    return safe;
+  }
+
+  static String _fingerprintError(String errorType, String? stackTrace) {
+    final frames = (stackTrace ?? '').split('\n').take(5).join('\n');
+    final value = '$errorType|$frames';
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return 'err_${hash.toRadixString(16).padLeft(8, '0')}';
+  }
+
+  static String _eventMessage(String event) {
+    final label = event.replaceAll(RegExp(r'[_./-]+'), ' ').trim();
+    if (label.isEmpty) return 'diagnostic event';
+    return label.length > 160 ? label.substring(0, 160) : label;
+  }
+
+  static String _normalizeKey(String value) => value
+      .replaceAllMapped(
+        RegExp(r'[A-Z]'),
+        (match) => '_${match.group(0)!.toLowerCase()}',
+      )
+      .replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')
+      .toLowerCase()
+      .replaceAll(RegExp(r'_+'), '_')
+      .replaceAll(RegExp(r'^_|_$'), '');
+
+  static String _safeLabel(String value, {required String fallback}) {
+    final normalized =
+        value.trim().replaceAll(RegExp(r'[^A-Za-z0-9_./-]'), '_');
+    if (normalized.isEmpty) return fallback;
+    return normalized.length > 80 ? normalized.substring(0, 80) : normalized;
+  }
+
+  static String? _safeSessionId(String? value) {
+    if (value == null) return null;
+    final parts = value.split('_');
+    if (parts.length != 3 ||
+        parts[0] != 'ns' ||
+        parts[1].isEmpty ||
+        parts[2].isEmpty ||
+        int.tryParse(parts[2]) == null ||
+        RegExp(r'[^a-z0-9]').hasMatch(parts[1])) {
+      return null;
+    }
+    return value;
+  }
+
+  static String _sanitizeText(String value) {
+    var result = value.replaceAll(
+      RegExp(
+        r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}',
+        caseSensitive: false,
+      ),
+      '[redacted-email]',
+    );
+    result = result.replaceAll(
+      RegExp(r'''(["'])[^"']{24,}(["'])'''),
+      '[redacted-value]',
+    );
+    result = result.replaceAll(
+      RegExp(r'(?<![A-Za-z0-9._-])(?:(?:[A-Za-z]:)?[\\/](?:[^\s:]+[\\/])+[^\s:]*)'),
+      '[redacted-path]',
+    );
+    result = result.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (result.length > 240) result = '${result.substring(0, 240)}…';
+    return result;
+  }
+
+  static String _sanitizeStack(StackTrace stackTrace) {
+    final lines = stackTrace
+        .toString()
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty);
+    return lines
+        .take(_maxStackLines)
+        .map(_sanitizeText)
+        .where((line) => line.isNotEmpty)
+        .join('\n');
+  }
+
+  void _notifySafely() {
+    if (_disposed) return;
+    try {
+      notifyListeners();
+    } catch (_) {
+      // Diagnostics must never become a reason for the application to fail.
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _persistTimer?.cancel();
+    if (_frameObserverInstalled) {
+      SchedulerBinding.instance.removeTimingsCallback(_handleFrameTimings);
+    }
+    if (_lifecycleObserverInstalled) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    super.dispose();
+  }
+}
+
+class NoteLogEntry {
+  const NoteLogEntry({
+    required this.timestamp,
+    required this.level,
+    required this.scope,
+    required this.event,
+    required this.message,
+    required this.metadata,
+    this.schemaVersion = 1,
+    this.sequence = 0,
+    this.monotonicMicros,
+    this.sessionId,
+    this.traceId,
+    this.parentTraceId,
+    this.durationMs,
+    this.errorType,
+    this.errorMessage,
+    this.stackTrace,
+  });
+
+  final int schemaVersion;
+  final int sequence;
+  final String timestamp;
+  final int? monotonicMicros;
+  final String level;
+  final String scope;
+  final String event;
+  final String message;
+  final String? sessionId;
+  final int? traceId;
+  final int? parentTraceId;
+  final int? durationMs;
+  final String? errorType;
+
+  /// Kept as a nullable compatibility field for callers reading older records.
+  /// New entries never serialize exception text.
+  final String? errorMessage;
+  final String? stackTrace;
+  String? get errorFingerprint => errorType == null
+      ? null
+      : NoteLogService._fingerprintError(errorType!, stackTrace);
+  final Map<String, Object?> metadata;
+
+  NoteLogEntry withSequence(int nextSequence) => NoteLogEntry(
+        schemaVersion: schemaVersion,
+        sequence: nextSequence,
+        timestamp: timestamp,
+        monotonicMicros: monotonicMicros,
+        level: level,
+        scope: scope,
+        event: event,
+        message: message,
+        sessionId: sessionId,
+        traceId: traceId,
+        parentTraceId: parentTraceId,
+        durationMs: durationMs,
+        errorType: errorType,
+        errorMessage: errorMessage,
+        stackTrace: stackTrace,
+        metadata: metadata,
+      );
+
+  factory NoteLogEntry.fromJson(Map<String, dynamic> json) {
+    final rawMetadata = json['metadata'];
+    final schemaVersion = (json['schema_version'] as num?)?.toInt() ?? 1;
+    final sessionId = NoteLogService._safeSessionId(
+      json['session_id']?.toString(),
+    );
+    final event = NoteLogService._safeLabel(
+      json['event']?.toString() ?? 'unknown',
+      fallback: 'unknown',
+    );
+    final rawErrorType = json['error_type'];
+    final errorType = rawErrorType is String &&
+            rawErrorType.isNotEmpty &&
+            rawErrorType.length <= 64 &&
+            RegExp(r'[^A-Za-z0-9_]').hasMatch(rawErrorType) == false
+        ? rawErrorType
+        : null;
+    return NoteLogEntry(
+      schemaVersion: schemaVersion,
+      sequence: (json['sequence'] as num?)?.toInt() ?? 0,
+      timestamp: json['timestamp']?.toString() ??
+          DateTime.now().toUtc().toIso8601String(),
+      monotonicMicros: (json['monotonic_micros'] as num?)?.toInt(),
+      level: json['level']?.toString() ?? 'info',
+      scope: NoteLogService._safeLabel(
+        json['scope']?.toString() ?? 'notes',
+        fallback: 'notes',
+      ),
+      event: event,
+      // Older JSONL versions accepted arbitrary messages. Rebuild a display
+      // label from the controlled event identifier instead of re-exporting
+      // potentially sensitive legacy text.
+      message: NoteLogService._eventMessage(event),
+      sessionId: sessionId,
+      traceId: (json['trace_id'] as num?)?.toInt(),
+      parentTraceId: (json['parent_trace_id'] as num?)?.toInt(),
+      durationMs: (json['duration_ms'] as num?)?.toInt(),
+      errorType: errorType,
+      // Deliberately discard legacy exception text; prior versions could
+      // persist arbitrary exception strings supplied by platform libraries.
+      errorMessage: null,
+      stackTrace: json['stack_trace'] == null
+          ? null
+          : NoteLogService._sanitizeText(json['stack_trace'].toString()),
+      metadata: rawMetadata is Map
+          ? NoteLogService._safeMetadata(
+              rawMetadata.map(
+                (key, value) => MapEntry(key.toString(), value),
+              ),
+            )
+          : const <String, Object?>{},
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'schema_version': schemaVersion,
+        'sequence': sequence,
+        'timestamp': timestamp,
+        if (monotonicMicros != null) 'monotonic_micros': monotonicMicros,
+        'level': level,
+        'scope': scope,
+        'event': event,
+        'message': message,
+        if (sessionId != null) 'session_id': sessionId,
+        if (traceId != null) 'trace_id': traceId,
+        if (parentTraceId != null) 'parent_trace_id': parentTraceId,
+        if (durationMs != null) 'duration_ms': durationMs,
+        if (errorType != null) 'error_type': errorType,
+        if (stackTrace != null) 'stack_trace': stackTrace,
+        if (errorFingerprint != null) 'error_fingerprint': errorFingerprint,
+        if (metadata.isNotEmpty) 'metadata': metadata,
+      };
+}
+
+/// Single-use operation span used to build causal diagnostic timelines.
+class NoteDiagnosticSpan {
+  NoteDiagnosticSpan._({required NoteLogService service, required this.scope,
+    required this.operation, required this.traceId, required this.parentTraceId,
+    required this.sessionId}) : _service = service, _stopwatch = Stopwatch()..start();
+  final NoteLogService _service;
+  final String scope;
+  final String operation;
+  final int traceId;
+  final int? parentTraceId;
+  final String? sessionId;
+  final Stopwatch _stopwatch;
+  bool _completed = false;
+  void succeed({Map<String, Object?> metadata = const <String, Object?>{}}) {
+    if (_completed) return;
+    _completed = true;
+    _stopwatch.stop();
+    _service.log(level: 'info', scope: scope, event: '${operation}_succeeded',
+      traceId: traceId, parentTraceId: parentTraceId, sessionId: sessionId,
+      durationMs: _stopwatch.elapsedMilliseconds, metadata: metadata);
+  }
+  void fail(Object error, StackTrace stackTrace, {
+    Map<String, Object?> metadata = const <String, Object?>{}, String level = 'error'}) {
+    if (_completed) return;
+    _completed = true;
+    _stopwatch.stop();
+    _service.recordCaught(scope: scope, event: '${operation}_failed', error: error,
+      stackTrace: stackTrace, level: level, sessionId: sessionId,
+      traceId: traceId, parentTraceId: parentTraceId, metadata: metadata);
+  }
+}
+)
               .hasMatch(normalized)) {
             safe[key] = normalized;
           }

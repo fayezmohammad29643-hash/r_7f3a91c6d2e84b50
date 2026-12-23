@@ -23,6 +23,12 @@ class NotesSearchIndex {
     'trg_note_attachments_fts_delete',
   ];
 
+  static const Duration _initialRetryDelay = Duration(seconds: 30);
+  static const Duration _maximumRetryDelay = Duration(minutes: 15);
+  static bool _runtimeDiagnosticsLogged = false;
+  static int _memoryRetryFailures = 0;
+  static DateTime? _memoryRetryAfter;
+
   static const _batchTriggerNames = <String>[
     'trg_note_pages_fts_batch_insert',
     'trg_note_pages_fts_batch_update',
@@ -126,6 +132,201 @@ class NotesSearchIndex {
     return rows.isNotEmpty;
   }
 
+  static int _retryDelaySeconds(int failureCount) {
+    return switch (failureCount) {
+      <= 1 => _initialRetryDelay.inSeconds,
+      2 => 60,
+      3 => 120,
+      4 => 240,
+      5 => 480,
+      _ => _maximumRetryDelay.inSeconds,
+    };
+  }
+
+  static Future<bool> _isRetryBackoffActive(DatabaseExecutor db) async {
+    final now = DateTime.now().toUtc();
+    final memoryDeadline = _memoryRetryAfter;
+    if (memoryDeadline != null && now.isBefore(memoryDeadline)) return true;
+
+    try {
+      final rows = await db.query(
+        'note_index_retry_control',
+        columns: ['retry_after'],
+        where: 'index_name = ?',
+        whereArgs: ['search'],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      final value = rows.single['retry_after']?.toString();
+      if (value == null || value.isEmpty) return false;
+      final retryAfter = DateTime.tryParse(value);
+      return retryAfter != null && now.isBefore(retryAfter);
+    } catch (_) {
+      // The in-memory deadline still protects this process when SQLite cannot
+      // read or persist the durable retry-control row.
+      return false;
+    }
+  }
+
+  static Future<Map<String, int>> _scheduleRetry(
+    DatabaseExecutor db, {
+    required String errorCode,
+  }) async {
+    var previous = _memoryRetryFailures;
+    try {
+      final rows = await db.query(
+        'note_index_retry_control',
+        columns: ['consecutive_failures'],
+        where: 'index_name = ?',
+        whereArgs: ['search'],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final stored =
+            (rows.single['consecutive_failures'] as num?)?.toInt() ?? 0;
+        if (stored > previous) previous = stored;
+      }
+    } catch (_) {
+      // Use the process-local counter as a safe fallback.
+    }
+
+    final attempt = previous + 1;
+    final delaySeconds = _retryDelaySeconds(attempt);
+    final now = DateTime.now().toUtc();
+    final retryAfter = now.add(Duration(seconds: delaySeconds));
+
+    // Set this before writing SQLite: even a failed transaction cannot trigger
+    // a tight retry loop in the current process.
+    _memoryRetryFailures = attempt;
+    _memoryRetryAfter = retryAfter;
+
+    await db.insert(
+      'note_index_retry_control',
+      {
+        'index_name': 'search',
+        'consecutive_failures': attempt,
+        'retry_after': retryAfter.toIso8601String(),
+        'last_error_code': errorCode,
+        'last_failure_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    return {
+      'retry_attempt': attempt,
+      'retry_delay_ms': delaySeconds * 1000,
+    };
+  }
+
+  static Future<void> _clearRetryControl(DatabaseExecutor db) async {
+    _memoryRetryFailures = 0;
+    _memoryRetryAfter = null;
+    await db.delete(
+      'note_index_retry_control',
+      where: 'index_name = ?',
+      whereArgs: ['search'],
+    );
+  }
+
+  static String _sqliteErrorFamily(int primaryCode) {
+    return switch (primaryCode) {
+      1 => 'sqlite_error',
+      2 => 'sqlite_internal',
+      3 => 'sqlite_permission',
+      4 => 'sqlite_abort',
+      5 => 'busy',
+      6 => 'locked',
+      7 => 'out_of_memory',
+      8 => 'read_only',
+      9 => 'interrupted',
+      10 => 'io_error',
+      11 => 'corrupt',
+      12 => 'not_found',
+      13 => 'full',
+      14 => 'cannot_open',
+      15 => 'protocol',
+      16 => 'empty',
+      17 => 'schema_changed',
+      18 => 'too_big',
+      19 => 'constraint',
+      20 => 'type_mismatch',
+      21 => 'misuse',
+      22 => 'no_large_file_support',
+      23 => 'authorization',
+      24 => 'format',
+      25 => 'range',
+      26 => 'not_a_database',
+      _ => 'unknown',
+    };
+  }
+
+  static Map<String, Object?> _sqliteFailureDetails(Object error) {
+    if (error is! DatabaseException) {
+      return const {'sqlite_error_family': 'non_sqlite_exception'};
+    }
+    try {
+      final resultCode = error.getResultCode();
+      if (resultCode == null) {
+        return const {'sqlite_error_family': 'sqlite_code_unavailable'};
+      }
+      final primaryCode = resultCode & 0xff;
+      return {
+        'sqlite_result_code': resultCode,
+        'sqlite_primary_code': primaryCode,
+        'sqlite_error_family': _sqliteErrorFamily(primaryCode),
+      };
+    } catch (_) {
+      return const {'sqlite_error_family': 'sqlite_code_unavailable'};
+    }
+  }
+
+  static void _logRetryScheduled({
+    required Map<String, int> retry,
+    required String errorCode,
+    required String stage,
+  }) {
+    NoteLogService.instance.log(
+      level: 'warning',
+      scope: 'notes.database.notes_search_index',
+      event: 'search_index_retry_scheduled',
+      metadata: {
+        'sqlite_error_family': errorCode,
+        'sqlite_operation_stage': stage,
+        'retry_attempt': retry['retry_attempt']!,
+        'retry_delay_ms': retry['retry_delay_ms']!,
+      },
+    );
+  }
+
+  static Future<void> _logRuntimeCapabilities(DatabaseExecutor db) async {
+    if (_runtimeDiagnosticsLogged) return;
+    _runtimeDiagnosticsLogged = true;
+    try {
+      final versionRows = await db.rawQuery(
+        'SELECT sqlite_version() AS sqlite_version',
+      );
+      final version = versionRows.isEmpty
+          ? null
+          : versionRows.single['sqlite_version']?.toString();
+      final compileOptions = await db.rawQuery('PRAGMA compile_options');
+      final fts5Reported = compileOptions.any((row) =>
+          row.values.any((value) =>
+              value?.toString().toUpperCase().contains('FTS5') == true));
+      NoteLogService.instance.log(
+        level: 'info',
+        scope: 'notes.database.notes_search_index',
+        event: 'search_index_runtime_info',
+        metadata: {
+          if (version != null) 'sqlite_version': version,
+          'sqlite_fts5_compile_option_present': fts5Reported,
+          'fts_table_exists': await _ftsTableExists(db),
+        },
+      );
+    } catch (_) {
+      // Runtime capability diagnostics must never affect database startup.
+    }
+  }
+
   static Future<void> _ensureSearchStateRows(DatabaseExecutor db) async {
     final now = DateTime.now().toIso8601String();
     await db.rawInsert(
@@ -170,29 +371,85 @@ class NotesSearchIndex {
   }
 
   static Future<bool> rebuildPage(DatabaseExecutor db, String pageId) async {
+    var stage = 'begin_transaction';
     try {
+      if (await _isRetryBackoffActive(db)) return false;
+
+      final bool indexed;
       if (db is Database) {
-        return await db.transaction(
-          (txn) => _rebuildPageInTransaction(txn, pageId),
+        indexed = await db.transaction(
+          (txn) => _rebuildPageInTransaction(
+            txn,
+            pageId,
+            setStage: (value) => stage = value,
+          ),
+        );
+      } else {
+        indexed = await _rebuildPageInTransaction(
+          db,
+          pageId,
+          setStage: (value) => stage = value,
         );
       }
-      return await _rebuildPageInTransaction(db, pageId);
+
+      if (!indexed && stage == 'fts_table_unavailable') {
+        final retry = await _scheduleRetry(
+          db,
+          errorCode: 'fts5_unavailable',
+        );
+        _logRetryScheduled(
+          retry: retry,
+          errorCode: 'fts5_unavailable',
+          stage: stage,
+        );
+      }
+      return indexed;
     } catch (error, stackTrace) {
-      // Do not leak note text, SQL parameters or stable page IDs into diagnostics.
+      final sqliteDetails = _sqliteFailureDetails(error);
+      final errorCode =
+          sqliteDetails['sqlite_error_family']?.toString() ?? 'unknown';
+
+      try {
+        await _markPending(db, pageId, errorCode: errorCode);
+      } catch (_) {
+        // The canonical Markdown row remains authoritative even if this
+        // disposable-index status write also fails.
+      }
+
+      Map<String, int>? retry;
+      try {
+        retry = await _scheduleRetry(db, errorCode: errorCode);
+        _logRetryScheduled(
+          retry: retry,
+          errorCode: errorCode,
+          stage: stage,
+        );
+      } catch (retryError, retryStackTrace) {
+        final retryDetails = _sqliteFailureDetails(retryError);
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.database.notes_search_index',
+          event: 'search_index_retry_persist_failed',
+          level: 'warning',
+          error: retryError,
+          stackTrace: retryStackTrace,
+          metadata: {
+            ...retryDetails,
+            'sqlite_operation_stage': 'persist_retry_control',
+          },
+        );
+      }
+
       NoteLogService.instance.recordCaught(
         scope: 'notes.database.notes_search_index',
         event: 'search_index_rebuild_failed',
         level: 'error',
-        message:
-            'Markdown search indexing failed; the projection remains pending.',
         error: error,
         stackTrace: stackTrace,
+        metadata: {
+          ...sqliteDetails,
+          'sqlite_operation_stage': stage,
+        },
       );
-      try {
-        await _markPending(db, pageId, errorCode: error.runtimeType.toString());
-      } catch (_) {
-        // A broken disposable index must never replace or invalidate Markdown.
-      }
       return false;
     }
   }
@@ -201,8 +458,10 @@ class NotesSearchIndex {
   /// indexed version therefore commit atomically against concurrent note writes.
   static Future<bool> _rebuildPageInTransaction(
     DatabaseExecutor db,
-    String pageId,
-  ) async {
+    String pageId, {
+    required void Function(String stage) setStage,
+  }) async {
+    setStage('read_page_version');
     final pageRows = await db.query(
       'note_pages',
       columns: ['content_version'],
@@ -211,6 +470,7 @@ class NotesSearchIndex {
       limit: 1,
     );
     if (pageRows.isEmpty) {
+      setStage('check_fts_table_for_deleted_page');
       if (await _ftsTableExists(db)) {
         await db.delete(
           'note_pages_fts',
@@ -221,18 +481,22 @@ class NotesSearchIndex {
       return true;
     }
 
+    setStage('check_fts_table');
     if (!await _ftsTableExists(db)) {
+      setStage('fts_table_unavailable');
       await _markPending(db, pageId, errorCode: 'fts5_unavailable');
       return false;
     }
 
     final sourceVersion =
         (pageRows.single['content_version'] as num?)?.toInt() ?? 1;
+    setStage('delete_existing_projection');
     await db.delete(
       'note_pages_fts',
       where: 'page_id = ?',
       whereArgs: [pageId],
     );
+    setStage('insert_projection');
     await db.rawInsert(
       'INSERT INTO note_pages_fts(rowid, page_id, title, summary, body) ' +
           _projectionSelect('p.id = ?'),
@@ -240,6 +504,7 @@ class NotesSearchIndex {
     );
 
     final now = DateTime.now().toIso8601String();
+    setStage('write_index_state');
     await db.insert('note_index_state', {
       'page_id': pageId,
       'index_name': 'search',
@@ -253,9 +518,14 @@ class NotesSearchIndex {
   }
 
   static Future<bool> rebuildAllPages(DatabaseExecutor db) async {
+    var stage = 'check_fts_table';
     try {
+      if (await _isRetryBackoffActive(db)) return false;
       if (!await _ftsTableExists(db)) return false;
+
+      stage = 'ensure_search_state';
       await _ensureSearchStateRows(db);
+      stage = 'mark_search_pending';
       await db.update(
         'note_index_state',
         {
@@ -267,32 +537,74 @@ class NotesSearchIndex {
         where: 'index_name = ?',
         whereArgs: ['search'],
       );
+
+      stage = 'clear_fts_table';
       await db.delete('note_pages_fts');
+      stage = 'load_page_ids';
       final rows = await db.query(
         'note_pages',
         columns: ['id'],
         orderBy: 'id ASC',
       );
+
       var allIndexed = true;
       for (final row in rows) {
         final pageId = row['id']?.toString() ?? '';
         if (pageId.isEmpty) continue;
-        if (!await rebuildPage(db, pageId)) allIndexed = false;
+        if (!await rebuildPage(db, pageId)) {
+          allIndexed = false;
+          if (await _isRetryBackoffActive(db)) break;
+        }
       }
+
+      if (allIndexed) await _clearRetryControl(db);
       return allIndexed;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      final sqliteDetails = _sqliteFailureDetails(error);
+      final errorCode =
+          sqliteDetails['sqlite_error_family']?.toString() ?? 'unknown';
+      Map<String, int>? retry;
+      try {
+        retry = await _scheduleRetry(db, errorCode: errorCode);
+      } catch (_) {
+        // The in-memory retry deadline remains active.
+      }
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.database.notes_search_index',
+        event: 'search_index_rebuild_all_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {
+          ...sqliteDetails,
+          'sqlite_operation_stage': stage,
+          if (retry != null) ...retry,
+        },
+      );
       return false;
     }
   }
 
   static Future<int> rebuildPending(Database db, {int limit = 1000}) async {
+    var stage = 'check_retry_backoff';
     try {
+      // This persisted circuit breaker survives process restarts and avoids
+      // rescanning every stale page on each screen/repository initialization.
+      if (await _isRetryBackoffActive(db)) return 0;
+
+      stage = 'check_fts_table';
       if (!await _ftsTableExists(db)) {
-        // Retry creation on platforms where FTS5 became available after the
-        // initial database open. ensure() performs one full rebuild on create.
-        if (!await ensure(db) || !await _ftsTableExists(db)) return 0;
+        // FTS can become available after the initial database open. Keep this
+        // ensure pass separate from the bounded pending-page batch below.
+        if (!await ensure(db, rebuildPendingOnExisting: false) ||
+            !await _ftsTableExists(db)) {
+          return 0;
+        }
       }
+
+      stage = 'ensure_search_state';
       await _ensureSearchStateRows(db);
+      stage = 'query_pending_pages';
       final rows = await db.rawQuery(
         '''
         SELECT p.id
@@ -307,13 +619,51 @@ class NotesSearchIndex {
         ''',
         [limit.clamp(1, 1000000).toInt()],
       );
+
+      if (rows.isEmpty) {
+        await _clearRetryControl(db);
+        return 0;
+      }
+
       var indexed = 0;
+      var interruptedByBackoff = false;
       for (final row in rows) {
         final pageId = row['id']?.toString() ?? '';
-        if (pageId.isNotEmpty && await rebuildPage(db, pageId)) indexed++;
+        if (pageId.isEmpty) continue;
+        if (await rebuildPage(db, pageId)) {
+          indexed++;
+        } else if (await _isRetryBackoffActive(db)) {
+          interruptedByBackoff = true;
+          break;
+        }
+      }
+
+      if (!interruptedByBackoff && await isFullyCurrent(db)) {
+        await _clearRetryControl(db);
       }
       return indexed;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      final sqliteDetails = _sqliteFailureDetails(error);
+      final errorCode =
+          sqliteDetails['sqlite_error_family']?.toString() ?? 'unknown';
+      Map<String, int>? retry;
+      try {
+        retry = await _scheduleRetry(db, errorCode: errorCode);
+      } catch (_) {
+        // The in-memory deadline remains active for this process.
+      }
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.database.notes_search_index',
+        event: 'search_index_rebuild_pending_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {
+          ...sqliteDetails,
+          'sqlite_operation_stage': stage,
+          if (retry != null) ...retry,
+        },
+      );
       return 0;
     }
   }
@@ -533,11 +883,23 @@ class NotesSearchIndex {
     ''');
   }
 
-  static Future<bool> ensure(DatabaseExecutor db) async {
+  static Future<bool> ensure(
+    DatabaseExecutor db, {
+    bool rebuildPendingOnExisting = true,
+  }) async {
+    var stage = 'check_retry_backoff';
     try {
+      if (await _isRetryBackoffActive(db)) return false;
+
+      stage = 'ensure_batch_table';
       await NotesSearchIndex._ensureBatchTable(db);
+      stage = 'ensure_derived_schema';
       await NotesSchema.ensureDerivedIndexSchema(db);
+      await _logRuntimeCapabilities(db);
+
+      stage = 'check_fts_table';
       final existed = await _ftsTableExists(db);
+      stage = 'create_fts_table';
       await db.execute('''
         CREATE VIRTUAL TABLE IF NOT EXISTS note_pages_fts USING fts5(
           page_id UNINDEXED,
@@ -547,34 +909,65 @@ class NotesSearchIndex {
           tokenize = 'unicode61 remove_diacritics 2'
         )
       ''');
+
+      stage = 'replace_fts_triggers';
       for (final name in _allTriggerNames) {
         await db.execute('DROP TRIGGER IF EXISTS ' + name);
       }
       await _createPendingTriggers(db);
       await _createBatchDirtyTriggers(db);
+      stage = 'ensure_search_state';
       await _ensureSearchStateRows(db);
+
       if (!existed) {
+        stage = 'initial_rebuild';
         await rebuildAllPages(db);
-      } else if (db is Database) {
+      } else if (db is Database && rebuildPendingOnExisting) {
+        stage = 'rebuild_existing_pending_pages';
         await rebuildPending(db);
       }
       return true;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      final sqliteDetails = _sqliteFailureDetails(error);
+      final errorCode =
+          sqliteDetails['sqlite_error_family']?.toString() ?? 'unknown';
+      Map<String, int>? retry;
       try {
-        for (final name in _allTriggerNames) {
-          await db.execute('DROP TRIGGER IF EXISTS ' + name);
-        }
-        await db.execute('DROP TABLE IF EXISTS note_pages_fts');
-        await _ensureSearchStateRows(db);
-        final pages = await db.query('note_pages', columns: ['id']);
-        for (final row in pages) {
-          final id = row['id']?.toString() ?? '';
-          if (id.isNotEmpty) {
-            await _markPending(db, id, errorCode: 'fts5_unavailable');
-          }
-        }
+        retry = await _scheduleRetry(db, errorCode: errorCode);
       } catch (_) {
-        // Canonical note data remains independent from the disposable index.
+        // Keep the process-local deadline even when SQLite cannot persist it.
+      }
+
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.database.notes_search_index',
+        event: 'search_index_ensure_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {
+          ...sqliteDetails,
+          'sqlite_operation_stage': stage,
+          if (retry != null) ...retry,
+        },
+      );
+
+      // Keep canonical Markdown and the last usable FTS projection intact.
+      // A later ensure pass can repair missing triggers/schema after backoff.
+      try {
+        await _ensureSearchStateRows(db);
+        await db.update(
+          'note_index_state',
+          {
+            'status': 'pending',
+            'indexed_at': null,
+            'last_error': errorCode,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          where: 'index_name = ?',
+          whereArgs: ['search'],
+        );
+      } catch (_) {
+        // Never let a disposable index maintenance failure alter note content.
       }
       return false;
     }

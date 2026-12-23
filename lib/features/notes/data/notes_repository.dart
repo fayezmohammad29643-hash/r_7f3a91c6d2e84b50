@@ -88,7 +88,12 @@ class NotesRepository {
   final Database? _databaseOverride;
   final NoteAutosaveJournalStore _autosaveJournalStore;
   final NoteFileStore _noteFileStore;
-  bool _derivedIndexSchemaInitialized = false;
+  static final Expando<bool> _derivedIndexesReady =
+      Expando<bool>('NotesRepository.derivedIndexesReady');
+  static final Expando<Future<void>?> _derivedIndexInitializationTasks =
+      Expando<Future<void>?>('NotesRepository.derivedIndexInitializationTasks');
+
+  Future<void>? _initializeTask;
 
   NoteAttachmentCleanupService _attachmentCleanupService(Database db) =>
       NoteAttachmentCleanupService(database: db, fileStore: _noteFileStore);
@@ -101,31 +106,82 @@ class NotesRepository {
   Future<Database> get _database async =>
       _databaseOverride ?? await _localUserDB.database;
 
-  /// Initializes the local notes library. The Markdown editor persists its
-  /// single source buffer directly and never replays a second durable draft.
-  Future<void> initialize() async {
-    await _ensureLibraryInitialized();
-    final db = await _database;
-    if (!_derivedIndexSchemaInitialized) {
-      await NotesSearchIndex.ensure(db);
-      await NoteReferenceIndex.ensure(db);
-      _derivedIndexSchemaInitialized = true;
+  Future<void> _ensureDerivedIndexes(Database db) async {
+    if (_derivedIndexesReady[db] == true) return;
+
+    final pending = _derivedIndexInitializationTasks[db];
+    if (pending != null) {
+      await pending;
+      return;
     }
-    await NotesSearchIndex.rebuildPending(db);
-    await NoteReferenceIndex.rebuildPending(db);
-    // Complete file deletions that were durably queued before a previous
-    // process stopped. The queue is empty on the normal startup path.
-    try {
-      await _attachmentCleanupService(db).drainCleanupQueue();
-    } catch (error, stackTrace) {
-      NoteLogService.instance.recordCaught(
-        scope: 'notes.data.note_attachment_cleanup',
-        event: 'cleanup_queue_recovery_failed',
-        level: 'warning',
-        message: 'Pending attachment cleanup could not be resumed.',
-        error: error,
-        stackTrace: stackTrace,
+
+    final task = Future<void>(() async {
+      final searchReady = await NotesSearchIndex.ensure(
+        db,
+        rebuildPendingOnExisting: false,
       );
+      await NoteReferenceIndex.ensure(db);
+      _derivedIndexesReady[db] = searchReady;
+    });
+    _derivedIndexInitializationTasks[db] = task;
+    try {
+      await task;
+    } finally {
+      if (identical(_derivedIndexInitializationTasks[db], task)) {
+        _derivedIndexInitializationTasks[db] = null;
+      }
+    }
+  }
+
+  /// Initializes the local notes library. Schema/trigger setup is shared per
+  /// Database object, not per screen-owned repository instance.
+  Future<void> initialize() {
+    final pending = _initializeTask;
+    if (pending != null) return pending;
+
+    late final Future<void> task;
+    task = _initializeInternal().whenComplete(() {
+      if (identical(_initializeTask, task)) _initializeTask = null;
+    });
+    _initializeTask = task;
+    return task;
+  }
+
+  Future<void> _initializeInternal() async {
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.data.notes_repository',
+      operation: 'notes_repository_initialize',
+    );
+    try {
+      await _ensureLibraryInitialized();
+      final db = await _database;
+      await _ensureDerivedIndexes(db);
+
+      final searchIndexed = await NotesSearchIndex.rebuildPending(db);
+      final referencesIndexed = await NoteReferenceIndex.rebuildPending(db);
+
+      // Complete file deletions that were durably queued before a previous
+      // process stopped. This queue is not an index and remains independent.
+      try {
+        await _attachmentCleanupService(db).drainCleanupQueue();
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.data.note_attachment_cleanup',
+          event: 'cleanup_queue_recovery_failed',
+          level: 'warning',
+          message: 'Pending attachment cleanup could not be resumed.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+
+      span.succeed(metadata: {
+        'search_indexed_count': searchIndexed,
+        'reference_indexed_count': referencesIndexed,
+      });
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace);
+      rethrow;
     }
   }
 

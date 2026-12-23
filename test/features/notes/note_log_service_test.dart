@@ -215,6 +215,112 @@ void main() {
     expect(encoded, isNot(contains('error_message')));
   });
 
+
+  test('persists allowlisted SQLite result codes without exception text', () async {
+    service.log(
+      level: 'error',
+      scope: 'notes.database',
+      event: 'search_index_rebuild_failed',
+      error: StateError('private note title and SQL values'),
+      metadata: const {
+        'sqlite_result_code': 518,
+        'sqlite_primary_code': 6,
+        'sqlite_error_family': 'locked',
+        'sqlite_operation_stage': 'delete_existing_projection',
+        'retry_attempt': 2,
+        'retry_delay_ms': 60000,
+        'sql': 'DELETE FROM note_pages_fts WHERE page_id = private-id',
+      },
+    );
+    await service.flush();
+
+    final encoded = jsonEncode(service.entries.single.toJson());
+    expect(encoded, contains('"sqlite_result_code":518'));
+    expect(encoded, contains('"sqlite_primary_code":6'));
+    expect(encoded, contains('"sqlite_error_family":"locked"'));
+    expect(encoded, contains('"sqlite_operation_stage":"delete_existing_projection"'));
+    expect(encoded, contains('"retry_attempt":2'));
+    expect(encoded, contains('"retry_delay_ms":60000'));
+    expect(encoded, isNot(contains('private note title')));
+    expect(encoded, isNot(contains('private-id')));
+    expect(encoded, isNot(contains('DELETE FROM')));
+  });
+
+  test('classifies unclosed sessions with durable checkpoint evidence', () async {
+    final previousSession = service.startSession(scope: 'note_editor');
+    service.log(
+      level: 'info',
+      scope: 'notes.editor',
+      event: 'editor_host_documentChanged',
+      sessionId: previousSession,
+      metadata: const {'revision': 3},
+    );
+    service.log(
+      level: 'info',
+      scope: 'notes.markdown_editor.snapshot',
+      event: 'markdown_snapshot_persist_succeeded',
+      sessionId: previousSession,
+      metadata: const {'has_page': true},
+    );
+    await service.flush();
+
+    final reopened = NoteLogService.forTesting(() async => temporaryDirectory);
+    await reopened.initialize();
+    reopened.startSession(scope: 'note_editor');
+
+    final warning = reopened.entries.firstWhere(
+      (entry) => entry.event == 'unclean_previous_sessions_detected',
+    );
+    expect(warning.metadata['unclosed_session_count'], 1);
+    expect(warning.metadata['checkpointed_unclosed_session_count'], 1);
+    expect(warning.metadata['unflushed_unclosed_session_count'], 0);
+    expect(warning.metadata['unknown_unclosed_session_count'], 0);
+    expect(warning.metadata['recovery_status'], 'all_changes_persisted');
+    reopened.dispose();
+  });
+
+  test('flags an unclosed session whose last change lacks a snapshot', () async {
+    final previousSession = service.startSession(scope: 'note_editor');
+    service.log(
+      level: 'info',
+      scope: 'notes.editor',
+      event: 'markdown_save_scheduled',
+      sessionId: previousSession,
+    );
+    await service.flush();
+
+    final reopened = NoteLogService.forTesting(() async => temporaryDirectory);
+    await reopened.initialize();
+    reopened.startSession(scope: 'note_editor');
+
+    final warning = reopened.entries.firstWhere(
+      (entry) => entry.event == 'unclean_previous_sessions_detected',
+    );
+    expect(warning.metadata['unclosed_session_count'], 1);
+    expect(warning.metadata['checkpointed_unclosed_session_count'], 0);
+    expect(warning.metadata['unflushed_unclosed_session_count'], 1);
+    expect(warning.metadata['unknown_unclosed_session_count'], 0);
+    expect(warning.metadata['recovery_status'], 'possible_unflushed_changes');
+    reopened.dispose();
+  });
+
+  test('keeps recovery unknown when a session has no persisted change trace', () async {
+    service.startSession(scope: 'note_editor');
+    await service.flush();
+
+    final reopened = NoteLogService.forTesting(() async => temporaryDirectory);
+    await reopened.initialize();
+    reopened.startSession(scope: 'note_editor');
+
+    final warning = reopened.entries.firstWhere(
+      (entry) => entry.event == 'unclean_previous_sessions_detected',
+    );
+    expect(warning.metadata['unclosed_session_count'], 1);
+    expect(warning.metadata['unknown_unclosed_session_count'], 1);
+    expect(warning.metadata['recovery_status'], 'unknown');
+    reopened.dispose();
+  });
+
   test('writes one valid JSON object per physical JSONL line', () async {
     service.log(level: 'info', scope: 'notes.editor', event: 'jsonl_record_one');
     service.log(level: 'warning', scope: 'notes.editor', event: 'jsonl_record_two');

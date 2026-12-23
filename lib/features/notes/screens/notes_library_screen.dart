@@ -58,6 +58,11 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   }
 
   Future<void> _loadCategories({bool showLoading = true}) async {
+    final loadSpan = NoteLogService.instance.beginSpan(
+      scope: 'notes.screens.notes_library_screen',
+      operation: 'notes_library_load',
+      metadata: {'show_loading': showLoading},
+    );
     if (showLoading && mounted) {
       setState(() {
         _isLoading = true;
@@ -74,6 +79,7 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
         message: 'The notes library categories were loaded.',
         metadata: {'category_count': categories.length},
       );
+      loadSpan.succeed(metadata: {'category_count': categories.length});
       if (!mounted) return;
       setState(() {
         _categories = categories;
@@ -81,6 +87,7 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
         _loadError = null;
       });
     } catch (error, stackTrace) {
+      loadSpan.fail(error, stackTrace);
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.notes_library_screen',
         error: error,
