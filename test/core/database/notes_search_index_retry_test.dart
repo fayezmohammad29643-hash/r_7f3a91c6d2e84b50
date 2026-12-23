@@ -47,7 +47,8 @@ void main() {
     } finally {
       await db.close();
       if (await directory.exists()) await directory.delete(recursive: true);
-    });
+    }
+  });
 
   test('classifies SQLite errors without retaining schema identifiers', () async {
     final directory = await Directory.systemTemp.createTemp(
