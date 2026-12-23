@@ -22,6 +22,8 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   FutureOr<Object?> Function(String source)? returningScriptHandler;
   Object? healthCheckResult = true;
   Object? nativeFocusFailure;
+  bool configured = false;
+  bool pageStarted = false;
 
   @override
   Future<void> configure({
@@ -34,11 +36,13 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     _onMainFrameError = onMainFrameError;
     _onRendererGone = onRendererGone;
     _onMessage = onMessage;
+    configured = true;
   }
 
   @override
   Future<void> loadEditorAsset() async {
     _onPageStarted?.call();
+    pageStarted = true;
   }
 
   @override
@@ -422,10 +426,19 @@ void main() {
         throwsA(isA<StateError>()),
       );
 
-      for (var attempt = 0; attempt < 20 && drivers.length == 1; attempt++) {
+      for (
+        var attempt = 0;
+        attempt < 40 &&
+            (drivers.length == 1 ||
+                !drivers[1].configured ||
+                !drivers[1].pageStarted);
+        attempt++
+      ) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
       expect(drivers, hasLength(2));
+      expect(drivers[1].configured, isTrue);
+      expect(drivers[1].pageStarted, isTrue);
       expect(host.isReady, isFalse);
 
       final recovered = await drivers[1].initializeDocument();

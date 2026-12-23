@@ -554,6 +554,10 @@ void main() {
       await openEditor(tester, editorHost: host);
 
       expect(host.resumeChecks, 0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
@@ -922,13 +926,32 @@ void main() {
         expect(host.resumeChecks, 0);
         expect(host.snapshotRequests, snapshotsBeforeInactive);
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        // A subsequent real background transition follows Flutter's valid
+        // inactive -> hidden -> paused lifecycle sequence.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.hidden,
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 30));
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.paused,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
 
         expect(host.commands, contains(NoteEditorCommand.blur));
         expect(host.isComposing, isFalse);
         expect(host.snapshotRequests, greaterThan(snapshotsBeforeInactive));
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(host.resumeChecks, 1);
       },
     );
 
