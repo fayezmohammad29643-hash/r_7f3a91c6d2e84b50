@@ -137,6 +137,12 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _isComposing = active;
   }
 
+  /// Simulates a renderer becoming unavailable before its recovery finishes.
+  void setReadyForTesting(bool ready) {
+    _check();
+    _ready = ready;
+  }
+
   /// Signals that the host surface must be mounted/replaced independently
   /// of whether a document session has become ready.
   void emitSurfaceChanged() {

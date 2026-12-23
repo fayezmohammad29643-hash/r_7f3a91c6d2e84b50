@@ -133,6 +133,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   StreamSubscription<NoteEditorHostEvent>? _hostSubscription;
   late NoteEditorHost? _editorHost;
   Future<void> _hostUpdateQueue = Future<void>.value();
+  Future<void> _flushQueue = Future<void>.value();
   Future<void> _presentationUpdateQueue = Future<void>.value();
   int _presentationGeneration = 0;
   NoteEditorPresentation? _lastPresentation;
@@ -173,6 +174,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   bool _picking = false;
   bool _closing = false;
   bool _didSave = false;
+  bool _needsForegroundHealthCheck = false;
+  bool _lifecycleFlushRequested = false;
   String? _loadError;
   String? _saveError;
 
@@ -945,18 +948,45 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-  Future<bool> _flush() async {
+  Future<bool> _flush({bool blurBeforeSnapshot = false}) {
+    // Lifecycle transitions and an explicit route close can arrive together.
+    // Serialize their snapshots so an older request cannot race a newer one.
+    final operation = _flushQueue.then(
+      (_) => _flushOnce(blurBeforeSnapshot: blurBeforeSnapshot),
+    );
+    _flushQueue = operation.then<void>((_) {}).catchError((Object _) {});
+    return operation;
+  }
+
+  Future<bool> _flushOnce({required bool blurBeforeSnapshot}) async {
+    final host = _editorHost;
     final span = NoteLogService.instance.beginSpan(
       scope: 'notes.markdown_editor.save',
       operation: 'editor_exit_flush',
       sessionId: _diagnosticSessionId,
-      metadata: {'dirty': _dirty, 'is_ready': _editorHost?.isReady ?? _ready},
+      metadata: {'dirty': _dirty, 'is_ready': host?.isReady ?? _ready},
     );
     try {
       await _hostUpdateQueue;
-      final host = _editorHost;
-      if (host != null && host.isReady) {
-        if (!await _refreshHostSnapshot()) return false;
+      if (host != null) {
+        // An unavailable Host is not proof that its last JavaScript
+        // transaction reached the accepted Dart mirror. Persist the last
+        // accepted mirror best-effort, but never report a completed final flush.
+        if (!host.isReady) {
+          throw StateError('editor_host_not_ready_for_final_snapshot');
+        }
+        if (blurBeforeSnapshot) {
+          await host.executeCommand(NoteEditorCommand.blur);
+        }
+        if (!await _refreshHostSnapshot()) {
+          await _autosave.flush();
+          span.fail(
+            StateError('editor_final_snapshot_unavailable'),
+            StackTrace.current,
+            metadata: {'dirty': _dirty, 'is_ready': host.isReady},
+          );
+          return false;
+        }
       }
       await _autosave.flush();
       final saved = !_dirty;
@@ -983,6 +1013,20 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       }
       return saved;
     } catch (error, stackTrace) {
+      // Keep the last host-acknowledged mirror durable even when the final
+      // WebView snapshot cannot be obtained. This does not authorize route pop.
+      try {
+        await _autosave.flush();
+      } catch (persistError, persistStackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.markdown_editor.save',
+          event: 'accepted_mirror_flush_failed',
+          level: 'error',
+          message: 'The last accepted Markdown mirror could not be persisted.',
+          error: persistError,
+          stackTrace: persistStackTrace,
+        );
+      }
       span.fail(error, stackTrace, metadata: {'dirty': _dirty});
       return false;
     }
@@ -1216,15 +1260,31 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      final shouldCheckHost = _needsForegroundHealthCheck;
+      _needsForegroundHealthCheck = false;
+      _lifecycleFlushRequested = false;
       final host = _editorHost;
-      if (host != null) unawaited(host.handleAppResume());
+      if (shouldCheckHost && host != null) {
+        unawaited(host.handleAppResume());
+      }
       return;
     }
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
+
+    // Android emits inactive for transient focus/IME changes too. Do not
+    // snapshot while the user is still editing; hidden/paused indicates an
+    // actual background transition. Blur first so Android can settle its IME.
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _needsForegroundHealthCheck = true;
+    }
+    if ((state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) &&
+        !_lifecycleFlushRequested &&
+        !_closing) {
+      _lifecycleFlushRequested = true;
       unawaited(
-        _flush().then((saved) {
+        _flush(blurBeforeSnapshot: true).then((saved) {
           if (!saved && mounted) {
             setState(() => _saveError ??= 'lifecycle_flush_failed');
           }
@@ -2047,68 +2107,87 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
   }
 
-  Widget _bodyView() {
-    if (_preview) {
-      final document = _engine.parse(_body.text);
-      return SingleChildScrollView(
-        key: const ValueKey<String>('note-markdown-preview'),
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-        child: NoteMarkdownView(
-          document: document,
-          attachmentBuilder: _attachmentPlaceholder,
+  Widget _previewView() {
+    final document = _engine.parse(_body.text);
+    return SingleChildScrollView(
+      key: const ValueKey<String>('note-markdown-preview'),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      child: NoteMarkdownView(
+        document: document,
+        attachmentBuilder: _attachmentPlaceholder,
+      ),
+    );
+  }
+
+  Widget _hostSurfaceView(NoteEditorHost editorHost) => LayoutBuilder(
+    builder: (context, constraints) {
+      final media = MediaQuery.of(context);
+      // Keep the screen-level metrics: Scaffold removes bottom viewInsets
+      // from its body subtree after using them to resize the body itself.
+      final screenMetrics = MediaQuery.of(this.context);
+      final width = constraints.maxWidth.isFinite
+          ? constraints.maxWidth
+          : media.size.width;
+      final height = constraints.maxHeight.isFinite
+          ? constraints.maxHeight
+          : media.size.height;
+      _queueHostPresentation(
+        NoteEditorPresentation.fromContext(
+          context,
+          viewportWidth: width,
+          viewportHeight: height,
+          mediaQueryData: screenMetrics,
         ),
       );
-    }
 
-    final editorHost = _editorHost;
-    if (editorHost != null) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final media = MediaQuery.of(context);
-          // Keep the screen-level metrics: Scaffold removes bottom viewInsets
-          // from its body subtree after using them to resize the body itself.
-          final screenMetrics = MediaQuery.of(this.context);
-          final width = constraints.maxWidth.isFinite
-              ? constraints.maxWidth
-              : media.size.width;
-          final height = constraints.maxHeight.isFinite
-              ? constraints.maxHeight
-              : media.size.height;
-          _queueHostPresentation(
-            NoteEditorPresentation.fromContext(
-              context,
-              viewportWidth: width,
-              viewportHeight: height,
-              mediaQueryData: screenMetrics,
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRect(
+            child: SizedBox.expand(
+              child: Semantics(
+                label: _rtl ? 'محرر Markdown' : 'Markdown editor',
+                child: editorHost.buildSurface(),
+              ),
             ),
-          );
-
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              ClipRect(
-                child: SizedBox.expand(
-                  child: Semantics(
-                    label: _rtl ? 'محرر Markdown' : 'Markdown editor',
-                    child: editorHost.buildSurface(),
-                  ),
+          ),
+          if (!_ready)
+            Positioned.fill(
+              child: AbsorbPointer(
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.surface
+                      .withValues(alpha: 0.78),
+                  child: const Center(child: CircularProgressIndicator()),
                 ),
               ),
-              if (!_ready)
-                Positioned.fill(
-                  child: AbsorbPointer(
-                    child: ColoredBox(
-                      color: Theme.of(context).colorScheme.surface
-                          .withValues(alpha: 0.78),
-                      child: const Center(child: CircularProgressIndicator()),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _bodyView() {
+    final editorHost = _editorHost;
+    if (editorHost != null) {
+      // Offstage keeps the Android PlatformView mounted while the user reads
+      // Preview. Removing AndroidView disposes its MethodChannel, but the
+      // existing driver cannot bind a second platform-view ID.
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: _preview,
+            child: _hostSurfaceView(editorHost),
+          ),
+          Offstage(
+            offstage: !_preview,
+            child: _previewView(),
+          ),
+        ],
       );
     }
+
+    if (_preview) return _previewView();
 
     return TextField(
       key: const ValueKey<String>('note-markdown-content-field'),
