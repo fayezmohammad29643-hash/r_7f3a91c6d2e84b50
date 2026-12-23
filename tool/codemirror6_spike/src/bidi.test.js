@@ -162,6 +162,6 @@ test('preserves Arabic diacritics, mixed-script numbers and symbols at UTF-16 of
   );
 
   const emojiStart = mixed.indexOf('🙂');
-  assert.equal(document.slice(emojiStart, emojiStart + 2), '🙂');
+  assert.equal(document.slice(emojiStart, emojiStart + 2).toString(), '🙂');
   assert.equal(emojiStart + 2, document.length);
 });

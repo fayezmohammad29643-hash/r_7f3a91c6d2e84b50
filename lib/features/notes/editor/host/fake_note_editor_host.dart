@@ -315,6 +315,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     Duration timeout = const Duration(seconds: 5),
   }) async {
     _readyCheck();
+    if (_isComposing) throw StateError('editor_composition_active');
     snapshotRequests++;
     return NoteEditorSnapshot(
       documentId: _documentId!,

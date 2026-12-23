@@ -50,6 +50,69 @@ void main() {
       },
     );
 
+
+    test(
+      'FakeNoteEditorHost refuses external edits, selection and snapshots during composition',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'fake-ime-note',
+          sessionId: 'fake-ime-session',
+          markdown: 'source',
+        );
+        host.setCompositionActiveForTesting(true);
+
+        expect(host.isComposing, isTrue);
+        await expectLater(
+          host.replaceDocument(
+            expectedDocumentId: 'fake-ime-note',
+            expectedSessionId: 'fake-ime-session',
+            expectedRevision: 0,
+            markdown: 'external overwrite',
+            selectionAnchor: 0,
+            selectionHead: 3,
+          ),
+          throwsA(isA<StateError>()),
+        );
+        await expectLater(
+          host.executeCommand(NoteEditorCommand.selectAll),
+          throwsA(isA<StateError>()),
+        );
+        await expectLater(
+          host.executeCommand(NoteEditorCommand.undo),
+          throwsA(isA<StateError>()),
+        );
+        await expectLater(
+          host.setReadOnly(readOnly: true),
+          throwsA(isA<StateError>()),
+        );
+        await expectLater(
+          host.requestSnapshot(),
+          throwsA(isA<StateError>()),
+        );
+        await expectLater(
+          host.closeDocument(),
+          throwsA(isA<StateError>()),
+        );
+
+        expect(host.isReady, isTrue);
+        expect(host.currentMarkdown, 'source');
+        expect(host.isComposing, isTrue);
+
+        host.setCompositionActiveForTesting(false);
+        expect(host.isComposing, isFalse);
+        await host.replaceDocument(
+          expectedDocumentId: 'fake-ime-note',
+          expectedSessionId: 'fake-ime-session',
+          expectedRevision: 0,
+          markdown: 'accepted after composition',
+          selectionAnchor: 0,
+          selectionHead: 8,
+        );
+        expect(host.currentMarkdown, 'accepted after composition');
+      },
+    );
+
     test('opens a document and returns an exact snapshot', () async {
       await host.initialize();
       await host.openDocument(
@@ -436,6 +499,8 @@ void main() {
     test('enforces message allowlist, exact keys and size bounds', () {
       expect(NoteEditorHostSecurity.isAllowedMessageType('ready'), isTrue);
       expect(NoteEditorHostSecurity.isAllowedMessageType('change'), isTrue);
+
+      expect(NoteEditorHostSecurity.isAllowedMessageType('composition'), isTrue);
       expect(
         NoteEditorHostSecurity.isAllowedMessageType('nativeCall'),
         isFalse,

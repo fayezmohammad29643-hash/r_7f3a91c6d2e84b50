@@ -72,6 +72,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   bool _compositionActive = false;
   int _compositionSequence = 0;
   int _compositionRevisionFence = 0;
+  Completer<void>? _compositionEndedWaiter;
   Completer<void>? _compositionSettledWaiter;
   bool _mirrorResyncInFlight = false;
   int _resyncObservedRevision = 0;
@@ -89,17 +90,53 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _compositionActive = false;
     _compositionSequence = 0;
     _compositionRevisionFence = _revision;
-    final waiter = _compositionSettledWaiter;
+    final endedWaiter = _compositionEndedWaiter;
+    _compositionEndedWaiter = null;
+    if (endedWaiter != null && !endedWaiter.isCompleted) {
+      endedWaiter.complete();
+    }
+    final settledWaiter = _compositionSettledWaiter;
     _compositionSettledWaiter = null;
-    if (waiter != null && !waiter.isCompleted) waiter.complete();
+    if (settledWaiter != null && !settledWaiter.isCompleted) {
+      settledWaiter.complete();
+    }
   }
 
   void _refreshCompositionSettlement() {
-    if (isComposing) return;
-    final waiter = _compositionSettledWaiter;
+    if (!_compositionActive) {
+      final endedWaiter = _compositionEndedWaiter;
+      _compositionEndedWaiter = null;
+      if (endedWaiter != null && !endedWaiter.isCompleted) {
+        endedWaiter.complete();
+      }
+    }
+    if (isComposing) {
+      if (_resyncRequired && !_compositionActive) {
+        _scheduleMirrorResyncSnapshot();
+      }
+      return;
+    }
+    final settledWaiter = _compositionSettledWaiter;
     _compositionSettledWaiter = null;
-    if (waiter != null && !waiter.isCompleted) waiter.complete();
+    if (settledWaiter != null && !settledWaiter.isCompleted) {
+      settledWaiter.complete();
+    }
     if (_resyncRequired) _scheduleMirrorResyncSnapshot();
+  }
+
+  Future<void> _waitForImeEnd({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (!_compositionActive) return;
+    final waiter = _compositionEndedWaiter ??= Completer<void>();
+    try {
+      await waiter.future.timeout(timeout);
+    } on TimeoutException {
+      throw StateError('editor_composition_active_timeout');
+    }
+    if (_compositionActive) {
+      throw StateError('editor_composition_active_timeout');
+    }
   }
 
   Future<void> _waitForComposition({
@@ -156,7 +193,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   void _scheduleMirrorResyncSnapshot() {
     if (!_resyncRequired ||
         _mirrorResyncInFlight ||
-        isComposing ||
+        _compositionActive ||
         _disposed ||
         !_pageReady ||
         _mirror == null) {
@@ -177,7 +214,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         if (_currentPage(hostGeneration, pageGeneration) &&
             documentGeneration == _documentGeneration &&
             _resyncRequired &&
-            !isComposing) {
+            !_compositionActive) {
           _scheduleMirrorResyncSnapshot();
         }
       }),
@@ -1199,7 +1236,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       return;
     }
 
-    _refreshCompositionSettlement();
     final snapshot = NoteEditorSnapshot(
       documentId: mirror.documentId,
       sessionId: mirror.sessionId,
@@ -1215,6 +1251,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       _recovering = false;
       _recoveryAttempts = 0;
     }
+    _refreshCompositionSettlement();
     if (!pending.completer.isCompleted) {
       pending.completer.complete(snapshot);
     }
@@ -1311,7 +1348,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         (!isResync && !_ready)) {
       throw StateError('editor_not_ready_for_snapshot');
     }
-    await _waitForComposition(timeout: timeout);
+    await _waitForImeEnd(timeout: timeout);
     if (!_currentPage(_generation, _pageGeneration) ||
         !identical(_mirror, mirror) ||
         _editorId != editorId) {
