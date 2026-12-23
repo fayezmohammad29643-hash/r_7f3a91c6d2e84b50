@@ -328,7 +328,7 @@ void main() {
         final host = FakeNoteEditorHost();
         await openEditor(tester, editorHost: host);
 
-        const markdown = '# Newly created\\n\\nمرحبا Observant 🙂';
+        const markdown = '# Newly created\n\nمرحبا Observant 🙂';
         host.emitDocumentChange(markdown);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 700));
@@ -337,11 +337,11 @@ void main() {
           if (repository.page?.contentMd == markdown) break;
         }
 
-        // A new CodeMirror draft must pass through createPage before the
-        // Markdown body is committed to the canonical repository row.
+        // The first non-empty Host snapshot is supplied directly to
+        // createPage, so the canonical row already contains the Markdown.
         expect(repository.page, isNotNull);
         expect(repository.page!.contentMd, markdown);
-        expect(repository.savedBodies, contains(markdown));
+        expect(repository.savedBodies, isEmpty);
 
         // Simulate an Android IME that still reports an active pre-edit range
         // when the AppBar back button is pressed.
