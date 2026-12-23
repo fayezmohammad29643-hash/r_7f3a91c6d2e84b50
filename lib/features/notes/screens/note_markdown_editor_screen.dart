@@ -530,7 +530,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _setHostMirror(snapshot.document);
       if (!_restoringRevision) _scheduleSave();
       return true;
-    } catch (error) {
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.snapshot',
+        event: 'editor_snapshot_request_failed',
+        level: 'error',
+        message: 'The CodeMirror host could not provide an authoritative document snapshot.',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (mounted) setState(() => _saveError = error.toString());
       return false;
     }
@@ -745,7 +753,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       }
       await _autosave.flush();
       return !_dirty;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.save',
+        event: 'editor_flush_failed',
+        level: 'error',
+        message: 'The editor command queue or Markdown autosave could not be flushed.',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return false;
     }
   }
@@ -1404,7 +1420,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Widget _tool(IconData icon, String name, VoidCallback action) => IconButton(
     visualDensity: VisualDensity.compact,
     tooltip: name,
-    onPressed: _preview || _saving || _picking ? null : action,
+    onPressed: _preview ||
+            _saving ||
+            _picking ||
+            (_editorHost != null && !_ready)
+        ? null
+        : action,
     icon: Icon(icon, size: 20),
   );
 
@@ -1821,16 +1842,32 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             ),
           );
 
-          return _ready
-              ? ClipRect(
-                  child: SizedBox.expand(
-                    child: Semantics(
-                      label: _rtl ? 'محرر Markdown' : 'Markdown editor',
-                      child: editorHost.buildSurface(),
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              ClipRect(
+                child: SizedBox.expand(
+                  child: Semantics(
+                    label: _rtl ? 'محرر Markdown' : 'Markdown editor',
+                    child: editorHost.buildSurface(),
+                  ),
+                ),
+              ),
+              if (!_ready)
+                Positioned.fill(
+                  child: AbsorbPointer(
+                    child: ColoredBox(
+                      color: Theme.of(context).colorScheme.surface.withValues(
+                        alpha: 0.78,
+                      ),
+                      child: const Center(
+                        child: CircularProgressIndicator(),
+                      ),
                     ),
                   ),
-                )
-              : const Center(child: CircularProgressIndicator());
+                ),
+            ],
+          );
         },
       );
     }
@@ -2545,19 +2582,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         body: SafeArea(
           top: false,
           bottom: true,
-          child: _loading && _editorHost != null
-              ? Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRect(
-                      child: SizedBox.expand(
-                        child: _editorHost!.buildSurface(),
-                      ),
-                    ),
-                    const Center(child: CircularProgressIndicator()),
-                  ],
-                )
-              : _loading
+          child: _loading && _editorHost == null
               ? const Center(child: CircularProgressIndicator())
               : _loadError != null
               ? Center(

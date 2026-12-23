@@ -45,6 +45,58 @@ class _DelayedSurfaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
+class _SurfaceLifecycleProbe extends StatefulWidget {
+  const _SurfaceLifecycleProbe({
+    required this.onMount,
+    required this.onDispose,
+    required this.child,
+  });
+
+  final VoidCallback onMount;
+  final VoidCallback onDispose;
+  final Widget child;
+
+  @override
+  State<_SurfaceLifecycleProbe> createState() => _SurfaceLifecycleProbeState();
+}
+
+class _SurfaceLifecycleProbeState extends State<_SurfaceLifecycleProbe> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _StableSurfaceNoteEditorHost extends _DelayedSurfaceNoteEditorHost {
+  int surfaceMounts = 0;
+  int surfaceDisposals = 0;
+
+  @override
+  Widget buildSurface() {
+    surfaceBuilds++;
+    return _SurfaceLifecycleProbe(
+      onMount: () => surfaceMounts++,
+      onDispose: () => surfaceDisposals++,
+      child: Center(
+        child: Text(
+          isReady ? 'Fake editor ready' : 'Fake editor idle',
+          key: const ValueKey('fake-note-editor-surface'),
+        ),
+      ),
+    );
+  }
+}
+
 class _RevisionRaceNoteEditorHost extends FakeNoteEditorHost {
   bool _injectConcurrentEdit = true;
 
@@ -161,7 +213,7 @@ void main() {
     testWidgets(
       'mounts the host surface before initialization can load the WebView page',
       (tester) async {
-        final host = _DelayedSurfaceNoteEditorHost();
+        final host = _StableSurfaceNoteEditorHost();
 
         await tester.pumpWidget(
           MaterialApp(
@@ -177,6 +229,8 @@ void main() {
         await tester.pump();
 
         expect(host.surfaceBuilds, greaterThan(0));
+        expect(host.surfaceMounts, 1);
+        expect(host.surfaceDisposals, 0);
         expect(
           find.byKey(const ValueKey('fake-note-editor-surface')),
           findsOneWidget,
@@ -187,8 +241,14 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Fake editor ready'), findsOneWidget);
+        // Becoming ready must remove only the overlay; it must not replace the
+        // Android PlatformView or leave the driver talking to a retired view.
+        expect(host.surfaceMounts, 1);
+        expect(host.surfaceDisposals, 0);
+
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
+        expect(host.surfaceDisposals, 1);
       },
     );
 
