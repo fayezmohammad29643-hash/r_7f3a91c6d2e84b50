@@ -558,15 +558,19 @@ void main() {
           composing: false,
         );
         expect(host.isComposing, isTrue);
-        driver.send({
-          'type': 'change',
-          'editorId': initialized['editorId'],
-          'sequence': 1,
-          'baseRevision': 0,
-          'changes': [
-            {'from': 0, 'to': 6, 'insert': 'composed'},
-          ],
-        });
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          driver.scripts.where((script) => script.contains('requestSnapshot(')),
+          hasLength(1),
+        );
+        final requestId = driver.latestSnapshotRequestId;
+        driver.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: requestId,
+          revision: 1,
+          document: 'composed',
+        );
 
         await expectLater(
           replacement,

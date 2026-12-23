@@ -142,15 +142,37 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Future<void> _waitForComposition({
     Duration timeout = const Duration(seconds: 5),
   }) async {
-    if (!isComposing) return;
-    final waiter = _compositionSettledWaiter ??= Completer<void>();
-    try {
-      await waiter.future.timeout(timeout);
-    } on TimeoutException {
-      throw StateError('editor_composition_active_timeout');
-    }
-    if (isComposing) {
-      throw StateError('editor_composition_active_timeout');
+    final stopwatch = Stopwatch()..start();
+
+    while (isComposing) {
+      final remaining = timeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) {
+        throw StateError('editor_composition_active_timeout');
+      }
+
+      if (_compositionActive) {
+        await _waitForImeEnd(timeout: remaining);
+        continue;
+      }
+
+      if (_resyncRequired) {
+        final waiter = _compositionSettledWaiter ??= Completer<void>();
+        try {
+          await waiter.future.timeout(remaining);
+        } on TimeoutException {
+          throw StateError('editor_composition_active_timeout');
+        }
+        continue;
+      }
+
+      // compositionend may carry a revision that has not reached the
+      // incremental mirror (for example if its change event was delayed or
+      // dropped). Reconcile from CodeMirror before releasing a Flutter
+      // replacement/undo/selection operation.
+      await _requestSnapshotInternal(
+        timeout: remaining,
+        isResync: false,
+      );
     }
   }
 
