@@ -110,25 +110,6 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
 
   void sendSnapshot({
     required String editorId,
-  void sendComposition({
-    required String editorId,
-    required int revision,
-    required int compositionSequence,
-    required bool composing,
-  }) {
-    final initialized = latestInitializePayload;
-    send({
-      'type': 'composition',
-      'editorId': editorId,
-      'documentId': initialized['documentId'],
-      'sessionId': initialized['sessionId'],
-      'revision': revision,
-      'compositionSequence': compositionSequence,
-      'composing': composing,
-    });
-  }
-
-
     required String requestId,
     required int revision,
     required String document,
@@ -150,6 +131,24 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       'document': document,
       'checksum': checksum ?? fingerprint.sha256,
       'selection': {'anchor': anchor, 'head': head},
+    });
+  }
+
+  void sendComposition({
+    required String editorId,
+    required int revision,
+    required int compositionSequence,
+    required bool composing,
+  }) {
+    final initialized = latestInitializePayload;
+    send({
+      'type': 'composition',
+      'editorId': editorId,
+      'documentId': initialized['documentId'],
+      'sessionId': initialized['sessionId'],
+      'revision': revision,
+      'compositionSequence': compositionSequence,
+      'composing': composing,
     });
   }
 

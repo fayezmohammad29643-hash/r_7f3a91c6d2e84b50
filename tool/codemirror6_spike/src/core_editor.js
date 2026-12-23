@@ -65,6 +65,8 @@ export function createCoreEditorExtensions({
     // Install the Markdown-specific Enter/Backspace bindings above, rather
     // than allowing markdown() to add an implicit second keymap. Commands
     // fall through to the standard keymap outside Markdown markup contexts.
+    // No indentOnInput or closeBrackets extension is installed: the browser
+    // and CodeMirror retain native control of an active IME pre-edit range.
     markdown({ addKeymap: false }),
     EditorView.lineWrapping,
     EditorState.allowMultipleSelections.of(false),

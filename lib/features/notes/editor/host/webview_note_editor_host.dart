@@ -202,6 +202,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
     final sequence = decoded['compositionSequence'] as int;
     if (sequence <= _compositionSequence) return;
+    if (sequence != _compositionSequence + 1) {
+      throw const FormatException('composition_sequence_discontinuity');
+    }
 
     final revision = decoded['revision'] as int;
     _compositionSequence = sequence;
@@ -411,6 +414,16 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }) async {
     _check();
     if (!_initialized) throw StateError('host_not_initialized');
+    final previousDocumentGeneration = _documentGeneration;
+    final previousDocumentId = _documentId;
+    final previousSessionId = _sessionId;
+    await _waitForComposition();
+    _check();
+    if (previousDocumentGeneration != _documentGeneration ||
+        previousDocumentId != _documentId ||
+        previousSessionId != _sessionId) {
+      throw StateError('stale_session');
+    }
     if (documentId.isEmpty ||
         documentId.length > 256 ||
         sessionId.isEmpty ||

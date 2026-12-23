@@ -147,21 +147,33 @@ test('keeps the existing decoration set when neither document nor viewport chang
 });
 
 test('preserves Arabic diacritics, mixed-script numbers and symbols at UTF-16 offsets', () => {
-  const mixed = 'السَّلَامُ CodeMirror 6 — ١٢٣ (USD 45.50) 🙂';
-  const lines = [mixed];
-  const document = Text.of(lines);
-  const view = createView(lines, [{ from: 0, to: document.length }]);
-  const plugin = new AutomaticLineDirectionPlugin(view);
-  const directions = collectDirections(plugin, document.length);
+  const fixtures = [
+    'السَّلَامُ CodeMirror 6 — ١٢٣ (USD 45.50) 🙂',
+    'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — Hello 2026!',
+    'English ثم العربية 123٤٥۶ !?@',
+    'A🙂ب é ١٢٣ (RTL/LTR)',
+  ];
 
-  assert.equal(document.toString(), mixed);
-  assert.equal(document.length, mixed.length);
-  assert.deepEqual(
-    directions.map(({ from, dir }) => ({ from, dir })),
-    [{ from: 0, dir: 'auto' }],
-  );
+  for (const mixed of fixtures) {
+    const lines = [mixed];
+    const document = Text.of(lines);
+    const view = createView(lines, [{ from: 0, to: document.length }]);
+    const plugin = new AutomaticLineDirectionPlugin(view);
+    const directions = collectDirections(plugin, document.length);
 
-  const emojiStart = mixed.indexOf('🙂');
-  assert.equal(document.slice(emojiStart, emojiStart + 2).toString(), '🙂');
-  assert.equal(emojiStart + 2, document.length);
+    assert.equal(document.toString(), mixed);
+    assert.equal(document.length, mixed.length);
+    assert.deepEqual(
+      directions.map(({ from, dir }) => ({ from, dir })),
+      [{ from: 0, dir: 'auto' }],
+    );
+
+    const emojiStart = mixed.indexOf('🙂');
+    if (emojiStart >= 0) {
+      assert.equal(document.sliceString(emojiStart, emojiStart + 2), '🙂');
+      assert.equal(emojiStart + 2, document.length);
+    } else {
+      assert.equal(document.sliceString(0, document.length), mixed);
+    }
+  }
 });

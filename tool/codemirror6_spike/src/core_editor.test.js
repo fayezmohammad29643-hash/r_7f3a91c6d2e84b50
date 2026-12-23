@@ -65,6 +65,18 @@ test('provides standard Enter, deletion, cursor, selection, undo and redo key bi
     CORE_EDITOR_KEYMAP.slice(0, markdownKeymap.length),
     markdownKeymap,
   );
+  for (const key of ['Enter', 'Backspace']) {
+    assert.strictEqual(
+      CORE_EDITOR_KEYMAP.find(binding => binding.key === key),
+      markdownKeymap.find(binding => binding.key === key),
+    );
+  }
+  for (const key of ['Delete', 'ArrowLeft', 'ArrowRight']) {
+    assert.strictEqual(
+      CORE_EDITOR_KEYMAP.find(binding => binding.key === key),
+      defaultKeymap.find(binding => binding.key === key),
+    );
+  }
   assert.ok(CORE_EDITOR_KEYMAP.some(binding => binding.run === undo));
   assert.ok(CORE_EDITOR_KEYMAP.some(binding => binding.run === redo));
   assert.ok(CORE_EDITOR_KEYMAP.some(binding => defaultKeymap.includes(binding)));
@@ -167,6 +179,7 @@ test('configures line wrapping and a single selection range for note editing', (
   assert.ok(extensions.includes(EditorView.lineWrapping));
   const state = EditorState.create({ doc: 'long line', extensions });
   assert.equal(state.facet(EditorState.allowMultipleSelections), false);
+  assert.equal(state.facet(EditorView.perLineTextDirection), true);
 });
 
 test('rejects invalid ReadOnly and incomplete core-editor configuration', () => {

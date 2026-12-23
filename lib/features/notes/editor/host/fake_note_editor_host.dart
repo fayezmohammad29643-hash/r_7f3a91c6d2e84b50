@@ -126,14 +126,15 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   void simulatePageFailure(String errorCode) {
+    _ready = false;
+    _isComposing = false;
+    _emit(NoteEditorHostEventType.error, errorCode: errorCode);
+  }
+
+  /// Models the native IME pre-edit state for deterministic Host tests.
   void setCompositionActiveForTesting(bool active) {
     _readyCheck();
     _isComposing = active;
-  }
-
-
-    _ready = false;
-    _emit(NoteEditorHostEventType.error, errorCode: errorCode);
   }
 
   /// Signals that the host surface must be mounted/replaced independently
