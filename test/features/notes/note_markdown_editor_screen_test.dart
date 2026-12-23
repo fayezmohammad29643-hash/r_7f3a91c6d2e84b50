@@ -323,6 +323,42 @@ void main() {
     );
 
     testWidgets(
+      'creates a new host-backed note and blurs an active IME before exit',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        await openEditor(tester, editorHost: host);
+
+        const markdown = '# Newly created\\n\\nمرحبا Observant 🙂';
+        host.emitDocumentChange(markdown);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == markdown) break;
+        }
+
+        // A new CodeMirror draft must pass through createPage before the
+        // Markdown body is committed to the canonical repository row.
+        expect(repository.page, isNotNull);
+        expect(repository.page!.contentMd, markdown);
+        expect(repository.savedBodies, contains(markdown));
+
+        // Simulate an Android IME that still reports an active pre-edit range
+        // when the AppBar back button is pressed.
+        host.setCompositionActiveForTesting(true);
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+
+        expect(host.commands, contains(NoteEditorCommand.blur));
+        expect(host.isComposing, isFalse);
+        expect(host.snapshotRequests, greaterThan(0));
+        expect(repository.page!.contentMd, markdown);
+        expect(find.text('Save failed'), findsNothing);
+      },
+    );
+
+    testWidgets(
       'selects one host through the injected factory without mounting a body TextField',
       (tester) async {
         final host = FakeNoteEditorHost();
@@ -891,6 +927,15 @@ void main() {
       expect(fieldFinder, findsOneWidget);
       expect(tester.widget<TextField>(fieldFinder).controller!.text, markdown);
       expect(find.text('Save failed'), findsOneWidget);
+
+      // A later successful flush must clear the recoverable error state so
+      // PopScope does not continue trapping the user in an already-saved note.
+      repository.failMarkdownSave = false;
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(repository.page?.contentMd, markdown);
+      expect(find.text('Save failed'), findsNothing);
     });
 
     testWidgets(

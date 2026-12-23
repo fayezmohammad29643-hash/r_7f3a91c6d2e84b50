@@ -960,6 +960,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       }
       await _autosave.flush();
       final saved = !_dirty;
+      if (saved && _saveError != null && mounted) {
+        // A successful final snapshot and durable autosave recover a prior
+        // transient Host/IME flush error. Keep PopScope's route state aligned
+        // with the now-confirmed persisted source.
+        setState(() => _saveError = null);
+      }
       span.succeed(
         metadata: {
           'dirty': _dirty,
@@ -1184,11 +1190,19 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Future<void> _close() async {
     if (_closing) return;
     _closing = true;
+    // The AppBar back action does not pass through PopScope's keyboard-first
+    // system-back path. Blur CodeMirror first so Android/WebView can finish
+    // any active IME composition before the final authoritative snapshot.
+    await _dismissKeyboard();
     final saved = await _flush();
     _closing = false;
     if (!mounted) return;
 
     if (saved) {
+      // Let PopScope rebuild after a recovered flush error is cleared before
+      // asking Navigator to remove this route.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       Navigator.of(context).pop(_didSave);
     } else {
       _message(

@@ -301,6 +301,10 @@ class FakeNoteEditorHost implements NoteEditorHost {
       case NoteEditorCommand.focus:
         emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: true);
       case NoteEditorCommand.blur:
+        // A native blur finalizes the active IME pre-edit session in the
+        // production WebView host. Mirror that lifecycle in the deterministic
+        // test host so close/flush tests exercise the same ordering.
+        _isComposing = false;
         emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: false);
     }
   }
