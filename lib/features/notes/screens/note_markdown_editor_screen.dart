@@ -161,6 +161,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   static const int _maximumMarkdownHistory = 100;
   String? _pageId;
   int _contentVersion = 1;
+  String? _diagnosticSessionId;
   String _savedBody = '';
   String _savedTitle = '';
   String _savedSummary = '';
@@ -228,6 +229,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   @override
   void initState() {
     super.initState();
+    _diagnosticSessionId = NoteLogService.instance.startSession(
+      scope: 'notes.markdown_editor',
+      noteReference: widget.page?.id,
+    );
     _repository = widget.repository ?? NotesRepository();
     _fileStore = widget.fileStore ?? NoteFileStore();
     _attachmentResolver = NoteAttachmentResolver(
@@ -242,7 +247,27 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       persistSnapshot: _persistSnapshot,
       shouldRetry: (error) => error is! NoteContentConflictException,
       onError: (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.markdown_editor.autosave',
+          event: 'markdown_autosave_failed',
+          level: 'error',
+          error: error,
+          stackTrace: stackTrace,
+          sessionId: _diagnosticSessionId,
+        );
         if (mounted) setState(() => _saveError = error.toString());
+      },
+      onStateChanged: (isDirty, isSaving) {
+        NoteLogService.instance.log(
+          level: 'debug',
+          scope: 'notes.markdown_editor.autosave',
+          event: 'markdown_autosave_state_changed',
+          sessionId: _diagnosticSessionId,
+          metadata: {
+            'has_pending_changes': isDirty,
+            'saving': isSaving,
+          },
+        );
       },
     );
     _body.addListener(_bodyChanged);
@@ -267,6 +292,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _load() async {
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor',
+      operation: 'editor_load',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'is_ready': _ready,
+        'editor_mode': _editorHost == null ? 'textfield' : 'codemirror',
+      },
+    );
     try {
       await _repository.initialize();
       NotePage? page = widget.page;
@@ -330,7 +364,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           });
         }
       }
-    } catch (error) {
+      span.succeed(metadata: {
+        'is_ready': _ready,
+        'has_page': _pageId != null,
+        'text_length': _body.text.length,
+      });
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {
+        'is_ready': _ready,
+        'has_page': _pageId != null,
+      });
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -340,9 +383,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _retryLoad() async {
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor',
+      operation: 'editor_retry_load',
+      sessionId: _diagnosticSessionId,
+    );
     final editorHost = _editorHost;
     if (editorHost == null || !_documentDataLoaded) {
       await _load();
+      span.succeed(metadata: {'delegated_to_initial_load': true});
       return;
     }
 
@@ -354,7 +403,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         sessionId: _hostSessionId,
         markdown: _body.text,
       );
-    } catch (error) {
+      span.succeed(metadata: {'is_ready': editorHost.isReady});
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {'is_ready': editorHost.isReady});
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -377,13 +428,45 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     // The first Android PlatformView must be mounted before the driver can
     // finish loading the local asset, so its initial event has no document ID.
     if (event.type == NoteEditorHostEventType.surfaceChanged) {
+      NoteLogService.instance.log(
+        level: 'debug',
+        scope: 'notes.markdown_editor.host',
+        event: 'editor_surface_changed',
+        sessionId: _diagnosticSessionId,
+      );
       setState(() {});
       return;
     }
     if (event.documentId != _hostDocumentId ||
         event.sessionId != _hostSessionId) {
+      NoteLogService.instance.log(
+        level: 'debug',
+        scope: 'notes.markdown_editor.host',
+        event: 'stale_editor_host_event_ignored',
+        sessionId: _diagnosticSessionId,
+        metadata: {'revision': event.revision ?? -1},
+      );
       return;
     }
+    final eventLevel = switch (event.type) {
+      NoteEditorHostEventType.error ||
+      NoteEditorHostEventType.terminated => 'error',
+      NoteEditorHostEventType.recovering => 'warning',
+      NoteEditorHostEventType.ready ||
+      NoteEditorHostEventType.documentChanged ||
+      NoteEditorHostEventType.snapshot => 'info',
+      _ => 'debug',
+    };
+    NoteLogService.instance.log(
+      level: eventLevel,
+      scope: 'notes.markdown_editor.host',
+      event: 'editor_host_${event.type.name}',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        if (event.revision != null) 'revision': event.revision!,
+        'is_ready': _editorHost?.isReady ?? false,
+      },
+    );
 
     switch (event.type) {
       case NoteEditorHostEventType.surfaceChanged:
@@ -426,7 +509,19 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           _hostRevision = revision;
           _setHostMirror(updated);
           if (!_restoringRevision) _scheduleSave();
-        } catch (_) {
+        } catch (error, stackTrace) {
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.markdown_editor.host',
+            event: 'host_change_mirror_apply_failed',
+            level: 'error',
+            error: error,
+            stackTrace: stackTrace,
+            sessionId: _diagnosticSessionId,
+            metadata: {
+              'revision': revision,
+              'change_count': event.changes!.length,
+            },
+          );
           unawaited(_refreshHostSnapshot());
         }
         break;
@@ -518,6 +613,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Future<bool> _refreshHostSnapshot() async {
     final host = _editorHost;
     if (host == null || !host.isReady) return false;
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor.snapshot',
+      operation: 'host_snapshot',
+      sessionId: _diagnosticSessionId,
+      metadata: {'revision': _hostRevision},
+    );
     try {
       final snapshot = await host.requestSnapshot();
       if (!mounted ||
@@ -529,8 +630,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _hostRevision = snapshot.revision;
       _setHostMirror(snapshot.document);
       if (!_restoringRevision) _scheduleSave();
+      span.succeed(metadata: {
+        'revision': snapshot.revision,
+        'text_length': snapshot.document.length,
+      });
       return true;
     } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {'revision': _hostRevision});
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.snapshot',
         event: 'editor_snapshot_request_failed',
@@ -656,6 +762,17 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _persistSnapshot(_MarkdownEditorSaveSnapshot snapshot) async {
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor.save',
+      operation: 'markdown_snapshot_persist',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'text_length': snapshot.contentMd.length,
+        'title_char_count': snapshot.title.length,
+        'summary_char_count': snapshot.summary.length,
+        'attachment_count': snapshot.attachments.length,
+      },
+    );
     final body = snapshot.contentMd;
     final title = snapshot.title;
     final summaryText = snapshot.summary;
@@ -665,6 +782,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         title.isEmpty &&
         summaryText.isEmpty &&
         snapshot.attachments.isEmpty) {
+      span.succeed(metadata: {'outcome': 'empty_draft'});
       return;
     }
 
@@ -736,7 +854,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         _didSave = true;
       }
-    } catch (error) {
+      span.succeed(metadata: {
+        'has_page': _pageId != null,
+        'content_version': _contentVersion,
+      });
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {
+        'has_page': _pageId != null,
+        'content_version': _contentVersion,
+      });
       if (mounted) setState(() => _saveError = error.toString());
       rethrow;
     } finally {
@@ -745,6 +871,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<bool> _flush() async {
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor.save',
+      operation: 'editor_exit_flush',
+      sessionId: _diagnosticSessionId,
+      metadata: {'dirty': _dirty, 'is_ready': _editorHost?.isReady ?? _ready},
+    );
     try {
       await _hostUpdateQueue;
       final host = _editorHost;
@@ -752,8 +884,14 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         if (!await _refreshHostSnapshot()) return false;
       }
       await _autosave.flush();
-      return !_dirty;
+      final saved = !_dirty;
+      span.succeed(metadata: {
+        'dirty': _dirty,
+        'save_state': saved ? 'saved' : 'still_dirty',
+      });
+      return saved;
     } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {'dirty': _dirty});
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.save',
         event: 'editor_flush_failed',
@@ -1101,6 +1239,17 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    final diagnosticSession = _diagnosticSessionId;
+    if (diagnosticSession != null) {
+      NoteLogService.instance.endSession(
+        diagnosticSession,
+        result: _saveError != null || _dirty
+            ? 'retained_for_retry'
+            : (_didSave ? 'saved' : 'closed'),
+        scope: 'notes.markdown_editor',
+      );
+      _diagnosticSessionId = null;
+    }
     unawaited(_disposeEditorHost());
     _autosave.dispose();
     _body
