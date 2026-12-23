@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/note_log_service.dart';
+
 import '../bridge/note_editor_changes.dart';
 import '../bridge/note_editor_document_mirror.dart';
 import '../bridge/note_editor_bridge_error_contract.dart';
@@ -462,6 +464,18 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }) async {
     if (!_currentPage(hostGeneration, pageGeneration)) return;
 
+    NoteLogService.instance.recordCaught(
+      scope: 'notes.editor.webview',
+      event: 'webview_page_failure',
+      level: 'error',
+      error: StateError(errorCode),
+      stackTrace: StackTrace.current,
+      metadata: {
+        'revision': _revision,
+        'recovery_attempt': _recoveryAttempts,
+        'has_active_session': _sessionId != null,
+      },
+    );
     _pageReady = false;
     _ready = false;
     _recovering = false;
@@ -570,7 +584,15 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       await driver.runJavaScript(
         'window.ObservantCodeMirror.initialize($payload);',
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.editor.webview',
+        event: 'webview_document_initialize_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'revision': _revision},
+      );
       if (_currentPage(hostGeneration, pageGeneration) &&
           documentGeneration == _documentGeneration) {
         await _handlePageFailure(
@@ -595,6 +617,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       return;
     }
 
+    String? messageType;
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic> ||
@@ -608,6 +631,22 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       }
 
       final type = decoded['type'] as String;
+      messageType = type;
+      final messageLevel = switch (type) {
+        'change' || 'snapshot' || 'initialized' => 'info',
+        'error' || 'outboxOverflow' => 'warning',
+        _ => 'debug',
+      };
+      NoteLogService.instance.log(
+        level: messageLevel,
+        scope: 'notes.editor.webview.bridge',
+        event: 'webview_bridge_${type}',
+        metadata: {
+          'message_bytes': messageBytes,
+          if (decoded['sequence'] is int) 'revision': decoded['sequence'] as int,
+          if (decoded['timestamp'] is int) 'bridge_timestamp': decoded['timestamp'] as int,
+        },
+      );
       if (type != 'snapshot' &&
           type != 'change' &&
           messageBytes > NoteEditorHostSecurity.maxEventMessageBytes) {
@@ -714,13 +753,36 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         default:
           throw const FormatException('unsupported_message_type');
       }
-    } on FormatException catch (error) {
+    } on FormatException catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.editor.webview.bridge',
+        event: 'webview_bridge_message_rejected',
+        level: 'warning',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {
+          'message_bytes': messageBytes,
+          if (messageType != null) 'bridge_message_type': messageType,
+          'error_code': error.message.toString(),
+        },
+      );
       _applyBridgeError(
         error.message.toString(),
         hostGeneration,
         pageGeneration,
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.editor.webview.bridge',
+        event: 'webview_bridge_handler_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {
+          'message_bytes': messageBytes,
+          if (messageType != null) 'bridge_message_type': messageType,
+        },
+      );
       _applyBridgeError('protocol_mismatch', hostGeneration, pageGeneration);
     }
   }
@@ -733,6 +795,17 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }) {
     if (!_currentPage(hostGeneration, pageGeneration)) return;
     final decision = NoteEditorBridgeErrorContract.resolve(reportedCode);
+    NoteLogService.instance.log(
+      level: decision.action == NoteEditorBridgeErrorAction.ignore
+          ? 'debug'
+          : 'warning',
+      scope: 'notes.editor.webview.bridge',
+      event: 'bridge_recovery_${decision.canonicalCode}_${decision.action.name}',
+      metadata: {
+        'revision': _revision,
+        if (observedRevision != null) 'observed_revision': observedRevision,
+      },
+    );
     switch (decision.action) {
       case NoteEditorBridgeErrorAction.ignore:
         return;
@@ -831,6 +904,23 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
       switch (result.disposition) {
         case NoteEditorDocumentMirrorDisposition.applied:
+          NoteLogService.instance.log(
+            level: 'info',
+            scope: 'notes.editor.webview',
+            event: 'bridge_document_change_applied',
+            metadata: {
+              'revision': result.currentRevision,
+              'change_count': typedChanges.length,
+              'change_inserted_bytes': typedChanges.fold<int>(
+                0,
+                (total, change) => total + utf8.encode(change.insert).length,
+              ),
+              'change_deleted_length': typedChanges.fold<int>(
+                0,
+                (total, change) => total + change.to - change.from,
+              ),
+            },
+          );
           _refreshCompositionSettlement();
           _emit(
             NoteEditorHostEventType.documentChanged,
@@ -1107,6 +1197,15 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       return;
     }
 
+    NoteLogService.instance.log(
+      level: 'warning',
+      scope: 'notes.editor.webview',
+      event: 'mirror_resync_started_${reasonCode}',
+      metadata: {
+        'revision': _revision,
+        'observed_revision': observedRevision ?? _revision,
+      },
+    );
     _resyncRequired = true;
     _pendingSelection = null;
     _resyncObservedRevision = _revision;
