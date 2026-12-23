@@ -898,6 +898,79 @@ void main() {
       expect(repository.page?.contentMd, markdown);
     });
 
+    testWidgets(
+      'inactive lifecycle changes do not flush a live IME session; background pause blurs before snapshot',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        await openEditor(tester, editorHost: host);
+        host.setCompositionActiveForTesting(true);
+        final snapshotsBeforeInactive = host.snapshotRequests;
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        expect(host.snapshotRequests, snapshotsBeforeInactive);
+        expect(host.isComposing, isTrue);
+
+        // A transient inactive/resumed pair (for example during keyboard or
+        // focus routing) is not a full application background transition.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(host.resumeChecks, 0);
+        expect(host.snapshotRequests, snapshotsBeforeInactive);
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 30));
+
+        expect(host.commands, contains(NoteEditorCommand.blur));
+        expect(host.isComposing, isFalse);
+        expect(host.snapshotRequests, greaterThan(snapshotsBeforeInactive));
+      },
+    );
+
+    testWidgets(
+      'keeps the CodeMirror surface mounted while preview is visible',
+      (tester) async {
+        final host = _StableSurfaceNoteEditorHost()
+          ..finishInitialization.complete();
+        await openEditor(tester, editorHost: host);
+
+        expect(host.surfaceMounts, 1);
+        await tester.tap(find.byTooltip('Preview'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('note-markdown-preview')),
+          findsOneWidget,
+        );
+        expect(host.surfaceDisposals, 0);
+
+        await tester.tap(find.byTooltip('Edit'));
+        await tester.pumpAndSettle();
+        expect(host.surfaceMounts, 1);
+        expect(host.surfaceDisposals, 0);
+        expect(host.isReady, isTrue);
+      },
+    );
+
+    testWidgets(
+      'does not close when the final Host snapshot is unavailable',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        await openEditor(tester, editorHost: host);
+        host.setReadyForTesting(false);
+
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 30));
+
+        expect(find.byTooltip('Back'), findsOneWidget);
+        expect(
+          find.text('The latest changes could not be saved. The note remains open.'),
+          findsOneWidget,
+        );
+      },
+    );
+
     testWidgets('failed save keeps the editor open with its source intact', (
       tester,
     ) async {
