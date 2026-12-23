@@ -932,14 +932,10 @@ void main() {
           AppLifecycleState.inactive,
         );
         await tester.pump();
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.hidden,
-        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 30));
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.paused,
-        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 20));
 
