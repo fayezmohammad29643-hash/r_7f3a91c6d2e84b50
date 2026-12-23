@@ -906,14 +906,18 @@ void main() {
         host.setCompositionActiveForTesting(true);
         final snapshotsBeforeInactive = host.snapshotRequests;
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
         await tester.pump();
         expect(host.snapshotRequests, snapshotsBeforeInactive);
         expect(host.isComposing, isTrue);
 
         // A transient inactive/resumed pair (for example during keyboard or
         // focus routing) is not a full application background transition.
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         expect(host.resumeChecks, 0);
         expect(host.snapshotRequests, snapshotsBeforeInactive);
@@ -952,24 +956,25 @@ void main() {
       },
     );
 
-    testWidgets(
-      'does not close when the final Host snapshot is unavailable',
-      (tester) async {
-        final host = FakeNoteEditorHost();
-        await openEditor(tester, editorHost: host);
-        host.setReadyForTesting(false);
+    testWidgets('does not close when the final Host snapshot is unavailable', (
+      tester,
+    ) async {
+      final host = FakeNoteEditorHost();
+      await openEditor(tester, editorHost: host);
+      host.setReadyForTesting(false);
 
-        await tester.tap(find.byTooltip('Back'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 30));
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
 
-        expect(find.byTooltip('Back'), findsOneWidget);
-        expect(
-          find.text('The latest changes could not be saved. The note remains open.'),
-          findsOneWidget,
-        );
-      },
-    );
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(
+        find.text(
+          'The latest changes could not be saved. The note remains open.',
+        ),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('failed save keeps the editor open with its source intact', (
       tester,
