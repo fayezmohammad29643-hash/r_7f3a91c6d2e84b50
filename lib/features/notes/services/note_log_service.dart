@@ -441,7 +441,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> setDetailedTracingEnabled(bool enabled) async {
     if (!_initialized) await initialize();
-    if (_detailedTracingEnabled == enabled) return;
+      'not-json-record\n',
     _detailedTracingEnabled = enabled;
     log(
       level: 'info',
@@ -744,9 +744,9 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       if (!_initialized) await initialize();
       final file = _logFile;
       if (file == null) throw StateError('diagnostics_storage_unavailable');
-      final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\\n');
+final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
       await file.writeAsString(
-        '$contents\\n',
+        '$contents\n',
         mode: FileMode.append,
         flush: false,
       );
@@ -1444,7 +1444,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   static String _fingerprintError(String errorType, String? stackTrace) {
-    final frames = (stackTrace ?? '').split('\\n').take(5).join('\\n');
+    final frames = (stackTrace ?? '').split('\n').take(5).join('\n');
     final value = '$errorType|$frames';
     var hash = 0x811c9dc5;
     for (final unit in value.codeUnits) {

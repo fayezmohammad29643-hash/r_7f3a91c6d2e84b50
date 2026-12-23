@@ -215,6 +215,27 @@ void main() {
     expect(encoded, isNot(contains('error_message')));
   });
 
+  test('writes one valid JSON object per physical JSONL line', () async {
+    service.log(level: 'info', scope: 'notes.editor', event: 'jsonl_record_one');
+    service.log(level: 'warning', scope: 'notes.editor', event: 'jsonl_record_two');
+    await service.flush();
+    final logFile = File(
+      '${temporaryDirectory.path}${Platform.pathSeparator}notes'
+      '${Platform.pathSeparator}logs'
+      '${Platform.pathSeparator}notes-debug.jsonl',
+    );
+    final lines = await logFile.readAsLines();
+    expect(lines, hasLength(2));
+    expect(lines.every((line) => line.isNotEmpty), isTrue);
+    final records = lines
+        .map((line) => jsonDecode(line) as Map<String, dynamic>)
+        .toList();
+    expect(records.map((record) => record['event']), [
+      'jsonl_record_one',
+      'jsonl_record_two',
+    ]);
+  });
+
   test('flushes buffered events in sequence without losing records', () async {
     for (var index = 0; index < 8; index++) {
       service.log(
