@@ -146,7 +146,8 @@ class NotesSearchIndex {
   static Future<bool> _isRetryBackoffActive(DatabaseExecutor db) async {
     final now = DateTime.now().toUtc();
     final memoryDeadline = _memoryRetryAfter;
-    if (memoryDeadline != null && now.isBefore(memoryDeadline)) return true;
+    bool memoryFallbackIsActive() =>
+        memoryDeadline != null && now.isBefore(memoryDeadline);
 
     try {
       final rows = await db.query(
@@ -156,15 +157,17 @@ class NotesSearchIndex {
         whereArgs: ['search'],
         limit: 1,
       );
-      if (rows.isEmpty) return false;
+      if (rows.isEmpty) return memoryFallbackIsActive();
       final value = rows.single['retry_after']?.toString();
-      if (value == null || value.isEmpty) return false;
+      if (value == null || value.isEmpty) return memoryFallbackIsActive();
       final retryAfter = DateTime.tryParse(value);
-      return retryAfter != null && now.isBefore(retryAfter);
+      return retryAfter == null
+          ? memoryFallbackIsActive()
+          : now.isBefore(retryAfter);
     } catch (_) {
-      // The in-memory deadline still protects this process when SQLite cannot
-      // read or persist the durable retry-control row.
-      return false;
+      // The in-memory deadline is a fallback only when SQLite cannot read
+      // the persistent retry-control row.
+      return memoryFallbackIsActive();
     }
   }
 

@@ -111,7 +111,7 @@ class NotesRepository {
       _derivedIndexStates[db] = createdState;
       state = createdState;
     }
-    final resolvedState = state!;
+    final resolvedState = state;
 
     if (resolvedState.searchReady && resolvedState.referenceReady) return;
 
