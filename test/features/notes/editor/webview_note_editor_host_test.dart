@@ -1577,9 +1577,6 @@ void main() {
       await subscription.cancel();
     });
 
-    test(
-      'updates presentation without replacing the active editor session',
-
     test('accepts a current-revision Arabic selection and preserves its direction', () async {
       await host.initialize();
       await host.openDocument(
