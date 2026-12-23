@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/local_user_db.dart';
@@ -90,8 +91,28 @@ class NotesRepository {
   final NoteFileStore _noteFileStore;
   static final Expando<_NotesDerivedIndexState> _derivedIndexStates =
       Expando<_NotesDerivedIndexState>('NotesRepository.derivedIndexStates');
+  static const Duration _maintenanceInterval = Duration(seconds: 30);
 
   Future<void>? _initializeTask;
+
+  static _NotesDerivedIndexState _stateFor(Database db) {
+    var state = _derivedIndexStates[db];
+    if (state == null) {
+      state = _NotesDerivedIndexState();
+      _derivedIndexStates[db] = state;
+    }
+    return state;
+  }
+
+  @visibleForTesting
+  static int maintenanceRunCountForTesting(Database db) =>
+      _derivedIndexStates[db]?.maintenanceRunCount ?? 0;
+
+  bool _maintenanceIsDue(_NotesDerivedIndexState state) {
+    final lastRun = state.lastMaintenanceAt;
+    return lastRun == null ||
+        DateTime.now().toUtc().difference(lastRun) >= _maintenanceInterval;
+  }
 
   NoteAttachmentCleanupService _attachmentCleanupService(Database db) =>
       NoteAttachmentCleanupService(database: db, fileStore: _noteFileStore);
@@ -105,39 +126,49 @@ class NotesRepository {
       _databaseOverride ?? await _localUserDB.database;
 
   Future<void> _ensureDerivedIndexes(Database db) async {
-    var state = _derivedIndexStates[db];
-    if (state == null) {
-      final createdState = _NotesDerivedIndexState();
-      _derivedIndexStates[db] = createdState;
-      state = createdState;
+    final state = _stateFor(db);
+    final shouldRetrySearchEnsure = !state.searchReady &&
+        (state.searchEnsureRetryAfter == null ||
+            !DateTime.now().toUtc().isBefore(state.searchEnsureRetryAfter!));
+
+    if (state.libraryReady &&
+        state.referenceReady &&
+        (state.searchReady || !shouldRetrySearchEnsure)) {
+      return;
     }
-    final resolvedState = state;
 
-    if (resolvedState.searchReady && resolvedState.referenceReady) return;
-
-    final pending = resolvedState.task;
+    final pending = state.setupTask;
     if (pending != null) {
       await pending;
       return;
     }
 
     final task = Future<void>(() async {
-      if (!resolvedState.searchReady) {
-        resolvedState.searchReady = await NotesSearchIndex.ensure(
+      if (!state.libraryReady) {
+        await _ensureLibraryInitialized(db);
+        state.libraryReady = true;
+      }
+
+      if (!state.searchReady && shouldRetrySearchEnsure) {
+        state.searchReady = await NotesSearchIndex.ensure(
           db,
           rebuildPendingOnExisting: false,
         );
+        state.searchEnsureRetryAfter = state.searchReady
+            ? null
+            : DateTime.now().toUtc().add(_maintenanceInterval);
       }
-      if (!resolvedState.referenceReady) {
+
+      if (!state.referenceReady) {
         await NoteReferenceIndex.ensure(db);
-        resolvedState.referenceReady = true;
+        state.referenceReady = true;
       }
     });
-    resolvedState.task = task;
+    state.setupTask = task;
     try {
       await task;
     } finally {
-      resolvedState.task = null;
+      state.setupTask = null;
     }
   }
 
@@ -156,47 +187,92 @@ class NotesRepository {
   }
 
   Future<void> _initializeInternal() async {
+    final db = await _database;
+    final state = _stateFor(db);
+    if (state.coreReady &&
+        !_maintenanceIsDue(state) &&
+        state.setupTask == null &&
+        state.maintenanceTask == null) {
+      return;
+    }
+
     final span = NoteLogService.instance.beginSpan(
       scope: 'notes.data.notes_repository',
       operation: 'notes_repository_initialize',
     );
     try {
-      await _ensureLibraryInitialized();
-      final db = await _database;
       await _ensureDerivedIndexes(db);
-
-      final searchIndexed = await NotesSearchIndex.rebuildPending(db);
-      final referencesIndexed = await NoteReferenceIndex.rebuildPending(db);
-
-      // Complete file deletions that were durably queued before a previous
-      // process stopped. This queue is not an index and remains independent.
-      try {
-        await _attachmentCleanupService(db).drainCleanupQueue();
-      } catch (error, stackTrace) {
-        NoteLogService.instance.recordCaught(
-          scope: 'notes.data.note_attachment_cleanup',
-          event: 'cleanup_queue_recovery_failed',
-          level: 'warning',
-          message: 'Pending attachment cleanup could not be resumed.',
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
-
-      span.succeed(
-        metadata: {
-          'search_indexed_count': searchIndexed,
-          'reference_indexed_count': referencesIndexed,
-        },
-      );
+      final maintenanceRan = await _runMaintenanceIfDue(db, state);
+      span.succeed(metadata: {'maintenance_ran': maintenanceRan});
     } catch (error, stackTrace) {
       span.fail(error, stackTrace);
       rethrow;
     }
   }
 
-  Future<void> _ensureLibraryInitialized() async {
-    final db = await _database;
+  /// Recovers disposable projections and queued file cleanup periodically,
+  /// not on every autosave. The cadence is shared by all repositories that
+  /// use the same open SQLite Database object.
+  Future<bool> _runMaintenanceIfDue(
+    Database db,
+    _NotesDerivedIndexState state,
+  ) async {
+    final pending = state.maintenanceTask;
+    if (pending != null) {
+      await pending;
+      return false;
+    }
+    if (!_maintenanceIsDue(state)) return false;
+
+    state.lastMaintenanceAt = DateTime.now().toUtc();
+    state.maintenanceRunCount++;
+
+    final task = Future<void>(() async {
+      final span = NoteLogService.instance.beginSpan(
+        scope: 'notes.data.notes_repository',
+        operation: 'notes_repository_maintenance',
+      );
+      try {
+        final searchIndexed = await NotesSearchIndex.rebuildPending(db);
+        final referencesIndexed = await NoteReferenceIndex.rebuildPending(db);
+
+        if (!state.cleanupQueueRecovered) {
+          try {
+            await _attachmentCleanupService(db).drainCleanupQueue();
+            state.cleanupQueueRecovered = true;
+          } catch (error, stackTrace) {
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.data.note_attachment_cleanup',
+              event: 'cleanup_queue_recovery_failed',
+              level: 'warning',
+              message: 'Pending attachment cleanup could not be resumed.',
+              error: error,
+              stackTrace: stackTrace,
+            );
+          }
+        }
+
+        span.succeed(
+          metadata: {
+            'search_indexed_count': searchIndexed,
+            'reference_indexed_count': referencesIndexed,
+          },
+        );
+      } catch (error, stackTrace) {
+        span.fail(error, stackTrace);
+        rethrow;
+      }
+    });
+    state.maintenanceTask = task;
+    try {
+      await task;
+      return true;
+    } finally {
+      state.maintenanceTask = null;
+    }
+  }
+
+  Future<void> _ensureLibraryInitialized(Database db) async {
     await db.transaction((txn) async {
       final meta = await txn.query(
         'note_library_meta',
@@ -2856,7 +2932,18 @@ Map<String, dynamic> _decodeLinkMetadata(Object? rawValue) {
 }
 
 class _NotesDerivedIndexState {
+  bool libraryReady = false;
   bool searchReady = false;
   bool referenceReady = false;
-  Future<void>? task;
+  bool cleanupQueueRecovered = false;
+  DateTime? searchEnsureRetryAfter;
+  DateTime? lastMaintenanceAt;
+  int maintenanceRunCount = 0;
+  Future<void>? setupTask;
+  Future<void>? maintenanceTask;
+
+  bool get coreReady =>
+      libraryReady &&
+      referenceReady &&
+      (searchReady || searchEnsureRetryAfter != null);
 }

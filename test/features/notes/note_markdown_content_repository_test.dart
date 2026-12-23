@@ -81,6 +81,46 @@ void main() {
 
 
     test(
+      'does not rerun repository-wide maintenance on each autosave',
+      () async {
+        final maintenanceRuns =
+            NotesRepository.maintenanceRunCountForTesting(database);
+        expect(maintenanceRuns, 1);
+
+        var page = await repository.createPage(
+          categoryId: NoteCategory.defaultJournalId,
+          title: 'Maintenance throttle',
+          contentMd: 'Initial body',
+        );
+        for (var index = 0; index < 4; index++) {
+          page = await repository.saveMarkdownContent(
+            pageId: page.id,
+            contentMd: 'Autosave body ' + index.toString(),
+            expectedContentVersion: page.contentVersion,
+          );
+        }
+
+        final secondRepository = NotesRepository(database: database);
+        await secondRepository.initialize();
+
+        expect(
+          NotesRepository.maintenanceRunCountForTesting(database),
+          maintenanceRuns,
+        );
+        expect(await NotesSearchIndex.isFullyCurrent(database), isTrue);
+
+        final persisted = await database.query(
+          'note_pages',
+          columns: ['content_md'],
+          where: 'id = ?',
+          whereArgs: [page.id],
+          limit: 1,
+        );
+        expect(persisted.single['content_md'], 'Autosave body 3');
+      },
+    );
+
+    test(
       'creates a new note with its first Markdown body atomically',
       () async {
         const markdown =

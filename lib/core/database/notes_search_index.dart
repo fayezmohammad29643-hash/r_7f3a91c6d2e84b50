@@ -132,12 +132,144 @@ class NotesSearchIndex {
       ''' +
       predicate;
 
+  static const Set<String> _expectedFtsColumns = <String>{
+    'page_id',
+    'title',
+    'summary',
+    'body',
+  };
+
+  static const Set<String> _expectedFtsShadowTables = <String>{
+    'note_pages_fts_data',
+    'note_pages_fts_idx',
+    'note_pages_fts_content',
+    'note_pages_fts_docsize',
+    'note_pages_fts_config',
+  };
+
   static Future<bool> _ftsTableExists(DatabaseExecutor db) async {
     final rows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'note_pages_fts'",
     );
     return rows.isNotEmpty;
   }
+
+  /// A table with the expected name may still be a legacy or incompatible
+  /// projection. Validate the FTS5 module and the public columns before using it.
+  static Future<bool> _ftsColumnsAreValid(DatabaseExecutor db) async {
+    final definitions = await db.rawQuery(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+      ['note_pages_fts'],
+    );
+    if (definitions.isEmpty) return false;
+    final sql = definitions.single['sql']?.toString().toLowerCase() ?? '';
+    if (!sql.contains('using fts5')) return false;
+
+    final columns = await db.rawQuery('PRAGMA table_info(note_pages_fts)');
+    final names = columns
+        .map((column) => column['name']?.toString() ?? '')
+        .where((name) => name.isNotEmpty)
+        .toSet();
+    return _expectedFtsColumns.every(names.contains);
+  }
+
+  /// Returns only allowlisted schema facts and aggregate counts. No SQL,
+  /// page identifiers, Markdown, or unfiltered SQLite messages are logged.
+  static Future<Map<String, Object?>> _ftsSchemaDiagnostics(
+    DatabaseExecutor db,
+  ) async {
+    final result = <String, Object?>{};
+    var exists = false;
+    try {
+      exists = await _ftsTableExists(db);
+      result['fts_table_exists'] = exists;
+    } catch (_) {
+      return result;
+    }
+    if (!exists) {
+      result['fts_columns_valid'] = false;
+      result['fts_shadow_tables_present'] = false;
+      return result;
+    }
+
+    try {
+      result['fts_columns_valid'] = await _ftsColumnsAreValid(db);
+    } catch (_) {
+      // Continue with independent diagnostics if schema inspection fails.
+    }
+    try {
+      final rows = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      );
+      final names = rows
+          .map((row) => row['name']?.toString() ?? '')
+          .toSet();
+      result['fts_shadow_tables_present'] =
+          _expectedFtsShadowTables.every(names.contains);
+    } catch (_) {
+      // Shadow-table inspection is best-effort.
+    }
+    try {
+      final names = _allTriggerNames.toList(growable: false);
+      final placeholders = List<String>.filled(names.length, '?').join(', ');
+      final rows = await db.rawQuery(
+        "SELECT name FROM sqlite_master "
+        "WHERE type = 'trigger' AND name IN ($placeholders)",
+        names,
+      );
+      result['fts_trigger_count'] = rows.length;
+    } catch (_) {
+      // Trigger counts are supplementary only.
+    }
+
+    Future<void> addCount(String key, String query) async {
+      try {
+        final rows = await db.rawQuery(query);
+        if (rows.isNotEmpty) {
+          result[key] = (rows.single['value'] as num?)?.toInt() ?? 0;
+        }
+      } catch (_) {
+        // A broken index must not hide the original error event.
+      }
+    }
+
+    await addCount(
+      'fts_row_count',
+      'SELECT COUNT(*) AS value FROM note_pages_fts',
+    );
+    await addCount(
+      'fts_page_count',
+      'SELECT COUNT(*) AS value FROM note_pages',
+    );
+    await addCount(
+      'fts_pending_page_count',
+      "SELECT COUNT(*) AS value FROM note_index_state "
+          "WHERE index_name = 'search' AND status != 'indexed'",
+    );
+    await addCount(
+      'fts_stale_page_count',
+      '''
+      SELECT COUNT(*) AS value
+      FROM note_pages p
+      LEFT JOIN note_index_state s
+        ON s.page_id = p.id AND s.index_name = 'search'
+      WHERE s.page_id IS NULL
+         OR s.status != 'indexed'
+         OR s.source_content_version != p.content_version
+      ''',
+    );
+    return result;
+  }
+
+  @visibleForTesting
+  static Map<String, Object?> sqliteFailureDetailsForTesting(Object error) =>
+      _sqliteFailureDetails(error);
+
+  @visibleForTesting
+  static Future<Map<String, Object?>> ftsSchemaDiagnosticsForTesting(
+    DatabaseExecutor db,
+  ) =>
+      _ftsSchemaDiagnostics(db);
 
   static int _retryDelaySeconds(int failureCount) {
     return switch (failureCount) {
@@ -270,23 +402,73 @@ class NotesSearchIndex {
     };
   }
 
+  /// Converts sqflite's formatted exception into a fixed safe classification.
+  /// The formatted message itself is never persisted because it can contain SQL.
+  static String _sqliteMessageClass(Object error) {
+    if (error is! DatabaseException) return 'unavailable';
+    final message = error.toString().toLowerCase();
+
+    if (message.contains('no such module') && message.contains('fts5')) {
+      return 'fts5_module_missing';
+    }
+    if (message.contains('no such column')) return 'no_such_column';
+    if (message.contains('no such table')) return 'no_such_table';
+    if (message.contains('no such function')) return 'no_such_function';
+    if (message.contains('no such module')) return 'no_such_module';
+    if (message.contains('database table is locked') ||
+        message.contains('database is locked') ||
+        message.contains('database schema is locked')) {
+      return 'database_locked';
+    }
+    if (message.contains('database disk image is malformed') ||
+        message.contains('malformed database schema')) {
+      return 'database_malformed';
+    }
+    if (message.contains('readonly database') ||
+        message.contains('read-only database')) {
+      return 'database_read_only';
+    }
+    if (message.contains('database or disk is full') ||
+        message.contains('disk is full')) {
+      return 'disk_full';
+    }
+    if (message.contains('fts5') &&
+        (message.contains('delete') ||
+            message.contains('corrupt') ||
+            message.contains('malformed'))) {
+      return 'fts5_operation_error';
+    }
+    if (message.contains('syntax error')) return 'syntax_error';
+    if (message.contains('constraint failed')) return 'constraint_failed';
+    if (message.contains('sql logic error')) return 'sql_logic_error';
+    return 'other_sqlite_error';
+  }
+
   static Map<String, Object?> _sqliteFailureDetails(Object error) {
     if (error is! DatabaseException) {
       return const {'sqlite_error_family': 'non_sqlite_exception'};
     }
+    final detail = _sqliteMessageClass(error);
     try {
       final resultCode = error.getResultCode();
       if (resultCode == null) {
-        return const {'sqlite_error_family': 'sqlite_code_unavailable'};
+        return {
+          'sqlite_error_family': 'sqlite_code_unavailable',
+          'sqlite_error_detail': detail,
+        };
       }
       final primaryCode = resultCode & 0xff;
       return {
         'sqlite_result_code': resultCode,
         'sqlite_primary_code': primaryCode,
         'sqlite_error_family': _sqliteErrorFamily(primaryCode),
+        'sqlite_error_detail': detail,
       };
     } catch (_) {
-      return const {'sqlite_error_family': 'sqlite_code_unavailable'};
+      return {
+        'sqlite_error_family': 'sqlite_code_unavailable',
+        'sqlite_error_detail': detail,
+      };
     }
   }
 
@@ -457,6 +639,7 @@ class NotesSearchIndex {
         stackTrace: stackTrace,
         metadata: {
           ...sqliteDetails,
+          ...(await _ftsSchemaDiagnostics(db)),
           'sqlite_operation_stage': stage,
         },
       );
@@ -587,6 +770,7 @@ class NotesSearchIndex {
         stackTrace: stackTrace,
         metadata: {
           ...sqliteDetails,
+          ...(await _ftsSchemaDiagnostics(db)),
           'sqlite_operation_stage': stage,
           if (retry != null) ...retry,
         },
@@ -670,6 +854,7 @@ class NotesSearchIndex {
         stackTrace: stackTrace,
         metadata: {
           ...sqliteDetails,
+          ...(await _ftsSchemaDiagnostics(db)),
           'sqlite_operation_stage': stage,
           if (retry != null) ...retry,
         },
@@ -908,7 +1093,25 @@ class NotesSearchIndex {
       await _logRuntimeCapabilities(db);
 
       stage = 'check_fts_table';
-      final existed = await _ftsTableExists(db);
+      var existed = await _ftsTableExists(db);
+      if (existed && !await _ftsColumnsAreValid(db)) {
+        stage = 'repair_fts_schema';
+        for (final name in _allTriggerNames) {
+          await db.execute('DROP TRIGGER IF EXISTS ' + name);
+        }
+        await db.execute('DROP TABLE note_pages_fts');
+        existed = false;
+        NoteLogService.instance.log(
+          level: 'warning',
+          scope: 'notes.database.notes_search_index',
+          event: 'search_index_fts_schema_repaired',
+          metadata: {
+            'fts_table_exists': true,
+            'fts_columns_valid': false,
+          },
+        );
+      }
+
       stage = 'create_fts_table';
       await db.execute('''
         CREATE VIRTUAL TABLE IF NOT EXISTS note_pages_fts USING fts5(
@@ -919,6 +1122,10 @@ class NotesSearchIndex {
           tokenize = 'unicode61 remove_diacritics 2'
         )
       ''');
+      stage = 'verify_fts_schema';
+      if (!await _ftsColumnsAreValid(db)) {
+        throw StateError('fts_schema_invalid');
+      }
 
       stage = 'replace_fts_triggers';
       for (final name in _allTriggerNames) {
@@ -956,6 +1163,7 @@ class NotesSearchIndex {
         stackTrace: stackTrace,
         metadata: {
           ...sqliteDetails,
+          ...(await _ftsSchemaDiagnostics(db)),
           'sqlite_operation_stage': stage,
           if (retry != null) ...retry,
         },

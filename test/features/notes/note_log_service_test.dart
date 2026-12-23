@@ -22,6 +22,59 @@ void main() {
     }
   });
 
+
+  test('persists allowlisted FTS health and SQLite message classes', () async {
+    service.log(
+      level: 'error',
+      scope: 'notes.database',
+      event: 'search_index_rebuild_failed',
+      metadata: const {
+        'sqlite_error_detail': 'no_such_column',
+        'fts_columns_valid': false,
+        'fts_shadow_tables_present': true,
+        'fts_trigger_count': 9,
+        'fts_row_count': 12,
+        'fts_page_count': 10,
+        'fts_pending_page_count': 2,
+        'fts_stale_page_count': 3,
+        'sqlite_message': 'SELECT * FROM private_note_table',
+      },
+    );
+    await service.flush();
+
+    final encoded = jsonEncode(service.entries.single.toJson());
+    expect(encoded, contains('"sqlite_error_detail":"no_such_column"'));
+    expect(encoded, contains('"fts_columns_valid":false'));
+    expect(encoded, contains('"fts_shadow_tables_present":true'));
+    expect(encoded, contains('"fts_trigger_count":9'));
+    expect(encoded, contains('"fts_row_count":12'));
+    expect(encoded, contains('"fts_page_count":10'));
+    expect(encoded, contains('"fts_pending_page_count":2'));
+    expect(encoded, contains('"fts_stale_page_count":3'));
+    expect(encoded, isNot(contains('private_note_table')));
+    expect(encoded, isNot(contains('sqlite_message')));
+  });
+
+  test('maps note page and category routes to stable safe route families', () async {
+    service.setActiveRoute('/notes/page/private-page-id-42');
+    expect(service.entries.last.metadata['route_family'], '/notes/editor');
+
+    service.setActiveRoute('/notes/category/private-category-id');
+    expect(service.entries.last.metadata['route_family'], '/notes/category');
+
+    service.setActiveRoute('/notes/knowledge-graph');
+    expect(
+      service.entries.last.metadata['route_family'],
+      '/notes/knowledge-graph',
+    );
+
+    final encoded = jsonEncode(
+      service.entries.map((entry) => entry.toJson()).toList(),
+    );
+    expect(encoded, isNot(contains('private-page-id-42')));
+    expect(encoded, isNot(contains('private-category-id')));
+  });
+
   test('persists structured diagnostics and reloads them', () async {
     service.log(
       level: 'error',

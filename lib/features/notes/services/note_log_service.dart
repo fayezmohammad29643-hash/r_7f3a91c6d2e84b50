@@ -595,8 +595,17 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       final family = parts.length <= 1
           ? '/notes'
           : switch (parts[1]) {
-              'library' || 'logs' || 'editor' || 'calendar' || 'connections' =>
-                '/notes/${parts[1]}',
+              'library' ||
+              'logs' ||
+              'editor' ||
+              'calendar' ||
+              'connections' ||
+              'category' ||
+              'knowledge-graph' ||
+              'diagnostics' ||
+              'search' ||
+              'dev' => '/notes/${parts[1]}',
+              'page' => '/notes/editor',
               _ => '/notes/other',
             };
       _activeRouteFamily = family;
@@ -1138,6 +1147,11 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
     'picture_cache_bytes',
     'sqlite_result_code',
     'sqlite_primary_code',
+    'fts_trigger_count',
+    'fts_row_count',
+    'fts_page_count',
+    'fts_pending_page_count',
+    'fts_stale_page_count',
     'checkpointed_unclosed_session_count',
     'unflushed_unclosed_session_count',
     'unknown_unclosed_session_count',
@@ -1230,6 +1244,8 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
     'frame_vsync_over_budget',
     'sqlite_fts5_compile_option_present',
     'fts_table_exists',
+    'fts_columns_valid',
+    'fts_shadow_tables_present',
     'timed_out',
     'scan_failed',
 
@@ -1293,9 +1309,28 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
       'sqlite_code_unavailable',
       'fts5_unavailable',
     },
+    'sqlite_error_detail': <String>{
+      'unavailable',
+      'fts5_module_missing',
+      'no_such_column',
+      'no_such_table',
+      'no_such_function',
+      'no_such_module',
+      'database_locked',
+      'database_malformed',
+      'database_read_only',
+      'disk_full',
+      'fts5_operation_error',
+      'syntax_error',
+      'constraint_failed',
+      'sql_logic_error',
+      'other_sqlite_error',
+    },
     'sqlite_operation_stage': <String>{
       'check_retry_backoff',
       'begin_transaction',
+      'repair_fts_schema',
+      'verify_fts_schema',
       'read_page_version',
       'check_fts_table',
       'check_fts_table_for_deleted_page',
@@ -1616,6 +1651,11 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
       '/notes/editor',
       '/notes/calendar',
       '/notes/connections',
+      '/notes/category',
+      '/notes/knowledge-graph',
+      '/notes/diagnostics',
+      '/notes/search',
+      '/notes/dev',
       '/notes/other',
     };
     for (final entry in values.entries) {

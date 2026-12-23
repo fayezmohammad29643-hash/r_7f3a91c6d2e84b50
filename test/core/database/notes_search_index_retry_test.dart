@@ -10,6 +10,107 @@ void main() {
   setUpAll(sqfliteFfiInit);
   setUp(NotesSearchIndex.resetRetryBackoffForTesting);
 
+
+  test('classifies SQLite errors without retaining schema identifiers', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'observant-sqlite-message-class-',
+    );
+    final db = await databaseFactoryFfi.openDatabase(
+      '${directory.path}/notes.db',
+    );
+    try {
+      Object? failure;
+      try {
+        await db.rawQuery('SELECT * FROM private_probe_table_name');
+      } on DatabaseException catch (error) {
+        failure = error;
+      }
+
+      expect(failure, isNotNull);
+      final details =
+          NotesSearchIndex.sqliteFailureDetailsForTesting(failure!);
+      expect(details['sqlite_error_detail'], 'no_such_table');
+      expect(details['sqlite_error_family'], 'sqlite_error');
+      expect(
+        details.values.join(' '),
+        isNot(contains('private_probe_table_name')),
+      );
+    } finally {
+      await db.close();
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    }
+  });
+
+  test('repairs an incompatible FTS projection from canonical Markdown', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'observant-search-schema-repair-',
+    );
+    final db = await databaseFactoryFfi.openDatabase(
+      '${directory.path}/notes.db',
+    );
+    try {
+      await db.execute('PRAGMA foreign_keys = ON');
+      await NotesSchema.create(db);
+      const now = '2026-12-10T10:00:00.000Z';
+      await db.insert('note_categories', {
+        'id': 'category-schema-repair',
+        'name': 'Schema repair',
+        'created_at': now,
+        'updated_at': now,
+      });
+      await db.insert('note_pages', {
+        'id': 'page-schema-repair',
+        'category_id': 'category-schema-repair',
+        'title': 'Schema repair',
+        'content_md': 'canonicalftsrepairtoken',
+        'created_at': now,
+        'updated_at': now,
+      });
+
+      await db.execute(
+        'CREATE VIRTUAL TABLE note_pages_fts USING fts5(title, body)',
+      );
+      expect(await NotesSearchIndex.ensure(db), isTrue);
+      expect(await NotesSearchIndex.isFullyCurrent(db), isTrue);
+
+      final columns = await db.rawQuery('PRAGMA table_info(note_pages_fts)');
+      final columnNames = columns.map((row) => row['name']).toSet();
+      expect(
+        columnNames,
+        containsAll(['page_id', 'title', 'summary', 'body']),
+      );
+
+      final hits = await db.rawQuery(
+        'SELECT page_id FROM note_pages_fts WHERE note_pages_fts MATCH ?',
+        ['canonicalftsrepairtoken'],
+      );
+      expect(hits.map((row) => row['page_id']), contains('page-schema-repair'));
+
+      final canonicalRows = await db.query(
+        'note_pages',
+        columns: ['content_md'],
+        where: 'id = ?',
+        whereArgs: ['page-schema-repair'],
+      );
+      expect(canonicalRows.single['content_md'], 'canonicalftsrepairtoken');
+
+      final health =
+          await NotesSearchIndex.ftsSchemaDiagnosticsForTesting(db);
+      expect(health['fts_table_exists'], isTrue);
+      expect(health['fts_columns_valid'], isTrue);
+      expect(health['fts_shadow_tables_present'], isTrue);
+      expect(health['fts_page_count'], 1);
+      expect(health['fts_stale_page_count'], 0);
+    } finally {
+      await db.close();
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    }
+  });
+
   test('persists retry backoff and skips repeated initialization attempts', () async {
     final directory = await Directory.systemTemp.createTemp(
       'observant-search-retry-',
