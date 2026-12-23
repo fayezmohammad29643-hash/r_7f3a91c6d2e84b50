@@ -462,7 +462,7 @@ void main() {
       '${Platform.pathSeparator}notes-debug.jsonl',
     );
     await logFile.writeAsString(
-      'not-json-record\\n',
+      'not-json-record\n',
       mode: FileMode.append,
       flush: true,
     );
