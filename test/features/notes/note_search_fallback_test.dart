@@ -70,8 +70,7 @@ void main() {
     } finally {
       await database.close();
       if (await directory.exists()) await directory.delete(recursive: true);
-    },
-  );
+    });
 
   test('search falls back to literal Markdown matching when FTS query is unavailable', () async {
     final directory = await Directory.systemTemp.createTemp(
