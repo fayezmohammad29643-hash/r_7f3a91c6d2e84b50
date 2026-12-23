@@ -53,7 +53,9 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   bool _lifecycleObserverInstalled = false;
   bool _notifyScheduled = false;
   bool _disposed = false;
-  bool _detailedTracingEnabled = kDebugMode;
+  // Only allowlisted technical metadata is captured; note and clipboard text
+  // are never recorded. Keep diagnostics enabled in Profile builds too.
+  bool _detailedTracingEnabled = true;
   int _lastSlowFrameLogAtMicros = 0;
   int _suppressedSlowFrameCount = 0;
   String? _activeRoute;
@@ -68,6 +70,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   int _sessionSequence = 0;
   int _droppedPendingEvents = 0;
   int _droppedEntriesTotal = 0;
+  int _corruptRecordCount = 0;
   int _persistenceFailureCount = 0;
   int _persistedEntriesSinceStart = 0;
   DateTime? _lastPersistAt;
@@ -97,6 +100,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   }
   int get pendingEntryCount => _pendingEntries.length;
   int get droppedEntryCount => _droppedEntriesTotal;
+  int get corruptRecordCount => _corruptRecordCount;
   int get persistenceFailureCount => _persistenceFailureCount;
   int get persistedEntryCount => _persistedEntriesSinceStart;
   DateTime? get lastPersistAt => _lastPersistAt;
@@ -155,6 +159,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       await _loadDetailedTracingPreference(directory);
       _sequence = 0;
       final loadedEntries = <NoteLogEntry>[];
+      var corruptRecords = 0;
       if (await file.exists()) {
         final lines = await file.readAsLines();
         final start = lines.length > maxEntries ? lines.length - maxEntries : 0;
@@ -173,6 +178,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
             }
           } catch (_) {
             // A damaged record must not hide valid records after it.
+            corruptRecords++;
           }
         }
       }
@@ -202,15 +208,35 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       _logFile = file;
       _initialized = true;
       _storageError = null;
+      _persistenceFailureCount = 0;
+      _corruptRecordCount += corruptRecords;
+      if (corruptRecords > 0) {
+        log(
+          level: 'warning',
+          scope: 'diagnostics.storage',
+          event: 'diagnostics_corrupt_records_skipped',
+          metadata: {'corrupt_record_count': corruptRecords},
+        );
+      }
       // Events captured before storage became ready stay in memory and are
       // scheduled only after initialization succeeds.
       if (_pendingEntries.isNotEmpty) _schedulePersist();
       _scheduleNotify();
-    } catch (error) {
+    } catch (error, stackTrace) {
       _initialized = false;
       _logFile = null;
+      _persistenceFailureCount++;
       _storageError =
           'تعذر تهيئة التخزين المحلي لسجل الملاحظات (${error.runtimeType}).';
+      log(
+        level: 'error',
+        scope: 'diagnostics.storage',
+        event: 'diagnostics_storage_initialization_failed',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'persistence_failure_count': _persistenceFailureCount},
+      );
+      _schedulePersistenceRetry();
       _scheduleNotify();
     }
   }
@@ -746,7 +772,18 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     final exponent = (_persistenceFailureCount - 1).clamp(0, 5);
     final seconds =
         (1 << exponent).clamp(1, _maximumPersistenceRetrySeconds).toInt();
-    _persistTimer = Timer(Duration(seconds: seconds), _enqueuePersistBatch);
+    _persistTimer = Timer(Duration(seconds: seconds), () {
+      _persistTimer = null;
+      unawaited(_retryDiagnosticsPersistence());
+    });
+  }
+
+  Future<void> _retryDiagnosticsPersistence() async {
+    if (_disposed) return;
+    if (!_initialized) await initialize();
+    if (_initialized && _pendingEntries.isNotEmpty) {
+      _enqueuePersistBatch();
+    }
   }
 
   Future<void> _trimLogFile(File file) async {
@@ -826,6 +863,9 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     await flush();
     _entries.clear();
     _pendingEntries.clear();
+    _droppedPendingEvents = 0;
+    _droppedEntriesTotal = 0;
+    _corruptRecordCount = 0;
     try {
       final file = _logFile;
       if (file != null && await file.exists()) {
