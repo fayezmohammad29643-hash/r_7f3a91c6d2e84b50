@@ -654,9 +654,7 @@ void main() {
       final snapshotFuture = host.requestSnapshot();
       await Future<void>.delayed(Duration.zero);
       expect(
-        driver.scripts.where(
-          (script) => script.contains('requestSnapshot('),
-        ),
+        driver.scripts.where((script) => script.contains('requestSnapshot(')),
         isEmpty,
       );
 
