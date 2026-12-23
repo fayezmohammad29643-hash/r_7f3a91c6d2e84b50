@@ -38,6 +38,8 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   static const Duration _persistInterval = Duration(milliseconds: 250);
   static const int _frameBudgetMicros = 16667;
   static const int _slowFrameLogIntervalMicros = 1000000;
+  static const int _maxFlushPasses = 8;
+  static const int _maximumPersistenceRetrySeconds = 30;
 
   final Future<Directory> Function() _directoryProvider;
   final ListQueue<NoteLogEntry> _entries = ListQueue<NoteLogEntry>();
@@ -441,7 +443,6 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> setDetailedTracingEnabled(bool enabled) async {
     if (!_initialized) await initialize();
-      'not-json-record\n',
     _detailedTracingEnabled = enabled;
     log(
       level: 'info',
