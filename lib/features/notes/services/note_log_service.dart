@@ -764,7 +764,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     _persistTimer?.cancel();
     _persistTimer = null;
     var passes = 0;
-    while (_pendingEntries.isNotEmpty && passes < _maxFlushPasses) {
+    while (passes < _maxFlushPasses) {
       _enqueuePersistBatch();
       final queuedWrite = _writeQueue;
       await queuedWrite;
@@ -773,7 +773,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       if (_pendingEntries.isEmpty && identical(queuedWrite, _writeQueue)) break;
     }
     final file = _logFile;
-    if (file != null && _pendingEntries.isEmpty) {
+    if (file != null && _pendingEntries.isEmpty && _storageError == null) {
       try {
         await file.writeAsString('', mode: FileMode.append, flush: true);
       } catch (error, stackTrace) {
