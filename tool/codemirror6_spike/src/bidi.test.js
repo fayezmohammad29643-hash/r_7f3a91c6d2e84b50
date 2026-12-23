@@ -33,6 +33,9 @@ test('marks every rendered paragraph with native dir=auto', () => {
     'Hello مرحبا',
     '؟ مرحبا',
     '12345',
+    'السَّلَامُ عَلَيْكُمْ',
+    'مرحبا CodeMirror 6 — ١٢٣ (USD 45.50) 🙂',
+    'English ثم العربية #42 @observant',
   ];
   const view = createView(lines, [{ from: 0, to: Text.of(lines).length }]);
   const plugin = new AutomaticLineDirectionPlugin(view);
@@ -141,4 +144,24 @@ test('keeps the existing decoration set when neither document nor viewport chang
   });
 
   assert.strictEqual(plugin.decorations, previous);
+});
+
+test('preserves Arabic diacritics, mixed-script numbers and symbols at UTF-16 offsets', () => {
+  const mixed = 'السَّلَامُ CodeMirror 6 — ١٢٣ (USD 45.50) 🙂';
+  const lines = [mixed];
+  const document = Text.of(lines);
+  const view = createView(lines, [{ from: 0, to: document.length }]);
+  const plugin = new AutomaticLineDirectionPlugin(view);
+  const directions = collectDirections(plugin, document.length);
+
+  assert.equal(document.toString(), mixed);
+  assert.equal(document.length, mixed.length);
+  assert.deepEqual(
+    directions.map(({ from, dir }) => ({ from, dir })),
+    [{ from: 0, dir: 'auto' }],
+  );
+
+  const emojiStart = mixed.indexOf('🙂');
+  assert.equal(document.slice(emojiStart, emojiStart + 2), '🙂');
+  assert.equal(emojiStart + 2, document.length);
 });

@@ -6,13 +6,14 @@ import {
   highlightSpecialChars,
   keymap,
 } from '@codemirror/view';
-import { markdown } from '@codemirror/lang-markdown';
+import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
 
 import { createPresentationExtensions } from './presentation.js';
 
 export const readOnlyCompartment = new Compartment();
 
 export const CORE_EDITOR_KEYMAP = Object.freeze([
+  ...markdownKeymap,
   ...defaultKeymap,
   ...historyKeymap,
 ]);
@@ -61,7 +62,10 @@ export function createCoreEditorExtensions({
     keymap.of(CORE_EDITOR_KEYMAP),
     highlightSpecialChars(),
     highlightActiveLine(),
-    markdown(),
+    // Install the Markdown-specific Enter/Backspace bindings above, rather
+    // than allowing markdown() to add an implicit second keymap. Commands
+    // fall through to the standard keymap outside Markdown markup contexts.
+    markdown({ addKeymap: false }),
     EditorView.lineWrapping,
     EditorState.allowMultipleSelections.of(false),
     EditorView.contentAttributes.of({ spellcheck: 'true' }),

@@ -17,6 +17,8 @@ import {
   createReadOnlyExtensions,
   readOnlyCompartment,
 } from './core_editor.js';
+import { markdownKeymap } from '@codemirror/lang-markdown';
+
 import { DEFAULT_PRESENTATION } from './presentation.js';
 
 function createState(document = '') {
@@ -59,6 +61,10 @@ test('provides standard Enter, deletion, cursor, selection, undo and redo key bi
     assert.ok(keys.has(key), `missing default editor key binding: ${key}`);
   }
 
+  assert.deepEqual(
+    CORE_EDITOR_KEYMAP.slice(0, markdownKeymap.length),
+    markdownKeymap,
+  );
   assert.ok(CORE_EDITOR_KEYMAP.some(binding => binding.run === undo));
   assert.ok(CORE_EDITOR_KEYMAP.some(binding => binding.run === redo));
   assert.ok(CORE_EDITOR_KEYMAP.some(binding => defaultKeymap.includes(binding)));
