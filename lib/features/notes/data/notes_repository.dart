@@ -107,34 +107,37 @@ class NotesRepository {
   Future<void> _ensureDerivedIndexes(Database db) async {
     var state = _derivedIndexStates[db];
     if (state == null) {
-      state = _NotesDerivedIndexState();
-      _derivedIndexStates[db] = state;
+      final createdState = _NotesDerivedIndexState();
+      _derivedIndexStates[db] = createdState;
+      state = createdState;
     }
-    if (state.searchReady && state.referenceReady) return;
+    final resolvedState = state!;
 
-    final pending = state.task;
+    if (resolvedState.searchReady && resolvedState.referenceReady) return;
+
+    final pending = resolvedState.task;
     if (pending != null) {
       await pending;
       return;
     }
 
     final task = Future<void>(() async {
-      if (!state!.searchReady) {
-        state.searchReady = await NotesSearchIndex.ensure(
+      if (!resolvedState.searchReady) {
+        resolvedState.searchReady = await NotesSearchIndex.ensure(
           db,
           rebuildPendingOnExisting: false,
         );
       }
-      if (!state.referenceReady) {
+      if (!resolvedState.referenceReady) {
         await NoteReferenceIndex.ensure(db);
-        state.referenceReady = true;
+        resolvedState.referenceReady = true;
       }
     });
-    state.task = task;
+    resolvedState.task = task;
     try {
       await task;
     } finally {
-      state.task = null;
+      resolvedState.task = null;
     }
   }
 
