@@ -2175,14 +2175,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       return Stack(
         fit: StackFit.expand,
         children: [
-          Offstage(
-            offstage: _preview,
-            child: _hostSurfaceView(editorHost),
-          ),
-          Offstage(
-            offstage: !_preview,
-            child: _previewView(),
-          ),
+          Offstage(offstage: _preview, child: _hostSurfaceView(editorHost)),
+          Offstage(offstage: !_preview, child: _previewView()),
         ],
       );
     }
