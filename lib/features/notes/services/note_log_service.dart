@@ -80,6 +80,21 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   int get count => _entries.length;
   int get errorCount =>
       _entries.where((entry) => entry.level == 'error').length;
+  int get uniqueErrorCount => _entries
+      .map((entry) => entry.errorFingerprint)
+      .whereType<String>()
+      .toSet()
+      .length;
+  Map<String, int> get errorFingerprintCounts {
+    final counts = <String, int>{};
+    for (final entry in _entries) {
+      final fingerprint = entry.errorFingerprint;
+      if (fingerprint != null) {
+        counts[fingerprint] = (counts[fingerprint] ?? 0) + 1;
+      }
+    }
+    return Map<String, int>.unmodifiable(counts);
+  }
   int get pendingEntryCount => _pendingEntries.length;
   int get droppedEntryCount => _droppedEntriesTotal;
   int get persistenceFailureCount => _persistenceFailureCount;
@@ -937,6 +952,27 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'queue_depth',
     'build_count',
     'raster_count',
+    'revision',
+    'sequence',
+    'message_bytes',
+    'pending_count',
+    'pending_entry_count',
+    'persisted_entry_count',
+    'persistence_failure_count',
+    'dropped_entry_count',
+    'corrupt_record_count',
+    'unique_error_count',
+    'change_count',
+    'change_inserted_bytes',
+    'change_deleted_length',
+    'utf16_length',
+    'utf8_byte_length',
+    'viewport_width',
+    'viewport_height',
+    'selection_anchor',
+    'selection_head',
+    'retry_attempt',
+    'retry_delay_ms',
   };
 
   static const Set<String> _booleanMetadataKeys = <String>{
@@ -1001,6 +1037,13 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'selection_restored',
     'same_controller',
     'source_visible',
+    'dirty',
+    'saving',
+    'storage_ready',
+    'is_ready',
+    'is_composing',
+    'has_active_session',
+    'diagnostics_handlers_installed',
   };
 
   static const Map<String, Set<String>> _enumMetadataValues =
@@ -1322,10 +1365,36 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
         } else if (_enumMetadataValues[key]?.contains(normalized) == true &&
             _safeEnumValue.hasMatch(normalized)) {
           safe[key] = normalized;
+        } else if (const {
+              'operation',
+              'component',
+              'phase',
+              'error_code',
+              'failure_code',
+              'editor_mode',
+              'bridge_message_type',
+              'lifecycle_state',
+              'previous_lifecycle_state',
+              'storage_state',
+              'outcome',
+              'save_state',
+            }.contains(key) &&
+            _safeEnumValue.hasMatch(normalized)) {
+          safe[key] = normalized;
         }
       }
     }
     return safe;
+  }
+
+  static String _fingerprintError(String errorType, String? stackTrace) {
+    final frames = (stackTrace ?? '').split('\\n').take(5).join('\\n');
+    final value = '$errorType|$frames';
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return 'err_${hash.toRadixString(16).padLeft(8, '0')}';
   }
 
   static String _eventMessage(String event) {
@@ -1459,6 +1528,9 @@ class NoteLogEntry {
   /// New entries never serialize exception text.
   final String? errorMessage;
   final String? stackTrace;
+  String? get errorFingerprint => errorType == null
+      ? null
+      : NoteLogService._fingerprintError(errorType!, stackTrace);
   final Map<String, Object?> metadata;
 
   NoteLogEntry withSequence(int nextSequence) => NoteLogEntry(
