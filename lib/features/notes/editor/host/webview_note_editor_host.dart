@@ -643,8 +643,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         event: 'webview_bridge_${type}',
         metadata: {
           'message_bytes': messageBytes,
-          if (decoded['sequence'] is int) 'revision': decoded['sequence'] as int,
-          if (decoded['timestamp'] is int) 'bridge_timestamp': decoded['timestamp'] as int,
+          if (decoded['sequence'] is int)
+            'revision': decoded['sequence'] as int,
+          if (decoded['timestamp'] is int)
+            'bridge_timestamp': decoded['timestamp'] as int,
         },
       );
       if (type != 'snapshot' &&
@@ -800,7 +802,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           ? 'debug'
           : 'warning',
       scope: 'notes.editor.webview.bridge',
-      event: 'bridge_recovery_${decision.canonicalCode}_${decision.action.name}',
+      event:
+          'bridge_recovery_${decision.canonicalCode}_${decision.action.name}',
       metadata: {
         'revision': _revision,
         if (observedRevision != null) 'observed_revision': observedRevision,

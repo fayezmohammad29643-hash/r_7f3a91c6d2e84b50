@@ -263,10 +263,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           scope: 'notes.markdown_editor.autosave',
           event: 'markdown_autosave_state_changed',
           sessionId: _diagnosticSessionId,
-          metadata: {
-            'has_pending_changes': isDirty,
-            'saving': isSaving,
-          },
+          metadata: {'has_pending_changes': isDirty, 'saving': isSaving},
         );
       },
       onRetryScheduled: (attempt, delay) {
@@ -376,16 +373,19 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           });
         }
       }
-      span.succeed(metadata: {
-        'is_ready': _ready,
-        'has_page': _pageId != null,
-        'text_length': _body.text.length,
-      });
+      span.succeed(
+        metadata: {
+          'is_ready': _ready,
+          'has_page': _pageId != null,
+          'text_length': _body.text.length,
+        },
+      );
     } catch (error, stackTrace) {
-      span.fail(error, stackTrace, metadata: {
-        'is_ready': _ready,
-        'has_page': _pageId != null,
-      });
+      span.fail(
+        error,
+        stackTrace,
+        metadata: {'is_ready': _ready, 'has_page': _pageId != null},
+      );
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -650,10 +650,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _hostRevision = snapshot.revision;
       _setHostMirror(snapshot.document);
       if (!_restoringRevision) _scheduleSave();
-      span.succeed(metadata: {
-        'revision': snapshot.revision,
-        'text_length': snapshot.document.length,
-      });
+      span.succeed(
+        metadata: {
+          'revision': snapshot.revision,
+          'text_length': snapshot.document.length,
+        },
+      );
       return true;
     } catch (error, stackTrace) {
       span.fail(error, stackTrace, metadata: {'revision': _hostRevision});
@@ -759,7 +761,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'text_length': currentValue.text.length,
           'selection_base': currentValue.selection.baseOffset,
           'selection_extent': currentValue.selection.extentOffset,
-          'is_composing': currentValue.composing.isValid &&
+          'is_composing':
+              currentValue.composing.isValid &&
               !currentValue.composing.isCollapsed,
           'editor_mode': _editorHost == null ? 'textfield' : 'codemirror',
         },
@@ -920,15 +923,21 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         _didSave = true;
       }
-      span.succeed(metadata: {
-        'has_page': _pageId != null,
-        'content_version': _contentVersion,
-      });
+      span.succeed(
+        metadata: {
+          'has_page': _pageId != null,
+          'content_version': _contentVersion,
+        },
+      );
     } catch (error, stackTrace) {
-      span.fail(error, stackTrace, metadata: {
-        'has_page': _pageId != null,
-        'content_version': _contentVersion,
-      });
+      span.fail(
+        error,
+        stackTrace,
+        metadata: {
+          'has_page': _pageId != null,
+          'content_version': _contentVersion,
+        },
+      );
       if (mounted) setState(() => _saveError = error.toString());
       rethrow;
     } finally {
@@ -951,20 +960,19 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       }
       await _autosave.flush();
       final saved = !_dirty;
-      span.succeed(metadata: {
-        'dirty': _dirty,
-        'save_state': saved ? 'saved' : 'still_dirty',
-      });
+      span.succeed(
+        metadata: {
+          'dirty': _dirty,
+          'save_state': saved ? 'saved' : 'still_dirty',
+        },
+      );
       if (!saved) {
         NoteLogService.instance.log(
           level: 'warning',
           scope: 'notes.markdown_editor.save',
           event: 'editor_flush_completed_with_dirty_state',
           sessionId: _diagnosticSessionId,
-          metadata: {
-            'dirty': _dirty,
-            'text_length': _body.text.length,
-          },
+          metadata: {'dirty': _dirty, 'text_length': _body.text.length},
         );
       }
       return saved;
@@ -1393,10 +1401,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         error: error,
         stackTrace: stackTrace,
         sessionId: _diagnosticSessionId,
-        metadata: {
-          'component': 'history',
-          'editor_mode': 'codemirror',
-        },
+        metadata: {'component': 'history', 'editor_mode': 'codemirror'},
       );
       if (mounted && identical(_editorHost, host)) {
         setState(() => _saveError = error.toString());
