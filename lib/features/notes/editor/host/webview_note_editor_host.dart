@@ -1792,9 +1792,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       'command': command.name,
       'expectedRevision': expectedRevision,
     });
-    final result = await driver.runJavaScriptReturningResult(
-      'window.ObservantCodeMirror?.applyToolbarCommand($payload)',
-    ).timeout(const Duration(seconds: 5));
+    final result = await driver
+        .runJavaScriptReturningResult(
+          'window.ObservantCodeMirror?.applyToolbarCommand($payload)',
+        )
+        .timeout(const Duration(seconds: 5));
     if (result == 'composition_active') {
       throw StateError('editor_composition_active');
     }
@@ -1811,9 +1813,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
     // The transaction must be reflected in the correlated Host mirror before
     // this command is acknowledged to Flutter.
-    final snapshot = await requestSnapshot(
-      timeout: const Duration(seconds: 5),
-    );
+    final snapshot = await requestSnapshot(timeout: const Duration(seconds: 5));
     if (snapshot.documentId != documentId ||
         snapshot.sessionId != sessionId ||
         snapshot.revision < expectedRevision + 1) {
