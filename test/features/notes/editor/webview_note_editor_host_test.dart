@@ -456,6 +456,42 @@ void main() {
       );
     });
 
+    test('replace next reconciles the single CodeMirror transaction', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'replace-next-host-note',
+        sessionId: 'replace-next-host-session',
+        markdown: 'cat cat',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final driver = drivers.single;
+      driver.returningScriptHandler = (_) => true;
+
+      final replacement = host.replaceNextInDocument(
+        query: 'cat',
+        replacement: 'fox',
+        expectedRevision: 0,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        driver.returningScripts,
+        contains(
+          'window.ObservantCodeMirror?.replaceNext('
+          '{"query":"cat","replacement":"fox","expectedRevision":0})',
+        ),
+      );
+      driver.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: driver.latestSnapshotRequestId,
+        revision: 1,
+        document: 'fox cat',
+        anchor: 3,
+        head: 3,
+      );
+      expect(await replacement, isTrue);
+      expect(host.documentMirrorSnapshot!.document, 'fox cat');
+    });
+
     test('replace all reconciles one authoritative CodeMirror transaction', () async {
       await host.initialize();
       await host.openDocument(
