@@ -354,7 +354,11 @@ class FakeNoteEditorHost implements NoteEditorHost {
           _ => '',
         };
         final lineStart = from == 0 ? 0 : _markdown.lastIndexOf('\n', from - 1) + 1;
-        final lineEnd = _markdown.indexOf('\n', to);
+        final endsAtNextLineStart =
+            to > from && to > 0 && _markdown.codeUnitAt(to - 1) == 10;
+        final lineEnd = endsAtNextLineStart
+            ? to - 1
+            : _markdown.indexOf('\n', to);
         final end = lineEnd < 0 ? _markdown.length : lineEnd;
         final block = _markdown.substring(lineStart, end);
         final lines = block.split('\n');
