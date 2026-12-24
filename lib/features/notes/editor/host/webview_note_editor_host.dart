@@ -1816,7 +1816,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     );
     if (snapshot.documentId != documentId ||
         snapshot.sessionId != sessionId ||
-        snapshot.revision != expectedRevision + 1) {
+        snapshot.revision < expectedRevision + 1) {
       throw StateError('editor_toolbar_revision_mismatch');
     }
   }
