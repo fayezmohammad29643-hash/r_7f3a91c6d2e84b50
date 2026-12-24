@@ -120,7 +120,7 @@ class NoteEditorPresentation {
       fontSize: _bounded(
         media.textScaler.scale(16),
         minimum: 14,
-        maximum: 32,
+        maximum: 64,
         fallback: 16,
       ),
       lineHeight: 1.65,
