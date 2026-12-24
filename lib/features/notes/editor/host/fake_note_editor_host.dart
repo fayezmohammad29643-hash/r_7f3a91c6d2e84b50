@@ -386,11 +386,13 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }) async {
     _readyCheck();
     if (_isComposing) throw StateError('editor_composition_active');
-    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (expectedRevision != _revision)
+      throw StateError('stale_editor_revision');
     if (query.isEmpty) return false;
-    final matches = RegExp(RegExp.escape(query), caseSensitive: false)
-        .allMatches(_markdown)
-        .toList(growable: false);
+    final matches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(_markdown).toList(growable: false);
     if (matches.isEmpty) return false;
     final match = backwards
         ? matches.reversed.firstWhere(
@@ -488,7 +490,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _readyCheck();
     if (_isComposing) throw StateError('editor_composition_active');
     if (expectedRevision != _revision) throw StateError('stale_editor_revision');
-    if (from < 0 || to <= from || to > _markdown.length ||
+    if (from < 0 ||
+        to <= from ||
+        to > _markdown.length ||
         !_isSafeFakeSelectionBoundary(_markdown, from) ||
         !_isSafeFakeSelectionBoundary(_markdown, to)) {
       throw RangeError('invalid_source_range');
