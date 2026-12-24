@@ -123,12 +123,12 @@ test('exposes a localized multiline textbox semantic role to WebView accessibili
     extensions: createPresentationExtensions(DEFAULT_PRESENTATION),
   });
 
-  assert.deepEqual(arabic.facet(EditorView.contentAttributes), {
+  assert.deepEqual(arabic.facet(EditorView.contentAttributes), [{
     dir: 'rtl',
     lang: 'ar',
     role: 'textbox',
     'aria-label': 'محتوى الملاحظة',
     'aria-multiline': 'true',
-  });
-  assert.equal(english.facet(EditorView.contentAttributes)['aria-label'], 'Note content');
+  }]);
+  assert.equal(english.facet(EditorView.contentAttributes)[0]['aria-label'], 'Note content');
 });
