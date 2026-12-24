@@ -74,7 +74,7 @@ export function applyToolbarCommand({ view, payload, currentRevision, isComposin
       case 'italic':
         prefix = '*'; suffix = '*'; placeholder = 'italic text'; break;
       case 'code':
-        prefix = '~~~\\n'; suffix = '\\n~~~'; placeholder = 'code'; break;
+        prefix = '~~~\n'; suffix = '\n~~~'; placeholder = 'code'; break;
       case 'link':
         prefix = '['; suffix = '](https://example.com)'; placeholder = 'Link text'; break;
     }
