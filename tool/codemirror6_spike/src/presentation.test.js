@@ -11,6 +11,7 @@ import {
   createPresentationExtensions,
   DEFAULT_PRESENTATION,
   normalizePresentation,
+  accessibleFocusIndicator,
 } from './presentation.js';
 
 test('normalizes the exact bounded Flutter presentation schema', () => {
@@ -81,4 +82,52 @@ test('theme reconfiguration preserves document, selection and surrounding state 
   assert.equal(nextState.selection.main.head, selection.head);
   assert.equal(nextState.doc, initialState.doc);
   assert.equal(nextState.field(retainedField), 'retained');
+});
+
+
+test('keeps a visible focus indicator at or above 3:1 contrast', () => {
+  const lowContrastAccent = {
+    ...DEFAULT_PRESENTATION,
+    surface: '#FFFFFF',
+    accent: '#EEEEEE',
+  };
+  assert.equal(accessibleFocusIndicator(lowContrastAccent), '#000000');
+
+  const darkSurface = {
+    ...DEFAULT_PRESENTATION,
+    surface: '#101010',
+    accent: '#202020',
+  };
+  assert.equal(accessibleFocusIndicator(darkSurface), '#FFFFFF');
+
+  const accessibleAccent = {
+    ...DEFAULT_PRESENTATION,
+    surface: '#FFFFFF',
+    accent: '#3659A9',
+  };
+  assert.equal(accessibleFocusIndicator(accessibleAccent), '#3659A9');
+});
+
+test('exposes a localized multiline textbox semantic role to WebView accessibility', () => {
+  const arabic = EditorState.create({
+    doc: 'محتوى الملاحظة',
+    extensions: createPresentationExtensions({
+      ...DEFAULT_PRESENTATION,
+      languageTag: 'ar',
+      fallbackDirection: 'rtl',
+    }),
+  });
+  const english = EditorState.create({
+    doc: 'Note content',
+    extensions: createPresentationExtensions(DEFAULT_PRESENTATION),
+  });
+
+  assert.deepEqual(arabic.facet(EditorView.contentAttributes), {
+    dir: 'rtl',
+    lang: 'ar',
+    role: 'textbox',
+    'aria-label': 'محتوى الملاحظة',
+    'aria-multiline': 'true',
+  });
+  assert.equal(english.facet(EditorView.contentAttributes)['aria-label'], 'Note content');
 });
