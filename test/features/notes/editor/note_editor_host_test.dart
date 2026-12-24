@@ -508,6 +508,81 @@ void main() {
         await replacementHost.dispose();
       },
     );
+    test('finds literal text in the live document without changing its revision', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'find-note',
+        sessionId: 'find-session',
+        markdown: 'Alpha [x] alpha',
+      );
+
+      expect(
+        await host.findInDocument(query: '[x]', expectedRevision: 0),
+        isTrue,
+      );
+      expect(host.currentSelectionAnchor, 6);
+      expect(host.currentSelectionHead, 9);
+      expect(host.requestSnapshot(), completes);
+      expect(
+        await host.findInDocument(query: 'ALPHA', expectedRevision: 0),
+        isTrue,
+      );
+      expect(host.currentSelectionAnchor, 0);
+      expect(host.currentSelectionHead, 5);
+      expect(
+        await host.findInDocument(query: 'missing', expectedRevision: 0),
+        isFalse,
+      );
+    });
+
+    test('replaces all literal matches as one revision and rejects stale callers', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'replace-note',
+        sessionId: 'replace-session',
+        markdown: 'cat cat 🐈 cat',
+      );
+
+      final count = await host.replaceAllInDocument(
+        query: 'cat',
+        replacement: 'kitten',
+        expectedRevision: 0,
+      );
+
+      expect(count, 3);
+      expect(host.currentMarkdown, 'kitten kitten 🐈 kitten');
+      expect((await host.requestSnapshot()).revision, 1);
+      await expectLater(
+        host.replaceAllInDocument(
+          query: 'kitten',
+          replacement: 'cat',
+          expectedRevision: 0,
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('source navigation validates revision, bounds and UTF-16 boundaries', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'range-note',
+        sessionId: 'range-session',
+        markdown: 'A🙂BC',
+      );
+
+      await host.goToSourceRange(from: 3, to: 5, expectedRevision: 0);
+      expect(host.currentSelectionAnchor, 3);
+      expect(host.currentSelectionHead, 5);
+      await expectLater(
+        host.goToSourceRange(from: 2, to: 4, expectedRevision: 0),
+        throwsA(isA<RangeError>()),
+      );
+      await expectLater(
+        host.goToSourceRange(from: 3, to: 5, expectedRevision: 1),
+        throwsA(isA<StateError>()),
+      );
+    });
+
   });
 
   group('NoteEditorHostSecurity', () {
