@@ -1808,7 +1808,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final result = await showDialog<({
       String find,
       String replace,
-      bool findNext,
+      String action,
     })>(
       context: context,
       builder: (_) => _MarkdownFindReplaceDialog(isArabic: _rtl),
@@ -1817,7 +1817,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
     final host = _editorHost;
     try {
-      if (result.findNext) {
+      if (result.action == 'findNext') {
         final found = host != null
             ? await host.findInDocument(
                 query: result.find,
@@ -1830,7 +1830,18 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         return;
       }
 
-      if (host != null) {
+      if (result.action == 'replaceNext') {
+        final replaced = host != null
+            ? await host.replaceNextInDocument(
+                query: result.find,
+                replacement: result.replace,
+                expectedRevision: _hostRevision,
+              )
+            : _replaceNextInTextField(result.find, result.replace);
+        if (!replaced) {
+          _message(_rtl ? 'لم يتم العثور على تطابق.' : 'No match found.');
+        }
+      } else if (host != null) {
         final count = await host.replaceAllInDocument(
           query: result.find,
           replacement: result.replace,
@@ -1859,6 +1870,30 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       );
       _message(error.toString());
     }
+  }
+
+  bool _replaceNextInTextField(String query, String replacement) {
+    final matches = RegExp(RegExp.escape(query), caseSensitive: false)
+        .allMatches(_body.text);
+    if (matches.isEmpty) return false;
+    final start = _body.selection.extentOffset.clamp(0, _body.text.length);
+    final match = matches.firstWhere(
+      (item) => item.start >= start,
+      orElse: () => matches.first,
+    );
+    final updated = _body.text.replaceRange(
+      match.start,
+      match.end,
+      replacement,
+    );
+    final caret = match.start + replacement.length;
+    _applyBodyEdit(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: caret),
+      ),
+    );
+    return true;
   }
 
   bool _findInTextField(String query) {
@@ -3376,15 +3411,23 @@ class _MarkdownFindReplaceDialogState
           onPressed: () => Navigator.pop(context, (
             find: _findController.text,
             replace: _replaceController.text,
-            findNext: true,
+            action: 'findNext',
           )),
           child: Text(isArabic ? 'التالي' : 'Find next'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, (
+            find: _findController.text,
+            replace: _replaceController.text,
+            action: 'replaceNext',
+          )),
+          child: Text(isArabic ? 'استبدال التالي' : 'Replace next'),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, (
             find: _findController.text,
             replace: _replaceController.text,
-            findNext: false,
+            action: 'replaceAll',
           )),
           child: Text(isArabic ? 'استبدال الكل' : 'Replace all'),
         ),
