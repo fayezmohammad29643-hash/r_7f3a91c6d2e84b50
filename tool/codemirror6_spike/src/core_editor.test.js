@@ -60,7 +60,8 @@ test('provides standard Enter, deletion, cursor, selection, undo and redo key bi
     'ArrowDown',
     'Mod-a',
     'Mod-z',
-    'Mod-y',\n    'Shift-Mod-z',
+    'Mod-y',
+    'Shift-Mod-z',
   ]) {
     assert.ok(keys.has(key), `missing default editor key binding: ${key}`);
   }
@@ -297,6 +298,6 @@ test('exposes read-only state to assistive technology without disabling selectio
   });
   assert.equal(state.facet(EditorState.readOnly), true);
   assert.equal(state.facet(EditorView.editable), true);
-  assert.equal(state.facet(EditorView.contentAttributes)['aria-readonly'], 'true');
-  assert.equal(state.facet(EditorView.contentAttributes).role, 'textbox');
+  assert.ok(state.facet(EditorView.contentAttributes).some(attributes => attributes['aria-readonly'] === 'true'));
+  assert.ok(state.facet(EditorView.contentAttributes).some(attributes => attributes.role === 'textbox'));
 });
