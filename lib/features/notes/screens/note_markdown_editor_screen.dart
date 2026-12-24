@@ -1863,7 +1863,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           _rtl ? 'تم استبدال $count من التطابقات.' : 'Replaced $count matches.',
         );
       } else {
-        final updated = _body.text.replaceAll(result.find, result.replace);
+        final updated = _body.text.replaceAllMapped(
+          RegExp(RegExp.escape(result.find), caseSensitive: false),
+          (_) => result.replace,
+        );
         _applyBodyEdit(
           TextEditingValue(
             text: updated,
