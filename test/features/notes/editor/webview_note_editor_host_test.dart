@@ -411,9 +411,9 @@ void main() {
         editorId: initialized['editorId'] as String,
         requestId: driver.latestSnapshotRequestId,
         revision: 1,
-        document: 'initial**bold text**',
-        anchor: 9,
-        head: 18,
+        document: '**bold text**initial',
+        anchor: 2,
+        head: 11,
       );
       await command;
       expect(host.isReady, isTrue);
