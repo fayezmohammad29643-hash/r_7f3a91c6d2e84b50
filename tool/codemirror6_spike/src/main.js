@@ -690,7 +690,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       document: view.state.doc.toString(),
       query: payload.query,
       replacement: payload.replacement,
-      from: selection.to,
+      from: selection.from,
     });
     if (!result) return false;
     try {
