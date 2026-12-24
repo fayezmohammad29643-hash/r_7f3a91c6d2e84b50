@@ -23,6 +23,7 @@ import {
 } from './transaction_flow.js';
 import { RevisionChangeOutbox } from './change_outbox.js';
 import { createSelectionMessage } from './selection_bridge.js';
+import { applyToolbarCommand } from './toolbar_commands.js';
 import {
   compositionGuardResult,
   createImeCompositionExtension,
@@ -638,6 +639,16 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       return false;
     }
     return changeOutbox.resumeFromSnapshot(requestId, acceptedRevision);
+  },
+
+  applyToolbarCommand(payload) {
+    if (!view || !editorId) return false;
+    return applyToolbarCommand({
+      view,
+      payload,
+      currentRevision: revision,
+      isComposing: compositionBlockReason() === 'composition_active',
+    });
   },
 
   selectAll() {
