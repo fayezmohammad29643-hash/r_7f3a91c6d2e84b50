@@ -175,6 +175,57 @@ void main() {
       },
     );
 
+    test('semantic toolbar command applies to the current selection as one revision', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'toolbar-note',
+        sessionId: 'toolbar-session',
+        markdown: 'hello world',
+      );
+      host.emitSelectionChange(6, 11, hasFocus: true);
+      await host.executeToolbarCommand(
+        command: NoteEditorToolbarCommand.bold,
+        expectedRevision: 0,
+      );
+
+      expect(host.currentMarkdown, 'hello **world**');
+      expect(host.toolbarCommands, [NoteEditorToolbarCommand.bold]);
+      expect(host.replaceDocumentRequests, 0);
+      expect((await host.requestSnapshot()).revision, 1);
+      expect(host.currentSelectionAnchor, 8);
+      expect(host.currentSelectionHead, 13);
+    });
+
+    test('semantic toolbar commands reject stale revisions and active IME', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'toolbar-fence-note',
+        sessionId: 'toolbar-fence-session',
+        markdown: 'source',
+      );
+      host.emitDocumentChange('new source');
+      await expectLater(
+        host.executeToolbarCommand(
+          command: NoteEditorToolbarCommand.italic,
+          expectedRevision: 0,
+        ),
+        throwsA(isA<StateError>().having(
+          (error) => error.message, 'message', 'stale_editor_revision',
+        )),
+      );
+      host.setCompositionActiveForTesting(true);
+      await expectLater(
+        host.executeToolbarCommand(
+          command: NoteEditorToolbarCommand.italic,
+          expectedRevision: 1,
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(host.currentMarkdown, 'new source');
+      expect(host.toolbarCommands, isEmpty);
+      expect(host.replaceDocumentRequests, 0);
+    });
+
     test(
       'read-only mode blocks user edits but allows explicit host replacement',
       () async {
