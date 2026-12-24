@@ -126,6 +126,13 @@ abstract interface class NoteEditorHost {
     bool backwards = false,
   });
 
+  /// Replaces the next literal match as one CodeMirror transaction.
+  Future<bool> replaceNextInDocument({
+    required String query,
+    required String replacement,
+    required int expectedRevision,
+  });
+
   /// Replaces all literal matches as one CodeMirror transaction.
   Future<int> replaceAllInDocument({
     required String query,
