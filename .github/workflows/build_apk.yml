@@ -305,7 +305,7 @@ jobs:
               else "include ':p07controller'"
           )
           if include not in text:
-              text = text.rstrip() + "\\n" + include + "\\n"
+              text = text.rstrip() + "\n" + include + "\n"
               settings.write_text(text, encoding="utf-8")
           PY
 
