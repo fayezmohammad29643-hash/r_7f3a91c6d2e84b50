@@ -165,7 +165,26 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
     });
   }
 
-  Future<void> _openPage(NotePage page) async {
+  ({int start, int end})? _findCurrentSourceRange(String markdown) {
+    final terms = _query
+        .split(RegExp(r'\\s+'))
+        .where((term) => term.isNotEmpty);
+    Match? first;
+    for (final term in terms) {
+      final match = RegExp(
+        RegExp.escape(term),
+        caseSensitive: false,
+        unicode: true,
+      ).firstMatch(markdown);
+      if (match != null && (first == null || match.start < first.start)) {
+        first = match;
+      }
+    }
+    return first == null ? null : (start: first.start, end: first.end);
+  }
+
+  Future<void> _openPage(NotePageCollectionEntry entry) async {
+    final page = entry.page;
     // Search results can become stale while the list remains open. Always
     // resolve the current page and category before entering the editor.
     final currentPage = await _repository.getPageById(page.id);
@@ -207,11 +226,25 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
     }
 
     if (!mounted) return;
+    final sourceRange = entry.sourceContentVersion == currentPage.contentVersion &&
+            entry.sourceRangeStart != null &&
+            entry.sourceRangeEnd != null
+        ? (
+            start: entry.sourceRangeStart!,
+            end: entry.sourceRangeEnd!,
+          )
+        : _findCurrentSourceRange(currentPage.contentMd);
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         settings: RouteSettings(name: '/notes/page/${currentPage.id}'),
-        builder: (_) =>
-            NoteMarkdownEditorScreen(category: category, page: currentPage),
+        builder: (_) => NoteMarkdownEditorScreen(
+          category: category,
+          page: currentPage,
+          initialSearchQuery: _query,
+          initialSourceRangeStart: sourceRange?.start,
+          initialSourceRangeEnd: sourceRange?.end,
+          initialSourceContentVersion: currentPage.contentVersion,
+        ),
       ),
     );
     if (saved == true && mounted) {
@@ -480,7 +513,7 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
                               entry.categoryColorValue ??
                                   const Color(0xFF668274).toARGB32(),
                             ),
-                            onTap: () => _openPage(entry.page),
+                            onTap: () => _openPage(entry),
                           );
                         },
                       ),
