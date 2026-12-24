@@ -323,7 +323,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
           anchor = from + prefix.length;
           head = anchor + inner.length;
         } else {
-          anchor = head = from + prefix.length + inner.length + suffix.length;
+          anchor = from + prefix.length;
+          head = anchor + inner.length;
         }
       case NoteEditorToolbarCommand.heading:
       case NoteEditorToolbarCommand.bulletList:
