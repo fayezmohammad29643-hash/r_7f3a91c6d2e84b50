@@ -199,36 +199,36 @@ void main() {
     test(
       'semantic toolbar commands reject stale revisions and active IME',
       () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'toolbar-fence-note',
-        sessionId: 'toolbar-fence-session',
-        markdown: 'source',
-      );
-      host.emitDocumentChange('new source');
-      await expectLater(
-        host.executeToolbarCommand(
-          command: NoteEditorToolbarCommand.italic,
-          expectedRevision: 0,
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            'stale_editor_revision',
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'toolbar-fence-note',
+          sessionId: 'toolbar-fence-session',
+          markdown: 'source',
+        );
+        host.emitDocumentChange('new source');
+        await expectLater(
+          host.executeToolbarCommand(
+            command: NoteEditorToolbarCommand.italic,
+            expectedRevision: 0,
           ),
-        ),
-      );
-      host.setCompositionActiveForTesting(true);
-      await expectLater(
-        host.executeToolbarCommand(
-          command: NoteEditorToolbarCommand.italic,
-          expectedRevision: 1,
-        ),
-        throwsA(isA<StateError>()),
-      );
-      expect(host.currentMarkdown, 'new source');
-      expect(host.toolbarCommands, isEmpty);
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'stale_editor_revision',
+            ),
+          ),
+        );
+        host.setCompositionActiveForTesting(true);
+        await expectLater(
+          host.executeToolbarCommand(
+            command: NoteEditorToolbarCommand.italic,
+            expectedRevision: 1,
+          ),
+          throwsA(isA<StateError>()),
+        );
+        expect(host.currentMarkdown, 'new source');
+        expect(host.toolbarCommands, isEmpty);
         expect(host.replaceDocumentRequests, 0);
       },
     );
