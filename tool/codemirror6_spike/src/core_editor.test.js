@@ -260,19 +260,19 @@ test('normalizes clipboard line endings without changing Markdown or Unicode con
     '',
     '[رابط](https://example.invalid)',
     '![صورة](obsidian://open?file=photo.png)',
-  ].join('\\r\\n');
+  ].join('\r\n');
 
   const normalized = normalizeClipboardInput(pasted);
-  assert.equal(normalized, pasted.replace(/\\r\\n/g, '\\n'));
-  assert.equal(normalized.includes('\\n\\n'), true);
+  assert.equal(normalized, pasted.replace(/\r\n/g, '\n'));
+  assert.equal(normalized.includes('\n\n'), true);
   assert.equal(normalized.includes('🙂'), true);
   assert.equal(normalized.includes('مُشكّل'), true);
   assert.equal(normalized.includes('![صورة](obsidian://open?file=photo.png)'), true);
 });
 
 test('clipboard normalization preserves whitespace and does not reinterpret rich text', () => {
-  const source = '  leading spaces\\rtrailing spaces  \\r\\n\\t\\n';
-  assert.equal(normalizeClipboardInput(source), '  leading spaces\\ntrailing spaces  \\n\\t\\n');
+  const source = '  leading spaces\rtrailing spaces  \r\n\t\n';
+  assert.equal(normalizeClipboardInput(source), '  leading spaces\ntrailing spaces  \n\t\n');
   assert.equal(normalizeClipboardInput('**bold** <script>alert(1)</script>'), '**bold** <script>alert(1)</script>');
 });
 
