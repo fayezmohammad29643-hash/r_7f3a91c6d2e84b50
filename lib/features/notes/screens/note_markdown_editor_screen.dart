@@ -2006,7 +2006,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     return true;
   }
 
-
   List<Widget> _toolbar() => [
     _tool(Icons.undo_rounded, 'Undo', _undoMarkdown),
     _tool(Icons.redo_rounded, 'Redo', _redoMarkdown),
