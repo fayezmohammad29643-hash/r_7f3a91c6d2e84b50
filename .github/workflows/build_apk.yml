@@ -654,7 +654,11 @@ jobs:
 
       - name: Run P07 process-boundary instrumentation tests
         if: success() && github.event_name == 'pull_request'
-        timeout-minutes: 15
+        timeout-minutes: 25
+        env:
+          # GitHub's Ubuntu 26.04 hosted runner may not expose /dev/kvm.
+          # The emulator runner falls back to TCG when this is explicitly enabled.
+          ANDROID_I_WANT_MY_TCG: "yes"
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
