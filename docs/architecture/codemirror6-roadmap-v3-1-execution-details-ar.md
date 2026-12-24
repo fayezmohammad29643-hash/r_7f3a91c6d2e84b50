@@ -2109,3 +2109,44 @@ Artifacts على التشغيل `51124748622`:
 - لا يغلق هذا التنفيذ قبول P06.4 قبل اكتمال GitHub Actions على HEAD الذي يحتوي التغييرات.
 - لا يغلق اختبار P06.3 الميداني؛ يظل مسار Clipboard/Selection على الجهاز الفعلي بانتظار نتيجة المالك.
 - لا يغير هذا التنفيذ SQLite أو content_md أو Repository أو سياسة TextField fallback، ولا يفعّل CodeMirror افتراضياً.
+
+
+---
+
+## تنفيذ P06.5 — Find/Replace and Global Search Source Navigation (24 ديسمبر 2026)
+
+**الحالة: IMPLEMENTED / AUTOMATED VALIDATION IN PROGRESS.** هذا التنفيذ يربط البحث المحلي بالمستند الحي في CodeMirror، ويحافظ على بحث مكتبة الملاحظات في Repository/FTS.
+
+### قرارات الملكية والتزامن
+
+- البحث المحلي لا يقرأ نسخة Flutter من النص ولا ينشئ مستنداً بديلاً. يمرر Host عبارة البحث و`expectedRevision` إلى واجهة CodeMirror في الجلسة الحالية.
+- البحث التالي/السابق يغير Selection وموضع العرض فقط؛ لا يغير Markdown ولا يستهلك Revision.
+- الاستبدال الكلي يبني نطاقات حرفية غير متداخلة باستخدام إحداثيات JavaScript/CodeMirror UTF-16، ثم يطبقها في **Transaction واحدة** على EditorView. يمر التعديل عبر مسار Transaction/Revision/Outbox/Bridge/Mirror المعتاد.
+- لا يُفسر نص المستخدم كتعبير Regular Expression. الاستعلام الحرفي يُهرب قبل البحث، ويُرفض الاستعلام الفارغ. يرفض Host Revision القديمة والجلسة المتبدلة وComposition النشطة وReadOnly، ويتحقق من Snapshot الناتجة بعد الاستبدال.
+- يحدّ Runtime حجم المستند بعد الاستبدال بحد CodeMirror/Bridge الحالي (2 MiB UTF-8). فشل الحد لا يطبق المستند الجزئي.
+- الانتقال إلى Source Range يتحقق من حدود UTF-16 وعدم تقسيم surrogate pair، ومن Revision الحالية قبل تغيير Selection أو التركيز.
+
+### البحث العام في الملاحظات
+
+- لم يتغير مصدر البحث العام: `NotesRepository.searchPageEntries` و`NotesSearchIndex`/FTS5، مع مسار literal fallback عند غياب FTS5 أو عدم جاهزية الإسقاط.
+- تحمل نتيجة البحث نطاق أول تطابق لمصطلح من الاستعلام داخل `content_md`، إضافة إلى `contentVersion` الذي حُسب عليه النطاق. النتائج التي تطابق العنوان/الملخص فقط لا تدّعي وجود نطاق داخل الجسم.
+- عند فتح النتيجة، يعاد جلب الصفحة الحالية. إذا تغير `contentVersion`، يعاد حساب النطاق من Markdown الحالي بدلاً من استخدام offsets قديمة.
+- بعد جاهزية Host، يعاد التحقق من النطاق على المرآة الحالية، ثم يطلب Flutter من CodeMirror كشفه وتحديده عبر `goToSourceRange`. إذا تغيرت Revision بين القراءة والتنفيذ، تتم محاولة Snapshot reconciliation وإعادة البحث مرة واحدة؛ لا يطبق نطاق قديم على نص أحدث.
+- لم تُنشأ Widgets لكل فقرة، ولم تتغير ملكية النص أو التخزين الدائم أو FTS schema.
+
+### الاختبارات المضافة
+
+- Node tests لبحث حرفي مع wraparound، البحث العكسي، محارف Regex الخاصة، case-insensitive، UTF-16 offsets، وReplace All ranges/caret.
+- Fake Host tests لعدم تغيير Revision أثناء Find، Replace All في Revision واحدة، رفض Revision قديمة، وصحة Source Range بما فيها حدود surrogate pair.
+- WebView Host tests للتحقق من استدعاءات Runtime، Revision fence، Snapshot reconciliation بعد Replace All، وعدم استخدام `replaceDocument`.
+- Repository fallback test للتحقق من أن نتيجة البحث تحمل Source Range ونسخة المحتوى المطابقة.
+
+### نتيجة P06.3 الميدانية
+
+أفاد مالك التطبيق بأنه نفذ التجربة الميدانية لـP06.3 ولم يلاحظ أي أخطاء. تسجل هذه الوثيقة النتيجة باعتبارها **OWNER-REPORTED NO ISSUES**؛ لم تُذكر هنا تفاصيل الجهاز أو إصدار Android أو لوحة المفاتيح أو سجل حالات منفصل، لذلك لا نعممها على مصفوفة أجهزة أوسع.
+
+### حدود القبول
+
+- لا يُعلن اكتمال P06.5 آلياً قبل نجاح CodeMirror validation وFlutter analysis/tests وAndroid build على HEAD نفسه.
+- لا يحل نجاح الاختبارات الآلية محل تجربة Find/Replace والتنقل من نتائج البحث العام على الجهاز الفعلي، خصوصاً مع العربية والنص المختلط وتغير محتوى الملاحظة أثناء بقاء نتائج البحث مفتوحة.
+- لا يفعّل هذا العمل CodeMirror افتراضياً، ولا يغير `NotesRepository` أو SQLite أو `content_md` أو TextField fallback.
