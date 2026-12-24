@@ -22,7 +22,7 @@ test('bold wraps the live CodeMirror selection and preserves a useful caret', ()
   assert.equal(view.state.doc.toString(), 'hello **world**');
   assert.deepEqual(
     [view.state.selection.main.anchor, view.state.selection.main.head],
-    [15, 15],
+    [8, 13],
   );
   assert.equal(view.focused, true);
 });
@@ -62,9 +62,9 @@ test('rejects stale revision, active composition, unsupported command and read-o
   assert.equal(applyToolbarCommand({
     view, payload: { command: 'deleteAll', expectedRevision: 2 },
     currentRevision: 2, isComposing: false,
-  }), 'stale_editor_revision');
+  }), 'invalid_toolbar_command');
   const locked = fakeView('source');
-  locked.state = locked.state.update({ effects: EditorState.readOnly.of(true) }).state;
+  locked.state = EditorState.create({ doc: 'source', extensions: EditorState.readOnly.of(true) });
   assert.equal(applyToolbarCommand({
     view: locked, payload: { command: 'bold', expectedRevision: 0 },
     currentRevision: 0, isComposing: false,
