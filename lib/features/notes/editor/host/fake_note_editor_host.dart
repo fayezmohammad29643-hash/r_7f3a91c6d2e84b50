@@ -461,19 +461,21 @@ class FakeNoteEditorHost implements NoteEditorHost {
     }
     final buffer = StringBuffer();
     var cursor = 0;
+    var caret = 0;
     for (final match in matches) {
       buffer
         ..write(_markdown.substring(cursor, match.start))
         ..write(replacement);
+      caret = buffer.length;
       cursor = match.end;
     }
     buffer.write(_markdown.substring(cursor));
     final next = buffer.toString();
     _validateFakeMarkdown(next);
     _applyDocumentChange(next);
-    _selectionAnchor = next.length;
-    _selectionHead = next.length;
-    emitSelectionChange(next.length, next.length, hasFocus: true);
+    _selectionAnchor = caret;
+    _selectionHead = caret;
+    emitSelectionChange(caret, caret, hasFocus: true);
     return matches.length;
   }
 
