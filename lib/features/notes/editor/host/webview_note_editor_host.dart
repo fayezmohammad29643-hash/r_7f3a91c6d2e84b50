@@ -1885,7 +1885,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         sessionId != _sessionId) {
       throw StateError('stale_editor_session');
     }
-    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (expectedRevision != _revision)
+      throw StateError('stale_editor_revision');
     if (_readOnly) throw StateError('editor_read_only');
     if (_pendingReplacement != null) {
       throw StateError('editor_transaction_pending');
@@ -1946,7 +1947,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         sessionId != _sessionId) {
       throw StateError('stale_editor_session');
     }
-    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (expectedRevision != _revision)
+      throw StateError('stale_editor_revision');
     if (_readOnly) throw StateError('editor_read_only');
     if (_pendingReplacement != null) {
       throw StateError('editor_transaction_pending');
@@ -2018,7 +2020,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         sessionId != _sessionId) {
       throw StateError('stale_editor_session');
     }
-    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (expectedRevision != _revision)
+      throw StateError('stale_editor_revision');
     final hostGeneration = _generation;
     final pageGeneration = _pageGeneration;
     await _driver!.requestNativeFocus();
