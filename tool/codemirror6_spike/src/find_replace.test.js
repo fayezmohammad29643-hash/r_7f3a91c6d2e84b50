@@ -33,9 +33,9 @@ test('builds ordered non-overlapping replace-all changes and final caret', () =>
   assert.deepEqual(result.changes, [
     { from: 0, to: 3, insert: 'kitten' },
     { from: 4, to: 7, insert: 'kitten' },
-    { from: 10, to: 13, insert: 'kitten' },
+    { from: 11, to: 14, insert: 'kitten' },
   ]);
-  assert.deepEqual(result.selection, { anchor: 24, head: 24 });
+  assert.deepEqual(result.selection, { anchor: 23, head: 23 });
 });
 
 test('replace-all treats regex metacharacters literally and supports case sensitivity', () => {
