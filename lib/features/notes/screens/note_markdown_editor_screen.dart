@@ -3372,6 +3372,53 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                         : 0.0;
                     return Column(
                       children: [
+                        if (_findModeActive)
+                          Material(
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            child: SizedBox(
+                              height: 52,
+                              child: Row(
+                                children: [
+                                  IconButton(
+                                    tooltip: _rtl ? 'السابق' : 'Previous match',
+                                    onPressed: () => _navigateFind(backwards: true),
+                                    icon: const Icon(Icons.chevron_left_rounded),
+                                  ),
+                                  IconButton(
+                                    tooltip: _rtl ? 'التالي' : 'Next match',
+                                    onPressed: () => _navigateFind(backwards: false),
+                                    icon: const Icon(Icons.chevron_right_rounded),
+                                  ),
+                                  if (_findModeReplace)
+                                    IconButton(
+                                      tooltip: _rtl ? 'استبدال التطابق المحدد' : 'Replace selected match',
+                                      onPressed: _replaceActiveMatch,
+                                      icon: const Icon(Icons.subdirectory_arrow_left_rounded),
+                                    ),
+                                  Expanded(
+                                    child: Text(
+                                      _findModeReplace
+                                          ? (_rtl
+                                              ? 'استبدال: "$_activeFindQuery" ← "$_activeReplacement"'
+                                              : 'Replace: "$_activeFindQuery" → "$_activeReplacement"')
+                                          : (_rtl
+                                              ? 'بحث: "$_activeFindQuery"'
+                                              : 'Find: "$_activeFindQuery"'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context).textTheme.labelLarge,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: _rtl ? 'إنهاء البحث' : 'Exit find mode',
+                                    onPressed: _closeFindMode,
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ConstrainedBox(
                           constraints: BoxConstraints(
                             maxHeight: maxHeaderHeight,
@@ -3519,7 +3566,7 @@ class _MarkdownFindReplaceDialogState
             replace: _replaceController.text,
             action: 'findNext',
           )),
-          child: Text(isArabic ? 'التالي' : 'Find next'),
+          child: Text(isArabic ? 'بحث' : 'Find'),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, (
@@ -3527,7 +3574,7 @@ class _MarkdownFindReplaceDialogState
             replace: _replaceController.text,
             action: 'replaceNext',
           )),
-          child: Text(isArabic ? 'استبدال التالي' : 'Replace next'),
+          child: Text(isArabic ? 'استبدال' : 'Replace'),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, (
