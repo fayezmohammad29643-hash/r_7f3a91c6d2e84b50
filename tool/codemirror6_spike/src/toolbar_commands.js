@@ -8,21 +8,6 @@ function selectedRange(view) {
   return { from: selection.from, to: selection.to, selected: view.state.sliceDoc(selection.from, selection.to) };
 }
 
-function linePrefix(view, prefix) {
-  const { from, to } = selectedRange(view);
-  const doc = view.state.doc;
-  const first = doc.lineAt(from);
-  const last = doc.lineAt(to);
-  const changes = [];
-  for (let number = first.number; number <= last.number; number += 1) {
-    const line = doc.line(number);
-    changes.push({ from: line.from, insert: prefix });
-  }
-  const map = view.state.changes ? null : undefined;
-  const selection = { anchor: from + prefix.length, head: to + prefix.length * changes.length };
-  return { changes, selection };
-}
-
 export function applyToolbarCommand({ view, payload, currentRevision, isComposing }) {
   if (!view || !payload || typeof payload !== 'object' ||
       !COMMANDS.has(payload.command) ||
@@ -30,7 +15,7 @@ export function applyToolbarCommand({ view, payload, currentRevision, isComposin
       payload.expectedRevision < 0 ||
       payload.expectedRevision !== currentRevision) return 'stale_editor_revision';
   if (isComposing) return 'composition_active';
-  if (view.state.readOnly) return false;
+  if (view.state.facet(EditorState.readOnly)) return false;
 
   const { from, to, selected } = selectedRange(view);
   let changes;
@@ -64,7 +49,7 @@ export function applyToolbarCommand({ view, payload, currentRevision, isComposin
     const inner = selected || placeholder;
     changes = { from, to, insert: prefix + inner + suffix };
     selection = selected
-      ? { anchor: from + prefix.length + inner.length + suffix.length, head: from + prefix.length + inner.length + suffix.length }
+      ? { anchor: from + prefix.length, head: from + prefix.length + inner.length }
       : payload.command === 'link'
         ? { anchor: from + prefix.length, head: from + prefix.length + inner.length }
         : { anchor: from + prefix.length, head: from + prefix.length + inner.length };
