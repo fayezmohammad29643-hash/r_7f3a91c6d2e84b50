@@ -1765,7 +1765,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }) async {
     _readyCheck();
     if (expectedRevision < 0 ||
-        expectedRevision > NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+        expectedRevision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
       throw ArgumentError.value(expectedRevision, 'expectedRevision');
     }
     final documentGeneration = _documentGeneration;
