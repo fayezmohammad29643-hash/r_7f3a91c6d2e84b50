@@ -131,3 +131,11 @@ adb shell am force-stop <observant.package.id>
 **OWNER-REPORTED DEVICE SMOKE TESTS: PASS. E — FORCE STOP AFTER SAVED: PASS (OWNER-REPORTED). P07 FINAL ACCEPTANCE: PENDING.**
 
 أُغلق دليل سيناريو Force Stop بعد اكتمال الحفظ الدائم وفق تأكيد المالك. لا تزال بوابة P07 النهائية مفتوحة حتى يتحدد ما إذا كان الإيقاف الفوري قد وقع قبل Saved (لتصنيف D)، ويتحدد Artifact المستخدم في اختبار Renderer (C)، وتُفصل حالات Crash قبل/بعد Commit إذا كانت مطلوبة ضمن نطاق القبول. لا تُستنتج هذه النتائج من النجاح العام للاختبارات.
+
+### تحديث تأكيد نسخة Renderer QA — 24 ديسمبر 2026
+
+أكد المالك أن اختبار تعطل المحرر وإعادة تحميله نُفذ باستخدام **نسخة Renderer QA المخصصة**. لذلك يُصنف السيناريو **C — Renderer termination/recovery: PASS (owner-reported, Renderer QA APK confirmed)**، مع بقاء حدود الدليل كما هي: إفادة المالك وليست سجلاً مستقلاً أو تغطية لأجهزة متعددة. كما أن Renderer QA APK لا يستخدم NotesRepository/SQLite ولا يثبت استمرارية الحفظ.
+
+لا يغيّر هذا التأكيد حالة **D — Force Stop before Commit**؛ إذ لم يؤكد المالك أن الإيقاف الفوري حدث قبل ظهور Saved. وتبقى حالتا Crash قبل Commit وبعده غير موثقتين كلٌ على حدة. حالة E بعد ظهور Saved تبقى PASS (owner-reported).
+
+**الحالة:** C = PASS (owner-reported); E = PASS (owner-reported); D = Pending/unclassified; Crash before/after Commit = Pending. لذلك **P07 FINAL ACCEPTANCE لا تزال PENDING**.
