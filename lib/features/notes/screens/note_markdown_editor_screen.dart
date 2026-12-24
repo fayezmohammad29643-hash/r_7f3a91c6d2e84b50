@@ -201,9 +201,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       TextDirection.rtl;
 
   ({int start, int end})? _findSourceRange(String markdown, String query) {
-    final terms = query
-        .split(RegExp(r'\s+'))
-        .where((term) => term.isNotEmpty);
+    final terms = query.split(RegExp(r'\s+')).where((term) => term.isNotEmpty);
     Match? first;
     for (final term in terms) {
       final match = RegExp(
@@ -1817,14 +1815,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _withEditorFocusRestoration(_showFindReplaceDialog);
 
   Future<void> _showFindReplaceDialog() async {
-    final result = await showDialog<({
-      String find,
-      String replace,
-      String action,
-    })>(
-      context: context,
-      builder: (_) => _MarkdownFindReplaceDialog(isArabic: _rtl),
-    );
+    final result =
+        await showDialog<({String find, String replace, String action})>(
+          context: context,
+          builder: (_) => _MarkdownFindReplaceDialog(isArabic: _rtl),
+        );
     if (result == null || result.find.isEmpty) return;
 
     final host = _editorHost;
@@ -1888,8 +1883,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   bool _replaceNextInTextField(String query, String replacement) {
-    final matches = RegExp(RegExp.escape(query), caseSensitive: false)
-        .allMatches(_body.text);
+    final matches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(_body.text);
     if (matches.isEmpty) return false;
     final start = _body.selection.start.clamp(0, _body.text.length);
     final match = matches.firstWhere(
@@ -1912,8 +1909,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   bool _findInTextField(String query) {
-    final matches = RegExp(RegExp.escape(query), caseSensitive: false)
-        .allMatches(_body.text);
+    final matches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(_body.text);
     if (matches.isEmpty) return false;
     final start = _body.selection.extentOffset.clamp(0, _body.text.length);
     final match = matches.firstWhere(
@@ -1921,7 +1920,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       orElse: () => matches.first,
     );
     _body.value = _body.value.copyWith(
-      selection: TextSelection(baseOffset: match.start, extentOffset: match.end),
+      selection: TextSelection(
+        baseOffset: match.start,
+        extentOffset: match.end,
+      ),
     );
     _bodyFocus.requestFocus();
     return true;
