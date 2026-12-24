@@ -24,6 +24,7 @@ import {
 import { RevisionChangeOutbox } from './change_outbox.js';
 import { createSelectionMessage } from './selection_bridge.js';
 import { applyToolbarCommand } from './toolbar_commands.js';
+import { buildReplaceAllChanges, findNextMatch } from './find_replace.js';
 import {
   compositionGuardResult,
   createImeCompositionExtension,
@@ -649,6 +650,88 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       currentRevision: revision,
       isComposing: compositionBlockReason() === 'composition_active',
     });
+  },
+
+  findNext(payload) {
+    if (!view || !editorId || !payload ||
+        Object.keys(payload).some(key => !['query', 'expectedRevision', 'backwards'].includes(key)) ||
+        typeof payload.query !== 'string' || payload.query.length === 0 ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision !== revision ||
+        typeof payload.backwards !== 'boolean') return false;
+    if (compositionBlockReason() === 'composition_active') return 'composition_active';
+    const selection = view.state.selection.main;
+    const match = findNextMatch({
+      document: view.state.doc.toString(),
+      query: payload.query,
+      from: payload.backwards ? selection.from : selection.to,
+      direction: payload.backwards ? 'backward' : 'forward',
+    });
+    if (!match) return false;
+    view.dispatch({
+      selection: { anchor: match.index, head: match.index + match[0].length },
+      scrollIntoView: true,
+    });
+    view.focus();
+    return true;
+  },
+
+  replaceAll(payload) {
+    if (!view || !editorId || !payload ||
+        Object.keys(payload).some(key => !['query', 'replacement', 'expectedRevision'].includes(key)) ||
+        typeof payload.query !== 'string' || payload.query.length === 0 ||
+        typeof payload.replacement !== 'string' ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision !== revision) return false;
+    if (compositionBlockReason() === 'composition_active') return 'composition_active';
+    if (view.state.facet(EditorState.readOnly)) return 'editor_read_only';
+    const result = buildReplaceAllChanges({
+      document: view.state.doc.toString(),
+      query: payload.query,
+      replacement: payload.replacement,
+    });
+    if (!result) return false;
+    if (result.replacementCount === 0) return 0;
+    try {
+      const transaction = view.state.update({
+        changes: result.changes,
+        selection: result.selection,
+        scrollIntoView: true,
+      });
+      if (measureDocumentUtf8Bytes(transaction.state.doc.toString()) > 2 * 1024 * 1024) {
+        return 'document_too_large';
+      }
+      view.dispatch(transaction);
+      view.focus();
+      return result.replacementCount;
+    } catch {
+      return false;
+    }
+  },
+
+  goToSourceRange(payload) {
+    if (!view || !editorId || !payload ||
+        Object.keys(payload).length !== 3 ||
+        !Number.isSafeInteger(payload.from) ||
+        !Number.isSafeInteger(payload.to) ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision !== revision ||
+        payload.from < 0 || payload.to <= payload.from ||
+        payload.to > view.state.doc.length) return false;
+    if (compositionBlockReason() === 'composition_active') return 'composition_active';
+    const document = view.state.doc.toString();
+    const isBoundary = offset => !(offset > 0 && offset < document.length &&
+      document.charCodeAt(offset - 1) >= 0xd800 &&
+      document.charCodeAt(offset - 1) <= 0xdbff &&
+      document.charCodeAt(offset) >= 0xdc00 &&
+      document.charCodeAt(offset) <= 0xdfff);
+    if (!isBoundary(payload.from) || !isBoundary(payload.to)) return false;
+    view.dispatch({
+      selection: { anchor: payload.from, head: payload.to },
+      scrollIntoView: true,
+    });
+    view.focus();
+    return true;
   },
 
   selectAll() {
