@@ -283,32 +283,6 @@ jobs:
           }
           EOF
 
-          mkdir -p android/p07controller/src/main android/p07controller/src/androidTest/kotlin/com/example/observant/p07controller
-          cp tool/codemirror6_spike/p07controller/build.gradle.kts android/p07controller/build.gradle.kts
-          cp tool/codemirror6_spike/p07controller/AndroidManifest.xml android/p07controller/src/main/AndroidManifest.xml
-          cp tool/codemirror6_spike/p07controller/P07ProcessBoundaryInstrumentationTest.kt \
-            android/p07controller/src/androidTest/kotlin/com/example/observant/p07controller/P07ProcessBoundaryInstrumentationTest.kt
-
-          python3 - <<'PY'
-          from pathlib import Path
-          candidates = [
-              Path("android/settings.gradle.kts"),
-              Path("android/settings.gradle"),
-          ]
-          settings = next((path for path in candidates if path.exists()), None)
-          if settings is None:
-              raise SystemExit("Flutter did not generate Android settings.gradle")
-          text = settings.read_text(encoding="utf-8")
-          include = (
-              'include(":p07controller")'
-              if settings.suffix == ".kts"
-              else "include ':p07controller'"
-          )
-          if include not in text:
-              text = text.rstrip() + "\n" + include + "\n"
-              settings.write_text(text, encoding="utf-8")
-          PY
-
       # Verify the notes diagnostics source after flutter create has prepared Android.
       # This catches a stale/unpatched checkout before spending time installing the NDK/CMake.
       - name: Verify Notes diagnostics source
@@ -597,8 +571,8 @@ jobs:
           cp build/app/outputs/flutter-apk/app-profile.apk \
             build/app/outputs/flutter-apk/Observant-CodeMirror-Feature-Flag-QA-32bit.apk
 
-      # Build the isolated P07 test app. Its applicationId gives it a
-      # separate Android sandbox and therefore a separate user_data.db.
+      # Build the isolated P07 manual QA app for Repository/SQLite/autosave
+      # and WebView Renderer checks. It is not a process-death test target.
       - name: Build P07 SQLite and autosave QA APK
         if: success() && github.event_name == 'pull_request'
         shell: bash
@@ -629,60 +603,6 @@ jobs:
             --dart-define=OBSERVANT_ENABLE_RENDERER_TEST_HOOK=true
           cp build/app/outputs/flutter-apk/app-debug.apk \
             build/app/outputs/flutter-apk/Observant-P07-QA-32bit.apk
-
-      - name: Build P07 x86_64 QA APK for emulator
-        if: success() && github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          flutter build apk --debug --target-platform android-x64 \
-            --target=tool/codemirror6_spike/p07_qa_main.dart \
-            --dart-define=OBSERVANT_ENABLE_RENDERER_TEST_HOOK=true
-          cp build/app/outputs/flutter-apk/app-debug.apk \
-            build/app/outputs/flutter-apk/Observant-P07-QA-x86_64.apk
-
-      - name: Install Android emulator image for P07 instrumentation
-        if: success() && github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          set +o pipefail
-          yes | "$SDKMANAGER" --install "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" --sdk_root="$SDK_ROOT"
-          set -o pipefail
-
-      - name: Run P07 process-boundary instrumentation tests
-        if: success() && github.event_name == 'pull_request'
-        timeout-minutes: 25
-        env:
-          # GitHub's Ubuntu 26.04 hosted runner may not expose /dev/kvm.
-          # The emulator runner falls back to TCG when this is explicitly enabled.
-          ANDROID_I_WANT_MY_TCG: "yes"
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: |
-            set -euo pipefail
-            adb install -r build/app/outputs/flutter-apk/Observant-P07-QA-x86_64.apk
-            ./android/gradlew -p android :p07controller:connectedDebugAndroidTest --no-daemon --stacktrace
-
-      - name: Upload P07 instrumentation results
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Observant-P07-Instrumentation-Results
-          path: |
-            build/p07controller/outputs/androidTest-results/connected/debug
-            build/p07controller/outputs/apk/androidTest/debug
-            build/p07controller/outputs/apk/debug
-            build/app/outputs/flutter-apk/Observant-P07-QA-x86_64.apk
-          if-no-files-found: warn
-          retention-days: 7
 
       # تجهيز ملف الـ APK
       - name: Prepare APK File
@@ -755,13 +675,11 @@ jobs:
           retention-days: 7
 
       - name: Upload P07 SQLite and autosave QA APK
-        if: always() && github.event_name == 'pull_request'
+        if: success() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: Observant-P07-QA-32bit
-          path: |
-            build/app/outputs/flutter-apk/Observant-P07-QA-32bit.apk
-            build/app/outputs/flutter-apk/Observant-P07-QA-x86_64.apk
-          if-no-files-found: warn
+          path: build/app/outputs/flutter-apk/Observant-P07-QA-32bit.apk
+          if-no-files-found: error
           retention-days: 7
 

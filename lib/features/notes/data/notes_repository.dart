@@ -79,24 +79,16 @@ class NotesRepository {
     Database? database,
     NoteAutosaveJournalStore? autosaveJournalStore,
     NoteFileStore? noteFileStore,
-    Future<void> Function()? beforeMarkdownCommitForTesting,
-    Future<void> Function()? afterMarkdownCommitForTesting,
   }) : _localUserDB = localUserDB ?? LocalUserDB.instance,
        _databaseOverride = database,
        _autosaveJournalStore =
            autosaveJournalStore ?? NoteAutosaveJournalStore.instance,
-       _noteFileStore = noteFileStore ?? NoteFileStore(),
-       _beforeMarkdownCommitForTesting = beforeMarkdownCommitForTesting,
-       _afterMarkdownCommitForTesting = afterMarkdownCommitForTesting;
+       _noteFileStore = noteFileStore ?? NoteFileStore();
 
   final LocalUserDB _localUserDB;
   final Database? _databaseOverride;
   final NoteAutosaveJournalStore _autosaveJournalStore;
   final NoteFileStore _noteFileStore;
-
-  final Future<void> Function()? _beforeMarkdownCommitForTesting;
-
-  final Future<void> Function()? _afterMarkdownCommitForTesting;
 
   static final Expando<_NotesDerivedIndexState> _derivedIndexStates =
       Expando<_NotesDerivedIndexState>('NotesRepository.derivedIndexStates');
@@ -1631,15 +1623,10 @@ class NotesRepository {
           limit: 1,
         );
         final saved = NotePage.fromMap(savedRows.single);
-        // QA-only callback point: SQL has been written, but the transaction
-        // callback has not returned, so SQLite has not committed yet.
-        await _beforeMarkdownCommitForTesting?.call();
         return saved;
       });
     });
 
-    // The transaction future resolves only after SQLite COMMIT has completed.
-    await _afterMarkdownCommitForTesting?.call();
     await NoteReferenceIndex.rebuildPage(db, normalizedPageId);
 
     // Reconcile only when the saved source has orphaned or soft-deleted

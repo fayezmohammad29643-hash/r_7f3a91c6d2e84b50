@@ -166,3 +166,34 @@ adb shell am force-stop <observant.package.id>
 - [CodeMirror spike validation — run 51578932082](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51578932082): Success؛ RTL/LTR وprotocol وDart bridge/revision/lifecycle/host tests.
 
 **قرار الإغلاق:** لا تُعلن P07 مكتملة بعد. تم حسم هوية اختبار Renderer وتوثيق نجاح A/B/C/E/F وفق إفادة المالك وCI، لكن D واختباري Crash قبل/بعد Commit ما زالت Pending. لا يمكن لبيئة GitHub تنفيذ Force Stop أو قتل عملية التطبيق على جهاز المالك نيابة عنه. لا يبدأ P08 قبل استكمال هذه الحالات أو اعتماد تغيير صريح لنطاق القبول؛ ولا يُخفّض معيار القبول لمجرد إغلاق المرحلة.
+
+---
+
+## قرار المالك النهائي — تعديل نطاق قبول P07 — 24 ديسمبر 2026
+
+**P07 FINAL ACCEPTANCE: CLOSED BY OWNER-APPROVED SCOPE CHANGE.**
+
+أصدر مالك المشروع قراراً بإخراج اختبارات Force Stop وCrash لعملية Android قبل/بعد SQLite Commit من نطاق إغلاق P07، وحذف شيفرتها ومتحكمها وخطوات بنائها من CI. هذا **إعفاء من النطاق (WAIVED)** وليس PASS لهذه الحالات؛ لم تُنفذ حالات Instrumentation الأربع.
+
+| السيناريو | الحالة النهائية بعد قرار المالك | توضيح الدليل |
+|---|---|---|
+| A — Route Pop / Flush | PASS — owner-reported + automated coverage | لا تغيير في نطاقه |
+| B — Lifecycle / IME | PASS — owner-reported | لا تغيير في نطاقه |
+| C — WebView Renderer termination/recovery | PASS — owner-reported، Renderer QA APK confirmed | يبقى مستقلاً عن قتل عملية التطبيق |
+| F — Reload / Mirror recovery | PASS — owner-reported + automated coverage | يبقى ضمن النطاق |
+| E — Force Stop بعد Commit | PASS — owner-reported تاريخياً | إفادة الجولة التي ظهر فيها Saved بعد انتظار 3 ثوانٍ؛ أزيل التنفيذ الآلي |
+| D — Force Stop قبل Commit | WAIVED / NOT RUN | لا توجد نتيجة PASS؛ لا يعود شرطاً للإغلاق |
+| Crash قبل Commit | WAIVED / NOT RUN | لا توجد نتيجة PASS؛ لا يعود شرطاً للإغلاق |
+| Crash بعد Commit | WAIVED / NOT RUN | لا توجد نتيجة PASS؛ لا يعود شرطاً للإغلاق |
+
+### حدود القبول بعد القرار
+
+- اختبار WebView Renderer termination/recreation يظل ضرورياً ولا يستبدل باختبار قتل عملية Android.
+- تظل اختبارات Flush Fence وOutbox/ACK وSnapshot/Reload والاختبارات العادية لـRepository/SQLite/Autosave قائمة.
+- يظل ضمان الاسترداد الدائم هو آخر Commit ناجح في `note_pages.content_md`. لا يضيف هذا القرار ضماناً ضد فقد التغييرات غير الملتزمة، ولا يضيف Journal.
+- تم حذف Android process instrumentation controller وAPK المحاكي ومسار CI المرتبط به. بقي P07 ARM32 QA لاختبارات Repository/Autosave وRenderer.
+- فشل التشغيل #51602881483 كان بسبب `adb: device offline` أثناء إقلاع المحاكي، قبل تنفيذ حالات الاختبار؛ لا يُفسر كفشل وظيفي في SQLite ولا كنتيجة PASS.
+- Artifact #17776604726 احتوى APKs/metadata ولم يحتوِ JUnit test results؛ لا يُعتمد كسجل نجاح للاختبارات المحذوفة.
+
+**الأثر على التسلسل:** أُغلقت P07 وفق نطاق القبول المعدل بقرار المالك. أصبح بدء P08 مسموحاً في طلب منفصل؛ لم تُنفذ P08 في هذا التغيير.
+

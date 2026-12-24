@@ -53,3 +53,12 @@
 ## استرداد WebView وإبلاغ المستخدم
 
 عند بدء استرداد صفحة WebView، تحتفظ الشاشة بمحتوى آخر Mirror معتمد لديها. وعندما يعود Host إلى Ready، تعرض رسالة واضحة بأن المستعاد هو آخر إصدار متزامن وصل إلى التطبيق، وأن تغييرات أحدث بقيت داخل JavaScript ولم تصل إلى Dart قد تكون مفقودة. الرسالة لا تصف النسخة بأنها محفوظة في SQLite؛ تظل حالة الحفظ مرتبطة بنجاح NotesRepository فقط.
+
+## قرار المالك بشأن إغلاق P07 — 24 ديسمبر 2026
+
+اعتمد مالك المشروع إغلاق P07 مع حذف اختبارات Force Stop وCrash لعملية Android قبل/بعد SQLite Commit من نطاق التسليم. هذا **Scope Waiver** وليس نتيجة PASS: الحالات التي لم تُنفذ تصنف WAIVED / NOT RUN، ولا يجوز إظهارها كتغطية ناجحة.
+
+لا يغير القرار عقد RPO أعلاه: آخر Commit مكتمل في SQLite `note_pages.content_md` هو المصدر الدائم. قد تفقد التغييرات التي بقيت في ذاكرة المحرر/Outbox/Mirror ولم تصل إلى Commit عند إنهاء عملية التطبيق. لا يضاف Journal ولا يتغير Schema. يبقى WebView Renderer recovery مساراً منفصلاً وتظل اختبارات Flush/ACK/Reload قائمة.
+
+أزيلت من الكود حقن قتل العملية وقناة Native ومتحكم Instrumentation وخطوات محاكي Android ذات الصلة. لا يمس ذلك `NotesRepository.saveMarkdownContent` أو ذرية معاملته أو اختبارات Repository وAutosave المعتادة.
+

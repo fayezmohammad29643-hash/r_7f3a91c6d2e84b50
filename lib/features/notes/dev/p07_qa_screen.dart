@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/note_markdown_autosave_coordinator.dart';
 import '../data/notes_repository.dart';
@@ -13,7 +12,6 @@ import '../models/note_category.dart';
 import '../models/note_page.dart';
 import '../../../core/database/local_user_db.dart';
 import 'codemirror6_renderer_lifecycle_qa.dart';
-import 'p07_process_crash_qa_screen.dart';
 
 class P07QaHomeScreen extends StatelessWidget {
   const P07QaHomeScreen({super.key});
@@ -49,20 +47,6 @@ class P07QaHomeScreen extends StatelessWidget {
               label: const Text('اختبار تعطل WebView Renderer'),
             ),
             const SizedBox(height: 12),
-            FilledButton.tonalIcon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const P07ProcessCrashQaScreen(),
-                ),
-              ),
-              icon: const Icon(Icons.dangerous_outlined),
-              label: const Text('اختبار تحطم العملية (Instrumentation)'),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Force Stop قبل Commit وحقن Crash للعملية يحتاجان متحكماً خارج التطبيق (Android instrumentation). لا يمكن لتطبيق Android أن يفرض Force Stop على نفسه.',
-              textAlign: TextAlign.center,
-            ),
           ],
         ),
       );
@@ -218,32 +202,9 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       // Individual failure is already captured. Continue to generate a report.
     }
 
-    final processPreferences = await SharedPreferences.getInstance();
-    const processCases = <String>[
-      'force_stop_before_commit',
-      'force_stop_after_commit',
-      'process_crash_before_commit',
-      'process_crash_after_commit',
-    ];
-    for (final testName in processCases) {
-      final result = processPreferences.getString('p07_result_$testName') ?? 'NOT_RUN';
-      _results.add(
-        _QaResult(
-          testName,
-          result,
-          result == 'PASS'
-              ? 'Instrumentation restarted the app; expected SQLite content and PRAGMA integrity_check were verified.'
-              : result == 'FAIL'
-                  ? 'Instrumentation recovery assertion or SQLite integrity check failed.'
-                  : 'Run the Android Instrumentation test APK to execute this process-boundary case.',
-          0,
-        ),
-      );
-    }
 
     final passed = _results.where((r) => r.status == 'PASS').length;
     final failed = _results.where((r) => r.status == 'FAIL').length;
-    final notRun = _results.where((r) => r.status == 'NOT_RUN').length;
     final report = <String, Object?>{
       'schema_version': 1,
       'suite': 'Observant P07 Android QA',
@@ -257,12 +218,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       'summary': {
         'passed': passed,
         'failed': failed,
-        'not_run': notRun,
-        'overall': failed > 0
-            ? 'FAIL'
-            : notRun > 0
-                ? 'PASS_WITH_EXTERNAL_GATES_PENDING'
-                : 'PASS',
+        'overall': failed > 0 ? 'FAIL' : 'PASS',
       },
       'privacy': 'No note body, title, email, account data, or database path is exported.',
     };
@@ -292,7 +248,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       _report = report;
       _jsonPath = jsonFile.path;
       _htmlPath = htmlFile.path;
-      _status = 'اكتمل الاختبار: $passed ناجح، $failed فاشل، $notRun غير منفذ.';
+      _status = 'اكتمل الاختبار: $passed ناجح، $failed فاشل.';
       _running = false;
     });
   }
@@ -354,11 +310,6 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
               subtitle: Text(result.details),
               trailing: Text(result.status),
             ),
-          const SizedBox(height: 12),
-          const Text(
-            'ملاحظة: لا تُسجل اختبارات Force Stop وCrash كناجحة إلا بعد تنفيذ Android Instrumentation والتحقق من SQLite بعد إعادة التشغيل.',
-            textAlign: TextAlign.center,
-          ),
         ],
       ),
     );

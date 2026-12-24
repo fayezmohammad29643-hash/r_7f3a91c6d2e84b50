@@ -2339,3 +2339,33 @@ The owner cannot recall whether the immediate-stop smoke test occurred before or
 CI on code HEAD `61d8e8962ff0954d13f03a9c8299f42112f3cefd` completed successfully: consolidated Flutter validation run 51578932071; Android release and QA APK build run 51578933147 (Renderer QA artifact `17766505394`); CodeMirror protocol/bridge validation run 51578932082. These runs do not simulate Android process termination around SQLite Commit.
 
 **Final status remains PENDING:** D — Force Stop before Commit, Crash before Commit, and Crash after Commit have not been independently executed and recorded. GitHub CI cannot perform those physical-device process-kill scenarios on the owner's device. P08 remains gated; PR #13 remains Draft and unmerged. Do not waive these cases silently to declare closure.
+
+---
+
+## القرار النهائي للمالك — إغلاق P07 وتقاعد اختبارات Force Stop / Process Crash — 24 ديسمبر 2026
+
+**حالة P07 الحالية: CLOSED — OWNER-APPROVED SCOPE CHANGE.** يغلق المالك الحزمة السابعة مع حذف اختبارات قتل عملية Android قبل/بعد Commit من نطاقها. لا يعني ذلك أن تلك الاختبارات اجتازت؛ تصنيفها الصحيح هو **WAIVED / NOT RUN — ليست PASS**.
+
+### سبب إزالة مسار Instrumentation
+
+- فشل التشغيل [Build Observant APK #51602881483](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51602881483) في خطوة تشغيل P07 process-boundary instrumentation لأن Android Emulator بقي `device offline`. لم يبدأ تنفيذ أي assertion من اختبارات Force Stop أو Crash.
+- فحوى Artifact `Observant-P07-Instrumentation-Results` رقم `17776604726` كان ثلاثة ملفات APK/metadata فقط: P07 QA x86_64 وAndroid controller APK وmetadata؛ لم يحتوِ JUnit XML أو تقرير نتائج JSON. لذلك لا يمثل نتيجة اختبار وظيفية.
+- قرار المالك الحالي يخرج Force Stop قبل/بعد Commit وCrash قبل/بعد Commit من نطاق التسليم، ويحذف مسارها البرمجي والبنائي بدلاً من إبقاء متحكم معطل أو تصنيف الحالات غير المنفذة على أنها نجاح.
+
+### التغيير المنفذ في المستودع
+
+- حذف شاشة `P07ProcessCrashQaScreen` وواجهة Instrumentation من `P07QaHomeScreen`.
+- إزالة تجميع نتائج الحالات الأربع من تقرير P07 المحلي. تستمر شاشة QA في فحص Repository commit وAutosave flush وإعادة فتح SQLite و`PRAGMA integrity_check`.
+- حذف Android process-termination MethodChannel وحقن `beforeMarkdownCommitForTesting` و`afterMarkdownCommitForTesting` من `NotesRepository`. لم تتغير معاملة `saveMarkdownContent` نفسها.
+- إزالة Android controller وملفات Instrumentation المكررة ودليل التشغيل الخاص بها، مع حذف بناء x86_64 ومحاكي Android وخطوة رفع Artifact نتائج Instrumentation.
+- الإبقاء على APK P07 ARM32 لعزل قاعدة بيانات اختبارات Repository/Autosave، والإبقاء على WebView Renderer QA؛ فقتل Renderer ليس Force Stop لعملية التطبيق ولا Crash للعملية حول SQLite Commit.
+- تحديث اختبار مشغّل QA ليثبت بقاء اختبارات Repository وRenderer وعدم عرض اختبارات حدود العملية.
+
+### ما يبقى ضمن P07 وعقد البيانات
+
+تبقى Flush Fence وSnapshot correlation وDart Mirror وOutbox/ACK ورفض الرسائل القديمة وإعادة تحميل WebView واستعادة آخر Mirror مقبولة. يظل `content_md` في SQLite مصدر التخزين الدائم، ويظل RPO آخر SQLite Commit مكتمل. لا يضاف Journal ولا يتغير مخطط قاعدة البيانات أو ملكية النص الحي.
+
+### بوابة الحزمة التالية
+
+قرار المالك يرفع الحاجز الإداري المرتبط باختبارات Force Stop/Crash ويتيح بدء P08 في طلب تنفيذ منفصل. **لم يبدأ تنفيذ P08 في هذا التغيير**؛ لا يفعّل CodeMirror افتراضياً ولا يغير مسار TextField fallback.
+
