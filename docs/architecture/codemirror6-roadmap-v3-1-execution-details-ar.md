@@ -2324,3 +2324,9 @@ P08 تعتمد على نجاح بوابة P07 وفق خارطة الطريق؛ �
 **الحالة:** OWNER-REPORTED DEVICE SMOKE TESTS PASS؛ E PASS (owner-reported)؛ **P07 FINAL ACCEPTANCE لا تزال PENDING** إلى أن تتضح نقطة الإيقاف الفوري قبل/بعد Saved ويتحدد Renderer QA artifact. لم يبدأ تنفيذ P08 لأن بوابة P07 لم تكتمل بعد.
 
 تم تحديث `docs/architecture/codemirror6-p07-device-acceptance-ar.md` بهذا التمييز. PR #13 يبقى Draft وغير مدمج.
+
+## P07 renderer QA artifact confirmation — 24 December 2026
+
+The owner confirmed that the editor crash/reload test used the dedicated **Renderer QA APK**. Record **C — Renderer termination/recovery: PASS (owner-reported, Renderer QA APK confirmed)**. This closes the artifact-identity ambiguity for C, but remains owner-reported evidence rather than an independently captured device log or multi-device matrix. Renderer QA does not exercise NotesRepository/SQLite persistence.
+
+**P07 is not yet closed:** E — Force Stop after Saved remains PASS (owner-reported); D — Force Stop before Commit remains pending/unclassified because the owner has not confirmed that the immediate stop occurred before Saved; Crash before Commit and Crash after Commit remain separately unevidenced. P07 final acceptance remains pending, and P08 remains gated. PR #13 remains Draft and unmerged.
