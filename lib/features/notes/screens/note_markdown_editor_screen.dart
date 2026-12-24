@@ -1777,7 +1777,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       'Code block',
       () => _runToolbarCommand(
         NoteEditorToolbarCommand.code,
-        () => _wrapSelection('~~~\\n', '\\n~~~', placeholder: 'code'),
+        () => _wrapSelection('~~~\n', '\n~~~', placeholder: 'code'),
       ),
     ),
     _tool(
@@ -1795,7 +1795,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.info_outline_rounded,
       'Callout',
-      () => _insertBlock('> [!NOTE]\\n> Important information.'),
+      () => _insertBlock('> [!NOTE]\n> Important information.'),
     ),
     _tool(
       Icons.functions_rounded,
@@ -1806,7 +1806,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.account_tree_outlined,
       'Mermaid',
-      () => _insertBlock('~~~mermaid\\nflowchart TD\\n  A --> B\\n~~~'),
+      () => _insertBlock('~~~mermaid\nflowchart TD\n  A --> B\n~~~'),
     ),
     _tool(Icons.image_outlined, 'Insert image', _pickImage),
     _tool(Icons.attach_file_rounded, 'Attach file', _pickFile),
