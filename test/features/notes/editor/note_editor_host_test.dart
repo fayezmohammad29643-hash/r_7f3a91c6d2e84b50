@@ -633,7 +633,6 @@ void main() {
         );
       },
     );
-
   });
 
   group('NoteEditorHostSecurity', () {
