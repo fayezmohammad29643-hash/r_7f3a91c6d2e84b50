@@ -1822,6 +1822,154 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  Future<bool> findInDocument({
+    required String query,
+    required int expectedRevision,
+    bool backwards = false,
+  }) async {
+    _readyCheck();
+    if (query.isEmpty) return false;
+    final documentGeneration = _documentGeneration;
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    await _waitForComposition();
+    _readyCheck();
+    if (documentGeneration != _documentGeneration ||
+        documentId != _documentId ||
+        sessionId != _sessionId) {
+      throw StateError('stale_editor_session');
+    }
+    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    await driver.requestNativeFocus();
+    final payload = jsonEncode({
+      'query': query,
+      'expectedRevision': expectedRevision,
+      'backwards': backwards,
+    });
+    final result = await driver.runJavaScriptReturningResult(
+      'window.ObservantCodeMirror?.findNext($payload)',
+    ).timeout(const Duration(seconds: 5));
+    if (result == 'composition_active') {
+      throw StateError('editor_composition_active');
+    }
+    if (!_currentPage(hostGeneration, pageGeneration) ||
+        documentGeneration != _documentGeneration) {
+      throw StateError('stale_editor_session');
+    }
+    if (result == true || result == 'true') return true;
+    if (result == false || result == 'false' || result == null) return false;
+    throw StateError('editor_find_rejected');
+  }
+
+  @override
+  Future<int> replaceAllInDocument({
+    required String query,
+    required String replacement,
+    required int expectedRevision,
+  }) async {
+    _readyCheck();
+    if (query.isEmpty) return 0;
+    final documentGeneration = _documentGeneration;
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    await _waitForComposition();
+    _readyCheck();
+    if (documentGeneration != _documentGeneration ||
+        documentId != _documentId ||
+        sessionId != _sessionId) {
+      throw StateError('stale_editor_session');
+    }
+    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (_readOnly) throw StateError('editor_read_only');
+    if (_pendingReplacement != null) {
+      throw StateError('editor_transaction_pending');
+    }
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    final payload = jsonEncode({
+      'query': query,
+      'replacement': replacement,
+      'expectedRevision': expectedRevision,
+    });
+    final result = await driver.runJavaScriptReturningResult(
+      'window.ObservantCodeMirror?.replaceAll($payload)',
+    ).timeout(const Duration(seconds: 5));
+    if (result == 'composition_active') {
+      throw StateError('editor_composition_active');
+    }
+    if (result == 'editor_read_only') throw StateError('editor_read_only');
+    if (result == 'document_too_large') throw StateError('document_too_large');
+    if (!_currentPage(hostGeneration, pageGeneration) ||
+        documentGeneration != _documentGeneration) {
+      throw StateError('stale_editor_session');
+    }
+    if (result is! num || result < 0 || result != result.toInt()) {
+      if (result == 0 || result == '0') return 0;
+      throw StateError('editor_replace_all_rejected');
+    }
+    final count = result.toInt();
+    if (count > 0) {
+      final snapshot = await requestSnapshot(timeout: const Duration(seconds: 5));
+      if (snapshot.documentId != documentId ||
+          snapshot.sessionId != sessionId ||
+          snapshot.revision < expectedRevision + 1) {
+        throw StateError('editor_replace_revision_mismatch');
+      }
+    }
+    return count;
+  }
+
+  @override
+  Future<void> goToSourceRange({
+    required int from,
+    required int to,
+    required int expectedRevision,
+  }) async {
+    _readyCheck();
+    if (from < 0 || to <= from || to > _markdown.length ||
+        !_isSafeUtf16Boundary(_markdown, from) ||
+        !_isSafeUtf16Boundary(_markdown, to)) {
+      throw RangeError('invalid_source_range');
+    }
+    final documentGeneration = _documentGeneration;
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    await _waitForComposition();
+    _readyCheck();
+    if (documentGeneration != _documentGeneration ||
+        documentId != _documentId ||
+        sessionId != _sessionId) {
+      throw StateError('stale_editor_session');
+    }
+    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    await _driver!.requestNativeFocus();
+    final payload = jsonEncode({
+      'from': from,
+      'to': to,
+      'expectedRevision': expectedRevision,
+    });
+    final result = await _driver!.runJavaScriptReturningResult(
+      'window.ObservantCodeMirror?.goToSourceRange($payload)',
+    ).timeout(const Duration(seconds: 5));
+    if (result == 'composition_active') {
+      throw StateError('editor_composition_active');
+    }
+    if (!_currentPage(hostGeneration, pageGeneration) ||
+        documentGeneration != _documentGeneration) {
+      throw StateError('stale_editor_session');
+    }
+    if (result != true && result != 'true') {
+      throw StateError('editor_source_range_rejected');
+    }
+  }
+
+  @override
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
     final documentGeneration = _documentGeneration;
