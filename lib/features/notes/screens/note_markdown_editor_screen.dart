@@ -147,6 +147,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   int _presentationGeneration = 0;
   NoteEditorPresentation? _lastPresentation;
   int _hostRevision = 0;
+  bool _findModeActive = false;
+  bool _findModeReplace = false;
+  String _activeFindQuery = '';
+  String _activeReplacement = '';
   bool _hostHasFocus = false;
   bool _transferMenuHadEditorFocus = false;
   bool _attachmentMenuHadEditorFocus = false;
@@ -1822,64 +1826,139 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         );
     if (result == null || result.find.isEmpty) return;
 
-    final host = _editorHost;
-    try {
-      if (result.action == 'findNext') {
-        final found = host != null
-            ? await host.findInDocument(
-                query: result.find,
-                expectedRevision: _hostRevision,
-              )
-            : _findInTextField(result.find);
-        if (!found) {
-          _message(_rtl ? 'لم يتم العثور على تطابق.' : 'No match found.');
+    if (result.action == 'replaceAll') {
+      try {
+        final host = _editorHost;
+        if (host != null) {
+          final count = await host.replaceAllInDocument(
+            query: result.find,
+            replacement: result.replace,
+            expectedRevision: _hostRevision,
+          );
+          _message(
+            _rtl ? 'تم استبدال $count من التطابقات.' : 'Replaced $count matches.',
+          );
+        } else {
+          final matches = RegExp(
+            RegExp.escape(result.find),
+            caseSensitive: false,
+          ).allMatches(_body.text).length;
+          final updated = _body.text.replaceAllMapped(
+            RegExp(RegExp.escape(result.find), caseSensitive: false),
+            (_) => result.replace,
+          );
+          _applyBodyEdit(
+            TextEditingValue(
+              text: updated,
+              selection: TextSelection.collapsed(offset: updated.length),
+            ),
+          );
+          _message(
+            _rtl
+                ? 'تم استبدال $matches من التطابقات.'
+                : 'Replaced $matches matches.',
+          );
         }
-        return;
+      } catch (error, stackTrace) {
+        _recordFindReplaceFailure(error, stackTrace);
       }
+      return;
+    }
 
-      if (result.action == 'replaceNext') {
-        final replaced = host != null
-            ? await host.replaceNextInDocument(
-                query: result.find,
-                replacement: result.replace,
-                expectedRevision: _hostRevision,
-              )
-            : _replaceNextInTextField(result.find, result.replace);
-        if (!replaced) {
-          _message(_rtl ? 'لم يتم العثور على تطابق.' : 'No match found.');
-        }
-      } else if (host != null) {
-        final count = await host.replaceAllInDocument(
-          query: result.find,
-          replacement: result.replace,
+    setState(() {
+      _findModeActive = true;
+      _findModeReplace = result.action == 'replaceNext';
+      _activeFindQuery = result.find;
+      _activeReplacement = result.replace;
+    });
+    final found = await _navigateFind(backwards: false, reportFailure: false);
+    if (!found) {
+      _message(_rtl ? 'لم يتم العثور على تطابق.' : 'No match found.');
+    }
+  }
+
+  Future<bool> _navigateFind({
+    required bool backwards,
+    bool reportFailure = true,
+  }) async {
+    if (!_findModeActive || _activeFindQuery.isEmpty) return false;
+    try {
+      final host = _editorHost;
+      if (host != null) {
+        return await host.findInDocument(
+          query: _activeFindQuery,
           expectedRevision: _hostRevision,
+          backwards: backwards,
         );
-        _message(
-          _rtl ? 'تم استبدال $count من التطابقات.' : 'Replaced $count matches.',
-        );
-      } else {
-        final updated = _body.text.replaceAllMapped(
-          RegExp(RegExp.escape(result.find), caseSensitive: false),
-          (_) => result.replace,
-        );
-        _applyBodyEdit(
-          TextEditingValue(
-            text: updated,
-            selection: TextSelection.collapsed(offset: updated.length),
-          ),
-        );
+      }
+      final matches = RegExp(
+        RegExp.escape(_activeFindQuery),
+        caseSensitive: false,
+      ).allMatches(_body.text).toList(growable: false);
+      if (matches.isEmpty) return false;
+      final selection = _body.selection;
+      final offset = backwards
+          ? (selection.isValid ? selection.start : _body.text.length)
+          : (selection.isValid ? selection.end : 0);
+      final match = backwards
+          ? matches.reversed.firstWhere(
+              (item) => item.start < offset,
+              orElse: () => matches.last,
+            )
+          : matches.firstWhere(
+              (item) => item.start >= offset,
+              orElse: () => matches.first,
+            );
+      _body.value = _body.value.copyWith(
+        selection: TextSelection(baseOffset: match.start, extentOffset: match.end),
+      );
+      _bodyFocus.requestFocus();
+      return true;
+    } catch (error, stackTrace) {
+      if (reportFailure) _recordFindReplaceFailure(error, stackTrace);
+      return false;
+    }
+  }
+
+  Future<void> _replaceActiveMatch() async {
+    if (!_findModeActive || !_findModeReplace) return;
+    try {
+      final host = _editorHost;
+      final replaced = host != null
+          ? await host.replaceNextInDocument(
+              query: _activeFindQuery,
+              replacement: _activeReplacement,
+              expectedRevision: _hostRevision,
+            )
+          : _replaceNextInTextField(_activeFindQuery, _activeReplacement);
+      if (!replaced) {
+        _message(_rtl ? 'لا يوجد تطابق محدد للاستبدال.' : 'No selected match to replace.');
       }
     } catch (error, stackTrace) {
-      NoteLogService.instance.recordCaught(
-        scope: 'notes.markdown_editor.search',
-        event: 'find_replace_failed',
-        level: 'warning',
-        error: error,
-        stackTrace: stackTrace,
-        sessionId: _diagnosticSessionId,
-      );
-      _message(error.toString());
+      _recordFindReplaceFailure(error, stackTrace);
     }
+  }
+
+  void _closeFindMode() {
+    setState(() {
+      _findModeActive = false;
+      _findModeReplace = false;
+      _activeFindQuery = '';
+      _activeReplacement = '';
+    });
+    unawaited(_focusEditor());
+  }
+
+  void _recordFindReplaceFailure(Object error, StackTrace stackTrace) {
+    NoteLogService.instance.recordCaught(
+      scope: 'notes.markdown_editor.search',
+      event: 'find_replace_failed',
+      level: 'warning',
+      error: error,
+      stackTrace: stackTrace,
+      sessionId: _diagnosticSessionId,
+    );
+    _message(error.toString());
   }
 
   bool _replaceNextInTextField(String query, String replacement) {
@@ -1899,10 +1978,20 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       replacement,
     );
     final caret = match.start + replacement.length;
+    final nextMatches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(updated);
+    final next = nextMatches.firstWhere(
+      (item) => item.start >= caret,
+      orElse: () => nextMatches.isEmpty ? match : nextMatches.first,
+    );
     _applyBodyEdit(
       TextEditingValue(
         text: updated,
-        selection: TextSelection.collapsed(offset: caret),
+        selection: nextMatches.isEmpty
+            ? TextSelection.collapsed(offset: caret)
+            : TextSelection(baseOffset: next.start, extentOffset: next.end),
       ),
     );
     return true;
