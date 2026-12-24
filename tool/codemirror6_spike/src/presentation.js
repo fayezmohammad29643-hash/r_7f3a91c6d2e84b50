@@ -66,7 +66,7 @@ export function normalizePresentation(value) {
       !SAFE_LANGUAGE_TAG.test(value.languageTag) ||
       (value.fallbackDirection !== 'ltr' &&
        value.fallbackDirection !== 'rtl') ||
-      !inRange(value.fontSize, 12, 32) ||
+      !inRange(value.fontSize, 12, 64) ||
       !inRange(value.lineHeight, 1.2, 2.2) ||
       (value.fontFamily !== 'system' &&
        value.fontFamily !== 'monospace') ||
@@ -88,6 +88,32 @@ export function normalizePresentation(value) {
 /// Theme extension is kept in a CodeMirror Compartment. Reconfiguring this
 /// extension changes the visual contract without replacing EditorState,
 /// document text, selection, history, composition, or the EditorView.
+function colorLuminance(hex) {
+  const channels = hex.slice(1).match(/.{2}/g).map(channel => {
+    const value = parseInt(channel, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(first, second) {
+  const values = [colorLuminance(first), colorLuminance(second)].sort((a, b) => b - a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
+/// Focus indicators require at least 3:1 contrast against the editor surface.
+/// Preserve the theme accent when it qualifies; otherwise choose the stronger
+/// of black and white. Inputs have passed the strict hex color schema.
+export function accessibleFocusIndicator(presentation) {
+  if (contrastRatio(presentation.accent, presentation.surface) >= 3) {
+    return presentation.accent;
+  }
+  return contrastRatio('#000000', presentation.surface) >=
+      contrastRatio('#FFFFFF', presentation.surface)
+    ? '#000000'
+    : '#FFFFFF';
+}
+
 export function createPresentationTheme(presentation) {
   const fontFamily = presentation.fontFamily === 'system'
     ? 'system-ui, sans-serif'
@@ -99,6 +125,7 @@ export function createPresentationTheme(presentation) {
       color: presentation.foreground,
       backgroundColor: presentation.surface,
       fontSize: `${presentation.fontSize}px`,
+      '--cm-focus-indicator': accessibleFocusIndicator(presentation),
     },
     '.cm-scroller': {
       fontFamily,
@@ -142,7 +169,10 @@ export function createPresentationExtensions(presentation) {
     EditorView.contentAttributes.of({
       dir: presentation.fallbackDirection,
       lang: presentation.languageTag,
-      'aria-label': 'Observant Markdown editor',
+      role: 'textbox',
+      'aria-label': presentation.languageTag.toLowerCase().startsWith('ar')
+        ? 'محتوى الملاحظة'
+        : 'Note content',
       'aria-multiline': 'true',
     }),
   ];
