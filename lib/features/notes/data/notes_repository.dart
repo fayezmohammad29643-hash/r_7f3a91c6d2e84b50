@@ -94,10 +94,8 @@ class NotesRepository {
   final NoteAutosaveJournalStore _autosaveJournalStore;
   final NoteFileStore _noteFileStore;
 
-  @visibleForTesting
   final Future<void> Function()? _beforeMarkdownCommitForTesting;
 
-  @visibleForTesting
   final Future<void> Function()? _afterMarkdownCommitForTesting;
 
   static final Expando<_NotesDerivedIndexState> _derivedIndexStates =
