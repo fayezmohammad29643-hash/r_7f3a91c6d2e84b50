@@ -284,6 +284,10 @@ class FakeNoteEditorHost implements NoteEditorHost {
     required int expectedRevision,
   }) async {
     _readyCheck();
+    if (expectedRevision < 0 ||
+        expectedRevision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw ArgumentError.value(expectedRevision, 'expectedRevision');
+    }
     if (_isComposing) throw StateError('editor_composition_active');
     if (expectedRevision != _revision) {
       throw StateError('stale_editor_revision');
