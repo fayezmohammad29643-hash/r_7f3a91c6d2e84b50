@@ -181,7 +181,7 @@ adb shell am force-stop <observant.package.id>
 | B — Lifecycle / IME | PASS — owner-reported | لا تغيير في نطاقه |
 | C — WebView Renderer termination/recovery | PASS — owner-reported، Renderer QA APK confirmed | يبقى مستقلاً عن قتل عملية التطبيق |
 | F — Reload / Mirror recovery | PASS — owner-reported + automated coverage | يبقى ضمن النطاق |
-| E — Force Stop بعد Commit | PASS — owner-reported تاريخياً | إفادة الجولة التي ظهر فيها Saved بعد انتظار 3 ثوانٍ؛ أزيل التنفيذ الآلي |
+| E — Force Stop بعد Commit | WAIVED / OUT OF SCOPE | توجد إفادة يدوية تاريخية في سجل الإصدارات السابق؛ لم يعد السيناريو جزءاً من معايير القبول الحالية ولا يُسجل PASS في هذه المراجعة |
 | D — Force Stop قبل Commit | WAIVED / NOT RUN | لا توجد نتيجة PASS؛ لا يعود شرطاً للإغلاق |
 | Crash قبل Commit | WAIVED / NOT RUN | لا توجد نتيجة PASS؛ لا يعود شرطاً للإغلاق |
 | Crash بعد Commit | WAIVED / NOT RUN | لا توجد نتيجة PASS؛ لا يعود شرطاً للإغلاق |
