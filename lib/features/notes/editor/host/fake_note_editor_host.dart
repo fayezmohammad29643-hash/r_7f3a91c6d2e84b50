@@ -278,6 +278,84 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  Future<void> executeToolbarCommand({
+    required NoteEditorToolbarCommand command,
+    required int expectedRevision,
+  }) async {
+    _readyCheck();
+    if (_isComposing) throw StateError('editor_composition_active');
+    if (expectedRevision != _revision) {
+      throw StateError('stale_editor_revision');
+    }
+    if (_readOnly) throw StateError('editor_read_only');
+    final from = _selectionAnchor < _selectionHead
+        ? _selectionAnchor : _selectionHead;
+    final to = _selectionAnchor < _selectionHead
+        ? _selectionHead : _selectionAnchor;
+    final selected = _markdown.substring(from, to);
+    var next = _markdown;
+    var anchor = from;
+    var head = from;
+    switch (command) {
+      case NoteEditorToolbarCommand.bold:
+      case NoteEditorToolbarCommand.italic:
+      case NoteEditorToolbarCommand.code:
+      case NoteEditorToolbarCommand.link:
+        final prefix = switch (command) {
+          NoteEditorToolbarCommand.bold => '**',
+          NoteEditorToolbarCommand.italic => '*',
+          NoteEditorToolbarCommand.code => '~~~\n',
+          NoteEditorToolbarCommand.link => '[',
+          _ => '',
+        };
+        final suffix = switch (command) {
+          NoteEditorToolbarCommand.bold => '**',
+          NoteEditorToolbarCommand.italic => '*',
+          NoteEditorToolbarCommand.code => '\n~~~',
+          NoteEditorToolbarCommand.link => '](https://example.com)',
+          _ => '',
+        };
+        final inner = selected.isEmpty ? (command == NoteEditorToolbarCommand.link ? 'Link text' : command == NoteEditorToolbarCommand.code ? 'code' : command == NoteEditorToolbarCommand.bold ? 'bold text' : 'italic text') : selected;
+        next = _markdown.replaceRange(from, to, '$prefix$inner$suffix');
+        if (selected.isEmpty) {
+          anchor = from + prefix.length;
+          head = anchor + inner.length;
+        } else {
+          anchor = head = from + prefix.length + inner.length + suffix.length;
+        }
+      case NoteEditorToolbarCommand.heading:
+      case NoteEditorToolbarCommand.bulletList:
+      case NoteEditorToolbarCommand.numberedList:
+      case NoteEditorToolbarCommand.checklist:
+      case NoteEditorToolbarCommand.quote:
+        final prefix = switch (command) {
+          NoteEditorToolbarCommand.heading => '## ',
+          NoteEditorToolbarCommand.bulletList => '- ',
+          NoteEditorToolbarCommand.numberedList => '1. ',
+          NoteEditorToolbarCommand.checklist => '- [ ] ',
+          NoteEditorToolbarCommand.quote => '> ',
+          _ => '',
+        };
+        final lineStart = from == 0 ? 0 : _markdown.lastIndexOf('\n', from - 1) + 1;
+        final lineEnd = _markdown.indexOf('\n', to);
+        final end = lineEnd < 0 ? _markdown.length : lineEnd;
+        final block = _markdown.substring(lineStart, end);
+        final lines = block.split('\n');
+        final transformed = lines.map((line) => '$prefix$line').join('\n');
+        next = _markdown.replaceRange(lineStart, end, transformed);
+        anchor = from + prefix.length;
+        head = to + prefix.length * lines.length;
+    }
+    _validateFakeMarkdown(next);
+    if (next != _markdown) {
+      _applyDocumentChange(next);
+    }
+    _selectionAnchor = anchor;
+    _selectionHead = head;
+    emitSelectionChange(anchor, head, hasFocus: true);
+  }
+
+  @override
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
     if (_isComposing &&
