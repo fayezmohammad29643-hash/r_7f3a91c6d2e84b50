@@ -1799,8 +1799,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       Icons.functions_rounded,
       'Math',
       () => _wrapSelection(
-        '\$\$\n',
-        '\n\$\,
+        r'$$' + '\n',
+        '\n' + r'$$',
         placeholder: 'x^2 + y^2',
       ),
     ),
