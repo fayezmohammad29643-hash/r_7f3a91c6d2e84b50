@@ -1330,47 +1330,44 @@ void main() {
       await subscription.cancel();
     });
 
-    test(
-      'treats a local main-frame reload as a new page generation and restores the accepted mirror',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'note-reload',
-          sessionId: 'session-reload',
-          markdown: 'before reload',
-        );
-        final firstPayload = await drivers.single.initializeDocument();
+    test('treats a local main-frame reload as a new page generation and restores the accepted mirror', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-reload',
+        sessionId: 'session-reload',
+        markdown: 'before reload',
+      );
+      final firstPayload = await drivers.single.initializeDocument();
 
-        drivers.single.send({
-          'type': 'change',
-          'editorId': firstPayload['editorId'],
-          'sequence': 1,
-          'baseRevision': 0,
-          'changes': [
-            {'from': 0, 'to': 13, 'insert': 'accepted before reload'},
-          ],
-        });
+      drivers.single.send({
+        'type': 'change',
+        'editorId': firstPayload['editorId'],
+        'sequence': 1,
+        'baseRevision': 0,
+        'changes': [
+          {'from': 0, 'to': 13, 'insert': 'accepted before reload'},
+        ],
+      });
 
-        final events = <NoteEditorHostEvent>[];
-        final subscription = host.events.listen(events.add);
-        drivers.single.reloadMainFrame();
-        await Future<void>.delayed(Duration.zero);
+      final events = <NoteEditorHostEvent>[];
+      final subscription = host.events.listen(events.add);
+      drivers.single.reloadMainFrame();
+      await Future<void>.delayed(Duration.zero);
 
-        expect(drivers, hasLength(2));
-        expect(host.isReady, isFalse);
-        expect(
-          events.map((event) => event.errorCode),
-          contains('editor_page_reloaded'),
-        );
+      expect(drivers, hasLength(2));
+      expect(host.isReady, isFalse);
+      expect(
+        events.map((event) => event.errorCode),
+        contains('editor_page_reloaded'),
+      );
 
-        final recoveredPayload = await drivers[1].initializeDocument();
-        expect(recoveredPayload['document'], 'accepted before reload');
-        expect(recoveredPayload['revision'], 1);
-        expect(recoveredPayload['editorId'], isNot(firstPayload['editorId']));
-        expect(host.isReady, isTrue);
-        await subscription.cancel();
-      },
-    );
+      final recoveredPayload = await drivers[1].initializeDocument();
+      expect(recoveredPayload['document'], 'accepted before reload');
+      expect(recoveredPayload['revision'], 1);
+      expect(recoveredPayload['editorId'], isNot(firstPayload['editorId']));
+      expect(host.isReady, isTrue);
+      await subscription.cancel();
+    });
 
     test(
       'recovers after the native Android renderer termination callback',
