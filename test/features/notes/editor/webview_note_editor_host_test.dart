@@ -379,6 +379,53 @@ void main() {
     );
 
     test(
+      'semantic toolbar command dispatches without document replacement and reconciles its revision',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'toolbar-note',
+          sessionId: 'toolbar-session',
+          markdown: 'initial',
+        );
+        final driver = drivers.single;
+        final initialized = await driver.initializeDocument();
+        driver.returningScriptHandler = (source) {
+          if (source.contains('applyToolbarCommand')) return true;
+          return true;
+        };
+
+        final command = host.executeToolbarCommand(
+          command: NoteEditorToolbarCommand.bold,
+          expectedRevision: 0,
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          driver.returningScripts,
+          contains(
+            'window.ObservantCodeMirror?.applyToolbarCommand('
+            '{"command":"bold","expectedRevision":0})',
+          ),
+        );
+        expect(
+          driver.scripts.where((script) => script.contains('replaceDocument')),
+          isEmpty,
+        );
+
+        driver.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: driver.latestSnapshotRequestId,
+          revision: 1,
+          document: 'initial**bold text**',
+          anchor: 9,
+          head: 18,
+        );
+        await command;
+        expect(host.isReady, isTrue);
+      },
+    );
+
+    test(
       'focus and blur coordinate native WebView focus, CodeMirror DOM and IME',
       () async {
         await host.initialize();
