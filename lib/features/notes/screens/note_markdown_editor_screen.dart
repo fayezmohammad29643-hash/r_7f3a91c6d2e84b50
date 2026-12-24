@@ -685,20 +685,32 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _initialSourceRangeHandled = true;
       _pendingInitialSourceRange = null;
     } on StateError catch (error, stackTrace) {
-      if (error.toString().contains('stale_editor_revision') &&
-          await _refreshHostSnapshot()) {
-        final refreshed = query.isEmpty
-            ? null
-            : _findSourceRange(_body.text, query);
-        if (refreshed != null) {
-          await host.goToSourceRange(
-            from: refreshed.start,
-            to: refreshed.end,
-            expectedRevision: _hostRevision,
+      if (error.toString().contains('stale_editor_revision')) {
+        try {
+          if (await _refreshHostSnapshot()) {
+            final refreshed = query.isEmpty
+                ? null
+                : _findSourceRange(_body.text, query);
+            if (refreshed != null) {
+              await host.goToSourceRange(
+                from: refreshed.start,
+                to: refreshed.end,
+                expectedRevision: _hostRevision,
+              );
+              _initialSourceRangeHandled = true;
+              _pendingInitialSourceRange = null;
+              return;
+            }
+          }
+        } catch (recoveryError, recoveryStackTrace) {
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.markdown_editor.search',
+            event: 'source_range_revalidation_failed',
+            level: 'warning',
+            error: recoveryError,
+            stackTrace: recoveryStackTrace,
+            sessionId: _diagnosticSessionId,
           );
-          _initialSourceRangeHandled = true;
-          _pendingInitialSourceRange = null;
-          return;
         }
       }
       NoteLogService.instance.recordCaught(
