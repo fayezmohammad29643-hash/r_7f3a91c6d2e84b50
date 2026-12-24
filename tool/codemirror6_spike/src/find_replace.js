@@ -34,6 +34,30 @@ export function findNextMatch({
   return matches[matches.length - 1];
 }
 
+export function buildReplaceNextChange({
+  document,
+  query,
+  replacement,
+  from = 0,
+  direction = 'forward',
+  caseSensitive = false,
+}) {
+  if (typeof replacement !== 'string') return null;
+  const match = findNextMatch({
+    document, query, from, direction, caseSensitive,
+  });
+  if (!match) return null;
+  const caret = match.index + replacement.length;
+  return {
+    change: {
+      from: match.index,
+      to: match.index + match[0].length,
+      insert: replacement,
+    },
+    selection: { anchor: caret, head: caret },
+  };
+}
+
 export function buildReplaceAllChanges({
   document,
   query,
