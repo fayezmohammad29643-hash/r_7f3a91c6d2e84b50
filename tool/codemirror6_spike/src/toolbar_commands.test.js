@@ -41,12 +41,12 @@ test('empty selection inserts a placeholder and selects its editable content', (
 });
 
 test('line commands prefix every selected line in one transaction', () => {
-  const view = fakeView('first\\nsecond\\nthird', { anchor: 0, head: 12 });
+  const view = fakeView('first\nsecond\nthird', { anchor: 0, head: 12 });
   assert.equal(applyToolbarCommand({
     view, payload: { command: 'checklist', expectedRevision: 2 },
     currentRevision: 2, isComposing: false,
   }), true);
-  assert.equal(view.state.doc.toString(), '- [ ] first\\n- [ ] second\\n- [ ] third');
+  assert.equal(view.state.doc.toString(), '- [ ] first\n- [ ] second\n- [ ] third');
 });
 
 test('rejects stale revision, active composition, unsupported command and read-only state', () => {
@@ -79,7 +79,7 @@ test('supports italic, heading, bullet, numbered, quote and fenced code commands
     ['bulletList', 'text', '- text'],
     ['numberedList', 'text', '1. text'],
     ['quote', 'text', '> text'],
-    ['code', 'text', '~~~\\ntext\\n~~~'],
+    ['code', 'text', '~~~\ntext\n~~~'],
   ];
   for (const [command, source, expected] of cases) {
     const view = fakeView(source);
