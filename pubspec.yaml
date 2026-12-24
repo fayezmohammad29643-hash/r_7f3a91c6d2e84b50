@@ -64,6 +64,7 @@ dependencies:
 
   cupertino_icons: ^1.0.8
   material_symbols_icons: ^4.2960.0
+  flutter_svg: ^2.6.0
 
   # محرك تحرير الملاحظات الموحد (Delta-based)
   flutter_quill: ^11.6.0
@@ -103,6 +104,7 @@ flutter:
     - assets/notes_editor/codemirror6/generated/editor.css
     - assets/data/
     - assets/audio/
+    - assets/icons/
 
   # خط واجهة التطبيق المتغير؛ ملف واحد يدعم الأوزان 100–800
   fonts:
