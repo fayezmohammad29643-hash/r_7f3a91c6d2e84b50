@@ -450,11 +450,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
     );
     _selectionAnchor = nextMatches.isEmpty ? caret : nextMatch.start;
     _selectionHead = nextMatches.isEmpty ? caret : nextMatch.end;
-    emitSelectionChange(
-      _selectionAnchor,
-      _selectionHead,
-      hasFocus: true,
-    );
+    emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: true);
     return true;
   }
 
