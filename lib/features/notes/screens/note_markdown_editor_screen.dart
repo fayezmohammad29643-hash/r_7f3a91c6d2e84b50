@@ -77,6 +77,10 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
     this.initialHeading,
     this.initialBlockId,
     this.initialAnchorId,
+    this.initialSearchQuery,
+    this.initialSourceRangeStart,
+    this.initialSourceRangeEnd,
+    this.initialSourceContentVersion,
     this.onEditorReady,
   }) : assert(
          editorHost == null || editorHostFactory == null,
@@ -109,6 +113,10 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
   final String? initialHeading;
   final String? initialBlockId;
   final String? initialAnchorId;
+  final String? initialSearchQuery;
+  final int? initialSourceRangeStart;
+  final int? initialSourceRangeEnd;
+  final int? initialSourceContentVersion;
 
   @override
   State<NoteMarkdownEditorScreen> createState() =>
@@ -179,6 +187,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   bool _lifecycleFlushRequested = false;
   String? _loadError;
   String? _saveError;
+  ({int start, int end})? _pendingInitialSourceRange;
+  bool _initialSourceRangeHandled = false;
 
   bool get _dirty =>
       _body.text != _savedBody ||
@@ -189,6 +199,24 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   bool get _rtl =>
       (Directionality.maybeOf(context) ?? TextDirection.ltr) ==
       TextDirection.rtl;
+
+  ({int start, int end})? _findSourceRange(String markdown, String query) {
+    final terms = query
+        .split(RegExp(r'\\s+'))
+        .where((term) => term.isNotEmpty);
+    Match? first;
+    for (final term in terms) {
+      final match = RegExp(
+        RegExp.escape(term),
+        caseSensitive: false,
+        unicode: true,
+      ).firstMatch(markdown);
+      if (match != null && (first == null || match.start < first.start)) {
+        first = match;
+      }
+    }
+    return first == null ? null : (start: first.start, end: first.end);
+  }
 
   @override
   void didChangeDependencies() {
@@ -347,6 +375,31 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           }
         }
       }
+      final searchQuery = widget.initialSearchQuery?.trim() ?? '';
+      if (searchQuery.isNotEmpty) {
+        final suppliedRangeIsCurrent =
+            widget.initialSourceContentVersion == _contentVersion &&
+            widget.initialSourceRangeStart != null &&
+            widget.initialSourceRangeEnd != null &&
+            widget.initialSourceRangeStart! >= 0 &&
+            widget.initialSourceRangeEnd! > widget.initialSourceRangeStart! &&
+            widget.initialSourceRangeEnd! <= _savedBody.length;
+        _pendingInitialSourceRange = suppliedRangeIsCurrent
+            ? (
+                start: widget.initialSourceRangeStart!,
+                end: widget.initialSourceRangeEnd!,
+              )
+            : _findSourceRange(_savedBody, searchQuery);
+        final range = _pendingInitialSourceRange;
+        if (range != null) {
+          _body.value = _body.value.copyWith(
+            selection: TextSelection(
+              baseOffset: range.start,
+              extentOffset: range.end,
+            ),
+          );
+        }
+      }
       _lastBodyValue = _body.value;
       _documentDataLoaded = true;
       _markdownUndoStack.clear();
@@ -498,6 +551,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           _loadError = null;
         });
         _notifyEditorReady();
+        unawaited(_revealInitialSourceRange());
         break;
       case NoteEditorHostEventType.documentChanged:
         final revision = event.revision;
@@ -606,6 +660,53 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           });
         }
         break;
+    }
+  }
+
+  Future<void> _revealInitialSourceRange() async {
+    if (_initialSourceRangeHandled || _pendingInitialSourceRange == null) {
+      return;
+    }
+    final host = _editorHost;
+    if (host == null || !host.isReady) return;
+    final query = widget.initialSearchQuery?.trim() ?? '';
+    var range = _pendingInitialSourceRange!;
+    // Re-search the current mirror when the search result's content version
+    // was superseded while the editor route was being opened.
+    if (query.isNotEmpty) {
+      range = _findSourceRange(_body.text, query) ?? range;
+    }
+    try {
+      await host.goToSourceRange(
+        from: range.start,
+        to: range.end,
+        expectedRevision: _hostRevision,
+      );
+      _initialSourceRangeHandled = true;
+      _pendingInitialSourceRange = null;
+    } on StateError catch (error) {
+      if (!error.toString().contains('stale_editor_revision')) rethrow;
+      if (!await _refreshHostSnapshot()) rethrow;
+      final refreshed = query.isEmpty
+          ? null
+          : _findSourceRange(_body.text, query);
+      if (refreshed == null) rethrow;
+      await host.goToSourceRange(
+        from: refreshed.start,
+        to: refreshed.end,
+        expectedRevision: _hostRevision,
+      );
+      _initialSourceRangeHandled = true;
+      _pendingInitialSourceRange = null;
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.markdown_editor.search',
+        event: 'initial_source_range_navigation_failed',
+        level: 'warning',
+        error: error,
+        stackTrace: stackTrace,
+        sessionId: _diagnosticSessionId,
+      );
     }
   }
 
@@ -1693,19 +1794,76 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _withEditorFocusRestoration(_showFindReplaceDialog);
 
   Future<void> _showFindReplaceDialog() async {
-    final result = await showDialog<({String find, String replace})>(
+    final result = await showDialog<({
+      String find,
+      String replace,
+      bool findNext,
+    })>(
       context: context,
       builder: (_) => _MarkdownFindReplaceDialog(isArabic: _rtl),
     );
     if (result == null || result.find.isEmpty) return;
 
-    final updated = _body.text.replaceAll(result.find, result.replace);
-    _applyBodyEdit(
-      TextEditingValue(
-        text: updated,
-        selection: TextSelection.collapsed(offset: updated.length),
-      ),
+    final host = _editorHost;
+    try {
+      if (result.findNext) {
+        final found = host != null
+            ? await host.findInDocument(
+                query: result.find,
+                expectedRevision: _hostRevision,
+              )
+            : _findInTextField(result.find);
+        if (!found) {
+          _message(_rtl ? 'لم يتم العثور على تطابق.' : 'No match found.');
+        }
+        return;
+      }
+
+      if (host != null) {
+        final count = await host.replaceAllInDocument(
+          query: result.find,
+          replacement: result.replace,
+          expectedRevision: _hostRevision,
+        );
+        _message(
+          _rtl ? 'تم استبدال $count من التطابقات.' : 'Replaced $count matches.',
+        );
+      } else {
+        final updated = _body.text.replaceAll(result.find, result.replace);
+        _applyBodyEdit(
+          TextEditingValue(
+            text: updated,
+            selection: TextSelection.collapsed(offset: updated.length),
+          ),
+        );
+      }
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.markdown_editor.search',
+        event: 'find_replace_failed',
+        level: 'warning',
+        error: error,
+        stackTrace: stackTrace,
+        sessionId: _diagnosticSessionId,
+      );
+      _message(error.toString());
+    }
+  }
+
+  bool _findInTextField(String query) {
+    final matches = RegExp(RegExp.escape(query), caseSensitive: false)
+        .allMatches(_body.text);
+    if (matches.isEmpty) return false;
+    final start = _body.selection.extentOffset.clamp(0, _body.text.length);
+    final match = matches.firstWhere(
+      (item) => item.start >= start,
+      orElse: () => matches.first,
     );
+    _body.value = _body.value.copyWith(
+      selection: TextSelection(baseOffset: match.start, extentOffset: match.end),
+    );
+    _bodyFocus.requestFocus();
+    return true;
   }
 
   List<Widget> _toolbar() => [
@@ -3203,10 +3361,19 @@ class _MarkdownFindReplaceDialogState
           onPressed: () => Navigator.pop(context),
           child: Text(isArabic ? 'إلغاء' : 'Cancel'),
         ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, (
+            find: _findController.text,
+            replace: _replaceController.text,
+            findNext: true,
+          )),
+          child: Text(isArabic ? 'التالي' : 'Find next'),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(context, (
             find: _findController.text,
             replace: _replaceController.text,
+            findNext: false,
           )),
           child: Text(isArabic ? 'استبدال الكل' : 'Replace all'),
         ),
