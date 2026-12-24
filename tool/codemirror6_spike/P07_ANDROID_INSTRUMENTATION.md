@@ -35,7 +35,9 @@ The pull-request Android workflow builds:
 
 It installs the x86_64 QA APK on an API 35 Google APIs emulator, runs
 `:p07controller:connectedDebugAndroidTest`, and uploads JUnit results and the
-controller APKs as `Observant-P07-Instrumentation-Results`.
+controller APKs as `Observant-P07-Instrumentation-Results`. If the hosted
+runner has no KVM device, CI explicitly enables the emulator's TCG software
+CPU fallback rather than silently skipping the destructive suite.
 
 ## Physical Android device
 
