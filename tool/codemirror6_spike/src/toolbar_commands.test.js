@@ -71,3 +71,22 @@ test('rejects stale revision, active composition, unsupported command and read-o
   }), false);
   assert.equal(locked.state.doc.toString(), 'source');
 });
+
+test('supports italic, heading, bullet, numbered, quote and fenced code commands', () => {
+  const cases = [
+    ['italic', 'text', '*text*'],
+    ['heading', 'text', '## text'],
+    ['bulletList', 'text', '- text'],
+    ['numberedList', 'text', '1. text'],
+    ['quote', 'text', '> text'],
+    ['code', 'text', '~~~\\ntext\\n~~~'],
+  ];
+  for (const [command, source, expected] of cases) {
+    const view = fakeView(source);
+    assert.equal(applyToolbarCommand({
+      view, payload: { command, expectedRevision: 0 },
+      currentRevision: 0, isComposing: false,
+    }), true, command);
+    assert.equal(view.state.doc.toString(), expected, command);
+  }
+});
