@@ -677,9 +677,12 @@ void main() {
 
         await tester.tap(find.byTooltip('Find and replace'));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField).at(0), 'cat');
         await tester.enterText(
-          find.byType(TextField).at(1),
+          find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)).at(0),
+          'cat',
+        );
+        await tester.enterText(
+          find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)).at(1),
           'fox',
         );
         await tester.tap(find.text('Replace'));
