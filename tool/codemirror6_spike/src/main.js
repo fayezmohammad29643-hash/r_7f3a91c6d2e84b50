@@ -24,7 +24,7 @@ import {
 import { RevisionChangeOutbox } from './change_outbox.js';
 import { createSelectionMessage } from './selection_bridge.js';
 import { applyToolbarCommand } from './toolbar_commands.js';
-import { buildReplaceAllChanges, findNextMatch } from './find_replace.js';
+import { buildReplaceAllChanges, buildReplaceNextChange, findNextMatch } from './find_replace.js';
 import {
   compositionGuardResult,
   createImeCompositionExtension,
@@ -674,6 +674,40 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     });
     view.focus();
     return true;
+  },
+
+  replaceNext(payload) {
+    if (!view || !editorId || !payload ||
+        Object.keys(payload).some(key => !['query', 'replacement', 'expectedRevision'].includes(key)) ||
+        typeof payload.query !== 'string' || payload.query.length === 0 ||
+        typeof payload.replacement !== 'string' ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision !== revision) return false;
+    if (compositionBlockReason() === 'composition_active') return 'composition_active';
+    if (view.state.facet(EditorState.readOnly)) return 'editor_read_only';
+    const selection = view.state.selection.main;
+    const result = buildReplaceNextChange({
+      document: view.state.doc.toString(),
+      query: payload.query,
+      replacement: payload.replacement,
+      from: selection.to,
+    });
+    if (!result) return false;
+    try {
+      const transaction = view.state.update({
+        changes: result.change,
+        selection: result.selection,
+        scrollIntoView: true,
+      });
+      if (measureDocumentUtf8Bytes(transaction.state.doc.toString()) > 2 * 1024 * 1024) {
+        return 'document_too_large';
+      }
+      view.dispatch(transaction);
+      view.focus();
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   replaceAll(payload) {
