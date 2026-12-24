@@ -1788,9 +1788,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.table_chart_outlined,
       'Table',
-      () => _insertBlock(
-        '| Column | Column |\n| --- | --- |\n| Value | Value |',
-      ),
+      () =>
+          _insertBlock('| Column | Column |\n| --- | --- |\n| Value | Value |'),
     ),
     _tool(
       Icons.info_outline_rounded,
