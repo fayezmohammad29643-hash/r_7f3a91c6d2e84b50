@@ -1,3 +1,5 @@
+import { EditorState } from '@codemirror/state';
+
 const COMMANDS = new Set([
   'bold', 'italic', 'heading', 'bulletList', 'numberedList',
   'checklist', 'quote', 'code', 'link',
@@ -43,7 +45,7 @@ export function applyToolbarCommand({ view, payload, currentRevision, isComposin
     switch (payload.command) {
       case 'bold': prefix = '**'; suffix = '**'; placeholder = 'bold text'; break;
       case 'italic': prefix = '*'; suffix = '*'; placeholder = 'italic text'; break;
-      case 'code': prefix = '~~~\\n'; suffix = '\\n~~~'; placeholder = 'code'; break;
+      case 'code': prefix = '~~~\n'; suffix = '\n~~~'; placeholder = 'code'; break;
       case 'link': prefix = '['; suffix = '](https://example.com)'; placeholder = 'Link text'; break;
     }
     const inner = selected || placeholder;
