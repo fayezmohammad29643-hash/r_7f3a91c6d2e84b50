@@ -16,7 +16,15 @@ enum NoteEditorHostEventType {
 enum NoteEditorCommand { selectAll, focus, blur, undo, redo }
 
 enum NoteEditorToolbarCommand {
-  bold,\n  italic,\n  heading,\n  bulletList,\n  numberedList,\n  checklist,\n  quote,\n  code,\n  link,
+  bold,
+  italic,
+  heading,
+  bulletList,
+  numberedList,
+  checklist,
+  quote,
+  code,
+  link,
 }
 
 class NoteEditorSnapshot {
