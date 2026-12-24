@@ -9,6 +9,7 @@ import {
 import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
 
 import { createPresentationExtensions } from './presentation.js';
+import { normalizeClipboardInput } from './clipboard_input.js';
 
 export const readOnlyCompartment = new Compartment();
 
@@ -71,6 +72,10 @@ export function createCoreEditorExtensions({
     EditorView.lineWrapping,
     EditorState.allowMultipleSelections.of(false),
     EditorView.contentAttributes.of({ spellcheck: 'true' }),
+    // Keep clipboard operations in CodeMirror's native DOM event pipeline.
+    // Normalize platform line endings only; never trim, parse HTML, or send
+    // clipboard contents through the Flutter bridge.
+    EditorView.clipboardInputFilter.of(normalizeClipboardInput),
     presentationCompartment.of(
       createPresentationExtensions(presentation),
     ),

@@ -19,6 +19,7 @@ import {
   readOnlyCompartment,
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
+import { normalizeClipboardInput } from './clipboard_input.js';
 
 import { DEFAULT_PRESENTATION } from './presentation.js';
 
@@ -243,4 +244,38 @@ test('preserves plain-text and multiline Markdown paste as exact source transact
   assert.equal(state.doc.toString(), 'start' + markdown + 'end');
   assert.equal(state.doc.toString().includes('![صورة مرجعية](obsidian://open?vault=private&file=image.png)'), true);
   assert.equal(state.selection.main.anchor, 5 + markdown.length);
+});
+
+
+test('normalizes clipboard line endings without changing Markdown or Unicode content', () => {
+  const pasted = [
+    'عنوان عربي مُشكّل 🙂',
+    '',
+    '- بند أول',
+    '- بند ثان',
+    '',
+    '| الاسم | القيمة |',
+    '| --- | --- |',
+    '| Observant | 42 |',
+    '',
+    '[رابط](https://example.invalid)',
+    '![صورة](obsidian://open?file=photo.png)',
+  ].join('\\r\\n');
+
+  const normalized = normalizeClipboardInput(pasted);
+  assert.equal(normalized, pasted.replace(/\\r\\n/g, '\\n'));
+  assert.equal(normalized.includes('\\n\\n'), true);
+  assert.equal(normalized.includes('🙂'), true);
+  assert.equal(normalized.includes('مُشكّل'), true);
+  assert.equal(normalized.includes('![صورة](obsidian://open?file=photo.png)'), true);
+});
+
+test('clipboard normalization preserves whitespace and does not reinterpret rich text', () => {
+  const source = '  leading spaces\\rtrailing spaces  \\r\\n\\t\\n';
+  assert.equal(normalizeClipboardInput(source), '  leading spaces\\ntrailing spaces  \\n\\t\\n');
+  assert.equal(normalizeClipboardInput('**bold** <script>alert(1)</script>'), '**bold** <script>alert(1)</script>');
+});
+
+test('rejects non-string clipboard input at the extension boundary', () => {
+  assert.throws(() => normalizeClipboardInput(null), /clipboard_text_must_be_string/);
 });
