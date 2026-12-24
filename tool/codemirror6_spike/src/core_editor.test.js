@@ -279,3 +279,22 @@ test('clipboard normalization preserves whitespace and does not reinterpret rich
 test('rejects non-string clipboard input at the extension boundary', () => {
   assert.throws(() => normalizeClipboardInput(null), /clipboard_text_must_be_string/);
 });
+
+
+test('exposes read-only state to assistive technology without disabling selection', () => {
+  const state = EditorState.create({
+    doc: 'نص للقراءة',
+    extensions: [
+      ...createReadOnlyExtensions(true),
+      EditorView.contentAttributes.of({
+        role: 'textbox',
+        'aria-label': 'محتوى الملاحظة',
+        'aria-multiline': 'true',
+      }),
+    ],
+  });
+  assert.equal(state.facet(EditorState.readOnly), true);
+  assert.equal(state.facet(EditorView.editable), true);
+  assert.equal(state.facet(EditorView.contentAttributes)['aria-readonly'], 'true');
+  assert.equal(state.facet(EditorView.contentAttributes).role, 'textbox');
+});
