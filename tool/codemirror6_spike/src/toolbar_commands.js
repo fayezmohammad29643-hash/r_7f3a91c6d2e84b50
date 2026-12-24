@@ -10,8 +10,8 @@ function selectedRange(view) {
 
 export function applyToolbarCommand({ view, payload, currentRevision, isComposing }) {
   if (!view || !payload || typeof payload !== 'object' ||
-      !COMMANDS.has(payload.command) ||
-      !Number.isSafeInteger(payload.expectedRevision) ||
+      !COMMANDS.has(payload.command)) return 'invalid_toolbar_command';
+  if (!Number.isSafeInteger(payload.expectedRevision) ||
       payload.expectedRevision < 0 ||
       payload.expectedRevision !== currentRevision) return 'stale_editor_revision';
   if (isComposing) return 'composition_active';
