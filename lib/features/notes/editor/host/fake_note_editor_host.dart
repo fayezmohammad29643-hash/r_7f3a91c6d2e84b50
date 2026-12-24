@@ -440,9 +440,21 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _validateFakeMarkdown(next);
     _applyDocumentChange(next);
     final caret = match.start + replacement.length;
-    _selectionAnchor = caret;
-    _selectionHead = caret;
-    emitSelectionChange(caret, caret, hasFocus: true);
+    final nextMatches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(next).toList(growable: false);
+    final nextMatch = nextMatches.firstWhere(
+      (item) => item.start >= caret,
+      orElse: () => nextMatches.isEmpty ? match : nextMatches.first,
+    );
+    _selectionAnchor = nextMatches.isEmpty ? caret : nextMatch.start;
+    _selectionHead = nextMatches.isEmpty ? caret : nextMatch.end;
+    emitSelectionChange(
+      _selectionAnchor,
+      _selectionHead,
+      hasFocus: true,
+    );
     return true;
   }
 
