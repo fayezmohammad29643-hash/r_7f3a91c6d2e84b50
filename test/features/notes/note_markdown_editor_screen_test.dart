@@ -298,7 +298,7 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(host.replaceDocumentRequests, 0);
-        expect(host.commands, isEmpty);
+        expect(host.toolbarCommands, [NoteEditorToolbarCommand.bold]);
         const toolbarSource = '# **Updated** by CodeMirror\n\nمرحبا 🙂';
         final toolbarSnapshot = await host.requestSnapshot();
         expect(toolbarSnapshot.document, toolbarSource);
