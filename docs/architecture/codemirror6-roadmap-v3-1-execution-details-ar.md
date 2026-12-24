@@ -2078,3 +2078,34 @@ Artifacts على التشغيل `51124748622`:
 ### حدود القبول الميداني
 
 اختبار P01.3 الموثق في `codemirror6-p01-3-mobile-interaction-test-ar.md` يسجل إفادة مالك باجتياز Copy/Cut/Paste والتحديد والمقابض على realme C11 2021 / Android 11 / Microsoft Keyboard 9.12.19.14، لكنه اختبار Spike ولا يثبت بمفرده المسار المدمج مع NoteEditorHost الحالي. لذلك لا نعمم نتيجته على أجهزة OEM أخرى، ويظل تأكيد مسار Host المفعّل فعلياً على الجهاز جزءاً من قبول P06.3 النهائي. نجاح CI وحده لا يثبت قائمة Android السياقية أو المقابض على الجهاز.
+
+
+---
+
+## تنفيذ P06.4 — Flutter Toolbar Commands (24 ديسمبر 2026)
+
+**الحالة: IMPLEMENTED / AUTOMATED VALIDATION PENDING.** يعالج هذا التنفيذ مسار Host/CodeMirror تحديداً؛ ولا يعتبر نجاح TextField fallback دليلاً على تنفيذ أوامر CodeMirror.
+
+### القرار والتنفيذ
+
+- أوامر Bold وItalic وHeading وBullet List وNumbered List وChecklist وQuote وCode وLink أصبحت أوامر دلالية ذات أسماء وexpectedRevision، لا تحمل نص المستند الناتج.
+- تنفذ JavaScript الأمر على Selection الحالية داخل EditorView باستخدام view.dispatch({ changes, selection }). ينتج عن ذلك CodeMirror Transaction واحدة تدخل مسار التغييرات المعتاد: Revision وOutbox وBridge ومرآة Dart.
+- لا تستعمل شاشة Flutter _body.text لحساب مستند بديل في وضع Host لهذه الأوامر، ولا تستدعي replaceDocument لتنسيقها.
+- يرفض Host الجلسة/المراجعة القديمة، وينتظر استقرار IME قبل الإرسال؛ كما يرفض Runtime الأمر أثناء Composition أو في ReadOnly. وبعد التنفيذ يطلب Host Snapshot مرتبطة بالجلسة للتحقق من أن Revision الناتجة وصلت إلى المرآة قبل إقرار الأمر.
+- تستخدم الأوامر Selection الحية داخل CodeMirror عند التنفيذ، لذلك لا تعتمد على offsets قديمة أرسلتها Flutter بعد تغير موضع المؤشر. يبقى expectedRevision حاجزاً ضد تطبيق أمر أُنشئ على نسخة مستند قديمة.
+- يحافظ Bold/Italic/Code/Link على نطاق النص المحدد داخل علامات Markdown، ويحدد النص النائب عند عدم وجود Selection. أوامر السطر تطبق البادئة على الأسطر المحددة في Transaction واحدة.
+- Fake Host يحاكي العقد الدلالي لأغراض اختبارات الشاشة، ويرفض Revision القديمة وIME النشطة، ويسجل عدد أوامر Toolbar منفصلاً عن replaceDocumentRequests.
+
+### الاختبارات المضافة
+
+- Node tests مستقلة لأوامر Bold وItalic وHeading وBullet/Numbered List وChecklist وQuote وCode وLink.
+- حالات رفض Revision قديمة، Composition نشطة، أمر غير مدعوم، ووضع ReadOnly.
+- Flutter Host tests للتحقق من Selection وRevision الناتجة، ورفض الأمر أثناء IME أو مع Revision قديمة.
+- اختبار شاشة Host يثبت أن الضغط على Bold يستخدم الأمر الدلالي ولا يستدعي استبدال المستند كاملاً.
+- اختبار TextField القديم يبقى اختباراً لمسار fallback فقط ولا يستخدم كدليل على Host.
+
+### حدود القبول
+
+- لا يغلق هذا التنفيذ قبول P06.4 قبل اكتمال GitHub Actions على HEAD الذي يحتوي التغييرات.
+- لا يغلق اختبار P06.3 الميداني؛ يظل مسار Clipboard/Selection على الجهاز الفعلي بانتظار نتيجة المالك.
+- لا يغير هذا التنفيذ SQLite أو content_md أو Repository أو سياسة TextField fallback، ولا يفعّل CodeMirror افتراضياً.
