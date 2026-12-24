@@ -527,6 +527,12 @@ void main() {
         await host.findInDocument(query: 'ALPHA', expectedRevision: 0),
         isTrue,
       );
+      expect(host.currentSelectionAnchor, 10);
+      expect(host.currentSelectionHead, 15);
+      expect(
+        await host.findInDocument(query: 'ALPHA', expectedRevision: 0),
+        isTrue,
+      );
       expect(host.currentSelectionAnchor, 0);
       expect(host.currentSelectionHead, 5);
       expect(
