@@ -15,6 +15,10 @@ enum NoteEditorHostEventType {
 
 enum NoteEditorCommand { selectAll, focus, blur, undo, redo }
 
+enum NoteEditorToolbarCommand {
+  bold, italic, heading, bulletList, numberedList, checklist, quote, code, link,
+}
+
 class NoteEditorSnapshot {
   const NoteEditorSnapshot({
     required this.documentId,
@@ -107,7 +111,7 @@ abstract interface class NoteEditorHost {
   });
 
   Future<void> executeCommand(NoteEditorCommand command);
-
+\n  /// Applies a semantic toolbar operation to the current CodeMirror selection.\n  /// The command contains no replacement document; [expectedRevision] is a\n  /// compare-and-swap fence against stale Flutter UI state.\n  Future<void> executeToolbarCommand({\n    required NoteEditorToolbarCommand command,\n    required int expectedRevision,\n  });\n
   /// Toggles editing without replacing the live document or losing selection.
   /// Read-only mode still allows focusing, selecting and copying text.
   Future<void> setReadOnly({required bool readOnly});
