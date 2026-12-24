@@ -1759,6 +1759,69 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  Future<void> executeToolbarCommand({
+    required NoteEditorToolbarCommand command,
+    required int expectedRevision,
+  }) async {
+    _readyCheck();
+    if (expectedRevision < 0 ||
+        expectedRevision > NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw ArgumentError.value(expectedRevision, 'expectedRevision');
+    }
+    final documentGeneration = _documentGeneration;
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    await _waitForComposition();
+    _readyCheck();
+    if (documentGeneration != _documentGeneration ||
+        documentId != _documentId ||
+        sessionId != _sessionId) {
+      throw StateError('stale_editor_session');
+    }
+    if (expectedRevision != _revision) {
+      throw StateError('stale_editor_revision');
+    }
+    if (_pendingReplacement != null) {
+      throw StateError('editor_transaction_pending');
+    }
+
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    final payload = jsonEncode({
+      'command': command.name,
+      'expectedRevision': expectedRevision,
+    });
+    final result = await driver.runJavaScriptReturningResult(
+      'window.ObservantCodeMirror?.applyToolbarCommand($payload)',
+    ).timeout(const Duration(seconds: 5));
+    if (result == 'composition_active') {
+      throw StateError('editor_composition_active');
+    }
+    if (result == 'stale_editor_revision') {
+      throw StateError('stale_editor_revision');
+    }
+    if (result != true && result != 'true') {
+      throw StateError('editor_toolbar_command_rejected');
+    }
+    if (!_currentPage(hostGeneration, pageGeneration) ||
+        documentGeneration != _documentGeneration) {
+      throw StateError('stale_editor_session');
+    }
+
+    // The transaction must be reflected in the correlated Host mirror before
+    // this command is acknowledged to Flutter.
+    final snapshot = await requestSnapshot(
+      timeout: const Duration(seconds: 5),
+    );
+    if (snapshot.documentId != documentId ||
+        snapshot.sessionId != sessionId ||
+        snapshot.revision != expectedRevision + 1) {
+      throw StateError('editor_toolbar_revision_mismatch');
+    }
+  }
+
+  @override
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
     final documentGeneration = _documentGeneration;
