@@ -54,6 +54,10 @@ export function buildReplaceNextChange({
       to: match.index + match[0].length,
       insert: replacement,
     },
+    document:
+      document.slice(0, match.index) +
+      replacement +
+      document.slice(match.index + match[0].length),
     selection: { anchor: caret, head: caret },
   };
 }
@@ -83,6 +87,10 @@ export function buildReplaceAllChanges({
   }
   return {
     changes,
+    document: document.replace(
+      literalPattern(query, caseSensitive),
+      () => replacement,
+    ),
     replacementCount: changes.length,
     selection: { anchor: caret, head: caret },
   };
