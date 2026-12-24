@@ -88,6 +88,6 @@ body,
 }
 
 .cm-editor.cm-focused {
-  outline: 2px solid var(--cm-accent);
-  outline-offset: -2px;
+  outline: 3px solid var(--cm-focus-indicator, var(--cm-accent));
+  outline-offset: -3px;
 }
