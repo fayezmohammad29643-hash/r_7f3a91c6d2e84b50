@@ -41,7 +41,7 @@ export function applyToolbarCommand({ view, payload, currentRevision, isComposin
   let changes;
   let selection;
 
-  if (Object.hasOwn(COMMAND_PREFIXES, payload.command)) {
+  if (Object.prototype.hasOwnProperty.call(COMMAND_PREFIXES, payload.command)) {
     const doc = view.state.doc;
     const firstLine = doc.lineAt(from);
     const endpointLine = doc.lineAt(to);
