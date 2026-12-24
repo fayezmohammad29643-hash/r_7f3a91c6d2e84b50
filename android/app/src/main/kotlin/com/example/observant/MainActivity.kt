@@ -78,6 +78,22 @@ class MainActivity : FlutterActivity() {
                 prepareSoundAsync(source, soundId, result)
             }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "observant/p07_process_qa")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "killProcessForP07Qa") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val isDebuggable =
+                    applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+                if (packageName != "com.example.observant.p07qa" || !isDebuggable) {
+                    result.error("qa_only", "Process termination is restricted to the debuggable P07 QA package.", null)
+                    return@setMethodCallHandler
+                }
+                result.success(true)
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "observant/notes_clipboard")
             .setMethodCallHandler { call, result ->
                 if (call.method != "readClipboard") {

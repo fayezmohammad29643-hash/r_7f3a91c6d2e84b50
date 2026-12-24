@@ -79,16 +79,27 @@ class NotesRepository {
     Database? database,
     NoteAutosaveJournalStore? autosaveJournalStore,
     NoteFileStore? noteFileStore,
+    @visibleForTesting Future<void> Function()? beforeMarkdownCommitForTesting,
+    @visibleForTesting Future<void> Function()? afterMarkdownCommitForTesting,
   }) : _localUserDB = localUserDB ?? LocalUserDB.instance,
        _databaseOverride = database,
        _autosaveJournalStore =
            autosaveJournalStore ?? NoteAutosaveJournalStore.instance,
-       _noteFileStore = noteFileStore ?? NoteFileStore();
+       _noteFileStore = noteFileStore ?? NoteFileStore(),
+       _beforeMarkdownCommitForTesting = beforeMarkdownCommitForTesting,
+       _afterMarkdownCommitForTesting = afterMarkdownCommitForTesting;
 
   final LocalUserDB _localUserDB;
   final Database? _databaseOverride;
   final NoteAutosaveJournalStore _autosaveJournalStore;
   final NoteFileStore _noteFileStore;
+
+  @visibleForTesting
+  final Future<void> Function()? _beforeMarkdownCommitForTesting;
+
+  @visibleForTesting
+  final Future<void> Function()? _afterMarkdownCommitForTesting;
+
   static final Expando<_NotesDerivedIndexState> _derivedIndexStates =
       Expando<_NotesDerivedIndexState>('NotesRepository.derivedIndexStates');
   static const Duration _maintenanceInterval = Duration(seconds: 30);
@@ -1621,9 +1632,16 @@ class NotesRepository {
           whereArgs: [normalizedPageId],
           limit: 1,
         );
-        return NotePage.fromMap(savedRows.single);
+        final saved = NotePage.fromMap(savedRows.single);
+        // QA-only callback point: SQL has been written, but the transaction
+        // callback has not returned, so SQLite has not committed yet.
+        await _beforeMarkdownCommitForTesting?.call();
+        return saved;
       });
     });
+
+    // The transaction future resolves only after SQLite COMMIT has completed.
+    await _afterMarkdownCommitForTesting?.call();
     await NoteReferenceIndex.rebuildPage(db, normalizedPageId);
 
     // Reconcile only when the saved source has orphaned or soft-deleted

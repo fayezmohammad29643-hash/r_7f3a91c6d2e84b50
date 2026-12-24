@@ -13,6 +13,7 @@ void main() {
     expect(find.text('Observant P07 QA'), findsOneWidget);
     expect(find.text('تشغيل اختبارات SQLite وAutosave'), findsOneWidget);
     expect(find.text('اختبار تعطل WebView Renderer'), findsOneWidget);
+    expect(find.text('اختبار تحطم العملية (Instrumentation)'), findsOneWidget);
     expect(find.textContaining('لا يمكن لتطبيق Android أن يفرض Force Stop'), findsOneWidget);
   });
 }

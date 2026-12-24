@@ -12,6 +12,7 @@ import '../models/note_category.dart';
 import '../models/note_page.dart';
 import '../../../core/database/local_user_db.dart';
 import 'codemirror6_renderer_lifecycle_qa.dart';
+import 'p07_process_crash_qa_screen.dart';
 
 class P07QaHomeScreen extends StatelessWidget {
   const P07QaHomeScreen({super.key});
@@ -45,6 +46,16 @@ class P07QaHomeScreen extends StatelessWidget {
               ),
               icon: const Icon(Icons.web_asset_outlined),
               label: const Text('اختبار تعطل WebView Renderer'),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const P07ProcessCrashQaScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.dangerous_outlined),
+              label: const Text('اختبار تحطم العملية (Instrumentation)'),
             ),
             const SizedBox(height: 20),
             const Text(
