@@ -1788,7 +1788,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.table_chart_outlined,
       'Table',
-      () => _insertBlock('| Column | Column |\\n| --- | --- |\\n| Value | Value |'),
+      () => _insertBlock(
+        '| Column | Column |\n| --- | --- |\n| Value | Value |',
+      ),
     ),
     _tool(
       Icons.info_outline_rounded,
@@ -1798,11 +1800,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.functions_rounded,
       'Math',
-      () => _wrapSelection(
-        r'$$' + '\n',
-        '\n' + r'$$',
-        placeholder: 'x^2 + y^2',
-      ),
+      () =>
+          _wrapSelection(r'$$' + '\n', '\n' + r'$$', placeholder: 'x^2 + y^2'),
     ),
     _tool(
       Icons.account_tree_outlined,
