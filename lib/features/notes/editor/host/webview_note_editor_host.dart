@@ -1839,7 +1839,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         sessionId != _sessionId) {
       throw StateError('stale_editor_session');
     }
-    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (expectedRevision != _revision)
+      throw StateError('stale_editor_revision');
     final driver = _driver!;
     final hostGeneration = _generation;
     final pageGeneration = _pageGeneration;
@@ -1849,9 +1850,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       'expectedRevision': expectedRevision,
       'backwards': backwards,
     });
-    final result = await driver.runJavaScriptReturningResult(
-      'window.ObservantCodeMirror?.findNext($payload)',
-    ).timeout(const Duration(seconds: 5));
+    final result = await driver
+        .runJavaScriptReturningResult(
+          'window.ObservantCodeMirror?.findNext($payload)',
+        )
+        .timeout(const Duration(seconds: 5));
     if (result == 'composition_active') {
       throw StateError('editor_composition_active');
     }
@@ -1896,9 +1899,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       'replacement': replacement,
       'expectedRevision': expectedRevision,
     });
-    final result = await driver.runJavaScriptReturningResult(
-      'window.ObservantCodeMirror?.replaceNext($payload)',
-    ).timeout(const Duration(seconds: 5));
+    final result = await driver
+        .runJavaScriptReturningResult(
+          'window.ObservantCodeMirror?.replaceNext($payload)',
+        )
+        .timeout(const Duration(seconds: 5));
     if (result == 'composition_active') {
       throw StateError('editor_composition_active');
     }
@@ -1955,9 +1960,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       'replacement': replacement,
       'expectedRevision': expectedRevision,
     });
-    final result = await driver.runJavaScriptReturningResult(
-      'window.ObservantCodeMirror?.replaceAll($payload)',
-    ).timeout(const Duration(seconds: 5));
+    final result = await driver
+        .runJavaScriptReturningResult(
+          'window.ObservantCodeMirror?.replaceAll($payload)',
+        )
+        .timeout(const Duration(seconds: 5));
     if (result == 'composition_active') {
       throw StateError('editor_composition_active');
     }
@@ -1973,7 +1980,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
     final count = result.toInt();
     if (count > 0) {
-      final snapshot = await requestSnapshot(timeout: const Duration(seconds: 5));
+      final snapshot = await requestSnapshot(
+        timeout: const Duration(seconds: 5),
+      );
       if (snapshot.documentId != documentId ||
           snapshot.sessionId != sessionId ||
           (snapshot.revision < expectedRevision + 1 &&
@@ -1992,7 +2001,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     required int expectedRevision,
   }) async {
     _readyCheck();
-    if (from < 0 || to <= from || to > _markdown.length ||
+    if (from < 0 ||
+        to <= from ||
+        to > _markdown.length ||
         !_isSafeUtf16Boundary(_markdown, from) ||
         !_isSafeUtf16Boundary(_markdown, to)) {
       throw RangeError('invalid_source_range');
@@ -2016,9 +2027,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       'to': to,
       'expectedRevision': expectedRevision,
     });
-    final result = await _driver!.runJavaScriptReturningResult(
-      'window.ObservantCodeMirror?.goToSourceRange($payload)',
-    ).timeout(const Duration(seconds: 5));
+    final result = await _driver!
+        .runJavaScriptReturningResult(
+          'window.ObservantCodeMirror?.goToSourceRange($payload)',
+        )
+        .timeout(const Duration(seconds: 5));
     if (result == 'composition_active') {
       throw StateError('editor_composition_active');
     }
