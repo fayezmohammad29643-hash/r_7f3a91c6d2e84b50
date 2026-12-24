@@ -26,6 +26,14 @@ test('empty queries and invalid ranges do not match', () => {
   assert.equal(findNextMatch({ document: 'abc', query: 'a', from: 4 }), null);
 });
 
+test('replaces the selected current match before searching forward', () => {
+  const result = buildReplaceNextChange({
+    document: 'cat cat', query: 'cat', replacement: 'fox', from: 0,
+  });
+  assert.equal(result.change.from, 0);
+  assert.equal(result.change.to, 3);
+});
+
 test('replaces only the next literal match and moves the caret after inserted text', () => {
   const result = buildReplaceNextChange({
     document: 'cat cat', query: 'cat', replacement: 'kitten', from: 4,
