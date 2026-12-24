@@ -9,7 +9,7 @@ import {
 test('finds literal text forward and wraps to the first match', () => {
   const document = 'Alpha [x]. alpha';
   assert.equal(findNextMatch({ document, query: '[x]', from: 0 }).index, 6);
-  assert.equal(findNextMatch({ document, query: 'ALPHA', from: 6 }).index, 0);
+  assert.equal(findNextMatch({ document, query: 'ALPHA', from: 12 }).index, 0);
 });
 
 test('finds backward without splitting UTF-16 surrogate pairs', () => {
