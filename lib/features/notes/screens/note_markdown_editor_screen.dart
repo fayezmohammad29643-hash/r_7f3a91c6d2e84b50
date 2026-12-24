@@ -1548,6 +1548,55 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _lastBodyValue = _body.value;
   }
 
+  void _runToolbarCommand(
+    NoteEditorToolbarCommand command,
+    VoidCallback fallback,
+  ) {
+    final host = _editorHost;
+    if (host == null) {
+      fallback();
+      return;
+    }
+    if (!host.isReady) {
+      if (mounted) setState(() => _saveError = 'editor_not_ready');
+      return;
+    }
+    final expectedRevision = _hostRevision;
+    unawaited(() async {
+      try {
+        await host.executeToolbarCommand(
+          command: command,
+          expectedRevision: expectedRevision,
+        );
+        if (mounted && identical(_editorHost, host)) {
+          await _focusEditor();
+        }
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.markdown_editor.commands',
+          event: 'semantic_toolbar_command_failed',
+          level: 'warning',
+          error: error,
+          stackTrace: stackTrace,
+          sessionId: _diagnosticSessionId,
+          metadata: {
+            'command': command.name,
+            'expected_revision': expectedRevision,
+            'current_revision': _hostRevision,
+          },
+        );
+        if (mounted && identical(_editorHost, host)) {
+          setState(() => _saveError = error.toString());
+          if (error is StateError &&
+              error.message == 'stale_editor_revision' &&
+              host.isReady) {
+            await _refreshHostSnapshot();
+          }
+        }
+      }
+    }());
+  }
+
   void _wrapSelection(String prefix, String suffix, {String placeholder = ''}) {
     final value = _body.value;
     final text = value.text;
@@ -1665,37 +1714,37 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.format_bold_rounded,
       'Bold',
-      () => _wrapSelection('**', '**', placeholder: 'bold text'),
+      () => _runToolbarCommand(NoteEditorToolbarCommand.bold, () => _wrapSelection('**', '**', placeholder: 'bold text')),
     ),
     _tool(
       Icons.format_italic_rounded,
       'Italic',
-      () => _wrapSelection('*', '*', placeholder: 'italic text'),
+      () => _runToolbarCommand(NoteEditorToolbarCommand.italic, () => _wrapSelection('*', '*', placeholder: 'italic text')),
     ),
     _tool(
       Icons.format_strikethrough_rounded,
       'Strikethrough',
       () => _wrapSelection('~~', '~~', placeholder: 'strikethrough'),
     ),
-    _tool(Icons.title_rounded, 'Heading', () => _prefixLine('## ')),
+    _tool(Icons.title_rounded, 'Heading', () => _runToolbarCommand(NoteEditorToolbarCommand.heading, () => _prefixLine('## '))),
     _tool(
       Icons.format_list_bulleted_rounded,
       'Bullet list',
-      () => _prefixLine('- '),
+      () => _runToolbarCommand(NoteEditorToolbarCommand.bulletList, () => _prefixLine('- ')),
     ),
     _tool(
       Icons.format_list_numbered_rounded,
       'Numbered list',
-      () => _prefixLine('1. '),
+      () => _runToolbarCommand(NoteEditorToolbarCommand.numberedList, () => _prefixLine('1. ')),
     ),
-    _tool(Icons.check_box_outlined, 'Checklist', () => _prefixLine('- [ ] ')),
-    _tool(Icons.format_quote_rounded, 'Quote', () => _prefixLine('> ')),
+    _tool(Icons.check_box_outlined, 'Checklist', () => _runToolbarCommand(NoteEditorToolbarCommand.checklist, () => _prefixLine('- [ ] '))),
+    _tool(Icons.format_quote_rounded, 'Quote', () => _runToolbarCommand(NoteEditorToolbarCommand.quote, () => _prefixLine('> '))),
     _tool(
       Icons.code_rounded,
       'Code block',
-      () => _wrapSelection('~~~\n', '\n~~~', placeholder: 'code'),
+      () => _runToolbarCommand(NoteEditorToolbarCommand.code, () => _wrapSelection('~~~\n', '\n~~~', placeholder: 'code')),
     ),
-    _tool(Icons.link_rounded, 'Link', _insertLink),
+    _tool(Icons.link_rounded, 'Link', () => _runToolbarCommand(NoteEditorToolbarCommand.link, _insertLink)),
     _tool(
       Icons.table_chart_outlined,
       'Table',
