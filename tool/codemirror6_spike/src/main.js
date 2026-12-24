@@ -374,7 +374,7 @@ function initializeEditor(documentText) {
 
 function setFontSize(nextSize) {
   if (!Number.isFinite(nextSize)) return;
-  const bounded = Math.max(14, Math.min(32, Math.round(nextSize)));
+  const bounded = Math.max(14, Math.min(64, Math.round(nextSize)));
   applyPresentation({ ...activePresentation, fontSize: bounded });
 }
 
