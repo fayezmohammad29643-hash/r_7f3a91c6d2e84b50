@@ -33,6 +33,9 @@ export function createReadOnlyExtensions(readOnly) {
   return [
     EditorState.readOnly.of(readOnly),
     EditorView.editable.of(true),
+    EditorView.contentAttributes.of({
+      'aria-readonly': String(readOnly),
+    }),
   ];
 }
 
