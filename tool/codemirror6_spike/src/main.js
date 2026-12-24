@@ -697,9 +697,17 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       if (measureDocumentUtf8Bytes(result.document) > 2 * 1024 * 1024) {
         return 'document_too_large';
       }
+      const nextMatch = findNextMatch({
+        document: result.document,
+        query: payload.query,
+        from: result.selection.head,
+        direction: 'forward',
+      });
       const transaction = view.state.update({
         changes: result.change,
-        selection: result.selection,
+        selection: nextMatch
+          ? { anchor: nextMatch.index, head: nextMatch.index + nextMatch[0].length }
+          : result.selection,
         scrollIntoView: true,
       });
       if (transaction.newDoc.toString() !== result.document) return false;
