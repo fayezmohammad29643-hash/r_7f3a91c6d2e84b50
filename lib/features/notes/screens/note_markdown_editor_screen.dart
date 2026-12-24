@@ -1888,7 +1888,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final matches = RegExp(RegExp.escape(query), caseSensitive: false)
         .allMatches(_body.text);
     if (matches.isEmpty) return false;
-    final start = _body.selection.extentOffset.clamp(0, _body.text.length);
+    final start = _body.selection.start.clamp(0, _body.text.length);
     final match = matches.firstWhere(
       (item) => item.start >= start,
       orElse: () => matches.first,
