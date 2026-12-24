@@ -422,8 +422,11 @@ class FakeNoteEditorHost implements NoteEditorHost {
         .allMatches(_markdown)
         .toList(growable: false);
     if (matches.isEmpty) return false;
+    final selectionStart = _selectionAnchor < _selectionHead
+        ? _selectionAnchor
+        : _selectionHead;
     final match = matches.firstWhere(
-      (item) => item.start >= _selectionHead,
+      (item) => item.start >= selectionStart,
       orElse: () => matches.first,
     );
     if (_revision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
