@@ -291,13 +291,21 @@ jobs:
 
           python3 - <<'PY'
           from pathlib import Path
-          settings = Path("android/settings.gradle.kts")
-          if not settings.exists():
-              raise SystemExit("Expected generated android/settings.gradle.kts")
+          candidates = [
+              Path("android/settings.gradle.kts"),
+              Path("android/settings.gradle"),
+          ]
+          settings = next((path for path in candidates if path.exists()), None)
+          if settings is None:
+              raise SystemExit("Flutter did not generate Android settings.gradle")
           text = settings.read_text(encoding="utf-8")
-          include = 'include(":p07controller")'
+          include = (
+              'include(":p07controller")'
+              if settings.suffix == ".kts"
+              else "include ':p07controller'"
+          )
           if include not in text:
-              text += "\\n" + include + "\\n"
+              text = text.rstrip() + "\\n" + include + "\\n"
               settings.write_text(text, encoding="utf-8")
           PY
 
@@ -646,6 +654,7 @@ jobs:
 
       - name: Run P07 process-boundary instrumentation tests
         if: success() && github.event_name == 'pull_request'
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
