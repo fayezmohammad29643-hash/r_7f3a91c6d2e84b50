@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/notes_repository.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
+import '../../../core/database/local_user_db.dart';
 
 /// Destructive process/SQLite acceptance surface for the isolated P07 QA APK.
 class P07ProcessCrashQaScreen extends StatefulWidget {
@@ -76,7 +77,14 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
     final expected = isPreCommit
         ? prefs.getString(_baselineKey)
         : prefs.getString(_candidateKey);
-    final passed = expected != null && page.contentMd == expected;
+    final db = await LocalUserDB.instance.database;
+    final integrityRows = await db.rawQuery('PRAGMA integrity_check');
+    final integrity = integrityRows.isEmpty
+        ? ''
+        : integrityRows.first.values.first.toString().toLowerCase();
+    final passed = expected != null &&
+        page.contentMd == expected &&
+        integrity == 'ok';
     final label = switch (phase) {
       'pre_force_waiting' => 'FORCE_STOP_BEFORE_COMMIT',
       'post_force_waiting' => 'FORCE_STOP_AFTER_COMMIT',
@@ -84,6 +92,14 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
       'post_crash_waiting' => 'CRASH_AFTER_COMMIT',
       _ => 'UNKNOWN_RECOVERY',
     };
+    final resultKey = switch (phase) {
+      'pre_force_waiting' => 'force_stop_before_commit',
+      'post_force_waiting' => 'force_stop_after_commit',
+      'pre_crash_waiting' => 'process_crash_before_commit',
+      'post_crash_waiting' => 'process_crash_after_commit',
+      _ => 'unknown',
+    };
+    await prefs.setString('p07_result_$resultKey', passed ? 'PASS' : 'FAIL');
     await prefs.setString(_phaseKey, passed ? 'verified' : 'failed');
     if (mounted) {
       setState(() => _status =

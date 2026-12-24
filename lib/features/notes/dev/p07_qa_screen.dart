@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/note_markdown_autosave_coordinator.dart';
 import '../data/notes_repository.dart';
@@ -217,22 +218,28 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       // Individual failure is already captured. Continue to generate a report.
     }
 
-    _results.add(
-      const _QaResult(
-        'force_stop_before_commit',
-        'NOT_RUN',
-        'Requires external Android instrumentation; an app cannot force-stop itself.',
-        0,
-      ),
-    );
-    _results.add(
-      const _QaResult(
-        'process_crash_before_and_after_commit',
-        'NOT_RUN',
-        'Requires an external process controller and explicit transaction-boundary instrumentation.',
-        0,
-      ),
-    );
+    final processPreferences = await SharedPreferences.getInstance();
+    const processCases = <String>[
+      'force_stop_before_commit',
+      'force_stop_after_commit',
+      'process_crash_before_commit',
+      'process_crash_after_commit',
+    ];
+    for (final testName in processCases) {
+      final result = processPreferences.getString('p07_result_$testName') ?? 'NOT_RUN';
+      _results.add(
+        _QaResult(
+          testName,
+          result,
+          result == 'PASS'
+              ? 'Instrumentation restarted the app; expected SQLite content and PRAGMA integrity_check were verified.'
+              : result == 'FAIL'
+                  ? 'Instrumentation recovery assertion or SQLite integrity check failed.'
+                  : 'Run the Android Instrumentation test APK to execute this process-boundary case.',
+          0,
+        ),
+      );
+    }
 
     final passed = _results.where((r) => r.status == 'PASS').length;
     final failed = _results.where((r) => r.status == 'FAIL').length;

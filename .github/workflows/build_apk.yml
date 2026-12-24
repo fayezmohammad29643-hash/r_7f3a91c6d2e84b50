@@ -620,7 +620,9 @@ jobs:
           set -euo pipefail
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
           yes | "$SDKMANAGER" --install "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" --sdk_root="$SDK_ROOT"
+          set -o pipefail
 
       - name: Run P07 process-boundary instrumentation tests
         if: success() && github.event_name == 'pull_request'
@@ -633,7 +635,8 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            ./android/gradlew -p android :app:connectedDebugAndroidTest \
+              -Ptarget=tool/codemirror6_spike/p07_qa_main.dart --no-daemon --stacktrace
 
       - name: Upload P07 instrumentation results
         if: always() && github.event_name == 'pull_request'

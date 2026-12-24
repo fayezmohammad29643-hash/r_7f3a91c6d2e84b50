@@ -72,6 +72,9 @@ class P07ProcessBoundaryInstrumentationTest {
         assertTrue("P07 home screen did not open", device.wait(Until.hasObject(By.text("Observant P07 QA")), 20_000))
         click("اختبار تحطم العملية (Instrumentation)")
         assertText("P07 Process Crash QA")
+        val initialized = device.wait(Until.hasObject(By.textContains("READY")), 20_000) ||
+            device.wait(Until.hasObject(By.textContains("RECOVERY_")), 20_000)
+        assertTrue("Process QA screen did not finish recovery inspection", initialized)
     }
 
     private fun prepareBaseline() {

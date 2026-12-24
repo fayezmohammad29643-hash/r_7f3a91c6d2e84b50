@@ -79,8 +79,8 @@ class NotesRepository {
     Database? database,
     NoteAutosaveJournalStore? autosaveJournalStore,
     NoteFileStore? noteFileStore,
-    @visibleForTesting Future<void> Function()? beforeMarkdownCommitForTesting,
-    @visibleForTesting Future<void> Function()? afterMarkdownCommitForTesting,
+    Future<void> Function()? beforeMarkdownCommitForTesting,
+    Future<void> Function()? afterMarkdownCommitForTesting,
   }) : _localUserDB = localUserDB ?? LocalUserDB.instance,
        _databaseOverride = database,
        _autosaveJournalStore =
