@@ -111,7 +111,15 @@ abstract interface class NoteEditorHost {
   });
 
   Future<void> executeCommand(NoteEditorCommand command);
-\n  /// Applies a semantic toolbar operation to the current CodeMirror selection.\n  /// The command contains no replacement document; [expectedRevision] is a\n  /// compare-and-swap fence against stale Flutter UI state.\n  Future<void> executeToolbarCommand({\n    required NoteEditorToolbarCommand command,\n    required int expectedRevision,\n  });\n
+
+  /// Applies a semantic toolbar operation to the current CodeMirror selection.
+  /// The command contains no replacement document; [expectedRevision] is a
+  /// compare-and-swap fence against stale Flutter UI state.
+  Future<void> executeToolbarCommand({
+    required NoteEditorToolbarCommand command,
+    required int expectedRevision,
+  });
+
   /// Toggles editing without replacing the live document or losing selection.
   /// Read-only mode still allows focusing, selecting and copying text.
   Future<void> setReadOnly({required bool readOnly});
