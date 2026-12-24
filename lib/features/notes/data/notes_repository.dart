@@ -496,7 +496,31 @@ class NotesRepository {
         [...fallbackArgs, limit < 1 ? 1 : limit, offset < 0 ? 0 : offset],
       );
     }
-    return _buildCollectionEntries(rows);
+    final entries = await _buildCollectionEntries(rows);
+    return entries.map((entry) {
+      Match? firstMatch;
+      for (final term in searchTerms) {
+        if (term.isEmpty) continue;
+        final match = RegExp(
+          RegExp.escape(term),
+          caseSensitive: false,
+          unicode: true,
+        ).firstMatch(entry.page.contentMd);
+        if (match != null &&
+            (firstMatch == null || match.start < firstMatch.start)) {
+          firstMatch = match;
+        }
+      }
+      return NotePageCollectionEntry(
+        page: entry.page,
+        categoryName: entry.categoryName,
+        categoryColorValue: entry.categoryColorValue,
+        preview: entry.preview,
+        sourceRangeStart: firstMatch?.start,
+        sourceRangeEnd: firstMatch?.end,
+        sourceContentVersion: entry.page.contentVersion,
+      );
+    }).toList(growable: false);
   }
 
   Future<List<NotePageCollectionEntry>> _buildCollectionEntries(
