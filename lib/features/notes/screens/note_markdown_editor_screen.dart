@@ -1799,8 +1799,1523 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       Icons.functions_rounded,
       'Math',
       () => _wrapSelection(
-        '\\$\\$\\n',
-        '\\n\\$\\$',
+        '\$\$\n',
+        '\n\$\,
+        placeholder: 'x^2 + y^2',
+      ),
+    ),
+    _tool(
+      Icons.account_tree_outlined,
+      'Mermaid',
+      () => _insertBlock('~~~mermaid\\nflowchart TD\\n  A --> B\\n~~~'),
+    ),
+    _tool(Icons.image_outlined, 'Insert image', _pickImage),
+    _tool(Icons.attach_file_rounded, 'Attach file', _pickFile),
+  ];
+
+  Widget _tool(IconData icon, String name, VoidCallback action) => IconButton(
+    visualDensity: VisualDensity.compact,
+    tooltip: name,
+    onPressed:
+        _preview || _saving || _picking || (_editorHost != null && !_ready)
+        ? null
+        : action,
+    icon: Icon(icon, size: 20),
+  );
+
+  String _escapeLabel(String value) => value
+      .replaceAll(r'\', r'\\')
+      .replaceAll('[', r'\[')
+      .replaceAll(']', r'\]')
+      .replaceAll('(', r'\(')
+      .replaceAll(')', r'\)');
+
+  Future<String> _ensurePageForMedia() async {
+    if (_pageId != null) return _pageId!;
+    final summaryText = _summary.text.trim();
+    final page = await _repository.createPage(
+      categoryId: widget.category.id,
+      title: _title.text.trim(),
+      summary: summaryText.isEmpty ? null : summaryText,
+      contentMd: _body.text,
+    );
+    _pageId = page.id;
+    _contentVersion = page.contentVersion;
+    _savedBody = page.contentMd;
+    _savedTitle = page.title;
+    _savedSummary = page.summary ?? '';
+    _didSave = true;
+    if (mounted) setState(() {});
+    return page.id;
+  }
+
+  Future<void> _pickImage() => _withEditorFocusRestoration(_pickImageImpl);
+
+  Future<void> _pickImageImpl() async {
+    if (_picking || _preview || _saving) return;
+    setState(() => _picking = true);
+    String? storedPath;
+    try {
+      final picked = widget.pickImage != null
+          ? await widget.pickImage!()
+          : await _picker.pickImage(
+              source: ImageSource.gallery,
+              maxWidth: 2400,
+              maxHeight: 2400,
+              imageQuality: 88,
+            );
+      if (picked == null || !mounted) return;
+      final pageId = await _ensurePageForMedia();
+      final stored = widget.storeImage != null
+          ? await widget.storeImage!(
+              sourcePath: picked.path,
+              pageId: pageId,
+              folder: 'images',
+              originalName: picked.name,
+              maxBytes: NoteFileStore.maxImageBytes,
+            )
+          : await _fileStore.storePath(
+              sourcePath: picked.path,
+              pageId: pageId,
+              folder: 'images',
+              originalName: picked.name,
+              maxBytes: NoteFileStore.maxImageBytes,
+            );
+      storedPath = stored.path;
+      final now = DateTime.now();
+      final attachment = NoteAttachment(
+        id: NoteIdGenerator.create('attachment'),
+        pageId: pageId,
+        fileName: picked.name,
+        mimeType: stored.mimeType,
+        localPath: stored.path,
+        sizeBytes: stored.sizeBytes,
+        checksum: stored.checksum,
+        createdAt: now,
+        updatedAt: now,
+      );
+      _pendingAttachments[attachment.id] = attachment;
+      _insertAtCursor(
+        '![' +
+            _escapeLabel(picked.name) +
+            '](observant-attachment://' +
+            attachment.id +
+            ')',
+      );
+      _scheduleFlutterBodySave();
+    } catch (error) {
+      if (storedPath != null) {
+        try {
+          await _fileStore.deleteManagedFile(storedPath);
+        } catch (_) {}
+      }
+      if (mounted) _message(error.toString());
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<void> _pickFile() => _withEditorFocusRestoration(_pickFileImpl);
+
+  Future<void> _pickFileImpl() async {
+    if (_picking || _preview || _saving) return;
+    setState(() => _picking = true);
+    String? storedPath;
+    try {
+      PlatformFile? picked;
+      if (widget.pickFile != null) {
+        picked = await widget.pickFile!();
+      } else {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.any,
+          allowMultiple: false,
+          withReadStream: true,
+        );
+        if (result != null && result.files.isNotEmpty) {
+          picked = result.files.single;
+        }
+      }
+      if (picked == null || !mounted) return;
+      final pageId = await _ensurePageForMedia();
+      final inferredMime = NoteFileStore.mimeTypeForName(picked.name) ?? '';
+      final isImage = inferredMime.toLowerCase().startsWith('image/');
+      final fileMaxBytes = isImage
+          ? NoteFileStore.maxImageBytes
+          : NoteFileStore.maxAttachmentBytes;
+      final stored = widget.storePlatformFile != null
+          ? await widget.storePlatformFile!(
+              pickedFile: picked,
+              pageId: pageId,
+              folder: isImage ? 'images' : 'attachments',
+              maxBytes: fileMaxBytes,
+            )
+          : await _fileStore.storePlatformFile(
+              pickedFile: picked,
+              pageId: pageId,
+              folder: isImage ? 'images' : 'attachments',
+              maxBytes: fileMaxBytes,
+            );
+      storedPath = stored.path;
+      final now = DateTime.now();
+      final attachment = NoteAttachment(
+        id: NoteIdGenerator.create('attachment'),
+        pageId: pageId,
+        fileName: picked.name,
+        mimeType: stored.mimeType ?? inferredMime,
+        localPath: stored.path,
+        sizeBytes: stored.sizeBytes,
+        checksum: stored.checksum,
+        createdAt: now,
+        updatedAt: now,
+      );
+      _pendingAttachments[attachment.id] = attachment;
+      final marker =
+          (isImage ? '![' : '[') +
+          _escapeLabel(picked.name) +
+          '](observant-attachment://' +
+          attachment.id +
+          ')';
+      _insertAtCursor(marker);
+      _scheduleFlutterBodySave();
+    } catch (error) {
+      if (storedPath != null) {
+        try {
+          await _fileStore.deleteManagedFile(storedPath);
+        } catch (_) {}
+      }
+      if (mounted) _message(error.toString());
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<void> _openResolvedAttachment(
+    NoteAttachmentResolution resolution,
+  ) async {
+    if (!resolution.isResolved) return;
+    try {
+      final opened = await launchUrl(
+        Uri.file(resolution.filePath!),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        await Share.shareXFiles([
+          XFile(resolution.filePath!),
+        ], text: resolution.attachment!.fileName);
+      }
+    } catch (_) {
+      try {
+        await Share.shareXFiles([
+          XFile(resolution.filePath!),
+        ], text: resolution.attachment!.fileName);
+      } catch (error) {
+        if (mounted) _message(error.toString());
+      }
+    }
+  }
+
+  Widget _attachmentStatus(
+    BuildContext context,
+    NoteMarkdownReference reference, {
+    required String message,
+    required IconData icon,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 320),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: colors.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              reference.label.isEmpty
+                  ? message
+                  : '${reference.label} · $message',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _attachmentPlaceholder(
+    BuildContext context,
+    NoteMarkdownReference reference,
+  ) {
+    final pageId = _pageId;
+    if (pageId == null) {
+      return _attachmentStatus(
+        context,
+        reference,
+        message: _rtl ? 'المرفق غير متاح' : 'Attachment unavailable',
+        icon: Icons.broken_image_outlined,
+      );
+    }
+    final future = _attachmentResolutionFutures.putIfAbsent(
+      reference.uri,
+      () => _attachmentResolver.resolve(pageId: pageId, uri: reference.uri),
+    );
+
+    return FutureBuilder<NoteAttachmentResolution>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return _attachmentStatus(
+            context,
+            reference,
+            message: _rtl ? 'جارٍ التحقق من المرفق' : 'Checking attachment',
+            icon: Icons.hourglass_empty_rounded,
+          );
+        }
+        final resolution = snapshot.data;
+        if (resolution == null || !resolution.isResolved) {
+          final message = switch (resolution?.status) {
+            NoteAttachmentResolutionStatus.missingMetadata =>
+              _rtl ? 'بيانات المرفق غير موجودة' : 'Missing attachment record',
+            NoteAttachmentResolutionStatus.ownerMismatch =>
+              _rtl
+                  ? 'المرفق لا يتبع هذه الملاحظة'
+                  : 'Attachment belongs to another note',
+            NoteAttachmentResolutionStatus.deleted =>
+              _rtl ? 'المرفق محذوف' : 'Attachment was deleted',
+            NoteAttachmentResolutionStatus.unsafePath =>
+              _rtl ? 'مسار المرفق غير آمن' : 'Unsafe attachment path',
+            NoteAttachmentResolutionStatus.missingFile =>
+              _rtl ? 'الملف غير موجود' : 'File is missing',
+            _ => _rtl ? 'مرجع مرفق غير صالح' : 'Invalid attachment reference',
+          };
+          return _attachmentStatus(
+            context,
+            reference,
+            message: message,
+            icon: Icons.broken_image_outlined,
+          );
+        }
+
+        final attachment = resolution.attachment!;
+        final mimeType =
+            NoteFileStore.resolveMimeType(
+              mimeType: attachment.mimeType,
+              fileName: attachment.fileName,
+            ) ??
+            '';
+        final isRasterImage =
+            mimeType.startsWith('image/') && mimeType != 'image/svg+xml';
+        if (isRasterImage) {
+          return ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320, maxHeight: 280),
+            child: Stack(
+              alignment: Alignment.topRight,
+              children: [
+                GestureDetector(
+                  onTap: () => _openResolvedAttachment(resolution),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.file(
+                      File(resolution.filePath!),
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => _attachmentStatus(
+                        context,
+                        reference,
+                        message: _rtl
+                            ? 'تعذر عرض الصورة'
+                            : 'Could not display image',
+                        icon: Icons.broken_image_outlined,
+                      ),
+                    ),
+                  ),
+                ),
+                Material(
+                  color: Theme.of(context).colorScheme.surface
+                      .withValues(alpha: .92),
+                  shape: const CircleBorder(),
+                  child: _attachmentActions(reference),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Material(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _openResolvedAttachment(resolution),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 320),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.insert_drive_file_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 9),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          attachment.fileName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          [
+                            mimeType.isEmpty ? 'File' : mimeType,
+                            if (attachment.sizeBytes != null)
+                              NoteFileStore.formatBytes(attachment.sizeBytes!),
+                            _rtl ? 'اضغط للفتح' : 'Tap to open',
+                          ].join(' · '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  _attachmentActions(reference),
+                  const Icon(Icons.open_in_new_rounded, size: 18),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _previewView() {
+    final document = _engine.parse(_body.text);
+    return SingleChildScrollView(
+      key: const ValueKey<String>('note-markdown-preview'),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      child: NoteMarkdownView(
+        document: document,
+        attachmentBuilder: _attachmentPlaceholder,
+      ),
+    );
+  }
+
+  Widget _hostSurfaceView(NoteEditorHost editorHost) => LayoutBuilder(
+    builder: (context, constraints) {
+      final media = MediaQuery.of(context);
+      // Keep the screen-level metrics: Scaffold removes bottom viewInsets
+      // from its body subtree after using them to resize the body itself.
+      final screenMetrics = MediaQuery.of(this.context);
+      final width = constraints.maxWidth.isFinite
+          ? constraints.maxWidth
+          : media.size.width;
+      final height = constraints.maxHeight.isFinite
+          ? constraints.maxHeight
+          : media.size.height;
+      _queueHostPresentation(
+        NoteEditorPresentation.fromContext(
+          context,
+          viewportWidth: width,
+          viewportHeight: height,
+          mediaQueryData: screenMetrics,
+        ),
+      );
+
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRect(
+            child: SizedBox.expand(
+              child: Semantics(
+                label: _rtl ? 'محرر Markdown' : 'Markdown editor',
+                child: editorHost.buildSurface(),
+              ),
+            ),
+          ),
+          if (!_ready)
+            Positioned.fill(
+              child: AbsorbPointer(
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.surface
+                      .withValues(alpha: 0.78),
+                  child: const Center(child: CircularProgressIndicator()),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _bodyView() {
+    final editorHost = _editorHost;
+    if (editorHost != null) {
+      // Offstage keeps the Android PlatformView mounted while the user reads
+      // Preview. Removing AndroidView disposes its MethodChannel, but the
+      // existing driver cannot bind a second platform-view ID.
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(offstage: _preview, child: _hostSurfaceView(editorHost)),
+          Offstage(offstage: !_preview, child: _previewView()),
+        ],
+      );
+    }
+
+    if (_preview) return _previewView();
+
+    return TextField(
+      key: const ValueKey<String>('note-markdown-content-field'),
+      controller: _body,
+      focusNode: _bodyFocus,
+      undoController: _bodyUndo,
+      keyboardType: TextInputType.multiline,
+      textInputAction: TextInputAction.newline,
+      textCapitalization: TextCapitalization.sentences,
+      inputFormatters: const [MarkdownAutoIndentFormatter()],
+      textDirection: resolveNoteTextDirection(
+        _body.text,
+        fallback: Directionality.maybeOf(context) ?? TextDirection.ltr,
+      ),
+      textAlign: TextAlign.start,
+      maxLines: null,
+      expands: true,
+      scrollController: _bodyScroll,
+      scrollPadding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
+      style: const TextStyle(fontSize: 16, height: 1.65),
+      decoration: const InputDecoration(
+        hintText: 'Write Markdown…',
+        border: InputBorder.none,
+        contentPadding: EdgeInsets.fromLTRB(18, 14, 18, 28),
+      ),
+    );
+  }
+
+  NoteTransferService get _transferService =>
+      NoteTransferService(repository: _repository, fileStore: _fileStore);
+
+  Future<void> _handleTransferAction(String action) async {
+    if (action == 'save-template') {
+      await _saveAsTemplate();
+      return;
+    }
+    if (action == 'export-md' || action == 'export-bundle') {
+      await _exportCurrentNote(bundle: action == 'export-bundle');
+    } else {
+      await _importNote(bundle: action == 'import-bundle');
+    }
+  }
+
+  Future<void> _saveAsTemplate() async {
+    if (!await _flush() || !mounted) {
+      _message(
+        _rtl
+            ? 'احفظ التعديلات الحالية قبل إنشاء القالب.'
+            : 'Save the current changes before creating a template.',
+      );
+      return;
+    }
+    if (_pageId == null) {
+      _message(
+        _rtl
+            ? 'أضف محتوى أو عنوانًا للملاحظة أولًا.'
+            : 'Add a title or note content first.',
+      );
+      return;
+    }
+
+    final nameController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_rtl ? 'حفظ كقالب' : 'Save as template'),
+        content: TextField(
+          controller: nameController,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+            labelText: _rtl ? 'اسم القالب' : 'Template name',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(_rtl ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(_rtl ? 'حفظ القالب' : 'Save template'),
+          ),
+        ],
+      ),
+    );
+    final name = nameController.text.trim();
+    nameController.dispose();
+    if (confirmed != true || !mounted) return;
+    if (name.isEmpty) {
+      _message(_rtl ? 'اسم القالب مطلوب.' : 'A template name is required.');
+      return;
+    }
+
+    try {
+      await _repository.createTemplate(
+        name: name,
+        title: _title.text.trim(),
+        summary: _summary.text.trim().isEmpty ? null : _summary.text.trim(),
+        contentMd: _body.text,
+      );
+      if (mounted) {
+        _message(_rtl ? 'تم حفظ القالب.' : 'Template saved.');
+      }
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.templates',
+        event: 'save_template_failed',
+        level: 'warning',
+        message: 'The current note could not be saved as a template.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) _message(error.toString());
+    }
+  }
+
+  Future<void> _exportCurrentNote({required bool bundle}) async {
+    if (!await _flush() || !mounted) return;
+    final pageId = _pageId;
+    if (pageId == null) {
+      _message(
+        _rtl
+            ? 'احفظ الملاحظة أولًا قبل التصدير.'
+            : 'Save the note before exporting.',
+      );
+      return;
+    }
+    try {
+      final page = await _repository.getPageById(pageId);
+      if (page == null) throw StateError('الملاحظة غير موجودة.');
+      final file = bundle
+          ? await _transferService.exportBundle(
+              page: page,
+              attachments: await _repository.getAttachments(pageId),
+            )
+          : await _transferService.exportMarkdown(page);
+      if (!mounted) return;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: bundle
+            ? (_rtl ? 'حزمة ملاحظة Observant' : 'Observant note bundle')
+            : (_rtl ? 'محتوى Markdown للملاحظة' : 'Note Markdown source'),
+      );
+    } catch (error) {
+      if (mounted) _message(error.toString());
+    }
+  }
+
+  Future<void> _importNote({required bool bundle}) async {
+    if (!await _flush() || !mounted) return;
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: bundle ? ['obsbundle'] : ['md', 'markdown', 'txt'],
+        allowMultiple: false,
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty || !mounted) return;
+      final selected = picked.files.single;
+      final bytes =
+          selected.bytes ??
+          (selected.path == null
+              ? null
+              : await File(selected.path!).readAsBytes());
+      if (bytes == null) {
+        throw StateError(
+          _rtl
+              ? 'تعذرت قراءة الملف المحدد.'
+              : 'The selected file could not be read.',
+        );
+      }
+
+      late final NoteImportResult imported;
+      if (bundle) {
+        imported = await _transferService.importBundle(
+          bytes: bytes,
+          categoryId: widget.category.id,
+        );
+      } else {
+        final titleController = TextEditingController(
+          text: selected.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+        );
+        final summaryController = TextEditingController();
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              _rtl ? 'استيراد ملاحظة Markdown' : 'Import Markdown note',
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: _rtl ? 'عنوان الملاحظة' : 'Note title',
+                  ),
+                ),
+                TextField(
+                  controller: summaryController,
+                  decoration: InputDecoration(
+                    labelText: _rtl ? 'الملخص (اختياري)' : 'Summary (optional)',
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(_rtl ? 'إلغاء' : 'Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(_rtl ? 'استيراد' : 'Import'),
+              ),
+            ],
+          ),
+        );
+        final title = titleController.text.trim();
+        final summary = summaryController.text.trim();
+        titleController.dispose();
+        summaryController.dispose();
+        if (confirmed != true || !mounted) return;
+        imported = await _transferService.importMarkdown(
+          bytes: bytes,
+          categoryId: widget.category.id,
+          title: title.isEmpty ? 'Imported note' : title,
+          summary: summary.isEmpty ? null : summary,
+        );
+      }
+      if (!mounted) return;
+      if (imported.warnings.isNotEmpty) _message(imported.warnings.join('\n'));
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => NoteMarkdownEditorScreen(
+            category: widget.category,
+            page: imported.page,
+            repository: _repository,
+            fileStore: _fileStore,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) _message(error.toString());
+    }
+  }
+
+  Future<void> _copyAttachmentUri(String uri) async {
+    await Clipboard.setData(ClipboardData(text: uri));
+    if (mounted)
+      _message(_rtl ? 'تم نسخ رابط المرفق.' : 'Attachment link copied.');
+  }
+
+  void _removeAttachmentReference(NoteMarkdownReference reference) {
+    final start = reference.range.start.clamp(0, _body.text.length).toInt();
+    final end = reference.range.end.clamp(start, _body.text.length).toInt();
+    if (end <= start) return;
+    final updated = _body.text.replaceRange(start, end, '');
+    _applyBodyEdit(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: start),
+      ),
+    );
+    _scheduleFlutterBodySave();
+    _message(
+      _rtl ? 'أزيل مرجع المرفق؛ ستحتفظ به المراجعات التي ما زالت تستخدمه.' : 'Attachment reference removed; retained revisions keep their files.',
+    );
+  }
+
+  Widget _attachmentActions(NoteMarkdownReference reference) {
+    return PopupMenuButton<String>(
+      tooltip: _rtl ? 'خيارات المرفق' : 'Attachment actions',
+      icon: const Icon(Icons.more_vert, size: 19),
+      onOpened: () => _attachmentMenuHadEditorFocus = _editorHasFocus,
+      onCanceled: () {
+        final restoreFocus = _attachmentMenuHadEditorFocus;
+        _attachmentMenuHadEditorFocus = false;
+        if (restoreFocus) unawaited(_focusEditor());
+      },
+      onSelected: (action) {
+        final restoreFocus = _attachmentMenuHadEditorFocus;
+        _attachmentMenuHadEditorFocus = false;
+        if (action == 'copy') {
+          unawaited(
+            _copyAttachmentUri(reference.uri).whenComplete(() {
+              if (restoreFocus && mounted) unawaited(_focusEditor());
+            }),
+          );
+        } else if (action == 'remove') {
+          _removeAttachmentReference(reference);
+          if (restoreFocus) unawaited(_focusEditor());
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'copy',
+          child: Text(_rtl ? 'نسخ رابط المرفق' : 'Copy attachment link'),
+        ),
+        PopupMenuItem(
+          value: 'remove',
+          child: Text(_rtl ? 'إزالة من الملاحظة' : 'Remove from note'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showRevisions() =>
+      _withEditorFocusRestoration(_showRevisionsSheet);
+
+  Future<void> _showRevisionsSheet() async {
+    final pageId = _pageId;
+    if (pageId == null) return;
+    if (!await _flush() || !mounted) {
+      _message(
+        _rtl
+            ? 'احفظ التعديلات الحالية قبل فتح سجل المراجعات.'
+            : 'Save the current edits before opening revision history.',
+      );
+      return;
+    }
+    final revisions = await _repository.getPageRevisions(pageId, limit: 20);
+    if (!mounted) return;
+    if (revisions.isEmpty) {
+      _message(
+        _rtl ? 'لا توجد مراجعات محفوظة بعد.' : 'No saved revisions yet.',
+      );
+      return;
+    }
+
+    final selected = await showModalBottomSheet<NoteRevision>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .65,
+          child: Column(
+            children: [
+              const SizedBox(height: 12),
+              Text(
+                _rtl ? 'سجل المراجعات' : 'Revision history',
+                style: Theme.of(sheetContext).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: revisions.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final revision = revisions[index];
+                    final date = MaterialLocalizations.of(context)
+                        .formatMediumDate(revision.createdAt);
+                    final time = MaterialLocalizations.of(context)
+                        .formatTimeOfDay(
+                          TimeOfDay.fromDateTime(revision.createdAt),
+                        );
+                    final preview = revision.contentMd
+                        .replaceAll(RegExp(r'^#{1,6}\s+', multiLine: true), '')
+                        .replaceAll(RegExp(r'[*_~>#]'), '')
+                        .replaceAll(RegExp(r'\s+'), ' ')
+                        .trim();
+                    return ListTile(
+                      leading: CircleAvatar(
+                        child: Text(revision.revisionNumber.toString()),
+                      ),
+                      title: Text(
+                        _rtl
+                            ? 'مراجعة Markdown رقم ' +
+                                  revision.revisionNumber.toString()
+                            : 'Markdown revision ' +
+                                  revision.revisionNumber.toString(),
+                      ),
+                      subtitle: Text(
+                        date +
+                            ' · ' +
+                            time +
+                            (preview.isEmpty ? '' : '\n' + preview),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const Icon(Icons.restore_rounded),
+                      onTap: () => Navigator.pop(sheetContext, revision),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selected == null || !mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_rtl ? 'استعادة المراجعة؟' : 'Restore this revision?'),
+        content: SizedBox(
+          width: 560,
+          height: MediaQuery.of(dialogContext).size.height * .55,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                _rtl
+                    ? 'سيُحفظ المحتوى الحالي كمراجعة قبل الاستعادة. لن تتغير Metadata.'
+                    : 'The current body is snapshotted before restore. Metadata remains unchanged.',
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: NoteMarkdownView(
+                    document: _engine.parse(selected.contentMd),
+                    attachmentBuilder: _attachmentPlaceholder,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(_rtl ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(_rtl ? 'استعادة' : 'Restore'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || !await _flush()) return;
+
+    final host = _editorHost;
+    final previousValue = _body.value;
+    var hostReplacementApplied = false;
+    var hostReplacementRevision = -1;
+    var repositoryRestoreCommitted = false;
+    var reconcileHostAfterFailure = false;
+    var hostRollbackFailed = false;
+    _restoringRevision = true;
+    try {
+      if (host != null) {
+        if (!host.isReady) throw StateError('editor_host_unavailable');
+        // The live CodeMirror document is authoritative. Apply the restored
+        // source through the Host before committing the repository revision.
+        await _replaceHostDocument(
+          host: host,
+          markdown: selected.contentMd,
+          selection: TextSelection.collapsed(offset: selected.contentMd.length),
+        );
+        hostReplacementApplied = true;
+        hostReplacementRevision = _hostRevision;
+      }
+
+      await _repository.restorePageRevision(
+        pageId: pageId,
+        revisionId: selected.id,
+      );
+      repositoryRestoreCommitted = true;
+      final restored = await _repository.getPageById(pageId);
+      if (!mounted) return;
+      if (restored == null) {
+        throw StateError('restored_note_page_not_found');
+      }
+      // Update the SQLite version baseline before validating the live mirror.
+      // If the user makes a newer Host edit while the repository read is in
+      // flight, the reconciliation path below must save against this version.
+      _contentVersion = restored.contentVersion;
+      _savedBody = restored.contentMd;
+
+      if (restored.contentMd != selected.contentMd) {
+        throw StateError('restored_note_page_content_mismatch');
+      }
+
+      if (host == null) {
+        _suppressEditorChanges = true;
+        _body.value = TextEditingValue(
+          text: restored.contentMd,
+          selection: TextSelection.collapsed(offset: restored.contentMd.length),
+        );
+        _suppressEditorChanges = false;
+        _lastBodyValue = _body.value;
+      } else if (_body.text != restored.contentMd) {
+        throw StateError('editor_restore_mirror_mismatch');
+      }
+
+      _markdownUndoStack.clear();
+      _markdownRedoStack.clear();
+      setState(() {
+        _didSave = true;
+        _saveError = null;
+      });
+      _message(_rtl ? 'تمت استعادة المراجعة.' : 'Revision restored.');
+    } catch (error, stackTrace) {
+      _suppressEditorChanges = false;
+      if (host != null &&
+          mounted &&
+          identical(_editorHost, host) &&
+          host.isReady) {
+        // A CAS rejection may mean the user typed while restoration was
+        // starting. Read the actual accepted Host revision before deciding
+        // whether it is safe to roll back; never overwrite a newer edit.
+        final snapshotRecovered = await _refreshHostSnapshot();
+        if (snapshotRecovered) {
+          final hostStillAtRestoredRevision =
+              hostReplacementApplied &&
+              _hostRevision == hostReplacementRevision &&
+              _body.text == selected.contentMd;
+          if (!repositoryRestoreCommitted && hostStillAtRestoredRevision) {
+            try {
+              await _replaceHostDocument(
+                host: host,
+                markdown: previousValue.text,
+                selection: previousValue.selection,
+              );
+            } catch (rollbackError, rollbackStackTrace) {
+              hostRollbackFailed = true;
+              reconcileHostAfterFailure = true;
+              NoteLogService.instance.recordCaught(
+                scope: 'notes.screens.note_markdown_editor_screen.revisions',
+                event: 'revision_restore_host_rollback_failed',
+                level: 'error',
+                message: 'The editor source could not be rolled back after a failed revision restore.',
+                error: rollbackError,
+                stackTrace: rollbackStackTrace,
+              );
+            }
+          } else {
+            reconcileHostAfterFailure = _body.text != _savedBody;
+          }
+        } else {
+          // Snapshot recovery can itself time out. Retry after clearing the
+          // restore guard so a recovered live document can still be persisted.
+          reconcileHostAfterFailure = true;
+        }
+      }
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.revisions',
+        event: 'revision_restore_failed',
+        level: 'warning',
+        message: 'The selected Markdown revision could not be restored.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) _message(error.toString());
+    } finally {
+      _restoringRevision = false;
+      if ((reconcileHostAfterFailure || hostRollbackFailed) &&
+          mounted &&
+          host != null &&
+          identical(_editorHost, host) &&
+          host.isReady) {
+        // Preserve a newer Host edit when the restore CAS loses a race, or
+        // reconcile the accepted source if a compensating rollback failed.
+        final recovered = await _refreshHostSnapshot();
+        if (recovered) {
+          try {
+            await _autosave.flush();
+          } catch (error, stackTrace) {
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.screens.note_markdown_editor_screen.revisions',
+              event: 'revision_restore_reconciliation_failed',
+              level: 'error',
+              message: 'The accepted editor source could not be persisted after revision restore failed.',
+              error: error,
+              stackTrace: stackTrace,
+            );
+            if (mounted) setState(() => _saveError = error.toString());
+          }
+        }
+      }
+    }
+  }
+
+  String get _status {
+    if (_saveError != null) return _rtl ? 'فشل الحفظ' : 'Save failed';
+    if (_saving) return _rtl ? 'جارٍ الحفظ…' : 'Saving…';
+    if (_dirty) return _rtl ? 'تعديلات غير محفوظة' : 'Unsaved changes';
+    if (_didSave || _pageId != null) return _rtl ? 'تم الحفظ' : 'Saved';
+    return _rtl ? 'ملاحظة جديدة' : 'New note';
+  }
+
+  void _message(String value) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  @override
+  Widget build(BuildContext context) => developer.Timeline.timeSync(
+    'notes.markdown_editor.build',
+    () => _buildEditorScaffold(context),
+    arguments: const {'surface': 'markdown_editor'},
+  );
+
+  Widget _buildEditorScaffold(BuildContext context) {
+    final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
+    return PopScope<bool>(
+      canPop: !keyboardVisible && !_dirty && !_saving && _saveError == null,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          if (keyboardVisible) {
+            unawaited(_dismissKeyboard());
+          } else {
+            unawaited(_close());
+          }
+        }
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Back',
+            onPressed: _close,
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          title: Text(
+            _pageId == null
+                ? (_rtl ? 'ملاحظة جديدة' : 'New note')
+                : (_rtl ? 'تحرير الملاحظة' : 'Edit note'),
+          ),
+          actions: [
+            if (!_loading && _loadError == null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: Center(
+                  child: Text(
+                    _status,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+              ),
+            PopupMenuButton<String>(
+              tooltip: _rtl ? 'استيراد وتصدير' : 'Import and export',
+              onOpened: () => _transferMenuHadEditorFocus = _editorHasFocus,
+              onCanceled: () {
+                final restoreFocus = _transferMenuHadEditorFocus;
+                _transferMenuHadEditorFocus = false;
+                if (restoreFocus) unawaited(_focusEditor());
+              },
+              onSelected: (action) {
+                final restoreFocus = _transferMenuHadEditorFocus;
+                _transferMenuHadEditorFocus = false;
+                unawaited(
+                  _handleTransferAction(action).whenComplete(() {
+                    if (restoreFocus && mounted) unawaited(_focusEditor());
+                  }),
+                );
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'save-template',
+                  child: Text(_rtl ? 'حفظ كقالب' : 'Save as template'),
+                ),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: 'export-md',
+                  child: Text(_rtl ? 'تصدير Markdown' : 'Export Markdown'),
+                ),
+                PopupMenuItem(
+                  value: 'export-bundle',
+                  child: Text(
+                    _rtl ? 'تصدير حزمة Observant' : 'Export Observant bundle',
+                  ),
+                ),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: 'import-md',
+                  child: Text(_rtl ? 'استيراد Markdown' : 'Import Markdown'),
+                ),
+                PopupMenuItem(
+                  value: 'import-bundle',
+                  child: Text(
+                    _rtl ? 'استيراد حزمة Observant' : 'Import Observant bundle',
+                  ),
+                ),
+              ],
+            ),
+            if (_pageId != null)
+              IconButton(
+                tooltip: _rtl ? 'سجل المراجعات' : 'Revision history',
+                onPressed: _loading || _loadError != null || _saving
+                    ? null
+                    : _showRevisions,
+                icon: const Icon(Icons.history_rounded),
+              ),
+            IconButton(
+              tooltip: 'Find and replace',
+              onPressed: _loading || _loadError != null ? null : _findReplace,
+              icon: const Icon(Icons.search_rounded),
+            ),
+            IconButton(
+              tooltip: _preview ? 'Edit' : 'Preview',
+              onPressed: _loading || _loadError != null
+                  ? null
+                  : () {
+                      setState(() => _preview = !_preview);
+                      if (!_preview) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) unawaited(_focusEditor());
+                        });
+                      }
+                    },
+              icon: Icon(
+                _preview ? Icons.edit_outlined : Icons.visibility_outlined,
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: true,
+          child: _loading && _editorHost == null
+              ? const Center(child: CircularProgressIndicator())
+              : _loadError != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline_rounded, size: 34),
+                        const SizedBox(height: 10),
+                        Text(_loadError!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _fallbackTransition
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _loading = true;
+                                    _loadError = null;
+                                  });
+                                  _retryLoad();
+                                },
+                          child: const Text('Retry'),
+                        ),
+                        if (_editorHost != null && _documentDataLoaded) ...[
+                          const SizedBox(height: 8),
+                          if (_hostEverReady)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Text(
+                                _rtl
+                                    ? 'عند تعذر استعادة WebView يمكنك الرجوع إلى TextField. سيُطلب تأكيد إضافي إذا لم تتوفر لقطة نهائية.'
+                                    : 'If WebView recovery is unavailable, you can return to TextField. An additional confirmation is required when no final snapshot is available.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            key: const ValueKey<String>(
+                              'note-editor-textfield-fallback',
+                            ),
+                            onPressed: _fallbackTransition
+                                ? null
+                                : _switchToTextFieldFallback,
+                            icon: const Icon(Icons.edit_note_rounded),
+                            label: Text(
+                              _fallbackTransition
+                                  ? (_rtl ? 'جارٍ التبديل…' : 'Switching…')
+                                  : (_rtl
+                                        ? 'استخدام محرر النص'
+                                        : 'Use TextField editor'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Keep the title, summary and toolbar reachable on short
+                    // screens and with large text scales. At least 120 logical
+                    // pixels remain allocated to the actual editor viewport.
+                    final maxHeaderHeight = constraints.maxHeight > 120
+                        ? constraints.maxHeight - 120
+                        : 0.0;
+                    return Column(
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: maxHeaderHeight,
+                          ),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    18,
+                                    8,
+                                    18,
+                                    4,
+                                  ),
+                                  child: TextField(
+                                    key: const ValueKey<String>(
+                                      'note-markdown-title-field',
+                                    ),
+                                    controller: _title,
+                                    undoController: _titleUndo,
+                                    textInputAction: TextInputAction.next,
+                                    maxLines: 1,
+                                    textDirection: resolveNoteTextDirection(
+                                      _title.text,
+                                      fallback:
+                                          Directionality.maybeOf(context) ??
+                                          TextDirection.ltr,
+                                    ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                    decoration: InputDecoration(
+                                      hintText: _rtl
+                                          ? 'عنوان الملاحظة'
+                                          : 'Note title',
+                                      border: InputBorder.none,
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                  ),
+                                  child: TextField(
+                                    key: const ValueKey<String>(
+                                      'note-markdown-summary-field',
+                                    ),
+                                    controller: _summary,
+                                    textDirection: resolveNoteTextDirection(
+                                      _summary.text,
+                                      fallback:
+                                          Directionality.maybeOf(context) ??
+                                          TextDirection.ltr,
+                                    ),
+                                    minLines: 1,
+                                    maxLines: 2,
+                                    decoration: InputDecoration(
+                                      hintText: _rtl
+                                          ? 'ملخص (اختياري)'
+                                          : 'Summary (optional)',
+                                      border: InputBorder.none,
+                                    ),
+                                  ),
+                                ),
+                                if (!_preview)
+                                  SizedBox(
+                                    height: 48,
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(children: _toolbar()),
+                                    ),
+                                  ),
+                                const Divider(height: 1),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(child: _bodyView()),
+                      ],
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Stateful dialog owns its temporary controllers until the route's reverse
+/// transition removes the dialog, avoiding disposal while TextFields are still
+/// mounted during the dismissal animation.
+class _MarkdownFindReplaceDialog extends StatefulWidget {
+  const _MarkdownFindReplaceDialog({required this.isArabic});
+
+  final bool isArabic;
+
+  @override
+  State<_MarkdownFindReplaceDialog> createState() =>
+      _MarkdownFindReplaceDialogState();
+}
+
+class _MarkdownFindReplaceDialogState
+    extends State<_MarkdownFindReplaceDialog> {
+  late final TextEditingController _findController = TextEditingController();
+  late final TextEditingController _replaceController = TextEditingController();
+
+  @override
+  void dispose() {
+    _findController.dispose();
+    _replaceController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isArabic = widget.isArabic;
+    return AlertDialog(
+      title: Text(isArabic ? 'بحث واستبدال' : 'Find and replace'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _findController,
+            autofocus: true,
+            decoration: InputDecoration(labelText: isArabic ? 'بحث' : 'Find'),
+          ),
+          TextField(
+            controller: _replaceController,
+            decoration: InputDecoration(
+              labelText: isArabic ? 'استبدال بـ' : 'Replace with',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(isArabic ? 'إلغاء' : 'Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (
+            find: _findController.text,
+            replace: _replaceController.text,
+          )),
+          child: Text(isArabic ? 'استبدال الكل' : 'Replace all'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Continues Markdown list/quote markers and indentation after a newline.
+/// Pressing Enter on an empty list item exits the list instead of repeating
+/// an endless sequence of empty markers.
+class MarkdownAutoIndentFormatter extends TextInputFormatter {
+  const MarkdownAutoIndentFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.composing.isValid && !newValue.composing.isCollapsed) {
+      return newValue;
+    }
+
+    final cursor = newValue.selection.extentOffset;
+    if (cursor < 1 ||
+        newValue.text.length != oldValue.text.length + 1 ||
+        newValue.text.codeUnitAt(cursor - 1) != 10) {
+      return newValue;
+    }
+
+    final lineStart = cursor <= 1
+        ? 0
+        : newValue.text.lastIndexOf('\n', cursor - 2) + 1;
+    final previousLine = newValue.text.substring(lineStart, cursor - 1);
+
+    // Fenced code blocks do not inherit Markdown list markers. Preserve only
+    // literal indentation so code stays aligned while typing.
+    final fenceCount = RegExp(
+      r'^\s*(\x60{3}|~~~)',
+      multiLine: true,
+    ).allMatches(newValue.text.substring(0, cursor)).length;
+    final insideFence = fenceCount.isOdd;
+    final indent = RegExp(r'^\s*').firstMatch(previousLine)?.group(0) ?? '';
+    if (insideFence) return _insertPrefix(newValue, cursor, indent);
+
+    final taskOrBullet = RegExp(r'^(\s*)([-*+])\s+(?:\[[ xX]\]\s+)?')
+        .firstMatch(previousLine);
+    if (taskOrBullet != null) {
+      if (previousLine.substring(taskOrBullet.end).trim().isEmpty) {
+        final exited = newValue.text.replaceRange(lineStart, cursor - 1, '');
+        return TextEditingValue(
+          text: exited,
+          selection: TextSelection.collapsed(offset: lineStart),
+          composing: TextRange.empty,
+        );
+      }
+      final marker = taskOrBullet.group(2)!;
+      final isTask = RegExp(r'^\s*[-*+]\s+\[[ xX]\]\s+').hasMatch(previousLine);
+      final prefix =
+          (taskOrBullet.group(1) ?? '') + marker + ' ' + (isTask ? '[ ] ' : '');
+      return _insertPrefix(newValue, cursor, prefix);
+    }
+
+    final ordered = RegExp(r'^(\s*)(\d+)\.\s+').firstMatch(previousLine);
+    if (ordered != null) {
+      if (previousLine.substring(ordered.end).trim().isEmpty) {
+        final exited = newValue.text.replaceRange(lineStart, cursor - 1, '');
+        return TextEditingValue(
+          text: exited,
+          selection: TextSelection.collapsed(offset: lineStart),
+          composing: TextRange.empty,
+        );
+      }
+      final nextNumber = (int.tryParse(ordered.group(2)!) ?? 0) + 1;
+      return _insertPrefix(
+        newValue,
+        cursor,
+        (ordered.group(1) ?? '') + nextNumber.toString() + '. ',
+      );
+    }
+
+    final quote = RegExp(r'^(\s*)(>\s+)').firstMatch(previousLine);
+    if (quote != null) {
+      return _insertPrefix(
+        newValue,
+        cursor,
+        (quote.group(1) ?? '') + (quote.group(2) ?? '> '),
+      );
+    }
+    return _insertPrefix(newValue, cursor, indent);
+  }
+
+  TextEditingValue _insertPrefix(
+    TextEditingValue value,
+    int cursor,
+    String prefix,
+  ) {
+    if (prefix.isEmpty) return value;
+    final updated = value.text.replaceRange(cursor, cursor, prefix);
+    return TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: cursor + prefix.length),
+      composing: TextRange.empty,
+    );
+  }
+}
+,
         placeholder: 'x^2 + y^2',
       ),
     ),
