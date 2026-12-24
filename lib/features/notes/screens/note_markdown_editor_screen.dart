@@ -1836,7 +1836,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             expectedRevision: _hostRevision,
           );
           _message(
-            _rtl ? 'تم استبدال $count من التطابقات.' : 'Replaced $count matches.',
+            _rtl
+                ? 'تم استبدال $count من التطابقات.'
+                : 'Replaced $count matches.',
           );
         } else {
           final matches = RegExp(
@@ -1910,7 +1912,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               orElse: () => matches.first,
             );
       _body.value = _body.value.copyWith(
-        selection: TextSelection(baseOffset: match.start, extentOffset: match.end),
+        selection: TextSelection(
+          baseOffset: match.start,
+          extentOffset: match.end,
+        ),
       );
       _bodyFocus.requestFocus();
       return true;
@@ -1932,7 +1937,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             )
           : _replaceNextInTextField(_activeFindQuery, _activeReplacement);
       if (!replaced) {
-        _message(_rtl ? 'لا يوجد تطابق محدد للاستبدال.' : 'No selected match to replace.');
+        _message(
+          _rtl
+              ? 'لا يوجد تطابق محدد للاستبدال.'
+              : 'No selected match to replace.',
+        );
       }
     } catch (error, stackTrace) {
       _recordFindReplaceFailure(error, stackTrace);
@@ -3374,44 +3383,60 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                       children: [
                         if (_findModeActive)
                           Material(
-                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
                             child: SizedBox(
                               height: 52,
                               child: Row(
                                 children: [
                                   IconButton(
                                     tooltip: _rtl ? 'السابق' : 'Previous match',
-                                    onPressed: () => _navigateFind(backwards: true),
-                                    icon: const Icon(Icons.chevron_left_rounded),
+                                    onPressed: () =>
+                                        _navigateFind(backwards: true),
+                                    icon: const Icon(
+                                      Icons.chevron_left_rounded,
+                                    ),
                                   ),
                                   IconButton(
                                     tooltip: _rtl ? 'التالي' : 'Next match',
-                                    onPressed: () => _navigateFind(backwards: false),
-                                    icon: const Icon(Icons.chevron_right_rounded),
+                                    onPressed: () =>
+                                        _navigateFind(backwards: false),
+                                    icon: const Icon(
+                                      Icons.chevron_right_rounded,
+                                    ),
                                   ),
                                   if (_findModeReplace)
                                     IconButton(
-                                      tooltip: _rtl ? 'استبدال التطابق المحدد' : 'Replace selected match',
+                                      tooltip: _rtl
+                                          ? 'استبدال التطابق المحدد'
+                                          : 'Replace selected match',
                                       onPressed: _replaceActiveMatch,
-                                      icon: const Icon(Icons.subdirectory_arrow_left_rounded),
+                                      icon: const Icon(
+                                        Icons.subdirectory_arrow_left_rounded,
+                                      ),
                                     ),
                                   Expanded(
                                     child: Text(
                                       _findModeReplace
                                           ? (_rtl
-                                              ? 'استبدال: "$_activeFindQuery" ← "$_activeReplacement"'
-                                              : 'Replace: "$_activeFindQuery" → "$_activeReplacement"')
-                                          : (_rtl
-                                              ? 'بحث: "$_activeFindQuery"'
-                                              : 'Find: "$_activeFindQuery"'),
+                                                ? 'استبدال: "$_activeFindQuery" ← "$_activeReplacement"'
+                                                : 'Replace: "$_activeFindQuery" → "$_activeReplacement"')
+                                            : (_rtl
+                                                ? 'بحث: "$_activeFindQuery"'
+                                                : 'Find: "$_activeFindQuery"'),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
-                                      style: Theme.of(context).textTheme.labelLarge,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge,
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: _rtl ? 'إنهاء البحث' : 'Exit find mode',
+                                    tooltip: _rtl
+                                        ? 'إنهاء البحث'
+                                        : 'Exit find mode',
                                     onPressed: _closeFindMode,
                                     icon: const Icon(Icons.close_rounded),
                                   ),
