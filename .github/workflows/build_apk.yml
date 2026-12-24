@@ -263,7 +263,6 @@ jobs:
                   versionCode = flutter.versionCode
                   versionName = flutter.versionName
                   multiDexEnabled = true
-                  testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
               }
 
               buildTypes {
@@ -281,16 +280,26 @@ jobs:
 
           dependencies {
               coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-              androidTestImplementation("androidx.test:runner:1.6.2")
-              androidTestImplementation("androidx.test:rules:1.6.1")
-              androidTestImplementation("androidx.test.ext:junit:1.2.1")
-              androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
           }
           EOF
 
-          mkdir -p android/app/src/androidTest/kotlin/com/example/observant
-          cp tool/codemirror6_spike/androidTest/P07ProcessBoundaryInstrumentationTest.kt \
-            android/app/src/androidTest/kotlin/com/example/observant/P07ProcessBoundaryInstrumentationTest.kt
+          mkdir -p android/p07controller/src/main android/p07controller/src/androidTest/kotlin/com/example/observant/p07controller
+          cp tool/codemirror6_spike/p07controller/build.gradle.kts android/p07controller/build.gradle.kts
+          cp tool/codemirror6_spike/p07controller/AndroidManifest.xml android/p07controller/src/main/AndroidManifest.xml
+          cp tool/codemirror6_spike/p07controller/P07ProcessBoundaryInstrumentationTest.kt \
+            android/p07controller/src/androidTest/kotlin/com/example/observant/p07controller/P07ProcessBoundaryInstrumentationTest.kt
+
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("android/settings.gradle.kts")
+          if not settings.exists():
+              raise SystemExit("Expected generated android/settings.gradle.kts")
+          text = settings.read_text(encoding="utf-8")
+          include = 'include(":p07controller")'
+          if include not in text:
+              text += "\\n" + include + "\\n"
+              settings.write_text(text, encoding="utf-8")
+          PY
 
       # Verify the notes diagnostics source after flutter create has prepared Android.
       # This catches a stale/unpatched checkout before spending time installing the NDK/CMake.
@@ -613,6 +622,17 @@ jobs:
           cp build/app/outputs/flutter-apk/app-debug.apk \
             build/app/outputs/flutter-apk/Observant-P07-QA-32bit.apk
 
+      - name: Build P07 x86_64 QA APK for emulator
+        if: success() && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build apk --debug --target-platform android-x64 \
+            --target=tool/codemirror6_spike/p07_qa_main.dart \
+            --dart-define=OBSERVANT_ENABLE_RENDERER_TEST_HOOK=true
+          cp build/app/outputs/flutter-apk/app-debug.apk \
+            build/app/outputs/flutter-apk/Observant-P07-QA-x86_64.apk
+
       - name: Install Android emulator image for P07 instrumentation
         if: success() && github.event_name == 'pull_request'
         shell: bash
@@ -635,8 +655,8 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            ./android/gradlew -p android :app:connectedDebugAndroidTest \
-              -Ptarget=tool/codemirror6_spike/p07_qa_main.dart --no-daemon --stacktrace
+            adb install -r build/app/outputs/flutter-apk/Observant-P07-QA-x86_64.apk
+            ./android/gradlew -p android :p07controller:connectedDebugAndroidTest --no-daemon --stacktrace
 
       - name: Upload P07 instrumentation results
         if: always() && github.event_name == 'pull_request'
@@ -644,8 +664,10 @@ jobs:
         with:
           name: Observant-P07-Instrumentation-Results
           path: |
-            build/app/outputs/androidTest-results/connected/debug
-            build/app/outputs/apk/androidTest/debug
+            build/p07controller/outputs/androidTest-results/connected/debug
+            build/p07controller/outputs/apk/androidTest/debug
+            build/p07controller/outputs/apk/debug
+            build/app/outputs/flutter-apk/Observant-P07-QA-x86_64.apk
           if-no-files-found: warn
           retention-days: 7
 
@@ -720,11 +742,13 @@ jobs:
           retention-days: 7
 
       - name: Upload P07 SQLite and autosave QA APK
-        if: success() && github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: Observant-P07-QA-32bit
-          path: build/app/outputs/flutter-apk/Observant-P07-QA-32bit.apk
-          if-no-files-found: error
+          path: |
+            build/app/outputs/flutter-apk/Observant-P07-QA-32bit.apk
+            build/app/outputs/flutter-apk/Observant-P07-QA-x86_64.apk
+          if-no-files-found: warn
           retention-days: 7
 
