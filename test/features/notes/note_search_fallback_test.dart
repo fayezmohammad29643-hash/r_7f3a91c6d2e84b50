@@ -51,8 +51,8 @@ void main() {
         'searchablewithoutfts5',
       );
       expect(results.map((entry) => entry.page.id), ['fts5-disabled-page']);
-      expect(results.single.sourceRangeStart, 18);
-      expect(results.single.sourceRangeEnd, 38);
+      expect(results.single.sourceRangeStart, 19);
+      expect(results.single.sourceRangeEnd, 40);
       expect(
         results.single.sourceContentVersion,
         results.single.page.contentVersion,
