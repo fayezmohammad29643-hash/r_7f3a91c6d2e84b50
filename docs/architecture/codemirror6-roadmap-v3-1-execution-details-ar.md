@@ -2314,3 +2314,13 @@ Artifacts على التشغيل `51124748622`:
 - Artifacts: Release 17763906003، Renderer QA 17764002645، CodeMirror Feature-Flag QA 17763736839، TextField Baseline 17762578739. تنتهي صلاحيتها في 31 ديسمبر 2026.
 
 P08 تعتمد على نجاح بوابة P07 وفق خارطة الطريق؛ لا يبدأ تنفيذ P08 قبل استكمال تأكيد حدود Commit المطلوبة. PR #13 يبقى Draft وغير مدمج.
+
+## تأكيد إضافي لقبول P07 — 24 ديسمبر 2026
+
+أكد المالك أن حالة «تم الحفظ / Saved» ظهرت قبل Force Stop في اختبار الإغلاق بعد الانتظار 3 ثوانٍ، ثم أعاد فتح التطبيق والملاحظة وتأكد من نجاح الاختبار. تُسجل الحالة **E — Force Stop after completed Repository save: PASS (owner-reported)**.
+
+هذا التأكيد يغلق فجوة الدليل الخاصة بالاسترداد بعد اكتمال SQLite/Repository Commit في السيناريو الذي أبلغ عنه المالك. لا يثبت وحده Force Stop قبل Commit؛ نتيجة الإيقاف الفوري لا تحدد هل حدثت قبل Saved. كما لم يُحدد Artifact المستخدم في اختبار Renderer termination، ولا توجد نتائج منفصلة لحالتي Crash قبل Commit وبعده.
+
+**الحالة:** OWNER-REPORTED DEVICE SMOKE TESTS PASS؛ E PASS (owner-reported)؛ **P07 FINAL ACCEPTANCE لا تزال PENDING** إلى أن تتضح نقطة الإيقاف الفوري قبل/بعد Saved ويتحدد Renderer QA artifact. لم يبدأ تنفيذ P08 لأن بوابة P07 لم تكتمل بعد.
+
+تم تحديث `docs/architecture/codemirror6-p07-device-acceptance-ar.md` بهذا التمييز. PR #13 يبقى Draft وغير مدمج.
