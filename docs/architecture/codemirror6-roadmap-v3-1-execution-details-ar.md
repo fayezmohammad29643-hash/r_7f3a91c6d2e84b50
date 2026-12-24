@@ -2115,7 +2115,7 @@ Artifacts على التشغيل `51124748622`:
 
 ## تنفيذ P06.5 — Find/Replace and Global Search Source Navigation (24 ديسمبر 2026)
 
-**الحالة: IMPLEMENTED / AUTOMATED VALIDATION IN PROGRESS.** هذا التنفيذ يربط البحث المحلي بالمستند الحي في CodeMirror، ويحافظ على بحث مكتبة الملاحظات في Repository/FTS.
+**الحالة: IMPLEMENTED / AUTOMATED VALIDATION PASSED.** هذا التنفيذ يربط البحث المحلي بالمستند الحي في CodeMirror، ويحافظ على بحث مكتبة الملاحظات في Repository/FTS.
 
 ### قرارات الملكية والتزامن
 
@@ -2152,3 +2152,15 @@ Artifacts على التشغيل `51124748622`:
 - لا يُعلن اكتمال P06.5 آلياً قبل نجاح CodeMirror validation وFlutter analysis/tests وAndroid build على HEAD نفسه.
 - لا يحل نجاح الاختبارات الآلية محل تجربة Find/Replace والتنقل من نتائج البحث العام على الجهاز الفعلي، خصوصاً مع العربية والنص المختلط وتغير محتوى الملاحظة أثناء بقاء نتائج البحث مفتوحة.
 - لا يفعّل هذا العمل CodeMirror افتراضياً، ولا يغير `NotesRepository` أو SQLite أو `content_md` أو TextField fallback.
+
+
+### نتائج التحقق النهائية على HEAD
+
+- HEAD: `66abcc4e0fd0063ce4df4c53e658fd2b85f47c92`.
+- CodeMirror 6 spike validation — Run `51533879173`: Success؛ 189 اختبار Node، 232 اختبار Dart، تنسيق Dart (29 ملفاً دون تغييرات)، والتحليل دون ملاحظات.
+- Observant Notes consolidated validation — Run `51533879092`: Success؛ تنسيق Dart، تحليل التطبيق، واختبارات Flutter الكاملة: **754/754**.
+- Android APK — Run `51533879112`: Success؛ فحوص الجودة واختبارات Flutter وبناء APKs ورفع Artifacts اكتملت بنجاح.
+- Artifact اختبار CodeMirror: `Observant-CodeMirror-Feature-Flag-QA-32bit` (31.8 MB)، ARM 32-bit. رابط التشغيل: https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51533879112
+- لا توجد Jobs متبقية قيد التشغيل على الفرع بعد هذه النتائج.
+
+**المتبقي قبل إغلاق P06.5 ميدانياً:** تثبيت Artifact أعلاه والتحقق على الجهاز من Find Next وReplace Next وReplace All، بما في ذلك النص العربي/المختلط، المحارف خارج BMP، وفتح نتيجة بحث عامة ثم تعديل المستند قبل فتحها. نجاح CI لا يغني عن هذا الاختبار الفعلي.
