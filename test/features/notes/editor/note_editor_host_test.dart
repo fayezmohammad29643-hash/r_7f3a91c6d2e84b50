@@ -548,7 +548,7 @@ void main() {
         sessionId: 'replace-next-session',
         markdown: 'cat cat',
       );
-      host.emitSelectionChange(0, 0, hasFocus: true);
+      host.emitSelectionChange(0, 3, hasFocus: true);
 
       expect(
         await host.replaceNextInDocument(
@@ -560,6 +560,21 @@ void main() {
       );
       expect(host.currentMarkdown, 'fox cat');
       expect((await host.requestSnapshot()).revision, 1);
+
+      await host.openDocument(
+        documentId: 'replace-noop-note',
+        sessionId: 'replace-noop-session',
+        markdown: 'cat',
+      );
+      expect(
+        await host.replaceNextInDocument(
+          query: 'cat',
+          replacement: 'cat',
+          expectedRevision: 0,
+        ),
+        isTrue,
+      );
+      expect((await host.requestSnapshot()).revision, 0);
     });
 
     test('replaces all literal matches as one revision and rejects stale callers', () async {
