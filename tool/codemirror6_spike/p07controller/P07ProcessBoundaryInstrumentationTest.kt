@@ -78,6 +78,9 @@ class P07ProcessBoundaryInstrumentationTest {
     }
 
     private fun openQa() {
+        // Each case starts from a clean task stack, without touching the
+        // controller package that is hosting this instrumentation process.
+        device.executeShellCommand("am force-stop $qaPackage")
         device.executeShellCommand(
             "am start -a android.intent.action.MAIN " +
                 "-c android.intent.category.LAUNCHER -n $qaActivity",
