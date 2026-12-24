@@ -2300,3 +2300,17 @@ Artifacts على التشغيل `51124748622`:
 **لا تسجل Force Stop أو Crash قبل/بعد Commit كـPASS اعتماداً على Fake Host أو SQLite reopen test وحدهما.** كما أن Renderer QA APK يختبر دورة حياة WebView ولا يثبت بمفرده تكامل NotesRepository/SQLite؛ يجب فصل نتيجتي الاختبار.
 
 تبقى P07 غير مغلقة ميدانياً إلى أن تُرفق نتائج الحالات المطلوبة في سجل قبول الجهاز. لا توجد صلاحية من بيئة GitHub لإرسال Force Stop إلى جهاز المستخدم أو التحقق من مخرجاته، لذلك لا يجوز اختلاق هذه النتائج أو تحويلها إلى نجاح آلي.
+
+
+## قبول الجهاز — إفادة المالك (24 ديسمبر 2026)
+
+بعد تثبيت التطبيق، أبلغ المالك أن اختبارات Route Pop بعد الكتابة، والرجوع الفوري، وإعادة الفتح بعد 3 ثوانٍ، والإيقاف الفوري بعد الكتابة، وفتح/إغلاق لوحة المفاتيح، والخلفية/العودة، وتعطل المحرر وإعادة تحميله **كلها نجحت**، ولم يظهر أي خلل.
+
+التصنيف: **OWNER-REPORTED DEVICE SMOKE TESTS: PASS**. لا توجد في الإفادة بيانات مستقلة عن طراز الجهاز أو Android/WebView أو Artifact المستخدم، ولا فصل صريح بين Force Stop قبل SQLite Commit وبعد تأكيد Commit. لذلك تظل **P07 FINAL ACCEPTANCE PENDING** إلى أن يُؤكد اختبار Force Stop بعد ظهور Saved (أي بعد اكتمال Repository save) وإعادة فتح الملاحظة، ويُحدد Artifact المستخدم في اختبار Renderer. لا يُستنتج Crash-before/after-Commit PASS من الاختبارات العامة.
+
+- CodeMirror validation على HEAD 49257c3b6a4c60b4958cc85fe4d3be0ffeac84a1: [run 51573704461](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51573704461) — Success.
+- Notes consolidated validation على HEAD نفسه: [run 51573704445](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51573704445) — Success.
+- Android APK على HEAD نفسه: [run 51573704486](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51573704486) — Success؛ كل خطوات البناء ورفع APKs نجحت، مع تخطي إرسال Telegram وفق حالة الـWorkflow.
+- Artifacts: Release 17763906003، Renderer QA 17764002645، CodeMirror Feature-Flag QA 17763736839، TextField Baseline 17762578739. تنتهي صلاحيتها في 31 ديسمبر 2026.
+
+P08 تعتمد على نجاح بوابة P07 وفق خارطة الطريق؛ لا يبدأ تنفيذ P08 قبل استكمال تأكيد حدود Commit المطلوبة. PR #13 يبقى Draft وغير مدمج.
