@@ -3423,8 +3423,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                                                 ? 'استبدال: "$_activeFindQuery" ← "$_activeReplacement"'
                                                 : 'Replace: "$_activeFindQuery" → "$_activeReplacement"')
                                           : (_rtl
-                                              ? 'بحث: "$_activeFindQuery"'
-                                              : 'Find: "$_activeFindQuery"'),
+                                                ? 'بحث: "$_activeFindQuery"'
+                                                : 'Find: "$_activeFindQuery"'),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
