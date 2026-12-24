@@ -295,9 +295,11 @@ class FakeNoteEditorHost implements NoteEditorHost {
     if (_readOnly) throw StateError('editor_read_only');
     toolbarCommands.add(command);
     final from = _selectionAnchor < _selectionHead
-        ? _selectionAnchor : _selectionHead;
+        ? _selectionAnchor
+        : _selectionHead;
     final to = _selectionAnchor < _selectionHead
-        ? _selectionHead : _selectionAnchor;
+        ? _selectionHead
+        : _selectionAnchor;
     final selected = _markdown.substring(from, to);
     var next = _markdown;
     var anchor = from;
@@ -321,7 +323,15 @@ class FakeNoteEditorHost implements NoteEditorHost {
           NoteEditorToolbarCommand.link => '](https://example.com)',
           _ => '',
         };
-        final inner = selected.isEmpty ? (command == NoteEditorToolbarCommand.link ? 'Link text' : command == NoteEditorToolbarCommand.code ? 'code' : command == NoteEditorToolbarCommand.bold ? 'bold text' : 'italic text') : selected;
+        final inner = selected.isEmpty
+            ? (command == NoteEditorToolbarCommand.link
+                  ? 'Link text'
+                  : command == NoteEditorToolbarCommand.code
+                  ? 'code'
+                  : command == NoteEditorToolbarCommand.bold
+                  ? 'bold text'
+                  : 'italic text')
+            : selected;
         next = _markdown.replaceRange(from, to, '$prefix$inner$suffix');
         if (selected.isEmpty) {
           anchor = from + prefix.length;
