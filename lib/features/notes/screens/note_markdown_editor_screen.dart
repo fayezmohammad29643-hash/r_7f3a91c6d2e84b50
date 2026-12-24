@@ -1714,57 +1714,100 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.format_bold_rounded,
       'Bold',
-      () => _runToolbarCommand(NoteEditorToolbarCommand.bold, () => _wrapSelection('**', '**', placeholder: 'bold text')),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.bold,
+        () => _wrapSelection('**', '**', placeholder: 'bold text'),
+      ),
     ),
     _tool(
       Icons.format_italic_rounded,
       'Italic',
-      () => _runToolbarCommand(NoteEditorToolbarCommand.italic, () => _wrapSelection('*', '*', placeholder: 'italic text')),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.italic,
+        () => _wrapSelection('*', '*', placeholder: 'italic text'),
+      ),
     ),
     _tool(
       Icons.format_strikethrough_rounded,
       'Strikethrough',
       () => _wrapSelection('~~', '~~', placeholder: 'strikethrough'),
     ),
-    _tool(Icons.title_rounded, 'Heading', () => _runToolbarCommand(NoteEditorToolbarCommand.heading, () => _prefixLine('## '))),
+    _tool(
+      Icons.title_rounded,
+      'Heading',
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.heading,
+        () => _prefixLine('## '),
+      ),
+    ),
     _tool(
       Icons.format_list_bulleted_rounded,
       'Bullet list',
-      () => _runToolbarCommand(NoteEditorToolbarCommand.bulletList, () => _prefixLine('- ')),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.bulletList,
+        () => _prefixLine('- '),
+      ),
     ),
     _tool(
       Icons.format_list_numbered_rounded,
       'Numbered list',
-      () => _runToolbarCommand(NoteEditorToolbarCommand.numberedList, () => _prefixLine('1. ')),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.numberedList,
+        () => _prefixLine('1. '),
+      ),
     ),
-    _tool(Icons.check_box_outlined, 'Checklist', () => _runToolbarCommand(NoteEditorToolbarCommand.checklist, () => _prefixLine('- [ ] '))),
-    _tool(Icons.format_quote_rounded, 'Quote', () => _runToolbarCommand(NoteEditorToolbarCommand.quote, () => _prefixLine('> '))),
+    _tool(
+      Icons.check_box_outlined,
+      'Checklist',
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.checklist,
+        () => _prefixLine('- [ ] '),
+      ),
+    ),
+    _tool(
+      Icons.format_quote_rounded,
+      'Quote',
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.quote,
+        () => _prefixLine('> '),
+      ),
+    ),
     _tool(
       Icons.code_rounded,
       'Code block',
-      () => _runToolbarCommand(NoteEditorToolbarCommand.code, () => _wrapSelection('~~~\n', '\n~~~', placeholder: 'code')),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.code,
+        () => _wrapSelection('~~~\\n', '\\n~~~', placeholder: 'code'),
+      ),
     ),
-    _tool(Icons.link_rounded, 'Link', () => _runToolbarCommand(NoteEditorToolbarCommand.link, _insertLink)),
+    _tool(
+      Icons.link_rounded,
+      'Link',
+      () => _runToolbarCommand(NoteEditorToolbarCommand.link, _insertLink),
+    ),
     _tool(
       Icons.table_chart_outlined,
       'Table',
-      () =>
-          _insertBlock('| Column | Column |\n| --- | --- |\n| Value | Value |'),
+      () => _insertBlock('| Column | Column |\\n| --- | --- |\\n| Value | Value |'),
     ),
     _tool(
       Icons.info_outline_rounded,
       'Callout',
-      () => _insertBlock('> [!NOTE]\n> Important information.'),
+      () => _insertBlock('> [!NOTE]\\n> Important information.'),
     ),
     _tool(
       Icons.functions_rounded,
       'Math',
-      () => _wrapSelection('\$\$\n', '\n\$\$', placeholder: 'x^2 + y^2'),
+      () => _wrapSelection(
+        '\\$\\$\\n',
+        '\\n\\$\\$',
+        placeholder: 'x^2 + y^2',
+      ),
     ),
     _tool(
       Icons.account_tree_outlined,
       'Mermaid',
-      () => _insertBlock('~~~mermaid\nflowchart TD\n  A --> B\n~~~'),
+      () => _insertBlock('~~~mermaid\\nflowchart TD\\n  A --> B\\n~~~'),
     ),
     _tool(Icons.image_outlined, 'Insert image', _pickImage),
     _tool(Icons.attach_file_rounded, 'Attach file', _pickFile),
