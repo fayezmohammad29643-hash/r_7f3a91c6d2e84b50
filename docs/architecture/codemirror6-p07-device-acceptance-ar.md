@@ -139,3 +139,30 @@ adb shell am force-stop <observant.package.id>
 لا يغيّر هذا التأكيد حالة **D — Force Stop before Commit**؛ إذ لم يؤكد المالك أن الإيقاف الفوري حدث قبل ظهور Saved. وتبقى حالتا Crash قبل Commit وبعده غير موثقتين كلٌ على حدة. حالة E بعد ظهور Saved تبقى PASS (owner-reported).
 
 **الحالة:** C = PASS (owner-reported); E = PASS (owner-reported); D = Pending/unclassified; Crash before/after Commit = Pending. لذلك **P07 FINAL ACCEPTANCE لا تزال PENDING**.
+
+
+## حسم تصنيف الإيقاف الفوري ومراجعة بوابة الإغلاق — 24 ديسمبر 2026
+
+أوضح المالك أنه لا يتذكر ترتيب ظهور Saved في اختبار الإيقاف الفوري، لكنه يرجح أن الرسالة ظهرت أولاً وأنها ظهرت بسرعة. لذلك لا يُصنف هذا الاختبار على أنه **D — Force Stop before Commit**. يسجل كإفادة إضافية مرجح أنها بعد الحفظ، دون اعتباره دليلاً مستقلاً على التوقيت. يظل اختبار **E** مثبتاً بصورة أوضح من الجولة التي انتظر فيها المالك 3 ثوانٍ، وشاهد Saved، ثم نفّذ Force Stop وأعاد فتح الملاحظة بنجاح.
+
+### مصفوفة الحالة المحدثة
+
+| السيناريو | الحالة المسجلة | أساس التصنيف |
+|---|---|---|
+| A — Route Pop / الرجوع بعد الكتابة | PASS — owner-reported | إفادة نجاح الرجوع الفوري والعادي؛ CI يغطي Flush Fence |
+| B — Lifecycle / IME | PASS — owner-reported | إفادة نجاح فتح/إغلاق لوحة المفاتيح والخلفية/العودة |
+| C — Renderer termination | PASS — owner-reported | تأكيد استخدام Renderer QA APK |
+| F — Reload / recovery | PASS — owner-reported | إفادة نجاح التعطل/إعادة التحميل ضمن Renderer QA |
+| E — Force Stop بعد Commit | PASS — owner-reported | Saved ظهر بعد انتظار 3 ثوانٍ قبل Force Stop، ثم نجحت إعادة الفتح |
+| الإيقاف الفوري بعد الكتابة | مرجح أنه بعد Saved؛ غير محسوم | ذاكرة المالك لا تثبت الترتيب؛ لا يُحتسب D |
+| D — Force Stop قبل Commit | PENDING | لا يوجد تنفيذ مؤكد قبل Saved |
+| Crash قبل Commit | PENDING | لم يُنفذ/يوثق كسيناريو مستقل |
+| Crash بعد Commit | PENDING | لم يُنفذ/يوثق كسيناريو مستقل؛ لا يستبدل به اختبار Force Stop |
+
+### أدلة CI على كود P07
+
+- [Notes consolidated validation — run 51578932071](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51578932071): Success؛ Format، تحليل التطبيق كاملاً، واختبارات Flutter الكاملة.
+- [Android APK build — run 51578933147](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51578933147): Success؛ Release وRenderer QA وCodeMirror Feature-Flag QA artifacts رُفعت بنجاح. Renderer QA artifact ID: `17766505394`.
+- [CodeMirror spike validation — run 51578932082](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51578932082): Success؛ RTL/LTR وprotocol وDart bridge/revision/lifecycle/host tests.
+
+**قرار الإغلاق:** لا تُعلن P07 مكتملة بعد. تم حسم هوية اختبار Renderer وتوثيق نجاح A/B/C/E/F وفق إفادة المالك وCI، لكن D واختباري Crash قبل/بعد Commit ما زالت Pending. لا يمكن لبيئة GitHub تنفيذ Force Stop أو قتل عملية التطبيق على جهاز المالك نيابة عنه. لا يبدأ P08 قبل استكمال هذه الحالات أو اعتماد تغيير صريح لنطاق القبول؛ ولا يُخفّض معيار القبول لمجرد إغلاق المرحلة.
