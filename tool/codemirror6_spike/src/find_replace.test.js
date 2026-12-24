@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildReplaceAllChanges,
+  buildReplaceNextChange,
   findNextMatch,
 } from './find_replace.js';
 
@@ -23,6 +24,16 @@ test('finds backward without splitting UTF-16 surrogate pairs', () => {
 test('empty queries and invalid ranges do not match', () => {
   assert.equal(findNextMatch({ document: 'abc', query: '' }), null);
   assert.equal(findNextMatch({ document: 'abc', query: 'a', from: 4 }), null);
+});
+
+test('replaces only the next literal match and moves the caret after inserted text', () => {
+  const result = buildReplaceNextChange({
+    document: 'cat cat', query: 'cat', replacement: 'kitten', from: 4,
+  });
+  assert.deepEqual(result, {
+    change: { from: 4, to: 7, insert: 'kitten' },
+    selection: { anchor: 10, head: 10 },
+  });
 });
 
 test('builds ordered non-overlapping replace-all changes and final caret', () => {
