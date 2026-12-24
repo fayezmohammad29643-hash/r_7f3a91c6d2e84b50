@@ -14,7 +14,8 @@ class P07ProcessCrashQaScreen extends StatefulWidget {
   const P07ProcessCrashQaScreen({super.key});
 
   @override
-  State<P07ProcessCrashQaScreen> createState() => _P07ProcessCrashQaScreenState();
+  State<P07ProcessCrashQaScreen> createState() =>
+      _P07ProcessCrashQaScreenState();
 }
 
 class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
@@ -23,7 +24,7 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
   static const _baselineKey = 'p07_process_baseline';
   static const _candidateKey = 'p07_process_candidate';
   static const _phaseKey = 'p07_process_phase';
-  static const _baseline = '# P07 durable baseline\\n\\nP07_BASELINE_MARKER_V1';
+  static const _baseline = '# P07 durable baseline\n\\nP07_BASELINE_MARKER_V1';
   static const _candidate =
       '# P07 candidate\\n\\nP07_CANDIDATE_MARKER_V1\\nالعربية + English + 🙂';
 
@@ -82,9 +83,8 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
     final integrity = integrityRows.isEmpty
         ? ''
         : integrityRows.first.values.first.toString().toLowerCase();
-    final passed = expected != null &&
-        page.contentMd == expected &&
-        integrity == 'ok';
+    final passed =
+        expected != null && page.contentMd == expected && integrity == 'ok';
     final label = switch (phase) {
       'pre_force_waiting' => 'FORCE_STOP_BEFORE_COMMIT',
       'post_force_waiting' => 'FORCE_STOP_AFTER_COMMIT',
@@ -102,14 +102,20 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
     await prefs.setString('p07_result_$resultKey', passed ? 'PASS' : 'FAIL');
     await prefs.setString(_phaseKey, passed ? 'verified' : 'failed');
     if (mounted) {
-      setState(() => _status =
-          passed ? '${label}_RECOVERY_PASS' : '${label}_RECOVERY_FAIL');
+      setState(
+        () => _status = passed
+            ? '${label}_RECOVERY_PASS'
+            : '${label}_RECOVERY_FAIL',
+      );
     }
   }
 
   Future<void> _prepareBaseline() async {
     if (_busy || _pageId == null) return;
-    setState(() { _busy = true; _status = 'PREPARING_BASELINE'; });
+    setState(() {
+      _busy = true;
+      _status = 'PREPARING_BASELINE';
+    });
     try {
       final page = await _repository.getPageById(_pageId!);
       if (page == null) throw StateError('QA note disappeared.');
@@ -122,8 +128,12 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
       await prefs.setString(_baselineKey, _baseline);
       await prefs.setString(_candidateKey, _candidate);
       await prefs.setString(_phaseKey, 'idle');
-      if (mounted) setState(() => _status =
-          saved.contentMd == _baseline ? 'BASELINE_READY' : 'BASELINE_FAIL');
+      if (mounted)
+        setState(
+          () => _status = saved.contentMd == _baseline
+              ? 'BASELINE_READY'
+              : 'BASELINE_FAIL',
+        );
     } catch (error) {
       if (mounted) setState(() => _status = 'BASELINE_FAIL: $error');
     } finally {
@@ -133,7 +143,10 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
 
   Future<void> _runBoundary(String scenario) async {
     if (_busy || _pageId == null) return;
-    setState(() { _busy = true; _status = 'STARTING_$scenario'; });
+    setState(() {
+      _busy = true;
+      _status = 'STARTING_$scenario';
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
       final page = await _repository.getPageById(_pageId!);
@@ -158,13 +171,25 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
       }
 
       final beforeHook = switch (scenario) {
-        'force_before' => () => pauseForController('pre_force_waiting', 'PRE_COMMIT_WAITING'),
-        'crash_before' => () => crashProcess('pre_crash_waiting', 'CRASH_BEFORE_COMMIT_READY'),
+        'force_before' => () => pauseForController(
+          'pre_force_waiting',
+          'PRE_COMMIT_WAITING',
+        ),
+        'crash_before' => () => crashProcess(
+          'pre_crash_waiting',
+          'CRASH_BEFORE_COMMIT_READY',
+        ),
         _ => null,
       };
       final afterHook = switch (scenario) {
-        'force_after' => () => pauseForController('post_force_waiting', 'POST_COMMIT_WAITING'),
-        'crash_after' => () => crashProcess('post_crash_waiting', 'CRASH_AFTER_COMMIT_READY'),
+        'force_after' => () => pauseForController(
+          'post_force_waiting',
+          'POST_COMMIT_WAITING',
+        ),
+        'crash_after' => () => crashProcess(
+          'post_crash_waiting',
+          'CRASH_AFTER_COMMIT_READY',
+        ),
         _ => null,
       };
       final repository = NotesRepository(
@@ -176,57 +201,59 @@ class _P07ProcessCrashQaScreenState extends State<P07ProcessCrashQaScreen> {
         contentMd: _candidate,
         expectedContentVersion: page.contentVersion,
       );
-      if (mounted) setState(() {
-        _status = 'SCENARIO_RETURNED_WITHOUT_PROCESS_TERMINATION';
-        _busy = false;
-      });
+      if (mounted)
+        setState(() {
+          _status = 'SCENARIO_RETURNED_WITHOUT_PROCESS_TERMINATION';
+          _busy = false;
+        });
     } catch (error) {
-      if (mounted) setState(() {
-        _status = 'SCENARIO_FAIL: $error';
-        _busy = false;
-      });
+      if (mounted)
+        setState(() {
+          _status = 'SCENARIO_FAIL: $error';
+          _busy = false;
+        });
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('P07 Process Crash QA')),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const Text(
-              'حزمة QA مستقلة. متحكّم Android ينفّذ Force Stop، واختبار Crash ينهي عملية التطبيق فعلياً من Android.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            SelectableText(
-              _status,
-              key: const ValueKey('p07-process-status'),
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.ltr,
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _busy ? null : _prepareBaseline,
-              child: const Text('تهيئة سجل الاختبار'),
-            ),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _runBoundary('force_before'),
-              child: const Text('Force Stop قبل Commit'),
-            ),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _runBoundary('force_after'),
-              child: const Text('Force Stop بعد Commit'),
-            ),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _runBoundary('crash_before'),
-              child: const Text('Crash قبل Commit'),
-            ),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _runBoundary('crash_after'),
-              child: const Text('Crash بعد Commit'),
-            ),
-          ],
+    appBar: AppBar(title: const Text('P07 Process Crash QA')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'حزمة QA مستقلة. متحكّم Android ينفّذ Force Stop، واختبار Crash ينهي عملية التطبيق فعلياً من Android.',
+          textAlign: TextAlign.center,
         ),
-      );
+        const SizedBox(height: 12),
+        SelectableText(
+          _status,
+          key: const ValueKey('p07-process-status'),
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.ltr,
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: _busy ? null : _prepareBaseline,
+          child: const Text('تهيئة سجل الاختبار'),
+        ),
+        OutlinedButton(
+          onPressed: _busy ? null : () => _runBoundary('force_before'),
+          child: const Text('Force Stop قبل Commit'),
+        ),
+        OutlinedButton(
+          onPressed: _busy ? null : () => _runBoundary('force_after'),
+          child: const Text('Force Stop بعد Commit'),
+        ),
+        OutlinedButton(
+          onPressed: _busy ? null : () => _runBoundary('crash_before'),
+          child: const Text('Crash قبل Commit'),
+        ),
+        OutlinedButton(
+          onPressed: _busy ? null : () => _runBoundary('crash_after'),
+          child: const Text('Crash بعد Commit'),
+        ),
+      ],
+    ),
+  );
 }

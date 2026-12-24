@@ -243,6 +243,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
 
     final passed = _results.where((r) => r.status == 'PASS').length;
     final failed = _results.where((r) => r.status == 'FAIL').length;
+    final notRun = _results.where((r) => r.status == 'NOT_RUN').length;
     final report = <String, Object?>{
       'schema_version': 1,
       'suite': 'Observant P07 Android QA',
@@ -256,8 +257,12 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       'summary': {
         'passed': passed,
         'failed': failed,
-        'not_run': _results.where((r) => r.status == 'NOT_RUN').length,
-        'overall': failed == 0 ? 'PASS_WITH_EXTERNAL_GATES_PENDING' : 'FAIL',
+        'not_run': notRun,
+        'overall': failed > 0
+            ? 'FAIL'
+            : notRun > 0
+                ? 'PASS_WITH_EXTERNAL_GATES_PENDING'
+                : 'PASS',
       },
       'privacy': 'No note body, title, email, account data, or database path is exported.',
     };
@@ -287,7 +292,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       _report = report;
       _jsonPath = jsonFile.path;
       _htmlPath = htmlFile.path;
-      _status = 'اكتمل الاختبار: $passed ناجح، $failed فاشل. عناصر Force Stop/Crash موضحة كغير منفذة.';
+      _status = 'اكتمل الاختبار: $passed ناجح، $failed فاشل، $notRun غير منفذ.';
       _running = false;
     });
   }
@@ -351,7 +356,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
             ),
           const SizedBox(height: 12),
           const Text(
-            'ملاحظة: الاختبارات المنفذة هنا تستخدم NotesRepository وملف SQLite الخاص بحزمة QA. لا تختبر NOT_RUN قتل العملية قبل Commit أو بعده؛ يلزم لذلك اختبار Android Instrumentation خارجي.',
+            'ملاحظة: لا تُسجل اختبارات Force Stop وCrash كناجحة إلا بعد تنفيذ Android Instrumentation والتحقق من SQLite بعد إعادة التشغيل.',
             textAlign: TextAlign.center,
           ),
         ],

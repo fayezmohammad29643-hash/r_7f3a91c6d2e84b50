@@ -12,9 +12,9 @@ class P07QaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Observant P07 QA',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
-        home: const P07QaHomeScreen(),
-      );
+    title: 'Observant P07 QA',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+    home: const P07QaHomeScreen(),
+  );
 }
