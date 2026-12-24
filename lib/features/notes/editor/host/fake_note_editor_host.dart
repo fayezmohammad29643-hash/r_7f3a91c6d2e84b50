@@ -59,6 +59,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
   int presentationUpdates = 0;
   NoteEditorPresentation _presentation = NoteEditorPresentation.defaults;
   final commands = <NoteEditorCommand>[];
+  final toolbarCommands = <NoteEditorToolbarCommand>[];
 
   String get currentMarkdown => _markdown;
   NoteEditorPresentation get currentPresentation => _presentation;
@@ -288,6 +289,7 @@ class FakeNoteEditorHost implements NoteEditorHost {
       throw StateError('stale_editor_revision');
     }
     if (_readOnly) throw StateError('editor_read_only');
+    toolbarCommands.add(command);
     final from = _selectionAnchor < _selectionHead
         ? _selectionAnchor : _selectionHead;
     final to = _selectionAnchor < _selectionHead
