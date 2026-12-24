@@ -2207,3 +2207,73 @@ Artifacts على التشغيل `51124748622`:
 4. لوحة مفاتيح مادية إن كانت ضمن أجهزة المنتج: الكتابة، الأسهم، Home/End، تحديد النص، Ctrl/Meta+A، Undo/Redo، وعدم ابتلاع اختصارات TalkBack أو النظام.
 
 **لا يُعد P06.6 مغلقاً ميدانياً بمجرد نجاح CI.** ولا يثبت دعم كل قارئات الشاشة أو كل لوحات المفاتيح أو كل الشركات المصنعة من اختبار جهاز واحد.
+
+---
+
+## تنفيذ P07 — Lifecycle والاسترداد (24 ديسمبر 2026)
+
+**الحالة: IMPLEMENTATION AUDIT + RPO CONTRACT + AUTOMATED RECOVERY-BOUNDARY TEST ADDED. لا تُغلق الحزمة ميدانياً بعد.**
+
+### القرار المعماري وحدود الملكية
+
+- يظل CodeMirror مالك النص الحي داخل جلسة المحرر، وLezer شجرة المحرر. يقبل Dart التغييرات عبر Revision/Outbox/ACK ويحتفظ `NoteEditorDocumentMirror` بآخر نسخة مقبولة في الذاكرة.
+- ACK في Bridge يعني أن Dart قبل ChangeBatch المحددة في المرآة؛ **لا يعني** أن SQLite أكملت حفظها.
+- يظل `NotesRepository.saveMarkdownContent` نقطة الحفظ الدائم لمصدر Markdown. تحديث `content_md` و`content_version` وأي Revision/مرفقات مرتبطة يتم ضمن معاملة SQLite الحالية، مع حاجز `expectedContentVersion`.
+- `NoteMarkdownAutosaveCoordinator` المستخدم فعلياً من `NoteMarkdownEditorScreen` منسق داخل الذاكرة: debounce قدره 600ms وmaxWait قدره ثانيتان يحددان موعد بدء Drain أثناء التشغيل الطبيعي، ولا يضمنان اكتمال Commit خلال هذه المدة أو أثناء تعليق النظام.
+- يوجد `NoteAutosaveJournalStore` لمسار autosave القديم القائم على NoteBlock، لكن شاشة Markdown لا تمرر Snapshot إليه ولا تستعيد منه. وجود هذا المكوّن في المستودع لا يمنح محرر Markdown حماية Journal.
+- لا نضيف جدولاً أو ملف Journal جديداً في P07 دون اعتماد متطلب RPO أشد من العقد الحالي وتصميم مستقل يحدد ترتيب الكتابة والاسترداد والتنظيف والتعارضات.
+
+### P07.1 — Flush Boundary
+
+- `_flush` في الشاشة يسلسل طلبات الخروج وانتقال دورة الحياة عبر `_flushQueue`.
+- في وضع Host، ينتظر الشاشة `_hostUpdateQueue`، وتتطلب جاهزية المضيف، ثم تطلب Snapshot ذات correlation بـrequestId والجلسة والوثيقة وEditor ID. يتحقق Host من checksum وبنية الرسالة، وتتحقق الشاشة من هوية الوثيقة والجلسة وعدم تراجع Revision قبل تحديث المرآة.
+- بعد Snapshot المطابقة، يجبر `_autosave.flush()` حتى تكتمل كتابة Repository قبل اعتبار الخروج ناجحاً.
+- عند فشل Snapshot، تُحاول الشاشة حفظ آخر Mirror مقبولة، لكن تعيد فشل Flush ولا تسمح بإغلاق Route. اختبار الشاشة الحالي يغطي بقاء Route مفتوحة عند تعذر Snapshot وفشل SQLite.
+- عند `hidden`/`paused`/`detached` تنفذ الشاشة أفضل Flush ممكن بعد blur؛ أما `inactive` وحدها فلا تطلق Flush لأنها قد تكون انتقال IME/Focus عابراً.
+- `dispose` ليس حاجز حفظ مستقلاً: إغلاق Route الطبيعي يسبقه Flush ناجح، لكن قتل العملية أو teardown قسرياً لا ينتظر Future ولا يعد بحفظ آخر كتابة.
+
+### P07.2 — WebView Crash / Process Termination
+
+- Android يلتقط `onRenderProcessGone`، ويزيل WebView المنتهية ويدمرها ثم يبلغ Host.
+- Host يبطل page generation، ويرفض callbacks القديمة، ويعيد إنشاء PlatformView/WebView جديدة ويهيئ Editor ID جديداً من آخر Mirror مقبولة؛ لا يطلب Snapshot فارغة من الصفحة البديلة قبل تهيئة المستند.
+- الاختبارات الحالية تغطي main-frame failure وrenderer termination واستعادة آخر Mirror وقبول Editor ID جديد ورفض رسائل Renderer القديم.
+- QA APK المنفصل يتيح اختبار Renderer على Android API 26+، مع مقارنة Snapshot قبل وبعد الانتهاء. هذا لا يحاكي قتل عملية التطبيق.
+
+### P07.3 — Outbox / Acknowledgement
+
+- Outbox الحالية محدودة بـ32 دفعة و256 KiB إجمالي pending و128 KiB للدفعة وACK timeout مقداره 3 ثوانٍ.
+- لا تُرسل إلا دفعة واحدة في كل مرة وبترتيب FIFO. ACK خارج الترتيب أو المكرر لا يحرر الطابور.
+- عند timeout أو overflow أو انقطاع النقل، يحجب Outbox الدفعات ويطلب Snapshot reconciliation عبر Fence؛ ولا يعيد تطبيق دلتا غير مؤكدة على Mirror.
+- اختبارات Node تغطي FIFO وACK المكرر/الخارج عن الترتيب والحدود وACK timeout وSnapshot Fence وإعادة تشغيل الدفعات بعد Snapshot. اختبارات Host تغطي فجوات Revision والرسائل المتأخرة وSnapshot قديمة ورفض البيانات غير الصالحة.
+
+### P07.4 — Data Loss Contract / RPO
+
+**RPO المعتمد في التنفيذ الحالي هو آخر نسخة Markdown أكملت معاملة `saveMarkdownContent` في SQLite بنجاح؛ ولا يوجد حد زمني أعلى مضمون للفقد.**
+
+بالتالي:
+1. بعد اكتمال حفظ Repository بنجاح، تكون تلك النسخة هي نقطة الاسترداد الدائمة.
+2. التغييرات المقبولة في Mirror ولم يكتمل حفظها في SQLite قد تُفقد عند إنهاء العملية.
+3. التغييرات التي بقيت داخل CodeMirror ولم تصل إلى Mirror قد تُفقد عند تعطل Renderer.
+4. نافذة 600ms/2s هي سياسة جدولة Autosave، وليست RPO زمنياً ولا SLA لزمن Commit.
+5. Flush الناجح عند Route Pop يعني اكتمال Snapshot المطابقة ثم حفظها عبر Repository؛ لا يثبت ذلك تحمل الانهيار القسري أثناء الكتابة.
+6. لا تظهر رسالة نجاح الحفظ النهائي إلا بعد انتهاء مسار Repository؛ وعند الفشل يبقى المحرر مفتوحاً ويظل المصدر Dirty/خطأ حفظ.
+
+### P07.5 — Failure Injection / الأدلة
+
+- تغطية آلية موجودة: Route Pop السريع، lifecycle pause، عدم Flush عند inactive عابر، فشل Snapshot، فشل Repository، WebView main-frame failure، Renderer termination، stale callbacks، فقد ACK، ACK مكرر، فجوة Revision وSnapshot أقدم من Mirror.
+- أضيف اختبار `note_autosave_recovery_test.dart` لإغلاق اتصال SQLite وإعادة فتح ملف قاعدة البيانات. يثبت أن آخر مصدر ملتزم به يُستعاد، وأن مسودة Markdown غير المرسلة إلى Repository لا تظهر من Journal القديم، ثم يثبت أن Commit لاحق يصبح نقطة الاسترداد الجديدة.
+- اختبار إعادة فتح SQLite يثبت حد الاسترداد بعد Commit مكتمل؛ **ليس اختبار قتل عملية أثناء Commit ولا اختبار power-loss**.
+- ما يزال اختبار الجهاز مطلوباً: كتابة حرف ثم Force Stop فوري قبل اكتمال Autosave، وكتابة سريعة ثم Route Pop، وتعليق/استئناف التطبيق، وRenderer termination، وإعادة تحميل الصفحة، وفقد ACK، وCrash قبل/بعد Commit. يجب تسجيل النص قبل الحدث والنص بعد إعادة الفتح ونتيجة كل حالة؛ لا يُستنتج PASS من CI وحده.
+
+### مصفوفة قبول P07
+
+| الوحدة | تنفيذ/اختبارات آلية | قبول ميداني |
+|---|---|---|
+| P07.1 Flush Boundary | موجود ومغطى باختبارات Host/Screen | يتطلب إثبات دورة lifecycle وIME على الجهاز |
+| P07.2 Renderer recovery | موجود ومغطى باختبارات Host وNative QA hook | يلزم تشغيل QA APK على الجهاز وتسجيل Recovery PASS |
+| P07.3 Outbox/ACK | موجود ومغطى باختبارات Node/Host | لا يوجد ادعاء أن ACK يساوي SQLite Commit |
+| P07.4 RPO | العقد مكتوب واختبار إعادة فتح SQLite مضاف | Force Stop/Crash قبل وبعد Commit ما زال مطلوباً |
+| P07.5 Failure Injection | تغطية آلية متعددة الطبقات؛ اختبار حد SQLite أضيف | مصفوفة الجهاز/قتل العملية لم تُغلق بعد |
+
+**لا تُعلن P07 مكتملة حالياً.** تبقى بوابة الإغلاق مرتبطة بنجاح الاختبارات على HEAD الجديد، ثم تنفيذ مصفوفة الجهاز وتوثيق الحالات التي نجحت فعلياً. لا يتغير `content_md` أو Schema أو مسار TextField fallback، ولا يتغير مالك النص الحي.
+
