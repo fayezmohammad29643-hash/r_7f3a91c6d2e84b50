@@ -2330,3 +2330,12 @@ P08 تعتمد على نجاح بوابة P07 وفق خارطة الطريق؛ �
 The owner confirmed that the editor crash/reload test used the dedicated **Renderer QA APK**. Record **C — Renderer termination/recovery: PASS (owner-reported, Renderer QA APK confirmed)**. This closes the artifact-identity ambiguity for C, but remains owner-reported evidence rather than an independently captured device log or multi-device matrix. Renderer QA does not exercise NotesRepository/SQLite persistence.
 
 **P07 is not yet closed:** E — Force Stop after Saved remains PASS (owner-reported); D — Force Stop before Commit remains pending/unclassified because the owner has not confirmed that the immediate stop occurred before Saved; Crash before Commit and Crash after Commit remain separately unevidenced. P07 final acceptance remains pending, and P08 remains gated. PR #13 remains Draft and unmerged.
+
+
+## P07 acceptance reconciliation — 24 December 2026
+
+The owner cannot recall whether the immediate-stop smoke test occurred before or after Saved, but believes Saved appeared first and appeared quickly. Record that run as **likely post-Saved, timing unconfirmed**; do not count it as D. E remains PASS (owner-reported) based on the separate run where Saved was observed after a 3-second wait, followed by Force Stop and successful reopen. C and F are PASS (owner-reported) after confirmation that the dedicated Renderer QA APK was used. A/B are owner-reported smoke PASS, with corresponding automated Flush/lifecycle/IME coverage in CI.
+
+CI on code HEAD `61d8e8962ff0954d13f03a9c8299f42112f3cefd` completed successfully: consolidated Flutter validation run 51578932071; Android release and QA APK build run 51578933147 (Renderer QA artifact `17766505394`); CodeMirror protocol/bridge validation run 51578932082. These runs do not simulate Android process termination around SQLite Commit.
+
+**Final status remains PENDING:** D — Force Stop before Commit, Crash before Commit, and Crash after Commit have not been independently executed and recorded. GitHub CI cannot perform those physical-device process-kill scenarios on the owner's device. P08 remains gated; PR #13 remains Draft and unmerged. Do not waive these cases silently to declare closure.
