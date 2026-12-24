@@ -202,7 +202,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   ({int start, int end})? _findSourceRange(String markdown, String query) {
     final terms = query
-        .split(RegExp(r'\\s+'))
+        .split(RegExp(r'\s+'))
         .where((term) => term.isNotEmpty);
     Match? first;
     for (final term in terms) {
