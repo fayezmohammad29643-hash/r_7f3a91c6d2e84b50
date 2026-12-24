@@ -196,7 +196,9 @@ void main() {
       expect(host.currentSelectionHead, 13);
     });
 
-    test('semantic toolbar commands reject stale revisions and active IME', () async {
+    test(
+      'semantic toolbar commands reject stale revisions and active IME',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'toolbar-fence-note',
@@ -209,9 +211,13 @@ void main() {
           command: NoteEditorToolbarCommand.italic,
           expectedRevision: 0,
         ),
-        throwsA(isA<StateError>().having(
-          (error) => error.message, 'message', 'stale_editor_revision',
-        )),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'stale_editor_revision',
+          ),
+        ),
       );
       host.setCompositionActiveForTesting(true);
       await expectLater(
@@ -223,8 +229,9 @@ void main() {
       );
       expect(host.currentMarkdown, 'new source');
       expect(host.toolbarCommands, isEmpty);
-      expect(host.replaceDocumentRequests, 0);
-    });
+        expect(host.replaceDocumentRequests, 0);
+      },
+    );
 
     test(
       'read-only mode blocks user edits but allows explicit host replacement',
