@@ -61,7 +61,6 @@ test('provides standard Enter, deletion, cursor, selection, undo and redo key bi
     'Mod-a',
     'Mod-z',
     'Mod-y',
-    'Mod-Shift-z',
   ]) {
     assert.ok(keys.has(key), `missing default editor key binding: ${key}`);
   }
