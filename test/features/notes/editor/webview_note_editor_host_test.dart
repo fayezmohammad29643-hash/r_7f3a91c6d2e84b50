@@ -114,6 +114,8 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
 
   void terminateRenderer() => _onRendererGone?.call();
 
+  void reloadMainFrame() => _onPageStarted?.call();
+
   Map<String, dynamic> get latestInitializePayload {
     final script = scripts.lastWhere(
       (value) => value.startsWith('window.ObservantCodeMirror.initialize('),
@@ -1327,6 +1329,48 @@ void main() {
       expect(events, hasLength(eventCountAfterRecovery));
       await subscription.cancel();
     });
+
+    test(
+      'treats a local main-frame reload as a new page generation and restores the accepted mirror',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-reload',
+          sessionId: 'session-reload',
+          markdown: 'before reload',
+        );
+        final firstPayload = await drivers.single.initializeDocument();
+
+        drivers.single.send({
+          'type': 'change',
+          'editorId': firstPayload['editorId'],
+          'sequence': 1,
+          'baseRevision': 0,
+          'changes': [
+            {'from': 0, 'to': 13, 'insert': 'accepted before reload'},
+          ],
+        });
+
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
+        drivers.single.reloadMainFrame();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(drivers, hasLength(2));
+        expect(host.isReady, isFalse);
+        expect(
+          events.map((event) => event.errorCode),
+          contains('editor_page_reloaded'),
+        );
+
+        final recoveredPayload = await drivers[1].initializeDocument();
+        expect(recoveredPayload['document'], 'accepted before reload');
+        expect(recoveredPayload['revision'], 1);
+        expect(recoveredPayload['editorId'], isNot(firstPayload['editorId']));
+        expect(host.isReady, isTrue);
+        await subscription.cancel();
+      },
+    );
 
     test(
       'recovers after the native Android renderer termination callback',

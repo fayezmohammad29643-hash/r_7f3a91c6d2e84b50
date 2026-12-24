@@ -97,6 +97,20 @@ class _StableSurfaceNoteEditorHost extends _DelayedSurfaceNoteEditorHost {
   }
 }
 
+class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
+  final snapshotRequested = Completer<void>();
+  final snapshotResult = Completer<NoteEditorSnapshot>();
+
+  @override
+  Future<NoteEditorSnapshot> requestSnapshot({
+    Duration timeout = const Duration(seconds: 5),
+  }) {
+    snapshotRequests++;
+    if (!snapshotRequested.isCompleted) snapshotRequested.complete();
+    return snapshotResult.future.timeout(timeout);
+  }
+}
+
 class _RevisionRaceNoteEditorHost extends FakeNoteEditorHost {
   bool _injectConcurrentEdit = true;
 
@@ -321,6 +335,71 @@ void main() {
 
         expect(host.snapshotRequests, greaterThan(0));
         expect(repository.page?.contentMd, finalSnapshot);
+      },
+    );
+
+    testWidgets(
+      'keeps the route open until the final Host snapshot is confirmed and committed',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 24);
+        final page = NotePage(
+          id: 'markdown-p07-flush-fence-page',
+          categoryId: category.id,
+          title: 'P07 flush fence',
+          contentMd: 'Previously committed source',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final host = _SnapshotGatedNoteEditorHost();
+        await openEditor(tester, page: page, editorHost: host);
+
+        const latestSource = '# Latest source behind the snapshot fence';
+        host.emitDocumentChange(latestSource);
+        await tester.pump();
+
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pump();
+        await host.snapshotRequested.future;
+
+        // A route close must not pass the outstanding authoritative snapshot.
+        expect(find.text('Fake editor ready'), findsOneWidget);
+        expect(repository.page!.contentMd, 'Previously committed source');
+
+        host.snapshotResult.complete(
+          NoteEditorSnapshot(
+            documentId: page.id,
+            sessionId: host.activeSessionId!,
+            revision: 1,
+            document: latestSource,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(repository.page!.contentMd, latestSource);
+        expect(find.text('Fake editor ready'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'warns when a recovered Host can only restore its last synchronized version',
+      (tester) async {
+        final host = FakeNoteEditorHost();
+        await openEditor(tester, editorHost: host);
+
+        host.simulateRecoveryStart();
+        await tester.pump();
+        host.simulateRecoveryComplete();
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          find.text(
+            'The last synchronized version was restored. More recent edits that had not reached the app before the interruption may be missing.',
+          ),
+          findsOneWidget,
+        );
       },
     );
 

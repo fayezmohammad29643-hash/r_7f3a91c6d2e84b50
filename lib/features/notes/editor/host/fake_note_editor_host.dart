@@ -138,6 +138,19 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _isComposing = active;
   }
 
+  /// Simulates the start of renderer/page recovery for screen-level tests.
+  void simulateRecoveryStart() {
+    _ready = false;
+    _isComposing = false;
+    _emit(NoteEditorHostEventType.recovering, revision: _revision);
+  }
+
+  /// Completes a simulated recovery using the last accepted in-memory mirror.
+  void simulateRecoveryComplete() {
+    _ready = true;
+    _emit(NoteEditorHostEventType.ready, revision: _revision);
+  }
+
   /// Simulates a renderer becoming unavailable before its recovery finishes.
   void setReadyForTesting(bool ready) {
     _check();

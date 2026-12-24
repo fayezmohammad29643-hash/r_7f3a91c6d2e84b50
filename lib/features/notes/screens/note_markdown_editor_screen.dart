@@ -189,6 +189,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   bool _didSave = false;
   bool _needsForegroundHealthCheck = false;
   bool _lifecycleFlushRequested = false;
+  bool _recoveryNoticePending = false;
   String? _loadError;
   String? _saveError;
   ({int start, int end})? _pendingInitialSourceRange;
@@ -544,6 +545,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         // Handled above before checking document/session identity.
         break;
       case NoteEditorHostEventType.ready:
+        final showRecoveryNotice = _recoveryNoticePending;
+        _recoveryNoticePending = false;
         _hostEverReady = true;
         _hostHasFocus = false;
         _hostRevision = event.revision ?? 0;
@@ -554,6 +557,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         });
         _notifyEditorReady();
         unawaited(_revealInitialSourceRange());
+        if (showRecoveryNotice) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_ready) return;
+            _message(
+              _rtl
+                  ? 'تمت استعادة آخر نسخة متزامنة. قد تكون التعديلات الأحدث التي لم تصل قبل التعطل قد فُقدت.'
+                  : 'The last synchronized version was restored. More recent edits that had not reached the app before the interruption may be missing.',
+            );
+          });
+        }
         break;
       case NoteEditorHostEventType.documentChanged:
         final revision = event.revision;
@@ -631,6 +644,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         break;
       case NoteEditorHostEventType.recovering:
+        _recoveryNoticePending = true;
         _hostHasFocus = false;
         _hostRevision = event.revision ?? _hostRevision;
         setState(() {
