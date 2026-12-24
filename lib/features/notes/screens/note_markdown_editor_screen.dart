@@ -2006,26 +2006,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     return true;
   }
 
-  bool _findInTextField(String query) {
-    final matches = RegExp(
-      RegExp.escape(query),
-      caseSensitive: false,
-    ).allMatches(_body.text);
-    if (matches.isEmpty) return false;
-    final start = _body.selection.extentOffset.clamp(0, _body.text.length);
-    final match = matches.firstWhere(
-      (item) => item.start >= start,
-      orElse: () => matches.first,
-    );
-    _body.value = _body.value.copyWith(
-      selection: TextSelection(
-        baseOffset: match.start,
-        extentOffset: match.end,
-      ),
-    );
-    _bodyFocus.requestFocus();
-    return true;
-  }
 
   List<Widget> _toolbar() => [
     _tool(Icons.undo_rounded, 'Undo', _undoMarkdown),
