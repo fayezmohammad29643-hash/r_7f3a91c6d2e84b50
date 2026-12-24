@@ -408,6 +408,38 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  Future<bool> replaceNextInDocument({
+    required String query,
+    required String replacement,
+    required int expectedRevision,
+  }) async {
+    _readyCheck();
+    if (_isComposing) throw StateError('editor_composition_active');
+    if (_readOnly) throw StateError('editor_read_only');
+    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (query.isEmpty) return false;
+    final matches = RegExp(RegExp.escape(query), caseSensitive: false)
+        .allMatches(_markdown)
+        .toList(growable: false);
+    if (matches.isEmpty) return false;
+    final match = matches.firstWhere(
+      (item) => item.start >= _selectionHead,
+      orElse: () => matches.first,
+    );
+    if (_revision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw StateError('editor_revision_exhausted');
+    }
+    final next = _markdown.replaceRange(match.start, match.end, replacement);
+    _validateFakeMarkdown(next);
+    _applyDocumentChange(next);
+    final caret = match.start + replacement.length;
+    _selectionAnchor = caret;
+    _selectionHead = caret;
+    emitSelectionChange(caret, caret, hasFocus: true);
+    return true;
+  }
+
+  @override
   Future<int> replaceAllInDocument({
     required String query,
     required String replacement,
