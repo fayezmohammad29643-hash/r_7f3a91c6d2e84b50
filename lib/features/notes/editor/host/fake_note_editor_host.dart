@@ -379,6 +379,89 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  Future<bool> findInDocument({
+    required String query,
+    required int expectedRevision,
+    bool backwards = false,
+  }) async {
+    _readyCheck();
+    if (_isComposing) throw StateError('editor_composition_active');
+    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (query.isEmpty) return false;
+    final matches = RegExp(RegExp.escape(query), caseSensitive: false)
+        .allMatches(_markdown)
+        .toList(growable: false);
+    if (matches.isEmpty) return false;
+    final match = backwards
+        ? matches.reversed.firstWhere(
+            (item) => item.end <= _selectionAnchor,
+            orElse: () => matches.last,
+          )
+        : matches.firstWhere(
+            (item) => item.start >= _selectionHead,
+            orElse: () => matches.first,
+          );
+    _selectionAnchor = match.start;
+    _selectionHead = match.end;
+    emitSelectionChange(match.start, match.end, hasFocus: true);
+    return true;
+  }
+
+  @override
+  Future<int> replaceAllInDocument({
+    required String query,
+    required String replacement,
+    required int expectedRevision,
+  }) async {
+    _readyCheck();
+    if (_isComposing) throw StateError('editor_composition_active');
+    if (_readOnly) throw StateError('editor_read_only');
+    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (query.isEmpty) return 0;
+    final pattern = RegExp(RegExp.escape(query), caseSensitive: false);
+    final matches = pattern.allMatches(_markdown).toList(growable: false);
+    if (matches.isEmpty) return 0;
+    if (_revision >= NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+      throw StateError('editor_revision_exhausted');
+    }
+    final buffer = StringBuffer();
+    var cursor = 0;
+    for (final match in matches) {
+      buffer
+        ..write(_markdown.substring(cursor, match.start))
+        ..write(replacement);
+      cursor = match.end;
+    }
+    buffer.write(_markdown.substring(cursor));
+    final next = buffer.toString();
+    _validateFakeMarkdown(next);
+    _applyDocumentChange(next);
+    _selectionAnchor = next.length;
+    _selectionHead = next.length;
+    emitSelectionChange(next.length, next.length, hasFocus: true);
+    return matches.length;
+  }
+
+  @override
+  Future<void> goToSourceRange({
+    required int from,
+    required int to,
+    required int expectedRevision,
+  }) async {
+    _readyCheck();
+    if (_isComposing) throw StateError('editor_composition_active');
+    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (from < 0 || to <= from || to > _markdown.length ||
+        !_isSafeFakeSelectionBoundary(_markdown, from) ||
+        !_isSafeFakeSelectionBoundary(_markdown, to)) {
+      throw RangeError('invalid_source_range');
+    }
+    _selectionAnchor = from;
+    _selectionHead = to;
+    emitSelectionChange(from, to, hasFocus: true);
+  }
+
+  @override
   Future<void> executeCommand(NoteEditorCommand command) async {
     _readyCheck();
     if (_isComposing &&
