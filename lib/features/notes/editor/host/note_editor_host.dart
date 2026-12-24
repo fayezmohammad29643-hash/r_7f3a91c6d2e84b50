@@ -118,6 +118,28 @@ abstract interface class NoteEditorHost {
     required int selectionHead,
   });
 
+  /// Selects the next/previous literal match in the live CodeMirror document.
+  /// Search never changes Markdown or consumes a document revision.
+  Future<bool> findInDocument({
+    required String query,
+    required int expectedRevision,
+    bool backwards = false,
+  });
+
+  /// Replaces all literal matches as one CodeMirror transaction.
+  Future<int> replaceAllInDocument({
+    required String query,
+    required String replacement,
+    required int expectedRevision,
+  });
+
+  /// Reveals and selects a UTF-16 source range from a revision-checked result.
+  Future<void> goToSourceRange({
+    required int from,
+    required int to,
+    required int expectedRevision,
+  });
+
   Future<void> executeCommand(NoteEditorCommand command);
 
   /// Applies a semantic toolbar operation to the current CodeMirror selection.
