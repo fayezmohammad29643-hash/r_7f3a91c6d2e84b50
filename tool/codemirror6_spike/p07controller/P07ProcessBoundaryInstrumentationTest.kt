@@ -19,6 +19,8 @@ import org.junit.runner.RunWith
 class P07ProcessBoundaryInstrumentationTest {
     private lateinit var device: UiDevice
 
+    // Keep this target separate from the controller package: force-stop must
+    // never terminate the process that is orchestrating the test.
     private val qaPackage = "com.example.observant.p07qa"
     private val qaActivity = "$qaPackage/com.example.observant.MainActivity"
 
