@@ -1865,6 +1865,62 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  Future<bool> replaceNextInDocument({
+    required String query,
+    required String replacement,
+    required int expectedRevision,
+  }) async {
+    _readyCheck();
+    if (query.isEmpty) return false;
+    final documentGeneration = _documentGeneration;
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    await _waitForComposition();
+    _readyCheck();
+    if (documentGeneration != _documentGeneration ||
+        documentId != _documentId ||
+        sessionId != _sessionId) {
+      throw StateError('stale_editor_session');
+    }
+    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (_readOnly) throw StateError('editor_read_only');
+    if (_pendingReplacement != null) {
+      throw StateError('editor_transaction_pending');
+    }
+    final driver = _driver!;
+    final hostGeneration = _generation;
+    final pageGeneration = _pageGeneration;
+    final payload = jsonEncode({
+      'query': query,
+      'replacement': replacement,
+      'expectedRevision': expectedRevision,
+    });
+    final result = await driver.runJavaScriptReturningResult(
+      'window.ObservantCodeMirror?.replaceNext($payload)',
+    ).timeout(const Duration(seconds: 5));
+    if (result == 'composition_active') {
+      throw StateError('editor_composition_active');
+    }
+    if (result == 'editor_read_only') throw StateError('editor_read_only');
+    if (result == 'document_too_large') throw StateError('document_too_large');
+    if (!_currentPage(hostGeneration, pageGeneration) ||
+        documentGeneration != _documentGeneration) {
+      throw StateError('stale_editor_session');
+    }
+    if (result == false || result == 'false' || result == null) return false;
+    if (result != true && result != 'true') {
+      throw StateError('editor_replace_next_rejected');
+    }
+    final snapshot = await requestSnapshot(timeout: const Duration(seconds: 5));
+    if (snapshot.documentId != documentId ||
+        snapshot.sessionId != sessionId ||
+        snapshot.revision < expectedRevision + 1) {
+      throw StateError('editor_replace_revision_mismatch');
+    }
+    return true;
+  }
+
+  @override
   Future<int> replaceAllInDocument({
     required String query,
     required String replacement,
