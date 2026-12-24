@@ -189,7 +189,7 @@ class NoteEditorPresentation {
         (fallbackDirection == 'ltr' || fallbackDirection == 'rtl') &&
         fontSize.isFinite &&
         fontSize >= 12 &&
-        fontSize <= 32 &&
+        fontSize <= 64 &&
         lineHeight.isFinite &&
         lineHeight >= 1.2 &&
         lineHeight <= 2.2 &&
