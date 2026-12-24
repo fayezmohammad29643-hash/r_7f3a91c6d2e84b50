@@ -1487,7 +1487,7 @@ void main() {
       final bodyFinder = find.byKey(
         const ValueKey<String>('note-markdown-content-field'),
       );
-      await tester.enterText(bodyFinder, 'alpha beta alpha');
+      await tester.enterText(bodyFinder, 'Alpha beta alpha');
       await tester.tap(find.byTooltip('Find and replace'));
       await tester.pumpAndSettle();
 
