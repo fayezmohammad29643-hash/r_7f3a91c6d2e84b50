@@ -90,3 +90,16 @@ test('supports italic, heading, bullet, numbered, quote and fenced code commands
     assert.equal(view.state.doc.toString(), expected, command);
   }
 });
+
+test('preserves reverse selection direction when wrapping inline Markdown', () => {
+  const view = fakeView('hello world', { anchor: 11, head: 6 });
+  assert.equal(applyToolbarCommand({
+    view, payload: { command: 'italic', expectedRevision: 0 },
+    currentRevision: 0, isComposing: false,
+  }), true);
+  assert.equal(view.state.doc.toString(), 'hello *world*');
+  assert.deepEqual(
+    [view.state.selection.main.anchor, view.state.selection.main.head],
+    [12, 7],
+  );
+});
