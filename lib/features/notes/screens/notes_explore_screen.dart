@@ -167,7 +167,7 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
 
   ({int start, int end})? _findCurrentSourceRange(String markdown) {
     final terms = _query
-        .split(RegExp(r'\\s+'))
+        .split(RegExp(r'\s+'))
         .where((term) => term.isNotEmpty);
     Match? first;
     for (final term in terms) {
