@@ -492,6 +492,33 @@ void main() {
       expect(host.documentMirrorSnapshot!.document, 'fox cat');
     });
 
+    test('accepts a no-op replacement without advancing the document revision', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'replace-noop-host-note',
+        sessionId: 'replace-noop-host-session',
+        markdown: 'cat',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final driver = drivers.single;
+      driver.returningScriptHandler = (_) => true;
+
+      final replacement = host.replaceNextInDocument(
+        query: 'cat',
+        replacement: 'cat',
+        expectedRevision: 0,
+      );
+      await Future<void>.delayed(Duration.zero);
+      driver.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: driver.latestSnapshotRequestId,
+        revision: 0,
+        document: 'cat',
+      );
+      expect(await replacement, isTrue);
+      expect(host.documentMirrorSnapshot!.revision, 0);
+    });
+
     test('replace all reconciles one authoritative CodeMirror transaction', () async {
       await host.initialize();
       await host.openDocument(
