@@ -694,12 +694,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     });
     if (!result) return false;
     try {
-      const originalDocument = view.state.doc.toString();
-      const candidateDocument =
-        originalDocument.slice(0, result.change.from) +
-        result.change.insert +
-        originalDocument.slice(result.change.to);
-      if (measureDocumentUtf8Bytes(candidateDocument) > 2 * 1024 * 1024) {
+      if (measureDocumentUtf8Bytes(result.document) > 2 * 1024 * 1024) {
         return 'document_too_large';
       }
       const transaction = view.state.update({
@@ -707,7 +702,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         selection: result.selection,
         scrollIntoView: true,
       });
-      if (transaction.newDoc.toString() !== candidateDocument) return false;
+      if (transaction.newDoc.toString() !== result.document) return false;
       view.dispatch(transaction);
       view.focus();
       return true;
@@ -733,16 +728,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     if (!result) return false;
     if (result.replacementCount === 0) return 0;
     try {
-      const originalDocument = view.state.doc.toString();
-      let candidateDocument = originalDocument;
-      for (let index = result.changes.length - 1; index >= 0; index -= 1) {
-        const change = result.changes[index];
-        candidateDocument =
-          candidateDocument.slice(0, change.from) +
-          change.insert +
-          candidateDocument.slice(change.to);
-      }
-      if (measureDocumentUtf8Bytes(candidateDocument) > 2 * 1024 * 1024) {
+      if (measureDocumentUtf8Bytes(result.document) > 2 * 1024 * 1024) {
         return 'document_too_large';
       }
       const transaction = view.state.update({
@@ -750,7 +736,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         selection: result.selection,
         scrollIntoView: true,
       });
-      if (transaction.newDoc.toString() !== candidateDocument) return false;
+      if (transaction.newDoc.toString() !== result.document) return false;
       view.dispatch(transaction);
       view.focus();
       return result.replacementCount;
