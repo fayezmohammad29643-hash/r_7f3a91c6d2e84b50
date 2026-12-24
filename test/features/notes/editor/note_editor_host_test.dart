@@ -541,6 +541,27 @@ void main() {
       );
     });
 
+    test('replaces only the next match in the fake host', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'replace-next-note',
+        sessionId: 'replace-next-session',
+        markdown: 'cat cat',
+      );
+      host.emitSelectionChange(0, 0, hasFocus: true);
+
+      expect(
+        await host.replaceNextInDocument(
+          query: 'cat',
+          replacement: 'fox',
+          expectedRevision: 0,
+        ),
+        isTrue,
+      );
+      expect(host.currentMarkdown, 'fox cat');
+      expect((await host.requestSnapshot()).revision, 1);
+    });
+
     test('replaces all literal matches as one revision and rejects stale callers', () async {
       await host.initialize();
       await host.openDocument(
