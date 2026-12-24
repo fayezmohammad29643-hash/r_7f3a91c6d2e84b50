@@ -353,7 +353,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
           NoteEditorToolbarCommand.quote => '> ',
           _ => '',
         };
-        final lineStart = from == 0 ? 0 : _markdown.lastIndexOf('\n', from - 1) + 1;
+        final lineStart = from == 0
+            ? 0
+            : _markdown.lastIndexOf('\n', from - 1) + 1;
         final endsAtNextLineStart =
             to > from && to > 0 && _markdown.codeUnitAt(to - 1) == 10;
         final lineEnd = endsAtNextLineStart
