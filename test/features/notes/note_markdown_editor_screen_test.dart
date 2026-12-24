@@ -659,6 +659,68 @@ void main() {
     );
 
     testWidgets(
+      'find mode stays active and replaces only the selected match on demand',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 24);
+        final page = NotePage(
+          id: 'find-replace-interactive-page',
+          categoryId: category.id,
+          title: 'Find replace interactive',
+          contentMd: 'cat cat cat',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final host = FakeNoteEditorHost();
+        await openEditor(tester, page: page, editorHost: host);
+
+        await tester.tap(find.byTooltip('Find and replace'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextField, 'Find'), 'cat');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Replace with'),
+          'fox',
+        );
+        await tester.tap(find.text('Replace'));
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip('Previous match'), findsOneWidget);
+        expect(find.byTooltip('Next match'), findsOneWidget);
+        expect(find.byTooltip('Replace selected match'), findsOneWidget);
+        expect(find.byTooltip('Exit find mode'), findsOneWidget);
+        expect(host.currentSelectionAnchor, 0);
+        expect(host.currentSelectionHead, 3);
+
+        await tester.tap(find.byTooltip('Replace selected match'));
+        await tester.pumpAndSettle();
+        expect(host.currentMarkdown, 'fox cat cat');
+        expect(host.currentSelectionAnchor, 4);
+        expect(host.currentSelectionHead, 7);
+
+        await tester.tap(find.byTooltip('Next match'));
+        await tester.pumpAndSettle();
+        expect(host.currentSelectionAnchor, 8);
+        expect(host.currentSelectionHead, 11);
+
+        await tester.tap(find.byTooltip('Previous match'));
+        await tester.pumpAndSettle();
+        expect(host.currentSelectionAnchor, 4);
+        expect(host.currentSelectionHead, 7);
+
+        await tester.tap(find.byTooltip('Replace selected match'));
+        await tester.pumpAndSettle();
+        expect(host.currentMarkdown, 'fox fox cat');
+        expect(host.currentSelectionAnchor, 8);
+        expect(host.currentSelectionHead, 11);
+
+        await tester.tap(find.byTooltip('Exit find mode'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Exit find mode'), findsNothing);
+      },
+    );
+
+    testWidgets(
       'restores CodeMirror focus and preserves selection after find dialog',
       (tester) async {
         final now = DateTime.utc(2026, 12, 10);
