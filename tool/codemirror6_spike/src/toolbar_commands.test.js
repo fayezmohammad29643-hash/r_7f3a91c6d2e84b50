@@ -70,6 +70,10 @@ test('rejects stale revision, active composition, unsupported command and read-o
     currentRevision: 0, isComposing: false,
   }), false);
   assert.equal(locked.state.doc.toString(), 'source');
+  assert.equal(applyToolbarCommand({
+    view, payload: { command: 'bold', expectedRevision: 2, markdown: 'replacement' },
+    currentRevision: 2, isComposing: false,
+  }), 'invalid_toolbar_command');
 });
 
 test('supports italic, heading, bullet, numbered, quote and fenced code commands', () => {
