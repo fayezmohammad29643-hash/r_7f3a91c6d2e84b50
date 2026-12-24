@@ -100,7 +100,7 @@ void main() {
     expect(presentation.viewportWidth, 4096);
     expect(presentation.viewportHeight, 8192);
     expect(presentation.devicePixelRatio, 8);
-    expect(presentation.fontSize, 32);
+    expect(presentation.fontSize, 64);
     expect(presentation.isValid, isTrue);
   });
 }
