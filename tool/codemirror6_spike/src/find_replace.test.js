@@ -40,6 +40,7 @@ test('replaces only the next literal match and moves the caret after inserted te
   });
   assert.deepEqual(result, {
     change: { from: 4, to: 7, insert: 'kitten' },
+    document: 'cat kitten',
     selection: { anchor: 10, head: 10 },
   });
 });
@@ -49,6 +50,7 @@ test('builds ordered non-overlapping replace-all changes and final caret', () =>
     document: 'cat cat 🐈 cat', query: 'cat', replacement: 'kitten',
   });
   assert.equal(result.replacementCount, 3);
+  assert.equal(result.document, 'kitten kitten 🐈 kitten');
   assert.deepEqual(result.changes, [
     { from: 0, to: 3, insert: 'kitten' },
     { from: 4, to: 7, insert: 'kitten' },
