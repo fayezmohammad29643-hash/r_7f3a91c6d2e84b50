@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  buildReplaceAllChanges,
+  findNextMatch,
+} from './find_replace.js';
+
+test('finds literal text forward and wraps to the first match', () => {
+  const document = 'Alpha [x]. alpha';
+  assert.equal(findNextMatch({ document, query: '[x]', from: 0 }).index, 6);
+  assert.equal(findNextMatch({ document, query: 'ALPHA', from: 6 }).index, 0);
+});
+
+test('finds backward without splitting UTF-16 surrogate pairs', () => {
+  const document = '😀 cat 🐈 cat';
+  const match = findNextMatch({
+    document, query: 'cat', from: document.length, direction: 'backward',
+  });
+  assert.equal(match.index, 10);
+});
+
+test('empty queries and invalid ranges do not match', () => {
+  assert.equal(findNextMatch({ document: 'abc', query: '' }), null);
+  assert.equal(findNextMatch({ document: 'abc', query: 'a', from: 4 }), null);
+});
+
+test('builds ordered non-overlapping replace-all changes and final caret', () => {
+  const result = buildReplaceAllChanges({
+    document: 'cat cat 🐈 cat', query: 'cat', replacement: 'kitten',
+  });
+  assert.equal(result.replacementCount, 3);
+  assert.deepEqual(result.changes, [
+    { from: 0, to: 3, insert: 'kitten' },
+    { from: 4, to: 7, insert: 'kitten' },
+    { from: 10, to: 13, insert: 'kitten' },
+  ]);
+  assert.deepEqual(result.selection, { anchor: 24, head: 24 });
+});
+
+test('replace-all treats regex metacharacters literally and supports case sensitivity', () => {
+  const result = buildReplaceAllChanges({
+    document: 'a.b A.B ab', query: 'a.b', replacement: 'x',
+  });
+  assert.equal(result.replacementCount, 2);
+  assert.equal(buildReplaceAllChanges({
+    document: 'Cat cat', query: 'cat', replacement: 'x', caseSensitive: true,
+  }).replacementCount, 1);
+});
