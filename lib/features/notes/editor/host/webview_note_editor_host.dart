@@ -1887,6 +1887,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (_pendingReplacement != null) {
       throw StateError('editor_transaction_pending');
     }
+    final originalDocument = _markdown;
     final driver = _driver!;
     final hostGeneration = _generation;
     final pageGeneration = _pageGeneration;
@@ -1914,7 +1915,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final snapshot = await requestSnapshot(timeout: const Duration(seconds: 5));
     if (snapshot.documentId != documentId ||
         snapshot.sessionId != sessionId ||
-        snapshot.revision < expectedRevision + 1) {
+        (snapshot.revision < expectedRevision + 1 &&
+            !(snapshot.revision == expectedRevision &&
+                snapshot.document == originalDocument))) {
       throw StateError('editor_replace_revision_mismatch');
     }
     return true;
@@ -1943,6 +1946,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (_pendingReplacement != null) {
       throw StateError('editor_transaction_pending');
     }
+    final originalDocument = _markdown;
     final driver = _driver!;
     final hostGeneration = _generation;
     final pageGeneration = _pageGeneration;
@@ -1972,7 +1976,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       final snapshot = await requestSnapshot(timeout: const Duration(seconds: 5));
       if (snapshot.documentId != documentId ||
           snapshot.sessionId != sessionId ||
-          snapshot.revision < expectedRevision + 1) {
+          (snapshot.revision < expectedRevision + 1 &&
+              !(snapshot.revision == expectedRevision &&
+                  snapshot.document == originalDocument))) {
         throw StateError('editor_replace_revision_mismatch');
       }
     }
