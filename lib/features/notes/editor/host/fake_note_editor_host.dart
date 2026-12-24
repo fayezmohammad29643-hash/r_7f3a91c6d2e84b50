@@ -418,11 +418,13 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _readyCheck();
     if (_isComposing) throw StateError('editor_composition_active');
     if (_readOnly) throw StateError('editor_read_only');
-    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (expectedRevision != _revision)
+      throw StateError('stale_editor_revision');
     if (query.isEmpty) return false;
-    final matches = RegExp(RegExp.escape(query), caseSensitive: false)
-        .allMatches(_markdown)
-        .toList(growable: false);
+    final matches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(_markdown).toList(growable: false);
     if (matches.isEmpty) return false;
     final selectionStart = _selectionAnchor < _selectionHead
         ? _selectionAnchor
@@ -453,7 +455,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _readyCheck();
     if (_isComposing) throw StateError('editor_composition_active');
     if (_readOnly) throw StateError('editor_read_only');
-    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (expectedRevision != _revision)
+      throw StateError('stale_editor_revision');
     if (query.isEmpty) return 0;
     final pattern = RegExp(RegExp.escape(query), caseSensitive: false);
     final matches = pattern.allMatches(_markdown).toList(growable: false);
@@ -489,7 +492,8 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }) async {
     _readyCheck();
     if (_isComposing) throw StateError('editor_composition_active');
-    if (expectedRevision != _revision) throw StateError('stale_editor_revision');
+    if (expectedRevision != _revision)
+      throw StateError('stale_editor_revision');
     if (from < 0 ||
         to <= from ||
         to > _markdown.length ||
