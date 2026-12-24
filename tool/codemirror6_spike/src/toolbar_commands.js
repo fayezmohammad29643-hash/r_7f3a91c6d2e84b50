@@ -23,11 +23,15 @@ function mapPositionAfterLinePrefixes(doc, position, firstLine, lastLine, prefix
 /** Applies a bounded semantic operation to the live EditorState. */
 export function applyToolbarCommand({ view, payload, currentRevision, isComposing }) {
   if (!view || !payload || typeof payload !== 'object' ||
+      Object.keys(payload).length !== 2 ||
+      !Object.prototype.hasOwnProperty.call(payload, 'command') ||
+      !Object.prototype.hasOwnProperty.call(payload, 'expectedRevision') ||
       !SUPPORTED_COMMANDS.has(payload.command)) {
     return 'invalid_toolbar_command';
   }
   if (!Number.isSafeInteger(payload.expectedRevision) ||
       payload.expectedRevision < 0 ||
+      payload.expectedRevision >= Number.MAX_SAFE_INTEGER ||
       payload.expectedRevision !== currentRevision) {
     return 'stale_editor_revision';
   }
