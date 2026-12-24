@@ -15,6 +15,7 @@ void main() {
   group('Markdown persistence recovery boundary', () {
     late Directory temporaryDirectory;
     late Database database;
+    late String databasePath;
     late NoteAutosaveJournalStore legacyJournalStore;
     late NotesRepository repository;
 
@@ -22,9 +23,8 @@ void main() {
       temporaryDirectory = await Directory.systemTemp.createTemp(
         'observant-markdown-recovery-boundary-',
       );
-      database = await databaseFactoryFfi.openDatabase(
-        '${temporaryDirectory.path}/notes.db',
-      );
+      databasePath = '${temporaryDirectory.path}/notes.db';
+      database = await databaseFactoryFfi.openDatabase(databasePath);
       await database.execute('PRAGMA foreign_keys = ON');
       await NotesSchema.create(database);
       expect(await NotesSearchIndex.ensure(database), isTrue);
@@ -69,6 +69,62 @@ void main() {
       expect((await reopened.getPageById(page.id))?.contentMd, source);
       expect(await legacyJournalStore.read(page.id), isNull);
     });
+
+    test(
+      'reopening SQLite recovers the last committed Markdown source, not an unflushed draft',
+      () async {
+        final page = await repository.createPage(
+          categoryId: NoteCategory.defaultJournalId,
+          title: 'Crash recovery boundary',
+        );
+        const committedSource = '# Last committed source';
+        final committed = await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: committedSource,
+          expectedContentVersion: page.contentVersion,
+        );
+
+        // Represents a newer editor buffer that has not reached Repository.
+        // Markdown autosave has no durable draft journal.
+        const unflushedDraft = '# Newer in-memory edit';
+        expect(unflushedDraft, isNot(committed.contentMd));
+        expect(await legacyJournalStore.read(page.id), isNull);
+
+        await database.close();
+        database = await databaseFactoryFfi.openDatabase(databasePath);
+        await database.execute('PRAGMA foreign_keys = ON');
+        repository = NotesRepository(
+          database: database,
+          autosaveJournalStore: legacyJournalStore,
+        );
+        await repository.initialize();
+
+        final recovered = await repository.getPageById(page.id);
+        expect(recovered?.contentMd, committedSource);
+        expect(recovered?.contentMd, isNot(unflushedDraft));
+        expect(await legacyJournalStore.read(page.id), isNull);
+
+        // A later completed transaction becomes the next recovery point.
+        final nextCommit = await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: '# New committed source',
+          expectedContentVersion: committed.contentVersion,
+        );
+        await database.close();
+        database = await databaseFactoryFfi.openDatabase(databasePath);
+        await database.execute('PRAGMA foreign_keys = ON');
+        repository = NotesRepository(
+          database: database,
+          autosaveJournalStore: legacyJournalStore,
+        );
+        await repository.initialize();
+
+        expect(
+          (await repository.getPageById(page.id))?.contentMd,
+          nextCommit.contentMd,
+        );
+      },
+    );
 
     test(
       'permanent deletion cascades Markdown revisions and prevents recovery',
