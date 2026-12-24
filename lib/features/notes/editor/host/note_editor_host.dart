@@ -96,8 +96,8 @@ abstract interface class NoteEditorHost {
   /// document, session, and [expectedRevision] still identify the live editor
   /// state from which the command was created.
   ///
-  /// These compare-and-swap preconditions prevent delayed Flutter toolbar,
-  /// import, or formatting commands from overwriting newer input or a
+  /// These compare-and-swap preconditions prevent delayed import
+  /// or explicit restore commands from overwriting newer input or a
   /// different document session. A changed document is accepted only after
   /// its transaction is reflected in the Host's acknowledged mirror.
   /// A selection-only update does not consume a document revision.
