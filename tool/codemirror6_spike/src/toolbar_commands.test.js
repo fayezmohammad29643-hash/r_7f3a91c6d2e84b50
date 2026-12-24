@@ -41,7 +41,7 @@ test('empty selection inserts a placeholder and selects its editable content', (
 });
 
 test('line commands prefix every selected line in one transaction', () => {
-  const view = fakeView('first\nsecond\nthird', { anchor: 0, head: 12 });
+  const view = fakeView('first\nsecond\nthird', { anchor: 0, head: 18 });
   assert.equal(applyToolbarCommand({
     view, payload: { command: 'checklist', expectedRevision: 2 },
     currentRevision: 2, isComposing: false,
