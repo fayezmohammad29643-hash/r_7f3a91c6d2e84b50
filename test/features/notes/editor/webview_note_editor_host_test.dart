@@ -419,6 +419,79 @@ void main() {
       expect(host.isReady, isTrue);
     });
 
+    test('find and source navigation use the live editor with revision fences', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'find-host-note',
+        sessionId: 'find-host-session',
+        markdown: 'source text',
+      );
+      await drivers.single.initializeDocument();
+      final driver = drivers.single;
+      driver.returningScriptHandler = (_) => true;
+
+      expect(
+        await host.findInDocument(query: 'text', expectedRevision: 0),
+        isTrue,
+      );
+      await host.goToSourceRange(from: 0, to: 6, expectedRevision: 0);
+      expect(
+        driver.returningScripts,
+        contains(
+          'window.ObservantCodeMirror?.findNext('
+          '{"query":"text","expectedRevision":0,"backwards":false})',
+        ),
+      );
+      expect(
+        driver.returningScripts,
+        contains(
+          'window.ObservantCodeMirror?.goToSourceRange('
+          '{"from":0,"to":6,"expectedRevision":0})',
+        ),
+      );
+      expect(driver.operations, contains('requestNativeFocus'));
+      await expectLater(
+        host.goToSourceRange(from: 0, to: 6, expectedRevision: 1),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('replace all reconciles one authoritative CodeMirror transaction', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'replace-host-note',
+        sessionId: 'replace-host-session',
+        markdown: 'cat cat',
+      );
+      final initialized = await drivers.single.initializeDocument();
+      final driver = drivers.single;
+      driver.returningScriptHandler = (_) => 2;
+
+      final replacement = host.replaceAllInDocument(
+        query: 'cat',
+        replacement: 'kitten',
+        expectedRevision: 0,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        driver.returningScripts,
+        contains(
+          'window.ObservantCodeMirror?.replaceAll('
+          '{"query":"cat","replacement":"kitten","expectedRevision":0})',
+        ),
+      );
+      driver.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: driver.latestSnapshotRequestId,
+        revision: 1,
+        document: 'kitten kitten',
+        anchor: 13,
+        head: 13,
+      );
+      expect(await replacement, 2);
+      expect(host.documentMirrorSnapshot!.document, 'kitten kitten');
+    });
+
     test(
       'focus and blur coordinate native WebView focus, CodeMirror DOM and IME',
       () async {
