@@ -74,7 +74,6 @@ jobs:
             lib/features/notes/data/notes_repository.dart
             lib/features/notes/data/note_markdown_autosave_coordinator.dart
             lib/features/notes/data/note_markdown_autosave_snapshot_adapter.dart
-            lib/features/notes/dev/p07_qa_screen.dart
             tool/codemirror6_spike/p07_qa_main.dart
             test/features/notes/p07_qa_screen_test.dart
             lib/features/notes/screens/note_category_screen.dart
