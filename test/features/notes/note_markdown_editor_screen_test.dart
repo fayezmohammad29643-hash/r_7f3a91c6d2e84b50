@@ -1165,12 +1165,11 @@ void main() {
         ]);
         expect(repository.maximumConcurrentMarkdownSaves, 1);
 
-        // The rejected generation must not be treated as saved. A subsequent
-        // accepted edit from B still reaches the Repository and is rejected
-        // against its stale expected version; the newer A content stays intact.
-        secondHost.emitDocumentChange('newest pending generation from B');
-        await tester.pump(const Duration(milliseconds: 700));
-        for (var attempt = 0; attempt < 12; attempt++) {
+        // B's newer generation arrived while its older snapshot waited for
+        // A's write. A lifecycle flush must drain that still-dirty generation;
+        // it must conflict again rather than overwrite A's committed source.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        for (var attempt = 0; attempt < 16; attempt++) {
           await tester.pump(const Duration(milliseconds: 100));
           if (repository.attemptedMarkdownBodies.contains(
             'newest pending generation from B',
