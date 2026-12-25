@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/features/notes/data/note_markdown_autosave_coordinator.dart';
+import 'package:observant/features/notes/data/notes_repository.dart';
 
 void main() {
   group('NoteMarkdownAutosaveCoordinator', () {
@@ -214,6 +215,60 @@ void main() {
       expect(persisted, ['source retained in controller']);
       expect(coordinator.isDirty, isFalse);
     });
+
+    test(
+      'retains a newer generation when an older write hits a content conflict',
+      () async {
+        final firstWriteStarted = Completer<void>();
+        final releaseFirstWrite = Completer<void>();
+        var source = 'older generation';
+        var firstAttempt = true;
+        final persisted = <String>[];
+        final coordinator = NoteMarkdownAutosaveCoordinator<String>(
+          captureSnapshot: () => source,
+          debounce: const Duration(hours: 1),
+          maxWait: const Duration(hours: 1),
+          shouldRetry: (error) => error is! NoteContentConflictException,
+          persistSnapshot: (snapshot) async {
+            if (firstAttempt) {
+              firstAttempt = false;
+              firstWriteStarted.complete();
+              await releaseFirstWrite.future;
+              throw const NoteContentConflictException(
+                expectedVersion: 1,
+                actualVersion: 2,
+              );
+            }
+            persisted.add(snapshot);
+          },
+        );
+        addTearDown(coordinator.dispose);
+
+        coordinator.markDirty();
+        final firstFlush = coordinator.flush();
+        await firstWriteStarted.future.timeout(const Duration(seconds: 2));
+
+        source = 'newest pending generation';
+        coordinator.markDirty();
+        releaseFirstWrite.complete();
+
+        await expectLater(
+          firstFlush,
+          throwsA(isA<NoteContentConflictException>()),
+        );
+        expect(coordinator.isDirty, isTrue);
+        expect(persisted, isEmpty);
+
+        // A conflict blocks automatic retries, but must not acknowledge or
+        // discard the generation that arrived while the older write waited.
+        // An explicit subsequent flush retries the current source, not the
+        // stale snapshot that encountered the conflict.
+        await coordinator.flush().timeout(const Duration(seconds: 2));
+
+        expect(persisted, ['newest pending generation']);
+        expect(coordinator.isDirty, isFalse);
+      },
+    );
 
     test('reports bounded retry attempts and backoff delay', () async {
       final retries = <(int, Duration)>[];
