@@ -31,6 +31,7 @@ class NoteMarkdownAutosaveCoordinator<T> {
 
   final NoteMarkdownSnapshotCapture<T> captureSnapshot;
   final NoteMarkdownSnapshotPersist<T> persistSnapshot;
+
   /// Optional key for serializing persistence across coordinators that target
   /// the same durable entity (for Markdown, the stable note/page ID).
   final NoteMarkdownSnapshotSerializationKey<T>? serializationKey;

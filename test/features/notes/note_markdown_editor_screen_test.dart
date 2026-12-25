@@ -2095,8 +2095,7 @@ class _MemoryNotesRepository extends NotesRepository {
     try {
       if (delayNextMarkdownSave) {
         delayNextMarkdownSave = false;
-        if (markdownSaveStarted != null &&
-            !markdownSaveStarted!.isCompleted) {
+        if (markdownSaveStarted != null && !markdownSaveStarted!.isCompleted) {
           markdownSaveStarted!.complete();
         }
         await releaseMarkdownSave?.future;
