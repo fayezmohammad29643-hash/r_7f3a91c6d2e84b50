@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -9,7 +10,6 @@ import '../../../core/constants/app_colors.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../settings/screens/settings_hub_screen.dart';
 import '../data/notes_repository.dart';
-import '../dev/codemirror6_webview_spike.dart';
 import '../models/note_category.dart';
 import '../widgets/note_category_editor_sheet.dart';
 import '../widgets/note_archive_view_banner.dart';
@@ -19,10 +19,6 @@ import 'note_knowledge_graph_screen.dart';
 import 'notes_explore_screen.dart';
 import 'notes_logs_screen.dart';
 import '../services/note_log_service.dart';
-
-const bool _codeMirrorP01SpikeEnabled = bool.fromEnvironment(
-  'OBSERVANT_ENABLE_CODEMIRROR_P01',
-);
 
 /// The single notes library shared by Observant.
 /// Categories use long-press editing and horizontal archive/delete gestures.
@@ -41,6 +37,7 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   double _archivePullDistance = 0;
   bool _isLoading = true;
   bool _isSearchExpanded = false;
+  bool _isActionsMenuExpanded = false;
   bool _showArchived = false;
   String? _loadError;
 
@@ -246,22 +243,8 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
     );
   }
 
-  void _openCodeMirrorP01Spike() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: '/notes/dev/codemirror6-p01'),
-        builder: (_) => const CodeMirror6WebViewSpike(),
-      ),
-    );
-  }
-
-  Future<void> _openNotesSearch() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: '/notes/search'),
-        builder: (_) => const NotesExploreScreen(mode: NotesExploreMode.search),
-      ),
-    );
+  void _openNotesSearch() {
+    _toggleSearch();
   }
 
   void _openSettings() {
@@ -467,13 +450,9 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
   }
 
   List<NoteCategory> _filteredCategories({required bool archivedOnly}) {
-    final query = _searchController.text.trim().toLowerCase();
-    return _categories.where((category) {
-      if (category.isArchived != archivedOnly) return false;
-      if (query.isEmpty) return true;
-      return category.name.toLowerCase().contains(query) ||
-          (category.description?.toLowerCase().contains(query) ?? false);
-    }).toList(growable: false);
+    return _categories
+        .where((category) => category.isArchived == archivedOnly)
+        .toList(growable: false);
   }
 
   Widget _buildCategoryRow(
@@ -583,6 +562,153 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
     );
   }
 
+  Widget _buildActionMenuItem({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.white,
+          shape: const CircleBorder(),
+          elevation: 3,
+          shadowColor: Colors.black.withValues(alpha: .14),
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: Icon(
+                icon,
+                size: 20,
+                color: onPressed == null
+                    ? AppColors.textMuted
+                    : AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _collapseActionsMenu() {
+    if (_isActionsMenuExpanded) {
+      setState(() => _isActionsMenuExpanded = false);
+    }
+  }
+
+  Widget _buildFloatingActions({
+    required bool isArabic,
+    required Color accentColor,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      textDirection: Directionality.of(context),
+      children: [
+        Tooltip(
+          message: _isActionsMenuExpanded
+              ? _t('إغلاق الأدوات', 'Close tools', isArabic)
+              : _t('أدوات الملاحظات', 'Notes tools', isArabic),
+          child: Material(
+            color: Colors.white,
+            shape: const CircleBorder(),
+            elevation: 5,
+            shadowColor: Colors.black.withValues(alpha: .22),
+            child: SizedBox(
+              width: 50,
+              height: 50,
+              child: InkWell(
+                key: const ValueKey('notes-actions-menu-toggle'),
+                customBorder: const CircleBorder(),
+                onTap: () => setState(
+                  () => _isActionsMenuExpanded = !_isActionsMenuExpanded,
+                ),
+                child: Center(
+                  child: AnimatedRotation(
+                    turns: _isActionsMenuExpanded ? .125 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: SvgPicture.asset(
+                      'assets/icons/notes_actions_menu.svg',
+                      width: 25,
+                      height: 25,
+                      colorFilter: const ColorFilter.mode(
+                        AppColors.textPrimary,
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: AlignmentDirectional.centerStart,
+          child: _isActionsMenuExpanded
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(width: 7),
+                    _buildActionMenuItem(
+                      icon: Icons.add_rounded,
+                      tooltip: _t('إضافة قسم', 'Add section', isArabic),
+                      onPressed: _showArchived
+                          ? null
+                          : () {
+                              _collapseActionsMenu();
+                              _createCategory(
+                                accentColor: accentColor,
+                                isArabic: isArabic,
+                              );
+                            },
+                    ),
+                    _buildActionMenuItem(
+                      icon: Icons.settings_outlined,
+                      tooltip: _t('الإعدادات', 'Settings', isArabic),
+                      onPressed: () {
+                        _collapseActionsMenu();
+                        _openSettings();
+                      },
+                    ),
+                    _buildActionMenuItem(
+                      icon: Icons.manage_search_rounded,
+                      tooltip: _t('البحث في الملاحظات', 'Search notes', isArabic),
+                      onPressed: () {
+                        _collapseActionsMenu();
+                        _openNotesSearch();
+                      },
+                    ),
+                    _buildActionMenuItem(
+                      icon: Icons.hub_outlined,
+                      tooltip: _t('خريطة المعرفة', 'Knowledge graph', isArabic),
+                      onPressed: () {
+                        _collapseActionsMenu();
+                        _openKnowledgeGraph();
+                      },
+                    ),
+                    _buildActionMenuItem(
+                      icon: Icons.bug_report_outlined,
+                      tooltip: _t('سجل التشخيص', 'Diagnostics log', isArabic),
+                      onPressed: () {
+                        _collapseActionsMenu();
+                        _openDiagnostics();
+                      },
+                    ),
+                  ],
+                )
+              : const SizedBox(width: 0, height: 50),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
@@ -590,145 +716,111 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
     final isArabic = settings.languageCode == 'ar';
     final foreground = settings.appBackgroundTextColor;
     final visibleCategories = _filteredCategories(archivedOnly: false);
-    final visibleArchivedCategories =
-        _filteredCategories(archivedOnly: true);
-    final queryIsActive = _searchController.text.trim().isNotEmpty;
+    final visibleArchivedCategories = _filteredCategories(archivedOnly: true);
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          automaticallyImplyLeading: false,
-          centerTitle: false,
-          title: null,
-          leadingWidth: 52,
-          leading: IconButton(
-            tooltip: _t('الإعدادات', 'Settings', isArabic),
-            icon: Icon(Icons.settings_outlined, color: foreground),
-            onPressed: _openSettings,
-          ),
-          actions: [
-            IconButton(
-              tooltip: _t('خريطة المعرفة', 'Knowledge graph', isArabic),
-              onPressed: _openKnowledgeGraph,
-              icon: Icon(Icons.hub_outlined, color: foreground),
-            ),
-            IconButton(
-              tooltip: _t(
-                'البحث في محتوى الملاحظات',
-                'Search note content',
-                isArabic,
-              ),
-              onPressed: _openNotesSearch,
-              icon: Icon(Icons.manage_search_rounded, color: foreground),
-            ),
-            IconButton(
-              tooltip: _t('سجل تشخيص الملاحظات', 'Notes diagnostics', isArabic),
-              onPressed: _openDiagnostics,
-              icon: Icon(Icons.bug_report_outlined, color: foreground),
-            ),
-            if (_codeMirrorP01SpikeEnabled)
-              IconButton(
-                key: const ValueKey('codemirror6-p01-test-launcher'),
-                tooltip: _t(
-                  'اختبار CodeMirror 6 (P01)',
-                  'CodeMirror 6 P01 device test',
-                  isArabic,
-                ),
-                onPressed: _openCodeMirrorP01Spike,
-                icon: Icon(Icons.science_outlined, color: foreground),
-              ),
-            IconButton(
-              tooltip: _t('البحث في الأقسام', 'Search sections', isArabic),
-              onPressed: _toggleSearch,
-              icon: Icon(
-                _isSearchExpanded ? Icons.close_rounded : Icons.search_rounded,
-                color: foreground,
-              ),
-            ),
-            IconButton(
-              tooltip: _t('إنشاء قسم', 'Create section', isArabic),
-              onPressed: _showArchived
-                  ? null
-                  : () => _createCategory(
-                        accentColor: palette.primary,
-                        isArabic: isArabic,
-                      ),
-              icon: Icon(Icons.add_rounded, color: foreground, size: 25),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
         body: SafeArea(
-          top: false,
-          child: Column(
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              if (_isSearchExpanded)
-                _InlineNotesSearchField(
-                  controller: _searchController,
-                  focusNode: _searchFocusNode,
-                  isArabic: isArabic,
-                  onChanged: () => setState(() {}),
-                  onClose: _toggleSearch,
-                ),
-              Expanded(
-                child: _isLoading
-                    ? Center(
-                        child: CircularProgressIndicator(color: palette.primary),
-                      )
-                    : _loadError != null
-                        ? _buildErrorState(isArabic)
-                        : NotificationListener<ScrollNotification>(
-                            onNotification: _handleArchiveScroll,
-                            child: ListView.builder(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-                              itemCount: 1 +
-                                  (visibleCategories.isEmpty ? 1 : visibleCategories.length),
-                              itemBuilder: (context, index) {
-                                if (index == 0) {
-                                  return KeyedSubtree(
-                                    key: const ValueKey('sections-archive-panel'),
-                                    child: _buildArchivePanel(
-                                      visibleArchivedCategories,
-                                      isArabic: isArabic,
-                                      accentColor: palette.primary,
+              Column(
+                children: [
+                  if (_isSearchExpanded)
+                    _InlineNotesSearchField(
+                      controller: _searchController,
+                      focusNode: _searchFocusNode,
+                      isArabic: isArabic,
+                      onChanged: () => setState(() {}),
+                      onClose: _toggleSearch,
+                    ),
+                  Expanded(
+                    child: _isSearchExpanded
+                        ? NotesExploreScreen(
+                            mode: NotesExploreMode.search,
+                            embedded: true,
+                            searchController: _searchController,
+                            searchQuery: _searchController.text,
+                          )
+                        : _isLoading
+                            ? Center(
+                                child: CircularProgressIndicator(
+                                  color: palette.primary,
+                                ),
+                              )
+                            : _loadError != null
+                                ? _buildErrorState(isArabic)
+                                : NotificationListener<ScrollNotification>(
+                                    onNotification: _handleArchiveScroll,
+                                    child: ListView.builder(
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        18,
+                                        4,
+                                        18,
+                                        92,
+                                      ),
+                                      itemCount: 1 +
+                                          (visibleCategories.isEmpty
+                                              ? 1
+                                              : visibleCategories.length),
+                                      itemBuilder: (context, index) {
+                                        if (index == 0) {
+                                          return KeyedSubtree(
+                                            key: const ValueKey(
+                                              'sections-archive-panel',
+                                            ),
+                                            child: _buildArchivePanel(
+                                              visibleArchivedCategories,
+                                              isArabic: isArabic,
+                                              accentColor: palette.primary,
+                                            ),
+                                          );
+                                        }
+                                        if (visibleCategories.isEmpty) {
+                                          return KeyedSubtree(
+                                            key: const ValueKey(
+                                              'sections-empty-state',
+                                            ),
+                                            child: _buildEmptyState(
+                                              isArabic,
+                                              foreground,
+                                              palette.primary,
+                                            ),
+                                          );
+                                        }
+                                        return _buildCategoryRow(
+                                          visibleCategories[index - 1],
+                                          isArabic: isArabic,
+                                          showDivider:
+                                              index < visibleCategories.length,
+                                          accentColor: palette.primary,
+                                        );
+                                      },
                                     ),
-                                  );
-                                }
-                                if (visibleCategories.isEmpty) {
-                                  return KeyedSubtree(
-                                    key: const ValueKey('sections-empty-state'),
-                                    child: queryIsActive
-                                        ? _buildNoResults(isArabic, foreground)
-                                        : _buildEmptyState(
-                                            isArabic,
-                                            foreground,
-                                            palette.primary,
-                                          ),
-                                  );
-                                }
-                                return _buildCategoryRow(
-                                  visibleCategories[index - 1],
-                                  isArabic: isArabic,
-                                  showDivider:
-                                      index < visibleCategories.length,
-                                  accentColor: palette.primary,
-                                );
-                              },
-                            ),
-                          ),
+                                  ),
+                  ),
+                ],
               ),
+              if (!keyboardOpen)
+                PositionedDirectional(
+                  start: 14,
+                  bottom: 14,
+                  child: _buildFloatingActions(
+                    isArabic: isArabic,
+                    accentColor: palette.primary,
+                  ),
+                ),
             ],
           ),
         ),
       ),
     );
   }
-
 
   Widget _buildEmptyState(bool isArabic, Color foreground, Color accent) {
     return Padding(
@@ -754,8 +846,8 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
           const SizedBox(height: 8),
           Text(
             _t(
-              'اضغط على علامة الزائد بالأعلى لإنشاء أول قسم.',
-              'Tap the plus icon above to create your first section.',
+              'افتح أدوات الملاحظات لإضافة أول قسم.',
+              'Open notes tools to create your first section.',
               isArabic,
             ),
             textAlign: TextAlign.center,
@@ -856,7 +948,9 @@ class _InlineNotesSearchField extends StatelessWidget {
           onChanged: (_) => onChanged(),
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
-            hintText: isArabic ? 'ابحث في الأقسام' : 'Search sections',
+            hintText: isArabic
+                ? 'ابحث في عناوين الملاحظات ومحتواها...'
+                : 'Search note titles and content...',
             prefixIcon: const Icon(Icons.search_rounded, size: 18),
             suffixIcon: IconButton(
               tooltip: isArabic ? 'إغلاق البحث' : 'Close search',

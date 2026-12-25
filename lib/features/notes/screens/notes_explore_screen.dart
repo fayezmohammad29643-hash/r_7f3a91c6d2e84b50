@@ -23,11 +23,17 @@ class NotesExploreScreen extends StatefulWidget {
     required this.mode,
     this.categoryId,
     this.categoryLabel,
+    this.embedded = false,
+    this.searchController,
+    this.searchQuery = '',
   });
 
   final NotesExploreMode mode;
   final String? categoryId;
   final String? categoryLabel;
+  final bool embedded;
+  final TextEditingController? searchController;
+  final String searchQuery;
 
   @override
   State<NotesExploreScreen> createState() => _NotesExploreScreenState();
@@ -35,7 +41,8 @@ class NotesExploreScreen extends StatefulWidget {
 
 class _NotesExploreScreenState extends State<NotesExploreScreen> {
   final NotesRepository _repository = NotesRepository();
-  final TextEditingController _searchController = TextEditingController();
+  late final TextEditingController _searchController;
+  bool _ownsSearchController = false;
   final ScrollController _scrollController = ScrollController();
   Timer? _searchDebounce;
 
@@ -51,7 +58,23 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
   @override
   void initState() {
     super.initState();
+    _searchController = widget.searchController ?? TextEditingController();
+    _ownsSearchController = widget.searchController == null;
+    _query = widget.searchQuery.trim();
     _scrollController.addListener(_onScroll);
+    if (_query.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadEntries(showLoading: false);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant NotesExploreScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searchQuery != oldWidget.searchQuery) {
+      _onSearchChanged(widget.searchQuery);
+    }
   }
 
   @override
@@ -60,7 +83,7 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
     _scrollController
       ..removeListener(_onScroll)
       ..dispose();
-    _searchController.dispose();
+    if (_ownsSearchController) _searchController.dispose();
     super.dispose();
   }
 
@@ -380,47 +403,11 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final settings = context.watch<SettingsProvider>();
-    final palette = settings.currentPalette;
-    final isArabic = settings.languageCode == 'ar';
-    final foreground = settings.appBackgroundTextColor;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        title: Text(
-          widget.categoryLabel == null
-              ? _t('البحث في الملاحظات', 'Search notes', isArabic)
-              : _t('البحث داخل القسم', 'Search this section', isArabic),
-          style: TextStyle(
-            color: foreground,
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        leading: IconButton(
-          tooltip: _t('رجوع', 'Back', isArabic),
-          onPressed: () => Navigator.maybePop(context),
-          icon: Icon(
-            isArabic ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded,
-            color: foreground,
-          ),
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            _buildSearchField(palette.primary, isArabic),
-            Expanded(
-              child: _isLoading
+  Widget _buildResultsContent(Color accent, bool isArabic) {
+    return _isLoading
                   ? Center(
-                      child: CircularProgressIndicator(color: palette.primary),
+                      child: CircularProgressIndicator(color: accent),
                     )
                   : _loadError != null
                   ? ListView(
@@ -467,14 +454,19 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
                       ],
                     )
                   : _entries.isEmpty
-                  ? _buildEmptyState(isArabic, palette.primary)
+                  ? _buildEmptyState(isArabic, accent)
                   : RefreshIndicator(
                       onRefresh: () => _loadEntries(),
-                      color: palette.primary,
+                      color: accent,
                       child: ListView.builder(
                         controller: _scrollController,
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(18, 3, 18, 28),
+                        padding: EdgeInsets.fromLTRB(
+                          18,
+                          3,
+                          18,
+                          widget.embedded ? 96 : 28,
+                        ),
                         itemCount: _entries.length + (_hasMore ? 1 : 0),
                         itemBuilder: (context, index) {
                           if (index >= _entries.length) {
@@ -517,7 +509,55 @@ class _NotesExploreScreenState extends State<NotesExploreScreen> {
                           );
                         },
                       ),
-                    ),
+                    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsProvider>();
+    final palette = settings.currentPalette;
+    final isArabic = settings.languageCode == 'ar';
+    final foreground = settings.appBackgroundTextColor;
+
+    if (widget.embedded) {
+      return SafeArea(
+        top: false,
+        child: _buildResultsContent(palette.primary, isArabic),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        title: Text(
+          widget.categoryLabel == null
+              ? _t('البحث في الملاحظات', 'Search notes', isArabic)
+              : _t('البحث داخل القسم', 'Search this section', isArabic),
+          style: TextStyle(
+            color: foreground,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        leading: IconButton(
+          tooltip: _t('رجوع', 'Back', isArabic),
+          onPressed: () => Navigator.maybePop(context),
+          icon: Icon(
+            isArabic ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded,
+            color: foreground,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            _buildSearchField(palette.primary, isArabic),
+            Expanded(
+              child: _buildResultsContent(palette.primary, isArabic),
             ),
           ],
         ),
