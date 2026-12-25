@@ -165,8 +165,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   final Map<String, NoteAttachment> _pendingAttachments = {};
   late final NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>
   _autosave;
-  late final NoteMarkdownAutosaveSnapshotAdapter?
-  _hostAutosaveSnapshotAdapter;
+  late final NoteMarkdownAutosaveSnapshotAdapter? _hostAutosaveSnapshotAdapter;
   bool _suppressEditorChanges = false;
   bool _applyingMarkdownHistory = false;
   bool _restoringRevision = false;

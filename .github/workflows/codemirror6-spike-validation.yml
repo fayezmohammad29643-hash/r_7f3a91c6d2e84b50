@@ -11,11 +11,13 @@ on:
       - 'lib/features/notes/dev/codemirror6_*.dart'
       - 'lib/features/notes/editor/host/**'
       - 'lib/features/notes/editor/bridge/**'
+      - 'lib/features/notes/data/note_markdown_autosave_*.dart'
       - 'lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart'
       - 'android/app/src/main/kotlin/**'
       - 'tool/codemirror6_spike/renderer_lifecycle_qa_main.dart'
       - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
       - 'test/features/notes/note_markdown_editor_screen_test.dart'
+      - 'test/features/notes/note_markdown_autosave_*.dart'
       - 'test/features/notes/editor/note_editor_host_test.dart'
       - 'test/features/notes/editor/webview_note_editor_host_test.dart'
       - 'test/features/notes/editor/note_editor_presentation_test.dart'
@@ -108,6 +110,9 @@ jobs:
             test/features/notes/editor/note_editor_host_test.dart \
             lib/features/notes/editor/host/note_editor_asset_manifest.dart \
             test/features/notes/editor/note_editor_asset_manifest_test.dart \
+            lib/features/notes/data/note_markdown_autosave_coordinator.dart \
+            lib/features/notes/data/note_markdown_autosave_snapshot_adapter.dart \
+            test/features/notes/note_markdown_autosave_snapshot_adapter_test.dart \
             lib/features/notes/screens/note_markdown_editor_screen.dart \
             test/features/notes/note_markdown_editor_screen_test.dart
           # Format in the checkout, then fail with the exact source diff if the
@@ -188,4 +193,5 @@ jobs:
             test/features/notes/editor/webview_note_editor_host_test.dart \
             test/features/notes/editor/note_editor_presentation_test.dart \
             test/features/notes/editor/note_editor_asset_manifest_test.dart \
+            test/features/notes/note_markdown_autosave_snapshot_adapter_test.dart \
             test/features/notes/note_markdown_editor_screen_test.dart
