@@ -81,12 +81,111 @@ void main() {
         await firstStarted.future.timeout(const Duration(seconds: 2));
         source = 'second';
         coordinator.markDirty();
+        source = 'latest';
+        coordinator.markDirty();
         releaseFirst.complete();
         await flush.timeout(const Duration(seconds: 2));
 
-        expect(persisted, ['first', 'second']);
+        expect(persisted, ['first', 'latest']);
         expect(maxConcurrent, 1);
         expect(coordinator.isDirty, isFalse);
+      },
+    );
+
+    test(
+      'serializes saves for the same note across coordinator instances',
+      () async {
+        final firstStarted = Completer<void>();
+        final secondStarted = Completer<void>();
+        final releaseFirst = Completer<void>();
+        var activeWrites = 0;
+        var maximumConcurrentWrites = 0;
+        final persisted = <String>[];
+
+        Future<void> persist(String snapshot) async {
+          activeWrites++;
+          if (activeWrites > maximumConcurrentWrites) {
+            maximumConcurrentWrites = activeWrites;
+          }
+          if (snapshot == 'first') {
+            firstStarted.complete();
+            await releaseFirst.future;
+          } else {
+            secondStarted.complete();
+          }
+          persisted.add(snapshot);
+          activeWrites--;
+        }
+
+        final first = NoteMarkdownAutosaveCoordinator<String>(
+          captureSnapshot: () => 'first',
+          persistSnapshot: persist,
+          serializationKey: (_) => 'notes:shared-page',
+          debounce: const Duration(hours: 1),
+          maxWait: const Duration(hours: 1),
+        );
+        final second = NoteMarkdownAutosaveCoordinator<String>(
+          captureSnapshot: () => 'second',
+          persistSnapshot: persist,
+          serializationKey: (_) => 'notes:shared-page',
+          debounce: const Duration(hours: 1),
+          maxWait: const Duration(hours: 1),
+        );
+        addTearDown(first.dispose);
+        addTearDown(second.dispose);
+
+        first.markDirty();
+        final firstFlush = first.flush();
+        await firstStarted.future.timeout(const Duration(seconds: 2));
+
+        second.markDirty();
+        final secondFlush = second.flush();
+        await Future<void>.delayed(Duration.zero);
+        expect(secondStarted.isCompleted, isFalse);
+        expect(maximumConcurrentWrites, 1);
+
+        releaseFirst.complete();
+        await Future.wait([
+          firstFlush.timeout(const Duration(seconds: 2)),
+          secondFlush.timeout(const Duration(seconds: 2)),
+        ]);
+
+        expect(secondStarted.isCompleted, isTrue);
+        expect(persisted, ['first', 'second']);
+        expect(maximumConcurrentWrites, 1);
+        expect(first.isDirty, isFalse);
+        expect(second.isDirty, isFalse);
+      },
+    );
+
+    test(
+      'releases the shared note lane after a failed save',
+      () async {
+        final first = NoteMarkdownAutosaveCoordinator<String>(
+          captureSnapshot: () => 'failed',
+          persistSnapshot: (_) async => throw StateError('save failed'),
+          serializationKey: (_) => 'notes:recoverable-page',
+          shouldRetry: (_) => false,
+          debounce: const Duration(hours: 1),
+          maxWait: const Duration(hours: 1),
+        );
+        final second = NoteMarkdownAutosaveCoordinator<String>(
+          captureSnapshot: () => 'latest',
+          persistSnapshot: (_) async {},
+          serializationKey: (_) => 'notes:recoverable-page',
+          debounce: const Duration(hours: 1),
+          maxWait: const Duration(hours: 1),
+        );
+        addTearDown(first.dispose);
+        addTearDown(second.dispose);
+
+        first.markDirty();
+        await expectLater(first.flush(), throwsA(isA<StateError>()));
+        expect(first.isDirty, isTrue);
+
+        second.markDirty();
+        await second.flush().timeout(const Duration(seconds: 2));
+        expect(second.isDirty, isFalse);
       },
     );
 

@@ -48,16 +48,23 @@ typedef NoteMarkdownPlatformFileStore = Future<StoredNoteFile> Function({
 
 class _MarkdownEditorSaveSnapshot {
   const _MarkdownEditorSaveSnapshot({
+    required this.pageId,
     required this.contentMd,
     required this.title,
     required this.summary,
     required this.attachments,
+    this.editorSessionId,
+    this.editorRevision,
   });
 
+  /// Stable key shared by every editor coordinator that saves this note.
+  final String pageId;
   final String contentMd;
   final String title;
   final String summary;
   final List<NoteAttachment> attachments;
+  final String? editorSessionId;
+  final int? editorRevision;
 }
 
 /// Edits the note body as one Markdown source string. Preview ASTs are
@@ -177,6 +184,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   static const int _maximumMarkdownHistory = 100;
   String? _pageId;
   int _contentVersion = 1;
+  String? _persistedEditorSessionId;
+  int? _persistedEditorRevision;
+  int? _persistedEditorContentVersion;
   String? _diagnosticSessionId;
   String _savedBody = '';
   String _savedTitle = '';
@@ -282,6 +292,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _autosave = NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>(
       captureSnapshot: _captureSaveSnapshot,
       persistSnapshot: _persistSnapshot,
+      serializationKey: (snapshot) => 'notes:${snapshot.pageId}',
       shouldRetry: (error) {
         if (error is NoteContentConflictException) return false;
         if (error is NoteMarkdownAutosaveSnapshotException) {
@@ -872,9 +883,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   _MarkdownEditorSaveSnapshot _captureSaveSnapshot() {
     final host = _editorHost;
+    final NoteEditorSnapshot? editorSnapshot;
     final String contentMd;
     if (host == null) {
       // TextField remains the production fallback when no Host is injected.
+      editorSnapshot = null;
       contentMd = _body.text;
     } else {
       // Never persist the Flutter mirror/controller as a fallback for a live
@@ -885,16 +898,70 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'mirror_adapter_unavailable',
         );
       }
-      contentMd = adapter.capture().document;
+      editorSnapshot = adapter.capture();
+      contentMd = editorSnapshot.document;
     }
 
     return _MarkdownEditorSaveSnapshot(
+      pageId: _pageId ?? _hostDocumentId,
       contentMd: contentMd,
       title: _title.text.trim(),
       summary: _summary.text.trim(),
       attachments: List<NoteAttachment>.unmodifiable(
         _pendingAttachments.values,
       ),
+      editorSessionId: editorSnapshot?.sessionId,
+      editorRevision: editorSnapshot?.revision,
+    );
+  }
+
+  void _validateSaveSnapshotEditorRevision(
+    _MarkdownEditorSaveSnapshot snapshot,
+  ) {
+    final sessionId = snapshot.editorSessionId;
+    final revision = snapshot.editorRevision;
+    if (sessionId == null && revision == null) return;
+    if (sessionId != _hostSessionId || revision == null || revision < 0) {
+      throw const NoteMarkdownAutosaveSnapshotException(
+        'editor_revision_identity_invalid',
+      );
+    }
+
+    if (_persistedEditorSessionId != sessionId) return;
+    final persistedRevision = _persistedEditorRevision;
+    if (persistedRevision != null && revision < persistedRevision) {
+      throw const NoteMarkdownAutosaveSnapshotException(
+        'editor_revision_regressed_before_persist',
+      );
+    }
+    final persistedContentVersion = _persistedEditorContentVersion;
+    if (persistedContentVersion != null &&
+        _contentVersion < persistedContentVersion) {
+      throw const NoteMarkdownAutosaveSnapshotException(
+        'repository_content_version_regressed',
+      );
+    }
+  }
+
+  void _recordPersistedEditorRevision(
+    _MarkdownEditorSaveSnapshot snapshot,
+    NotePage savedPage,
+  ) {
+    final sessionId = snapshot.editorSessionId;
+    final revision = snapshot.editorRevision;
+    if (sessionId == null || revision == null) return;
+    _persistedEditorSessionId = sessionId;
+    _persistedEditorRevision = revision;
+    _persistedEditorContentVersion = savedPage.contentVersion;
+    NoteLogService.instance.log(
+      level: 'debug',
+      scope: 'notes.markdown_editor.autosave',
+      event: 'editor_revision_committed',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'editor_revision': revision,
+        'content_version': savedPage.contentVersion,
+      },
     );
   }
 
@@ -1008,6 +1075,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _persistSnapshot(_MarkdownEditorSaveSnapshot snapshot) async {
+    _validateSaveSnapshotEditorRevision(snapshot);
     final span = NoteLogService.instance.beginSpan(
       scope: 'notes.markdown_editor.save',
       operation: 'markdown_snapshot_persist',
@@ -1049,6 +1117,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         _pageId = page.id;
         _contentVersion = page.contentVersion;
         _savedBody = page.contentMd;
+        _recordPersistedEditorRevision(snapshot, page);
         _savedTitle = page.title;
         _savedSummary = page.summary ?? '';
         _didSave = true;
@@ -1093,6 +1162,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         );
         _contentVersion = saved.contentVersion;
         _savedBody = saved.contentMd;
+        _recordPersistedEditorRevision(snapshot, saved);
         for (final item in attachments) {
           if (identical(_pendingAttachments[item.id], item)) {
             _pendingAttachments.remove(item.id);
@@ -1104,6 +1174,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         metadata: {
           'has_page': _pageId != null,
           'content_version': _contentVersion,
+          if (snapshot.editorRevision != null)
+            'editor_revision': snapshot.editorRevision!,
         },
       );
     } catch (error, stackTrace) {

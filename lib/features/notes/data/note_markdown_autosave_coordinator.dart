@@ -2,6 +2,7 @@ import 'dart:async';
 
 typedef NoteMarkdownSnapshotCapture<T> = T Function();
 typedef NoteMarkdownSnapshotPersist<T> = Future<void> Function(T snapshot);
+typedef NoteMarkdownSnapshotSerializationKey<T> = Object? Function(T snapshot);
 typedef NoteMarkdownRetryPolicy = bool Function(Object error);
 
 /// In-memory, serialized autosave for the Markdown source buffer.
@@ -17,6 +18,7 @@ class NoteMarkdownAutosaveCoordinator<T> {
   NoteMarkdownAutosaveCoordinator({
     required this.captureSnapshot,
     required this.persistSnapshot,
+    this.serializationKey,
     this.debounce = const Duration(milliseconds: 600),
     this.maxWait = const Duration(seconds: 2),
     this.retryBase = const Duration(milliseconds: 500),
@@ -29,6 +31,9 @@ class NoteMarkdownAutosaveCoordinator<T> {
 
   final NoteMarkdownSnapshotCapture<T> captureSnapshot;
   final NoteMarkdownSnapshotPersist<T> persistSnapshot;
+  /// Optional key for serializing persistence across coordinators that target
+  /// the same durable entity (for Markdown, the stable note/page ID).
+  final NoteMarkdownSnapshotSerializationKey<T>? serializationKey;
   final Duration debounce;
   final Duration maxWait;
   final Duration retryBase;
@@ -37,6 +42,11 @@ class NoteMarkdownAutosaveCoordinator<T> {
   final void Function(Object error, StackTrace stackTrace)? onError;
   final void Function(bool isDirty, bool isSaving)? onStateChanged;
   final void Function(int attempt, Duration delay)? onRetryScheduled;
+
+  // Each editor owns its own debounce/generation state, but multiple editor
+  // routes can target one note. This shared tail prevents their repository
+  // writes from overlapping in the same Dart isolate.
+  static final Map<Object, Future<void>> _keyedPersistenceTails = {};
 
   Timer? _debounceTimer;
   Timer? _maxWaitTimer;
@@ -51,7 +61,7 @@ class NoteMarkdownAutosaveCoordinator<T> {
   bool get isDirty => _dirty;
   bool get isSaving => _drainFuture != null;
 
-  /// Marks the current controller state as newer than the last persisted one.
+  /// Marks the current source generation as newer than the last persisted one.
   void markDirty() {
     if (_disposed) return;
     _generation++;
@@ -109,12 +119,36 @@ class NoteMarkdownAutosaveCoordinator<T> {
     return task;
   }
 
+  Future<void> _persist(T snapshot) async {
+    final key = serializationKey?.call(snapshot);
+    if (key == null) {
+      await persistSnapshot(snapshot);
+      return;
+    }
+
+    final previous = _keyedPersistenceTails[key];
+    final release = Completer<void>();
+    final tail = release.future;
+    _keyedPersistenceTails[key] = tail;
+    try {
+      if (previous != null) await previous;
+      await persistSnapshot(snapshot);
+    } finally {
+      // The tail is a completion signal, not the persistence result: a failed
+      // save must release the next waiter without hiding its own error.
+      if (identical(_keyedPersistenceTails[key], tail)) {
+        _keyedPersistenceTails.remove(key);
+      }
+      release.complete();
+    }
+  }
+
   Future<void> _drain() async {
     while (_dirty && !_disposed) {
       final capturedGeneration = _generation;
       try {
         final snapshot = captureSnapshot();
-        await persistSnapshot(snapshot);
+        await _persist(snapshot);
       } catch (error, stackTrace) {
         onError?.call(error, stackTrace);
         final retry = shouldRetry?.call(error) ?? true;

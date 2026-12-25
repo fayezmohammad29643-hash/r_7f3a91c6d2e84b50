@@ -1030,6 +1030,60 @@ void main() {
       },
     );
 
+    testWidgets(
+      'persists the latest CodeMirror revision after an in-flight save',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'host-in-flight-page',
+          categoryId: category.id,
+          title: 'Host in-flight save',
+          contentMd: 'initial source',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        repository.delayNextMarkdownSave = true;
+        repository.markdownSaveStarted = Completer<void>();
+        repository.releaseMarkdownSave = Completer<void>();
+        final host = FakeNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+        host.emitDocumentChange('first accepted source');
+        await tester.pump(const Duration(milliseconds: 700));
+        await repository.markdownSaveStarted!.future.timeout(
+          const Duration(seconds: 2),
+        );
+
+        host.emitDocumentChange('latest accepted source');
+        await tester.pump();
+        repository.releaseMarkdownSave!.complete();
+
+        for (var attempt = 0; attempt < 12; attempt++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          if (repository.page?.contentMd == 'latest accepted source' &&
+              repository.savedBodies.length == 2) {
+            break;
+          }
+        }
+
+        expect(repository.savedBodies, [
+          'first accepted source',
+          'latest accepted source',
+        ]);
+        expect(repository.savedContentVersions, [2, 3]);
+        expect(repository.page?.contentMd, 'latest accepted source');
+        expect(repository.page?.contentVersion, 3);
+        expect(repository.maximumConcurrentMarkdownSaves, 1);
+        expect(host.acceptedSnapshot?.revision, 2);
+        expect(host.snapshotRequests, 0);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+
     testWidgets('Undo and Redo restore source text edits', (tester) async {
       await openEditor(tester);
       final fieldFinder = find.byKey(
@@ -1932,7 +1986,13 @@ class _MemoryNotesRepository extends NotesRepository {
   List<NoteRevision> revisions = <NoteRevision>[];
   bool failMarkdownSave = false;
   bool failRevisionRestore = false;
+  bool delayNextMarkdownSave = false;
+  Completer<void>? markdownSaveStarted;
+  Completer<void>? releaseMarkdownSave;
+  int activeMarkdownSaves = 0;
+  int maximumConcurrentMarkdownSaves = 0;
   final List<String> savedBodies = <String>[];
+  final List<int> savedContentVersions = <int>[];
   final List<NoteAttachment> savedAttachments = <NoteAttachment>[];
 
   @override
@@ -2028,24 +2088,46 @@ class _MemoryNotesRepository extends NotesRepository {
     required int expectedContentVersion,
     List<NoteAttachment> attachments = const [],
   }) async {
-    if (failMarkdownSave) throw StateError('simulated Markdown save failure');
-    final current = page;
-    if (current == null || current.id != pageId) {
-      throw StateError('Test note not found.');
+    activeMarkdownSaves++;
+    if (activeMarkdownSaves > maximumConcurrentMarkdownSaves) {
+      maximumConcurrentMarkdownSaves = activeMarkdownSaves;
     }
-    if (current.contentMd == contentMd) return current;
-    if (current.contentVersion != expectedContentVersion) {
-      throw StateError('Unexpected test content version.');
+    try {
+      if (delayNextMarkdownSave) {
+        delayNextMarkdownSave = false;
+        if (markdownSaveStarted != null &&
+            !markdownSaveStarted!.isCompleted) {
+          markdownSaveStarted!.complete();
+        }
+        await releaseMarkdownSave?.future;
+      }
+      if (failMarkdownSave) {
+        throw StateError('simulated Markdown save failure');
+      }
+      final current = page;
+      if (current == null || current.id != pageId) {
+        throw StateError('Test note not found.');
+      }
+      if (current.contentMd == contentMd) return current;
+      if (current.contentVersion != expectedContentVersion) {
+        throw NoteContentConflictException(
+          expectedVersion: expectedContentVersion,
+          actualVersion: current.contentVersion,
+        );
+      }
+      page = current.copyWith(
+        contentMd: contentMd,
+        contentVersion: current.contentVersion + 1,
+        updatedAt: DateTime.utc(2026, 12, 10),
+      );
+      savedBodies.add(contentMd);
+      savedContentVersions.add(page!.contentVersion);
+      savedAttachments
+        ..clear()
+        ..addAll(attachments);
+      return page!;
+    } finally {
+      activeMarkdownSaves--;
     }
-    page = current.copyWith(
-      contentMd: contentMd,
-      contentVersion: current.contentVersion + 1,
-      updatedAt: DateTime.utc(2026, 12, 10),
-    );
-    savedBodies.add(contentMd);
-    savedAttachments
-      ..clear()
-      ..addAll(attachments);
-    return page!;
   }
 }
