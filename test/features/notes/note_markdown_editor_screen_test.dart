@@ -1084,6 +1084,115 @@ void main() {
       },
     );
 
+    testWidgets(
+      'two editor sources cannot overwrite a newer Repository version',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'two-source-conflict-page',
+          categoryId: category.id,
+          title: 'Two source conflict',
+          contentMd: 'initial source',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        repository.delayNextMarkdownSave = true;
+        repository.markdownSaveStarted = Completer<void>();
+        repository.releaseMarkdownSave = Completer<void>();
+        final firstHost = FakeNoteEditorHost();
+        final secondHost = FakeNoteEditorHost();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Column(
+              children: [
+                Expanded(
+                  child: NoteMarkdownEditorScreen(
+                    category: category,
+                    page: page,
+                    repository: repository,
+                    editorHost: firstHost,
+                  ),
+                ),
+                Expanded(
+                  child: NoteMarkdownEditorScreen(
+                    category: category,
+                    page: page,
+                    repository: repository,
+                    editorHost: secondHost,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(firstHost.currentMarkdown, 'initial source');
+        expect(secondHost.currentMarkdown, 'initial source');
+
+        firstHost.emitDocumentChange('committed by source A');
+        await tester.pump(const Duration(milliseconds: 700));
+        await repository.markdownSaveStarted!.future.timeout(
+          const Duration(seconds: 2),
+        );
+
+        // Source B has the same original content_version. Its first snapshot
+        // queues behind A's in-flight Repository write.
+        secondHost.emitDocumentChange('stale snapshot from source B');
+        await tester.pump(const Duration(milliseconds: 700));
+        secondHost.emitDocumentChange('newest pending generation from B');
+        await tester.pump();
+
+        repository.releaseMarkdownSave!.complete();
+        for (var attempt = 0; attempt < 16; attempt++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          if (repository.attemptedMarkdownBodies.contains(
+            'stale snapshot from source B',
+          )) {
+            break;
+          }
+        }
+
+        expect(repository.page?.contentMd, 'committed by source A');
+        expect(repository.page?.contentVersion, 2);
+        expect(repository.savedBodies, ['committed by source A']);
+        expect(repository.attemptedMarkdownBodies, [
+          'committed by source A',
+          'stale snapshot from source B',
+        ]);
+        expect(repository.maximumConcurrentMarkdownSaves, 1);
+
+        // The rejected generation must not be treated as saved. A subsequent
+        // accepted edit from B still reaches the Repository and is rejected
+        // against its stale expected version; the newer A content stays intact.
+        secondHost.emitDocumentChange('newest pending generation from B');
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 12; attempt++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          if (repository.attemptedMarkdownBodies.contains(
+            'newest pending generation from B',
+          )) {
+            break;
+          }
+        }
+
+        expect(repository.page?.contentMd, 'committed by source A');
+        expect(repository.page?.contentVersion, 2);
+        expect(repository.savedBodies, ['committed by source A']);
+        expect(
+          repository.attemptedMarkdownBodies,
+          contains('newest pending generation from B'),
+        );
+        expect(repository.maximumConcurrentMarkdownSaves, 1);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+
     testWidgets('Undo and Redo restore source text edits', (tester) async {
       await openEditor(tester);
       final fieldFinder = find.byKey(
@@ -1992,6 +2101,7 @@ class _MemoryNotesRepository extends NotesRepository {
   int activeMarkdownSaves = 0;
   int maximumConcurrentMarkdownSaves = 0;
   final List<String> savedBodies = <String>[];
+  final List<String> attemptedMarkdownBodies = <String>[];
   final List<int> savedContentVersions = <int>[];
   final List<NoteAttachment> savedAttachments = <NoteAttachment>[];
 
@@ -2107,6 +2217,7 @@ class _MemoryNotesRepository extends NotesRepository {
       if (current == null || current.id != pageId) {
         throw StateError('Test note not found.');
       }
+      attemptedMarkdownBodies.add(contentMd);
       if (current.contentMd == contentMd) return current;
       if (current.contentVersion != expectedContentVersion) {
         throw NoteContentConflictException(
