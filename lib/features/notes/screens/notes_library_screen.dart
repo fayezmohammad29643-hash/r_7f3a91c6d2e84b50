@@ -564,6 +564,7 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
 
   Widget _buildActionMenuItem({
     required IconData icon,
+    String? iconAsset,
     required String tooltip,
     required VoidCallback? onPressed,
   }) {
@@ -582,13 +583,25 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: onPressed,
-              child: Icon(
-                icon,
-                size: 20,
-                color: onPressed == null
-                    ? AppColors.textMuted
-                    : AppColors.textPrimary,
-              ),
+              child: iconAsset == null
+                  ? Icon(
+                      icon,
+                      size: 20,
+                      color: onPressed == null
+                          ? AppColors.textMuted
+                          : AppColors.textPrimary,
+                    )
+                  : SvgPicture.asset(
+                      iconAsset,
+                      width: 20,
+                      height: 20,
+                      colorFilter: ColorFilter.mode(
+                        onPressed == null
+                            ? AppColors.textMuted
+                            : AppColors.textPrimary,
+                        BlendMode.srcIn,
+                      ),
+                    ),
             ),
           ),
         ),
@@ -671,6 +684,7 @@ class _NotesLibraryScreenState extends State<NotesLibraryScreen> {
                     ),
                     _buildActionMenuItem(
                       icon: Icons.settings_outlined,
+                      iconAsset: 'assets/icons/settings_adjustments.svg',
                       tooltip: _t('الإعدادات', 'Settings', isArabic),
                       onPressed: () {
                         _collapseActionsMenu();

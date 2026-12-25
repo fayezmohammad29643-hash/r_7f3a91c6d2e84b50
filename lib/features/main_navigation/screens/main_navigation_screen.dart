@@ -389,7 +389,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       case 2:
         return Icon(Symbols.target, color: color, size: 23);
       case 3:
-        return const Icon(Icons.menu_book_outlined, size: 23);
+        return SvgPicture.asset(
+          'assets/icons/quran_index_book.svg',
+          width: 23,
+          height: 23,
+          colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+        );
       case 4:
         return SvgPicture.asset(
           'assets/icons/observant.svg',
@@ -474,10 +479,14 @@ class _MoreSectionScreen extends StatelessWidget {
                       builder: (_) => const SettingsHubScreen(),
                     ),
                   ),
-                  icon: Icon(
-                    Icons.settings_outlined,
-                    color: settings.appBackgroundTextColor,
-                    size: 23,
+                  icon: SvgPicture.asset(
+                    'assets/icons/settings_adjustments.svg',
+                    width: 23,
+                    height: 23,
+                    colorFilter: ColorFilter.mode(
+                      settings.appBackgroundTextColor,
+                      BlendMode.srcIn,
+                    ),
                   ),
                 ),
               ),
