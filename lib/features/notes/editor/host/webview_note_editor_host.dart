@@ -350,6 +350,18 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   String? get activeSessionId => _sessionId;
 
   @override
+  NoteEditorSnapshot? get acceptedSnapshot {
+    final mirror = _mirror;
+    if (_disposed || mirror == null) return null;
+    return NoteEditorSnapshot(
+      documentId: mirror.documentId,
+      sessionId: mirror.sessionId,
+      revision: mirror.revision,
+      document: mirror.document,
+    );
+  }
+
+  @override
   Stream<NoteEditorHostEvent> get events => _events.stream;
 
   @override

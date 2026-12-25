@@ -6,11 +6,13 @@ typedef NoteMarkdownRetryPolicy = bool Function(Object error);
 
 /// In-memory, serialized autosave for the Markdown source buffer.
 ///
-/// It deliberately has no file journal or durable draft representation. The
-/// TextEditingController remains the only live editing buffer; each drain
-/// captures that value and persists it through the repository's SQLite
-/// transaction. Debounce reduces write frequency, maxWait prevents starvation,
-/// and retry keeps the in-memory source dirty after transient failures.
+/// The coordinator owns no editing buffer or durable draft representation.
+/// Each drain captures through [captureSnapshot] and persists that source via
+/// the repository's SQLite transaction. The TextField fallback may capture its
+/// controller; a CodeMirror Host captures its accepted document mirror. Neither
+/// DOM nor parser/decorations state is a persistence source. Debounce, maxWait,
+/// serialization, and retry keep the source dirty until the latest accepted
+/// generation has been persisted.
 class NoteMarkdownAutosaveCoordinator<T> {
   NoteMarkdownAutosaveCoordinator({
     required this.captureSnapshot,

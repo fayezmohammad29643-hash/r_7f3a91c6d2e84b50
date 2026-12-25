@@ -13,6 +13,7 @@ import '../data/note_attachment_resolver.dart';
 import '../data/note_file_store.dart';
 import '../data/note_id_generator.dart';
 import '../data/note_markdown_autosave_coordinator.dart';
+import '../data/note_markdown_autosave_snapshot_adapter.dart';
 import '../data/note_transfer_service.dart';
 import '../data/notes_repository.dart';
 import '../editor/host/note_editor_feature_flag.dart';
@@ -164,6 +165,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   final Map<String, NoteAttachment> _pendingAttachments = {};
   late final NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>
   _autosave;
+  late final NoteMarkdownAutosaveSnapshotAdapter?
+  _hostAutosaveSnapshotAdapter;
   bool _suppressEditorChanges = false;
   bool _applyingMarkdownHistory = false;
   bool _restoringRevision = false;
@@ -280,7 +283,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _autosave = NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>(
       captureSnapshot: _captureSaveSnapshot,
       persistSnapshot: _persistSnapshot,
-      shouldRetry: (error) => error is! NoteContentConflictException,
+      shouldRetry: (error) {
+        if (error is NoteContentConflictException) return false;
+        if (error is NoteMarkdownAutosaveSnapshotException) {
+          return error.code == 'mirror_unavailable';
+        }
+        return true;
+      },
       onError: (error, stackTrace) {
         NoteLogService.instance.recordCaught(
           scope: 'notes.markdown_editor.autosave',
@@ -322,6 +331,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             ? WebViewNoteEditorHost()
             : null);
     final editorHost = _editorHost;
+    _hostAutosaveSnapshotAdapter = editorHost == null
+        ? null
+        : NoteMarkdownAutosaveSnapshotAdapter(
+            host: editorHost,
+            documentId: _hostDocumentId,
+            sessionId: _hostSessionId,
+          );
     if (editorHost != null) {
       _hostSubscription = editorHost.events.listen((event) {
         // Once the screen switches implementations, late messages from the
@@ -855,15 +871,33 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         });
   }
 
-  _MarkdownEditorSaveSnapshot _captureSaveSnapshot() =>
-      _MarkdownEditorSaveSnapshot(
-        contentMd: _body.text,
-        title: _title.text.trim(),
-        summary: _summary.text.trim(),
-        attachments: List<NoteAttachment>.unmodifiable(
-          _pendingAttachments.values,
-        ),
-      );
+  _MarkdownEditorSaveSnapshot _captureSaveSnapshot() {
+    final host = _editorHost;
+    final String contentMd;
+    if (host == null) {
+      // TextField remains the production fallback when no Host is injected.
+      contentMd = _body.text;
+    } else {
+      // Never persist the Flutter mirror/controller as a fallback for a live
+      // CodeMirror session: it may lag the Host's last accepted transaction.
+      final adapter = _hostAutosaveSnapshotAdapter;
+      if (adapter == null) {
+        throw const NoteMarkdownAutosaveSnapshotException(
+          'mirror_adapter_unavailable',
+        );
+      }
+      contentMd = adapter.capture().document;
+    }
+
+    return _MarkdownEditorSaveSnapshot(
+      contentMd: contentMd,
+      title: _title.text.trim(),
+      summary: _summary.text.trim(),
+      attachments: List<NoteAttachment>.unmodifiable(
+        _pendingAttachments.values,
+      ),
+    );
+  }
 
   void _bodyChanged() {
     final currentValue = _body.value;

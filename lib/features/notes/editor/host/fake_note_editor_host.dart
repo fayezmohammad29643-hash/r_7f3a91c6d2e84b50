@@ -84,6 +84,17 @@ class FakeNoteEditorHost implements NoteEditorHost {
   String? get activeSessionId => _sessionId;
 
   @override
+  NoteEditorSnapshot? get acceptedSnapshot {
+    if (_disposed || _documentId == null || _sessionId == null) return null;
+    return NoteEditorSnapshot(
+      documentId: _documentId!,
+      sessionId: _sessionId!,
+      revision: _revision,
+      document: _markdown,
+    );
+  }
+
+  @override
   Stream<NoteEditorHostEvent> get events => _events.stream;
 
   @override

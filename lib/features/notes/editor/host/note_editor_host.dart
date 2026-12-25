@@ -81,6 +81,12 @@ abstract interface class NoteEditorHost {
   bool get isComposing;
   String? get activeDocumentId;
   String? get activeSessionId;
+
+  /// Synchronous, last fully accepted in-memory Markdown mirror for this
+  /// active session. This is not a Repository save or a live WebView request.
+  /// Returns null when no document mirror is currently available.
+  NoteEditorSnapshot? get acceptedSnapshot;
+
   Stream<NoteEditorHostEvent> get events;
 
   /// Prepares the host surface. This does not imply that a document is ready.

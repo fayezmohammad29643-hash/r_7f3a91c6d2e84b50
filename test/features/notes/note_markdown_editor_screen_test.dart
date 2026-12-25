@@ -995,6 +995,41 @@ void main() {
       expect(repository.savedBodies, isEmpty);
     });
 
+    testWidgets(
+      'CodeMirror autosave persists the Host accepted mirror, not a controller snapshot',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'host-autosave-page',
+          categoryId: category.id,
+          title: 'Host autosave',
+          contentMd: 'initial source',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        final host = FakeNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+        const markdown = '# Saved from CodeMirror\n\nالمحتوى المقبول من Host.';
+        host.emitDocumentChange(markdown);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var attempt = 0; attempt < 8; attempt++) {
+          await tester.pump();
+          if (repository.page?.contentMd == markdown) break;
+        }
+
+        expect(repository.page?.contentMd, markdown);
+        expect(repository.page?.contentVersion, 2);
+        expect(repository.savedBodies, [markdown]);
+        expect(host.snapshotRequests, 0);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+
     testWidgets('Undo and Redo restore source text edits', (tester) async {
       await openEditor(tester);
       final fieldFinder = find.byKey(
