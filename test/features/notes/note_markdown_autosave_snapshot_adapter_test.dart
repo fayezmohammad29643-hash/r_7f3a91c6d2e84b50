@@ -20,26 +20,23 @@ void main() {
       await host.dispose();
     });
 
-    test(
-      'captures the latest accepted source without requesting a WebView snapshot',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'note-1',
-          sessionId: 'session-1',
-          markdown: 'initial',
-        );
-        host.emitDocumentChange('accepted Markdown 🙂');
+    test('captures the latest accepted source without requesting a WebView snapshot', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'note-1',
+        sessionId: 'session-1',
+        markdown: 'initial',
+      );
+      host.emitDocumentChange('accepted Markdown 🙂');
 
-        final captured = adapter.capture();
+      final captured = adapter.capture();
 
-        expect(captured.documentId, 'note-1');
-        expect(captured.sessionId, 'session-1');
-        expect(captured.revision, 1);
-        expect(captured.document, 'accepted Markdown 🙂');
-        expect(host.snapshotRequests, 0);
-      },
-    );
+      expect(captured.documentId, 'note-1');
+      expect(captured.sessionId, 'session-1');
+      expect(captured.revision, 1);
+      expect(captured.document, 'accepted Markdown 🙂');
+      expect(host.snapshotRequests, 0);
+    });
 
     test(
       'fails closed when no mirror or the wrong session is active',
