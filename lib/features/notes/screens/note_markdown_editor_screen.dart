@@ -216,8 +216,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   // A generation can still be queued/in flight after the visible values have
   // converged. Route protection therefore includes coordinator state too.
-  bool get _hasPendingSave =>
-      _dirty || _autosave.isDirty || _autosave.isSaving;
+  bool get _hasPendingSave => _dirty || _autosave.isDirty || _autosave.isSaving;
 
   bool get _rtl =>
       (Directionality.maybeOf(context) ?? TextDirection.ltr) ==
@@ -3456,7 +3455,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Widget _buildEditorScaffold(BuildContext context) {
     final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
     return PopScope<bool>(
-      canPop: !keyboardVisible &&
+      canPop:
+          !keyboardVisible &&
           !_hasPendingSave &&
           !_closing &&
           _saveConflict == null &&

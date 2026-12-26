@@ -1431,7 +1431,10 @@ void main() {
         expect(repository.page!.contentVersion, 2);
         expect(repository.attemptedMarkdownBodies, [localSource]);
         expect(find.text('Version conflict'), findsOneWidget);
-        expect(tester.widget<TextField>(fieldFinder).controller!.text, localSource);
+        expect(
+          tester.widget<TextField>(fieldFinder).controller!.text,
+          localSource,
+        );
 
         // Further local edits must not cause automatic retries with the stale
         // expected content_version.
