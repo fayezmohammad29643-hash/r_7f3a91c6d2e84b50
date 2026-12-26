@@ -47,10 +47,10 @@
 
 | الاختبار | التغطية الظاهرة |
 |---|---|
-| `test/features/notes/markdown/note_markdown_engine_test.dart` | 28 test/group entries؛ CommonMark/GFM وامتدادات Observant والمراجع والسلامة والحفاظ على المصدر. |
-| `test/features/notes/markdown/note_markdown_engine_regression_test.dart` | 13 entries؛ هوية المراجع ونطاقات المصدر والتعافي والتشخيص وسلامة URI. |
-| `test/features/notes/note_reference_index_test.dart` | 7 entries؛ استخراج المراجع وحل الروابط وإعادة الفهرسة. |
-| `test/features/notes/note_transfer_service_test.dart` | 13 entries؛ Markdown exact-source round-trip، bundle وrebind للمرفقات وحالات الرفض. |
+| `test/features/notes/markdown/note_markdown_engine_test.dart` | 24 test cases؛ CommonMark/GFM وامتدادات Observant والمراجع والسلامة والحفاظ على المصدر. |
+| `test/features/notes/markdown/note_markdown_engine_regression_test.dart` | 10 test cases؛ هوية المراجع ونطاقات المصدر والتعافي والتشخيص وسلامة URI. |
+| `test/features/notes/note_reference_index_test.dart` | 6 test cases؛ استخراج المراجع وحل الروابط وإعادة الفهرسة. |
+| `test/features/notes/note_transfer_service_test.dart` | 12 test cases؛ Markdown exact-source round-trip، bundle وrebind للمرفقات وحالات الرفض. |
 | `test/features/notes/markdown/note_markdown_view_test.dart` | 8 Widget tests؛ عدم تغيير المصدر، HTML inert، الروابط المعتمدة، المرفقات وNote Embeds. |
 
 على HEAD التدقيق `c9bf8fc52c7065388f77af372ba11a586a759335`:
