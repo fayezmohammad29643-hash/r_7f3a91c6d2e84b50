@@ -165,6 +165,12 @@ test('clips source-hiding decorations to a partially visible syntax marker', () 
     collectDecorations(state, [openingDelimiter]).map(({ from, to }) => ({ from, to })),
     [{ from: 1, to: 2 }],
   );
+  assert.deepEqual(
+    collectDecorations(state, [partialUrl]).map(({ from, to }) => ({ from, to })),
+    [{ from: partialUrl.from, to: partialUrl.to }],
+    'a URL destination crossing the left and right viewport edges must be clipped',
+  );
+  assert.equal(state.doc.toString(), source);
 });
 
 test('keeps decoration work bounded on a long dense Markdown document', () => {
