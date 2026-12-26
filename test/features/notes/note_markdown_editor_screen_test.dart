@@ -2180,7 +2180,7 @@ class _MemoryNotesRepository extends NotesRepository {
       .toList(growable: false);
 
   @override
-  Future<void> restorePageRevision({
+  Future<NotePage> restorePageRevision({
     required String pageId,
     required String revisionId,
     required int expectedContentVersion,
@@ -2206,6 +2206,7 @@ class _MemoryNotesRepository extends NotesRepository {
       contentVersion: current.contentVersion + 1,
       updatedAt: DateTime.utc(2026, 12, 10),
     );
+    return page!;
   }
 
   @override
