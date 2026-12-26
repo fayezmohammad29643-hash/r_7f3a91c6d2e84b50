@@ -1397,6 +1397,64 @@ void main() {
     });
 
     testWidgets(
+      'surfaces a Repository version conflict and never retries stale local content',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10);
+        final page = NotePage(
+          id: 'markdown-close-conflict-page',
+          categoryId: category.id,
+          title: 'Concurrent edit',
+          contentMd: 'Original source',
+          contentVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        await openEditor(tester, page: page);
+
+        // Another editor commits after this screen loaded its content_version.
+        repository.page = page.copyWith(
+          contentMd: 'Newer source committed elsewhere',
+          contentVersion: 2,
+          updatedAt: now.add(const Duration(seconds: 1)),
+        );
+
+        final fieldFinder = find.byKey(
+          const ValueKey<String>('note-markdown-content-field'),
+        );
+        const localSource = 'Local source that must be retained';
+        await tester.enterText(fieldFinder, localSource);
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump();
+
+        expect(repository.page!.contentMd, 'Newer source committed elsewhere');
+        expect(repository.page!.contentVersion, 2);
+        expect(repository.attemptedMarkdownBodies, [localSource]);
+        expect(find.text('Version conflict'), findsOneWidget);
+        expect(tester.widget<TextField>(fieldFinder).controller!.text, localSource);
+
+        // Further local edits must not cause automatic retries with the stale
+        // expected content_version.
+        const editedAgain = 'Updated local conflict copy';
+        await tester.enterText(fieldFinder, editedAgain);
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump();
+        expect(repository.attemptedMarkdownBodies, [localSource]);
+        expect(repository.page!.contentMd, 'Newer source committed elsewhere');
+
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pump();
+        expect(fieldFinder, findsOneWidget);
+        expect(find.text('Version conflict'), findsOneWidget);
+        expect(
+          find.textContaining('A newer version was saved elsewhere'),
+          findsOneWidget,
+        );
+        expect(repository.page!.contentMd, 'Newer source committed elsewhere');
+      },
+    );
+
+    testWidgets(
       'revision history restores Markdown without changing metadata',
       (tester) async {
         final now = DateTime.utc(2026, 12, 10, 12);
