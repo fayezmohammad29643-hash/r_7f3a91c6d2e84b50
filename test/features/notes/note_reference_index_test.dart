@@ -429,7 +429,7 @@ void main() {
           '[First link](observant://note/' + target.id + ')',
           '[Second link](observant://note/' + target.id + ')',
           '![Embedded note](observant://note/' + target.id + ')',
-        ].join('\\n');
+        ].join('\n');
         final source = await _save(repository, sourcePage, markdown);
 
         expect(await repository.getPageBacklinks(target.id), hasLength(1));
