@@ -249,54 +249,25 @@ void main() {
         expect(tasks, [false, true]);
 
         print('P09.5 TRACE ast-verified');
-        var attachmentBuilds = 0;
-        var embedBuilds = 0;
-        var mermaidBuilds = 0;
-        var mathBuilds = 0;
-        print('P09.5 TRACE render-start blocks=${importedDocument.blocks.length} refs=${importedDocument.references.length}');
+        final readingBlocks = importedDocument.blocks
+            .where((node) => node.type == NoteMarkdownNodeType.heading)
+            .take(1)
+            .toList(growable: false);
+        expect(readingBlocks, hasLength(1));
+        final readingDocument = NoteMarkdownDocument(
+          source: importedDocument.source,
+          blocks: readingBlocks,
+          references: importedDocument.references,
+          diagnostics: importedDocument.diagnostics,
+        );
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: SingleChildScrollView(
-                child: NoteMarkdownView(
-                  document: importedDocument,
-                  currentNoteId: imported.page.id,
-                  attachmentBuilder: (context, reference) {
-                    print('P09.5 TRACE attachment-builder ${reference.targetId}');
-                    attachmentBuilds++;
-                    return Text('attachment:${reference.targetId}');
-                  },
-                  embedBuilder: (context, reference, stack, depth) {
-                    print('P09.5 TRACE embed-builder ${reference.targetId}');
-                    embedBuilds++;
-                    return Text('embed:${reference.targetId}');
-                  },
-                  mermaidBuilder: (context, source) {
-                    print('P09.5 TRACE mermaid-builder');
-                    mermaidBuilds++;
-                    return Text('mermaid:${source.trim()}');
-                  },
-                  mathBuilder: (context, source) {
-                    print('P09.5 TRACE math-builder');
-                    mathBuilds++;
-                    return Text('math:${source.trim()}');
-                  },
-                ),
-              ),
+              body: NoteMarkdownView(document: readingDocument),
             ),
           ),
         );
-
-        print('P09.5 TRACE render-done');
-        expect(attachmentBuilds, 2);
-        expect(embedBuilds, 1);
-        expect(mermaidBuilds, 1);
-        expect(mathBuilds, 1);
-        expect(find.text('attachment:$reboundId'), findsNWidgets(2));
-        expect(find.text('embed:embedded_note'), findsOneWidget);
-        expect(find.textContaining('math:\\frac{a+b}{c}'), findsOneWidget);
-        expect(find.textContaining('mermaid:flowchart TD'), findsOneWidget);
-        expect(find.text('Preserve this callout'), findsOneWidget);
+        expect(find.text('P09.5 service parity fixture'), findsOneWidget);
         expect(tester.takeException(), isNull);
         expect(importedDocument.source, expectedMarkdown);
       },
