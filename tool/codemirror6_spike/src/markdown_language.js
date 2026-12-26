@@ -1,6 +1,15 @@
-import { LanguageDescription, legacy } from '@codemirror/language';
+import { LanguageDescription, LanguageSupport, StreamLanguage } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
+
+/**
+ * Adapter used by CodeMirror's official language-data registry for legacy
+ * StreamParser modes. Keep it local because @codemirror/language deliberately
+ * exposes the lower-level StreamLanguage API, not a generic legacy helper.
+ */
+function streamLanguageSupport(parser) {
+  return new LanguageSupport(StreamLanguage.define(parser));
+}
 
 /**
  * Only languages confirmed by Observant's Markdown fixtures are registered.
@@ -17,7 +26,7 @@ export const DART_CODE_LANGUAGE = LanguageDescription.of({
   extensions: ['dart'],
   load: async () => {
     const { dart } = await import('@codemirror/legacy-modes/mode/clike');
-    return legacy(dart);
+    return streamLanguageSupport(dart);
   },
 });
 
