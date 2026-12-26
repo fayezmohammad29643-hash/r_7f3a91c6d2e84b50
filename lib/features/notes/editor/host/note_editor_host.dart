@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 import 'note_editor_presentation.dart';
+import 'note_editor_attachment_descriptor.dart';
 
 enum NoteEditorHostEventType {
   ready,
+  attachmentRequested,
   documentChanged,
   selectionChanged,
   snapshot,
@@ -98,6 +100,13 @@ abstract interface class NoteEditorHost {
     required String documentId,
     required String sessionId,
     required String markdown,
+  });
+
+  /// Completes one renderer attachment lookup with display-only metadata.
+  /// Implementations reject responses from retired sessions or revisions.
+  Future<bool> respondToAttachmentRequest({
+    required String requestId,
+    required NoteEditorAttachmentDescriptor result,
   });
 
   Future<void> closeDocument();

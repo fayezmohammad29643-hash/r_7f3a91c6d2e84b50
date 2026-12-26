@@ -23,6 +23,7 @@ import {
 } from './transaction_flow.js';
 import { RevisionChangeOutbox } from './change_outbox.js';
 import { createSelectionMessage } from './selection_bridge.js';
+import { createAttachmentBridge } from './attachment_bridge.js';
 import { applyToolbarCommand } from './toolbar_commands.js';
 import { buildReplaceAllChanges, buildReplaceNextChange, findNextMatch } from './find_replace.js';
 import {
@@ -84,6 +85,15 @@ function post(message) {
     return false;
   }
 }
+
+const attachmentBridge = createAttachmentBridge({
+  post,
+  getIdentity: () => ({ editorId, documentId, sessionId }),
+  getRevision: () => revision,
+  dispatch: detail => window.dispatchEvent(
+    new CustomEvent('observant:attachment-resolved', { detail }),
+  ),
+});
 
 function postCompositionState(composing) {
   if (!view || !editorId || !documentId || !sessionId) return;
@@ -301,7 +311,10 @@ function createEditorState(documentText) {
         },
       }),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged) compositionFence.documentChanged(update.view);
+        if (update.docChanged) {
+          compositionFence.documentChanged(update.view);
+          attachmentBridge.clear();
+        }
         if (update.docChanged && !suppressOutboundChanges) {
           let batch;
           try {
@@ -482,6 +495,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     // document. Reset silently so an old state event is never labelled with
     // the next document's bridge identity.
     compositionFence.reset();
+    attachmentBridge.clear();
     compositionSequence = 0;
     selectionSequence = 0;
     editorReadOnly = requestedReadOnly;
@@ -623,6 +637,14 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         });
       }
     }
+  },
+
+  requestAttachment(attachmentId) {
+    return attachmentBridge.request(attachmentId);
+  },
+
+  resolveAttachment(payload) {
+    return attachmentBridge.resolve(payload);
   },
 
   acknowledgeChangeBatch(acceptedRevision) {
@@ -828,6 +850,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     editorId = null;
     documentId = null;
     sessionId = null;
+    attachmentBridge.clear();
     compositionFence.reset();
     compositionSequence = 0;
     selectionSequence = 0;
@@ -869,6 +892,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     editorId = null;
     documentId = null;
     sessionId = null;
+    attachmentBridge.clear();
     revision = 0;
     documentUtf8ByteLength = 0;
     trackedDocument = null;

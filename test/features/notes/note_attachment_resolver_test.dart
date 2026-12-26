@@ -128,6 +128,20 @@ void main() {
         )).status,
         NoteAttachmentResolutionStatus.invalidUri,
       );
+      for (final unsafeUri in const [
+        'file:///etc/passwd',
+        'observant-attachment://valid_id?path=/private/file',
+        'observant-attachment://user@valid_id',
+        'observant-attachment://valid_id#fragment',
+        'observant-attachment://../escape',
+        'observant-attachment://valid%2Fid',
+      ]) {
+        expect(
+          (await resolver.resolve(pageId: pageId, uri: unsafeUri)).status,
+          NoteAttachmentResolutionStatus.invalidUri,
+          reason: unsafeUri,
+        );
+      }
       expect(
         (await resolver.resolve(
           pageId: pageId,

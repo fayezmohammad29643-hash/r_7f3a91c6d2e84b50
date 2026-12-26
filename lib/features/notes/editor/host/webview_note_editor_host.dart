@@ -9,6 +9,7 @@ import '../../services/note_log_service.dart';
 import '../bridge/note_editor_changes.dart';
 import '../bridge/note_editor_document_mirror.dart';
 import '../bridge/note_editor_bridge_error_contract.dart';
+import 'note_editor_attachment_descriptor.dart';
 import 'note_editor_asset_manifest.dart';
 import 'note_editor_host.dart';
 import 'note_editor_host_security.dart';
@@ -53,6 +54,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   final NoteEditorWebViewDriverFactory _driverFactory;
   final StreamController<NoteEditorHostEvent> _events;
   final Map<String, _PendingNoteEditorSnapshot> _pending = {};
+  final Map<String, _PendingAttachmentRequest> _pendingAttachmentRequests = {};
   _PendingNoteEditorReplacement? _pendingReplacement;
 
   NoteEditorWebViewDriver? _driver;
@@ -493,6 +495,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _recovering = false;
     _resetCompositionState();
     _mirrorResyncInFlight = false;
+    _clearPendingAttachmentRequests();
     _retirePending('editor_page_unavailable');
     _retirePendingReplacement('editor_page_unavailable');
     _emit(
@@ -552,6 +555,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       document: markdown,
     );
     _documentGeneration++;
+    _clearPendingAttachmentRequests();
     _ready = false;
     _readOnly = false;
     _mirror = nextMirror;
@@ -742,6 +746,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           _handleSelectionMessage(decoded);
           break;
 
+        case 'resolveAttachment':
+          _handleAttachmentRequest(decoded, hostGeneration, pageGeneration);
+          break;
+
         case 'snapshot':
           _handleSnapshotMessage(decoded);
           break;
@@ -851,6 +859,85 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
   }
 
+  void _handleAttachmentRequest(
+    Map<String, dynamic> decoded,
+    int hostGeneration,
+    int pageGeneration,
+  ) {
+    if (!_ready || _resyncRequired ||
+        !NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+          'protocolVersion', 'editorId', 'type', 'requestId', 'attachmentId', 'revision',
+        }) ||
+        !NoteEditorHostSecurity.isSafeAttachmentRequestId(decoded['requestId']) ||
+        !NoteEditorHostSecurity.isSafeAttachmentId(decoded['attachmentId']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['revision']) ||
+        decoded['revision'] != _revision) {
+      throw const FormatException('invalid_attachment_request');
+    }
+    final requestId = decoded['requestId'] as String;
+    final attachmentId = decoded['attachmentId'] as String;
+    if (_pendingAttachmentRequests.length >= 32 ||
+        _pendingAttachmentRequests.containsKey(requestId)) {
+      throw const FormatException('attachment_request_backpressure');
+    }
+    final documentId = _documentId;
+    final sessionId = _sessionId;
+    final editorId = _editorId;
+    if (documentId == null || sessionId == null || editorId == null) {
+      throw const FormatException('attachment_request_unbound');
+    }
+    _pendingAttachmentRequests[requestId] = _PendingAttachmentRequest(
+      attachmentId: attachmentId,
+      revision: _revision,
+      documentId: documentId,
+      sessionId: sessionId,
+      editorId: editorId,
+      hostGeneration: hostGeneration,
+      pageGeneration: pageGeneration,
+      documentGeneration: _documentGeneration,
+    );
+    _emit(
+      NoteEditorHostEventType.attachmentRequested,
+      revision: _revision,
+      payload: {'requestId': requestId, 'attachmentId': attachmentId},
+    );
+  }
+
+  void _clearPendingAttachmentRequests() => _pendingAttachmentRequests.clear();
+
+  @override
+  Future<bool> respondToAttachmentRequest({
+    required String requestId,
+    required NoteEditorAttachmentDescriptor result,
+  }) async {
+    _check();
+    final pending = _pendingAttachmentRequests.remove(requestId);
+    final driver = _driver;
+    if (pending == null || driver == null || !isReady ||
+        pending.documentId != _documentId ||
+        pending.sessionId != _sessionId ||
+        pending.editorId != _editorId ||
+        pending.revision != _revision ||
+        pending.hostGeneration != _generation ||
+        pending.pageGeneration != _pageGeneration ||
+        pending.documentGeneration != _documentGeneration ||
+        (result.isAvailable && result.attachmentId != pending.attachmentId)) {
+      return false;
+    }
+    final payload = jsonEncode(result.toBridgePayload(
+      requestId: requestId,
+      revision: pending.revision,
+    ));
+    try {
+      final response = await driver.runJavaScriptReturningResult(
+        'window.ObservantCodeMirror?.resolveAttachment($payload) === true',
+      );
+      return response == true || response == 'true';
+    } catch (_) {
+      return false;
+    }
+  }
+
   void _handleChangeBatch(Map<String, dynamic> decoded) {
     final observedRevision = _observedRevisionFromChange(decoded);
     if (_resyncRequired) {
@@ -937,6 +1024,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             },
           );
           _refreshCompositionSettlement();
+          _clearPendingAttachmentRequests();
           _emit(
             NoteEditorHostEventType.documentChanged,
             revision: result.currentRevision,
@@ -2356,6 +2444,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
     _resetCompositionState();
     _resetSelectionState();
+    _clearPendingAttachmentRequests();
     _documentGeneration++;
     _ready = false;
     _readOnly = false;
@@ -2508,6 +2597,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _readOnly = false;
     _pageReady = false;
     _recovering = false;
+    _clearPendingAttachmentRequests();
     _retirePending('host_disposed');
     _retirePendingReplacement('host_disposed');
 
@@ -2535,6 +2625,21 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (driver != null) await driver.dispose();
     await _events.close();
   }
+}
+
+class _PendingAttachmentRequest {
+  const _PendingAttachmentRequest({
+    required this.attachmentId,
+    required this.revision,
+    required this.documentId,
+    required this.sessionId,
+    required this.editorId,
+    required this.hostGeneration,
+    required this.pageGeneration,
+    required this.documentGeneration,
+  });
+  final String attachmentId, documentId, sessionId, editorId;
+  final int revision, hostGeneration, pageGeneration, documentGeneration;
 }
 
 class _PendingNoteEditorReplacement {

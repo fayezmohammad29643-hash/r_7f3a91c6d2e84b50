@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 
 import 'note_editor_host.dart';
+import 'note_editor_attachment_descriptor.dart';
 import 'note_editor_host_security.dart';
 import 'note_editor_presentation.dart';
 
@@ -228,6 +229,15 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _readyCheck();
     _validateFakeMarkdown(markdown);
     _markdown = markdown;
+  }
+
+  @override
+  Future<bool> respondToAttachmentRequest({
+    required String requestId,
+    required NoteEditorAttachmentDescriptor result,
+  }) async {
+    _check();
+    return isReady && NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId);
   }
 
   @override

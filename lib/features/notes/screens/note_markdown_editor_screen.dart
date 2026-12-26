@@ -18,6 +18,8 @@ import '../data/note_transfer_service.dart';
 import '../data/notes_repository.dart';
 import '../editor/host/note_editor_feature_flag.dart';
 import '../editor/host/note_editor_host.dart';
+import '../editor/host/note_editor_attachment_descriptor.dart';
+import '../editor/host/note_editor_host_security.dart';
 import '../editor/host/note_editor_presentation.dart';
 import '../editor/host/webview_note_editor_host.dart';
 import '../markdown/note_markdown_ast.dart';
@@ -563,6 +565,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       NoteEditorHostEventType.terminated => 'error',
       NoteEditorHostEventType.recovering => 'warning',
       NoteEditorHostEventType.ready ||
+      NoteEditorHostEventType.attachmentRequested ||
       NoteEditorHostEventType.documentChanged ||
       NoteEditorHostEventType.snapshot => 'info',
       _ => 'debug',
@@ -648,6 +651,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           unawaited(_refreshHostSnapshot());
         }
         break;
+      case NoteEditorHostEventType.attachmentRequested:
+        unawaited(_resolveEditorAttachmentRequest(event));
+        break;
       case NoteEditorHostEventType.selectionChanged:
         if (event.revision == null || event.revision != _hostRevision) return;
         final anchor = event.payload?['anchor'];
@@ -715,6 +721,53 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         break;
     }
+  }
+
+  Future<void> _resolveEditorAttachmentRequest(NoteEditorHostEvent event) async {
+    final host = _editorHost;
+    final requestId = event.payload?['requestId'];
+    final attachmentId = event.payload?['attachmentId'];
+    final pageId = _pageId;
+    if (host == null || requestId is! String ||
+        !NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId) ||
+        !NoteEditorHostSecurity.isSafeAttachmentId(attachmentId) ||
+        event.revision == null) return;
+
+    var descriptor = NoteEditorAttachmentDescriptor.unavailable(
+      attachmentId: attachmentId,
+    );
+    if (pageId != null) {
+      try {
+        final resolution = await _attachmentResolver.resolve(
+          pageId: pageId,
+          uri: 'observant-attachment://$attachmentId',
+        );
+        if (resolution.isResolved) {
+          final attachment = resolution.attachment!;
+          final mimeType = NoteFileStore.resolveMimeType(
+            mimeType: attachment.mimeType,
+            fileName: attachment.fileName,
+          ) ?? 'application/octet-stream';
+          descriptor = NoteEditorAttachmentDescriptor.available(
+            attachmentId: attachment.id,
+            fileName: attachment.fileName,
+            mimeType: mimeType,
+            sizeBytes: attachment.sizeBytes,
+          );
+        }
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.markdown_editor.attachments',
+          event: 'editor_attachment_resolution_failed',
+          level: 'warning',
+          error: error,
+          stackTrace: stackTrace,
+          sessionId: _diagnosticSessionId,
+        );
+      }
+    }
+    if (!mounted || !identical(host, _editorHost) || pageId != _pageId) return;
+    await host.respondToAttachmentRequest(requestId: requestId, result: descriptor);
   }
 
   Future<void> _revealInitialSourceRange() async {
