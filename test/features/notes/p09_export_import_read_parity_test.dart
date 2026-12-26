@@ -62,9 +62,9 @@ void main() {
       'keeps Observant structures through Markdown export, bundle import, and read rendering',
       (tester) async {
         print('P09.5 TRACE test-start');
-        final fixture = await File(
+        final fixture = File(
           'test/fixtures/notes/p09_service_parity.md',
-        ).readAsString();
+        ).readAsStringSync();
         print('P09.5 TRACE fixture-read');
         final page = await repository.createPage(
           categoryId: NoteCategory.defaultJournalId,
