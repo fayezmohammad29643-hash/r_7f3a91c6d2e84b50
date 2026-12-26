@@ -3152,17 +3152,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         hostReplacementRevision = _hostRevision;
       }
 
-      await _repository.restorePageRevision(
+      final restored = await _repository.restorePageRevision(
         pageId: pageId,
         revisionId: selected.id,
         expectedContentVersion: expectedContentVersion,
       );
       repositoryRestoreCommitted = true;
-      final restored = await _repository.getPageById(pageId);
       if (!mounted) return;
-      if (restored == null) {
-        throw StateError('restored_note_page_not_found');
-      }
       // Update the SQLite version baseline before validating the live mirror.
       // If the user makes a newer Host edit while the repository read is in
       // flight, the reconciliation path below must save against this version.
