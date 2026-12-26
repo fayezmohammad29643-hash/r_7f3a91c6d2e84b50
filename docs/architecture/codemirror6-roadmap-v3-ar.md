@@ -614,10 +614,12 @@ Cache والمهام غير المتزامنة:
 - أضيفت اختبارات لتعدد الروابط/Embeds، دورة أرشفة الهدف واستعادته، ومنع Backlinks الاعتباطية للـWiki Links الملتبسة.
 - لم يلزم تغيير إنتاجي أو Schema؛ راجع [تقرير إغلاق P09.2](codemirror6-p09-2-references-backlinks-ar.md) لتفاصيل دلالات الحالة وحدود التحقق.
 
-**P09.3 — Search**
-- يبقى البحث العام عبر NotesSearchIndex/FTS وRepository.
-- يرسل إلى CodeMirror مصدر النتيجة أو Offset محدداً.
-- لا يبحث Flutter في Widgets المبنية فقط.
+**P09.3 — Search (مكتملة)**
+- اكتمل تدقيق NotesSearchIndex/FTS وRepository ودورة حياة الإسقاط والرجوع الحرفي.
+- ثُبت عقد Source Range ونسخة المحتوى، وإعادة التحقق من النتيجة قبل الانتقال إلى CodeMirror.
+- أضيفت اختبارات لنتائج FTS ذات النطاقات المصدرية، والنتائج التي تطابق العنوان فقط، واستبعاد المؤرشف/المحذوف، وتحديث النتائج بعد Commit أحدث.
+- لا تغيير في الإنتاج أو SQLite schema؛ راجع [تقرير إغلاق P09.3](codemirror6-p09-3-search-indexing-ar.md).
+- لا فهرس موازٍ في JavaScript أو Lezer أو Widgets؛ البحث العام يبقى في Dart/SQLite.
 
 **P09.4 — Attachments**
 - Dart يبقى المالك للتحقق من attachment ID والصفحة والملف والمسار والملكية والحالة.
