@@ -15,9 +15,10 @@ import 'package:observant/features/notes/markdown/note_markdown_renderer.dart';
 import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 
-const _p09ServiceParityFixture = r'''# P09.5 service parity fixture
+const _p09ServiceParityFixture = r"""
+# P09.5 service parity fixture
 
-This fixture keeps **bold**, *italic*, \`inline code\`, ~~strike~~, and [an external link](https://example.com/reference).
+This fixture keeps **bold**, *italic*, `inline code`, ~~strike~~, and [an external link](https://example.com/reference).
 
 ## Tasks and Observant callouts
 
@@ -53,18 +54,18 @@ A footnote reference [^source] remains connected.
 
 ## Mathematics
 
-$
+$$
 \frac{a+b}{c}
-$
+$$
 
 ## Mermaid
 
-\`\`\`mermaid
+```mermaid
 flowchart TD
   A[Source] --> B[Export]
   B --> C[Import]
-\`\`\`
-''';
+```
+""";
 
 void main() {
   setUpAll(sqfliteFfiInit);
