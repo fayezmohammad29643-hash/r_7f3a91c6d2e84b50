@@ -1487,6 +1487,63 @@ void main() {
     );
 
     testWidgets(
+      'revision restore reloads the latest Repository source after a CAS conflict',
+      (tester) async {
+        final now = DateTime.utc(2026, 12, 10, 12);
+        final page = NotePage(
+          id: 'markdown-host-revision-cas-page',
+          categoryId: category.id,
+          title: 'Concurrent Repository metadata',
+          contentMd: 'Current Markdown source',
+          contentVersion: 4,
+          createdAt: now,
+          updatedAt: now,
+        );
+        repository.page = page;
+        repository.revisions = [
+          NoteRevision(
+            id: 'markdown-host-revision-cas',
+            pageId: page.id,
+            revisionNumber: 2,
+            contentMd: '# Older selected revision',
+            createdAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ];
+        final host = FakeNoteEditorHost();
+
+        await openEditor(tester, page: page, editorHost: host);
+        await tester.tap(find.byTooltip('Revision history'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Markdown revision 2'));
+        await tester.pumpAndSettle();
+
+        // Simulate another editor committing after the user chose a revision
+        // but before confirmation. The stale restore must fail closed.
+        repository.page = page.copyWith(
+          contentMd: 'Newer Repository source from another editor',
+          contentVersion: 5,
+          updatedAt: now.add(const Duration(seconds: 1)),
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
+        await tester.pumpAndSettle();
+
+        expect(
+          repository.page!.contentMd,
+          'Newer Repository source from another editor',
+        );
+        expect(repository.page!.contentVersion, 5);
+        expect(
+          host.currentMarkdown,
+          'Newer Repository source from another editor',
+        );
+        expect(
+          find.textContaining('The note changed elsewhere'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
       'failed repository revision restore rolls the CodeMirror source back',
       (tester) async {
         final now = DateTime.utc(2026, 12, 10, 12);
@@ -2126,6 +2183,7 @@ class _MemoryNotesRepository extends NotesRepository {
   Future<void> restorePageRevision({
     required String pageId,
     required String revisionId,
+    required int expectedContentVersion,
   }) async {
     if (failRevisionRestore) {
       throw StateError('simulated_revision_restore_failure');
@@ -2133,6 +2191,12 @@ class _MemoryNotesRepository extends NotesRepository {
     final current = page;
     if (current == null || current.id != pageId) {
       throw StateError('Test note not found.');
+    }
+    if (current.contentVersion != expectedContentVersion) {
+      throw NoteContentConflictException(
+        expectedVersion: expectedContentVersion,
+        actualVersion: current.contentVersion,
+      );
     }
     final revision = revisions.firstWhere(
       (candidate) => candidate.id == revisionId,
