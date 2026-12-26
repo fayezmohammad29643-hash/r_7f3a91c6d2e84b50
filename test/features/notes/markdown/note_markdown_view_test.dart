@@ -160,16 +160,8 @@ void main() {
   testWidgets('delegates block Math and Mermaid to injected renderers', (
     tester,
   ) async {
-    const source = r"""
-$
-\\frac{a+b}{c}
-$
-
-\`\`\`mermaid
-flowchart TD
-  A[Source] --> B[Rendered]
-\`\`\`
-""";
+    const source = r'$$' '\n' r'\\frac{a+b}{c}' '\n' r'$$' '\n\n'
+        '```mermaid\nflowchart TD\n  A[Source] --> B[Rendered]\n```';
     final document = engine.parse(source);
     var mathBuilds = 0;
     var mermaidBuilds = 0;
@@ -194,7 +186,7 @@ flowchart TD
 
     expect(mathBuilds, 1);
     expect(mermaidBuilds, 1);
-    expect(find.textContaining(r'math:\\frac{a+b}{c}'), findsOneWidget);
+    expect(find.textContaining(r'math:\frac{a+b}{c}'), findsOneWidget);
     expect(find.textContaining('mermaid:flowchart TD'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
