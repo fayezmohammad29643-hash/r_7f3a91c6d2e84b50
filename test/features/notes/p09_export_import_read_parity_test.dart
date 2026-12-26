@@ -62,7 +62,6 @@ void main() {
     testWidgets(
       'keeps Observant structures through Markdown export, bundle import, and read rendering',
       (tester) async {
-      timeout: const Timeout(Duration(seconds: 90)),
         print('P09.5 TRACE test-start');
         final fixture = await File(
           'test/fixtures/notes/p09_service_parity.md',
@@ -252,6 +251,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(importedDocument.source, expectedMarkdown);
       },
+      timeout: const Timeout(Duration(seconds: 90)),
     );
   });
 }
