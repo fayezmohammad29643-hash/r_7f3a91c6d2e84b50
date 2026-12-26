@@ -175,7 +175,8 @@ test('keeps decoration storage bounded while scrolling through a long dense docu
 
 test('keeps a local edit in a long document bounded to the current viewport', () => {
   const line = '**row** *cell* `code` [link](https://example.test)';
-  const source = Array.from({ length: 1200 }, () => line).join('\\n');
+  const source = Array.from({ length: 1200 }, () => line).join('\n');
+  assert.equal(source.split('\n').length, 1200);
   const state = createState(source, 0);
   const viewportFor = document => ({
     from: document.line(601).from,
