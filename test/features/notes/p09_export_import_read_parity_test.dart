@@ -1,0 +1,262 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mermaid_flutter/mermaid_flutter.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:observant/core/database/notes_schema.dart';
+import 'package:observant/core/database/notes_search_index.dart';
+import 'package:observant/features/notes/data/note_export_service.dart';
+import 'package:observant/features/notes/data/note_file_store.dart';
+import 'package:observant/features/notes/data/note_transfer_service.dart';
+import 'package:observant/features/notes/data/notes_repository.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
+import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
+import 'package:observant/features/notes/markdown/note_markdown_renderer.dart';
+import 'package:observant/features/notes/models/note_attachment.dart';
+import 'package:observant/features/notes/models/note_category.dart';
+
+void main() {
+  setUpAll(sqfliteFfiInit);
+
+  group('P09.5 Markdown service and read-view parity', () {
+    late Directory temporaryDirectory;
+    late Database database;
+    late NotesRepository repository;
+    late NoteFileStore fileStore;
+    late NoteTransferService transfer;
+
+    setUp(() async {
+      temporaryDirectory = await Directory.systemTemp.createTemp(
+        'observant-p09-parity-',
+      );
+      final documents = Directory('${temporaryDirectory.path}/documents');
+      await documents.create(recursive: true);
+      fileStore = NoteFileStore(documentsDirectory: () async => documents);
+      database = await databaseFactoryFfi.openDatabase(
+        '${temporaryDirectory.path}/notes.db',
+      );
+      await database.execute('PRAGMA foreign_keys = ON');
+      await NotesSchema.create(database);
+      expect(await NotesSearchIndex.ensure(database), isTrue);
+      repository = NotesRepository(
+        database: database,
+        noteFileStore: fileStore,
+      );
+      await repository.initialize();
+      transfer = NoteTransferService(
+        repository: repository,
+        fileStore: fileStore,
+        exportDirectoryProvider: () async =>
+            Directory('${temporaryDirectory.path}/exports'),
+      );
+    });
+
+    tearDown(() async {
+      if (database.isOpen) await database.close();
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
+      }
+    });
+
+    testWidgets(
+      'keeps Observant structures through Markdown export, bundle import, and read rendering',
+      (tester) async {
+        final fixture = await File(
+          'test/fixtures/notes/p09_service_parity.md',
+        ).readAsString();
+        final page = await repository.createPage(
+          categoryId: NoteCategory.defaultJournalId,
+          title: 'P09.5 parity fixture',
+        );
+
+        const originalAttachmentId = 'p09-fixture-attachment';
+        final sourceFile = File(
+          '${temporaryDirectory.path}/fixture.png',
+        );
+        const imageBytes = <int>[
+          137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4,
+        ];
+        await sourceFile.writeAsBytes(imageBytes, flush: true);
+        final stored = await fileStore.storePath(
+          sourcePath: sourceFile.path,
+          pageId: page.id,
+          folder: 'images',
+          originalName: 'fixture.png',
+          maxBytes: NoteFileStore.maxImageBytes,
+        );
+        final now = DateTime.utc(2026, 12, 26);
+        final attachment = NoteAttachment(
+          id: originalAttachmentId,
+          pageId: page.id,
+          fileName: 'fixture.png',
+          mimeType: 'image/png',
+          localPath: stored.path,
+          sizeBytes: stored.sizeBytes,
+          checksum: stored.checksum,
+          createdAt: now,
+          updatedAt: now,
+        );
+
+        final saved = await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: fixture,
+          expectedContentVersion: page.contentVersion,
+          attachments: [attachment],
+        );
+        expect(saved.contentMd, fixture);
+
+        // Markdown export is the canonical source, not a rendered DOM or AST.
+        expect(
+          const NoteExportService().toMarkdown(page: saved),
+          fixture,
+        );
+        final markdownFile = await transfer.exportMarkdown(saved);
+        expect(await markdownFile.readAsString(), fixture);
+
+        final bundle = await transfer.exportBundle(
+          page: saved,
+          attachments: await repository.getAttachments(page.id),
+        );
+        final imported = await transfer.importBundle(
+          bytes: await bundle.readAsBytes(),
+          categoryId: NoteCategory.defaultJournalId,
+        );
+        final importedAttachments = await repository.getAttachments(
+          imported.page.id,
+        );
+        expect(importedAttachments, hasLength(1));
+        final reboundId = importedAttachments.single.id;
+        expect(reboundId, isNot(originalAttachmentId));
+        expect(importedAttachments.single.checksum, stored.checksum);
+        expect(await File(importedAttachments.single.localPath).readAsBytes(),
+            imageBytes);
+
+        final expectedMarkdown = _rebindAttachmentReferences(
+          fixture,
+          originalId: originalAttachmentId,
+          replacementId: reboundId,
+        );
+        expect(imported.page.contentMd, expectedMarkdown);
+        expect(imported.page.contentMd, isNot(contains(originalAttachmentId)));
+        final importedMarkdownFile = await transfer.exportMarkdown(
+          imported.page,
+        );
+        expect(
+          await importedMarkdownFile.readAsString(),
+          expectedMarkdown,
+        );
+
+        const engine = NoteMarkdownEngine();
+        final originalDocument = engine.parse(fixture);
+        final importedDocument = engine.parse(imported.page.contentMd);
+        expect(
+          _flatten(originalDocument.blocks).map((node) => node.type),
+          _flatten(importedDocument.blocks).map((node) => node.type),
+        );
+        expect(
+          originalDocument.references.map((reference) => reference.type),
+          importedDocument.references.map((reference) => reference.type),
+        );
+        final referenceTypes = importedDocument.references
+            .map((reference) => reference.type)
+            .toSet();
+        expect(
+          referenceTypes,
+          containsAll([
+            NoteMarkdownReferenceType.note,
+            NoteMarkdownReferenceType.noteEmbed,
+            NoteMarkdownReferenceType.attachment,
+            NoteMarkdownReferenceType.quranAyah,
+            NoteMarkdownReferenceType.scheduleTask,
+            NoteMarkdownReferenceType.project,
+            NoteMarkdownReferenceType.tag,
+            NoteMarkdownReferenceType.anchor,
+          ]),
+        );
+        expect(
+          importedDocument.references
+              .singleWhere(
+                (reference) =>
+                    reference.type == NoteMarkdownReferenceType.project,
+              )
+              .status,
+          NoteMarkdownReferenceStatus.reserved,
+        );
+        final tasks = _flatten(importedDocument.blocks)
+            .where((node) => node.type == NoteMarkdownNodeType.listItem)
+            .map((node) => node.checked)
+            .whereType<bool>()
+            .toList();
+        expect(tasks, [false, true]);
+
+        var attachmentBuilds = 0;
+        var embedBuilds = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: NoteMarkdownView(
+                  document: importedDocument,
+                  currentNoteId: imported.page.id,
+                  attachmentBuilder: (context, reference) {
+                    attachmentBuilds++;
+                    return Text('attachment:${reference.targetId}');
+                  },
+                  embedBuilder: (context, reference, stack, depth) {
+                    embedBuilds++;
+                    return Text('embed:${reference.targetId}');
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(attachmentBuilds, 2);
+        expect(embedBuilds, 1);
+        expect(find.text('attachment:$reboundId'), findsNWidgets(2));
+        expect(find.text('embed:embedded_note'), findsOneWidget);
+        expect(find.byType(Math), findsOneWidget);
+        expect(find.byType(MermaidView), findsOneWidget);
+        expect(find.text('Preserve this callout'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(importedDocument.source, expectedMarkdown);
+      },
+    );
+  });
+}
+
+String _rebindAttachmentReferences(
+  String markdown, {
+  required String originalId,
+  required String replacementId,
+}) {
+  final references = const NoteMarkdownEngine()
+      .parse(markdown)
+      .references
+      .where(
+        (reference) =>
+            reference.type == NoteMarkdownReferenceType.attachment &&
+            reference.targetId == originalId,
+      )
+      .toList()
+    ..sort((left, right) => right.range.start.compareTo(left.range.start));
+  var result = markdown;
+  for (final reference in references) {
+    result = result.replaceRange(
+      reference.range.start,
+      reference.range.end,
+      'observant-attachment://$replacementId',
+    );
+  }
+  return result;
+}
+
+Iterable<NoteMarkdownNode> _flatten(List<NoteMarkdownNode> nodes) sync* {
+  for (final node in nodes) {
+    yield node;
+    yield* _flatten(node.children);
+  }
+}
