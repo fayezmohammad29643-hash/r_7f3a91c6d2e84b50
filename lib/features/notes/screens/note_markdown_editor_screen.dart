@@ -1757,6 +1757,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     required String markdown,
     required TextSelection selection,
   }) async {
+    // Capture the CAS identity before waiting for queued Host work. Reading
+    // the revision after the await would let a delayed restore overwrite an
+    // edit that arrived while this command was waiting.
+    final expectedDocumentId = _hostDocumentId;
+    final expectedSessionId = _hostSessionId;
+    final expectedRevision = _hostRevision;
     await _hostUpdateQueue;
     if (!mounted || !identical(_editorHost, host) || !host.isReady) {
       throw StateError('editor_host_unavailable');
@@ -1768,9 +1774,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         ? selection
         : TextSelection.collapsed(offset: markdown.length);
     await host.replaceDocument(
-      expectedDocumentId: _hostDocumentId,
-      expectedSessionId: _hostSessionId,
-      expectedRevision: _hostRevision,
+      expectedDocumentId: expectedDocumentId,
+      expectedSessionId: expectedSessionId,
+      expectedRevision: expectedRevision,
       markdown: markdown,
       selectionAnchor: safeSelection.baseOffset,
       selectionHead: safeSelection.extentOffset,
