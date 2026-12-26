@@ -64,6 +64,22 @@ void main() {
         final fixture = await File(
           'test/fixtures/notes/p09_service_parity.md',
         ).readAsString();
+        final fixtureDocument = const NoteMarkdownEngine().parse(fixture);
+        final fixtureAttachmentReferences = fixtureDocument.references
+            .where(
+              (reference) =>
+                  reference.type == NoteMarkdownReferenceType.attachment,
+            )
+            .toList(growable: false);
+        expect(fixtureAttachmentReferences, hasLength(2));
+        for (final reference in fixtureAttachmentReferences) {
+          expect(reference.targetId, 'p09-fixture-attachment');
+          expect(
+            fixture.substring(reference.range.start, reference.range.end),
+            reference.uri,
+          );
+        }
+
         final page = await repository.createPage(
           categoryId: NoteCategory.defaultJournalId,
           title: 'P09.5 parity fixture',
