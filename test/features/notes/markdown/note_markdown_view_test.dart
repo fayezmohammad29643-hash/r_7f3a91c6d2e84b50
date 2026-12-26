@@ -160,7 +160,7 @@ void main() {
   testWidgets('delegates block Math and Mermaid to injected renderers', (
     tester,
   ) async {
-    const source = r'$$' '\n' r'\\frac{a+b}{c}' '\n' r'$$' '\n\n'
+    const source = r'$$' '\n' r'\frac{a+b}{c}' '\n' r'$$' '\n\n'
         '```mermaid\nflowchart TD\n  A[Source] --> B[Rendered]\n```';
     final document = engine.parse(source);
     var mathBuilds = 0;
