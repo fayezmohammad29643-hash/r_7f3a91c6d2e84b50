@@ -1160,12 +1160,7 @@ class NotesRepository {
               updated_at = ?
           WHERE id = ? AND deleted_at IS NULL AND content_version = ?
           ''',
-          [
-            revision.contentMd,
-            now,
-            pageId,
-            expectedContentVersion,
-          ],
+          [revision.contentMd, now, pageId, expectedContentVersion],
         );
         if (changed != 1) {
           final latestRows = await txn.query(
