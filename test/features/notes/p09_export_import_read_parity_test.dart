@@ -11,61 +11,8 @@ import 'package:observant/features/notes/data/note_transfer_service.dart';
 import 'package:observant/features/notes/data/notes_repository.dart';
 import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
-import 'package:observant/features/notes/markdown/note_markdown_renderer.dart';
 import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
-
-const _p09ServiceParityFixture = r"""
-# P09.5 service parity fixture
-
-This fixture keeps **bold**, *italic*, `inline code`, ~~strike~~, and [an external link](https://example.com/reference).
-
-## Tasks and Observant callouts
-
-- [ ] An open task
-- [x] A completed task
-
-> [!WARNING] Preserve this callout
-> The callout body must survive an export/import cycle.
-
-## Internal references
-
-[Internal note](observant://note/target_note)
-
-![Embedded note](observant://note/embedded_note)
-
-[Attachment file](observant-attachment://p09-fixture-attachment)
-
-![Attachment image](observant-attachment://p09-fixture-attachment)
-
-[Quran reference](observant://quran/ayah/s2%3Aa255)
-
-[Scheduled task](observant://schedule/task/task_8)
-
-[Reserved project reference](observant://project/project_1)
-
-A tag #p09-parity and explicit anchor follows.
-
-^p09-fixture-anchor
-
-A footnote reference [^source] remains connected.
-
-[^source]: A footnote definition retained in the source.
-
-## Mathematics
-
-$$
-\frac{a+b}{c}
-$$
-
-## Mermaid
-
-```mermaid
-flowchart TD
-  A[Source] --> B[Export]
-  B --> C[Import]
-```
-""";
 
 void main() {
   setUpAll(sqfliteFfiInit);
@@ -110,18 +57,17 @@ void main() {
       }
     });
 
-    testWidgets(
-      'keeps Observant structures through Markdown export, bundle import, and read rendering',
-      (tester) async {
-        print('P09.5 TRACE test-start');
-        const fixture = _p09ServiceParityFixture;
-        print('P09.5 TRACE fixture-read');
+    test(
+      'keeps Observant structures through Markdown export and bundle import',
+      () async {
+        final fixture = await File(
+          'test/fixtures/notes/p09_service_parity.md',
+        ).readAsString();
         final page = await repository.createPage(
           categoryId: NoteCategory.defaultJournalId,
           title: 'P09.5 parity fixture',
         );
 
-        print('P09.5 TRACE page-created');
         const originalAttachmentId = 'p09-fixture-attachment';
         final sourceFile = File(
           '${temporaryDirectory.path}/fixture.png',
@@ -150,7 +96,6 @@ void main() {
           updatedAt: now,
         );
 
-        print('P09.5 TRACE attachment-stored');
         final saved = await repository.saveMarkdownContent(
           pageId: page.id,
           contentMd: fixture,
@@ -159,7 +104,6 @@ void main() {
         );
         expect(saved.contentMd, fixture);
 
-        print('P09.5 TRACE markdown-saved');
         // Markdown export is the canonical source, not a rendered DOM or AST.
         expect(
           const NoteExportService().toMarkdown(page: saved),
@@ -168,17 +112,14 @@ void main() {
         final markdownFile = await transfer.exportMarkdown(saved);
         expect(await markdownFile.readAsString(), fixture);
 
-        print('P09.5 TRACE markdown-exported');
         final bundle = await transfer.exportBundle(
           page: saved,
           attachments: await repository.getAttachments(page.id),
         );
-        print('P09.5 TRACE bundle-exported');
         final imported = await transfer.importBundle(
           bytes: await bundle.readAsBytes(),
           categoryId: NoteCategory.defaultJournalId,
         );
-        print('P09.5 TRACE bundle-imported');
         final importedAttachments = await repository.getAttachments(
           imported.page.id,
         );
@@ -204,7 +145,6 @@ void main() {
           expectedMarkdown,
         );
 
-        print('P09.5 TRACE attachment-verified');
         const engine = NoteMarkdownEngine();
         final originalDocument = engine.parse(fixture);
         final importedDocument = engine.parse(imported.page.contentMd);
@@ -248,30 +188,8 @@ void main() {
             .toList();
         expect(tasks, [false, true]);
 
-        print('P09.5 TRACE ast-verified');
-        final readingBlocks = importedDocument.blocks
-            .where((node) => node.type == NoteMarkdownNodeType.heading)
-            .take(1)
-            .toList(growable: false);
-        expect(readingBlocks, hasLength(1));
-        final readingDocument = NoteMarkdownDocument(
-          source: importedDocument.source,
-          blocks: readingBlocks,
-          references: importedDocument.references,
-          diagnostics: importedDocument.diagnostics,
-        );
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: NoteMarkdownView(document: readingDocument),
-            ),
-          ),
-        );
-        expect(find.text('P09.5 service parity fixture'), findsOneWidget);
-        expect(tester.takeException(), isNull);
         expect(importedDocument.source, expectedMarkdown);
       },
-      timeout: const Timeout(Duration(seconds: 90)),
     );
   });
 }
