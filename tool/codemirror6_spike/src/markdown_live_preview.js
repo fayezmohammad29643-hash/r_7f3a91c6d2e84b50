@@ -1,6 +1,8 @@
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, ViewPlugin } from '@codemirror/view';
 
+import { MarkdownDecorationModel } from './markdown_decoration_model.js';
+
 const MARKED_NODES = new Set(['Emphasis', 'StrongEmphasis', 'InlineCode']);
 const LINK_NODE = 'Link';
 
@@ -19,19 +21,30 @@ function intersectsSelection(node, selection) {
   return selection.from < node.to && selection.to > node.from;
 }
 
-function addMark(ranges, from, to, className) {
-  if (to > from) {
-    ranges.push(Decoration.mark({ class: className }).range(from, to));
+function addMark(ranges, from, to, className, visibleRange) {
+  // Mark only the visible part of a syntax span. This keeps the DecorationSet
+  // bounded to the ranges it owns and makes transaction invalidation exact.
+  const visibleFrom = Math.max(from, visibleRange.from);
+  const visibleTo = Math.min(to, visibleRange.to);
+  if (visibleTo > visibleFrom) {
+    ranges.push(Decoration.mark({ class: className }).range(
+      visibleFrom,
+      visibleTo,
+    ));
   }
 }
 
-function addHidden(ranges, node) {
-  if (node.to > node.from) {
+function addHidden(ranges, node, visibleRange) {
+  if (node.to > node.from &&
+      node.from < visibleRange.to &&
+      node.to > visibleRange.from) {
+    // No widget is attached: source delimiters are concealed, not replaced by
+    // an independent visual component.
     ranges.push(Decoration.replace({}).range(node.from, node.to));
   }
 }
 
-function collectInlineDecorations(node, selection, ranges) {
+function collectInlineDecorations(node, selection, ranges, visibleRange) {
   const children = childNodes(node);
   const isLink = node.name === LINK_NODE;
   if (!isLink && !MARKED_NODES.has(node.name)) return;
@@ -58,11 +71,12 @@ function collectInlineDecorations(node, selection, ranges) {
         marks[0].to,
         marks[1].from,
         'cm-observant-markdown-link',
+        visibleRange,
       );
     }
     if (!intersectsSelection(node, selection)) {
       for (const marker of [...marks, ...destinations]) {
-        addHidden(ranges, marker);
+        addHidden(ranges, marker, visibleRange);
       }
     }
     return;
@@ -77,70 +91,84 @@ function collectInlineDecorations(node, selection, ranges) {
   if (marks.length >= 2) {
     const opening = marks[0];
     const closing = marks[marks.length - 1];
-    addMark(ranges, opening.to, closing.from, className);
+    addMark(ranges, opening.to, closing.from, className, visibleRange);
     if (!intersectsSelection(node, selection)) {
-      for (const marker of marks) addHidden(ranges, marker);
+      for (const marker of marks) {
+        addHidden(ranges, marker, visibleRange);
+      }
     }
   }
 }
 
-function mergeRanges(ranges) {
-  const sorted = ranges
-    .filter(range => Number.isSafeInteger(range.from) &&
-      Number.isSafeInteger(range.to) && range.to > range.from)
+function mergeRanges(ranges, documentLength) {
+  if (!Array.isArray(ranges)) {
+    throw new TypeError('invalid_live_preview_input');
+  }
+
+  const sorted = ranges.map(range => {
+    if (!range ||
+        !Number.isSafeInteger(range.from) ||
+        !Number.isSafeInteger(range.to) ||
+        range.from < 0 ||
+        range.to < range.from ||
+        range.to > documentLength) {
+      throw new RangeError('invalid_live_preview_range');
+    }
+    return { from: range.from, to: range.to };
+  }).filter(range => range.to > range.from)
     .sort((a, b) => a.from - b.from || a.to - b.to);
+
   const merged = [];
   for (const range of sorted) {
     const previous = merged[merged.length - 1];
     if (previous && range.from <= previous.to) {
       previous.to = Math.max(previous.to, range.to);
     } else {
-      merged.push({ from: range.from, to: range.to });
+      merged.push(range);
     }
   }
   return merged;
 }
 
 /**
- * Build syntax-only preview decorations for the requested visible ranges.
- * The document is never rewritten: hidden delimiters remain in EditorState,
- * transactions, selections, history, bridge changes and persisted Markdown.
+ * Build Mark and source-concealment Replace decorations for visible syntax.
+ * The Lezer iterator is range-bounded; it exposes SyntaxNodeRef, whose
+ * node accessor provides the child-linked SyntaxNode used by this mapper.
  */
 export function buildLivePreviewDecorations(state, visibleRanges) {
-  if (!state || !state.doc || !Array.isArray(visibleRanges)) {
+  if (!state || !state.doc) {
     throw new TypeError('invalid_live_preview_input');
   }
 
-  const scanRanges = mergeRanges(visibleRanges);
+  const scanRanges = mergeRanges(visibleRanges, state.doc.length);
   if (scanRanges.length === 0) return Decoration.none;
 
   const selection = state.selection.main;
   const tree = syntaxTree(state);
   const decorations = [];
-  const visited = new Set();
 
   for (const range of scanRanges) {
-    // Tree.iterate callbacks are lightweight node references. Walk SyntaxNode
-    // children from topNode so delimiter nodes can be inspected without
-    // forcing a whole-document traversal for every selection update.
-    const pending = [tree.topNode];
-    while (pending.length > 0) {
-      const node = pending.pop();
-      if (node.to < range.from || node.from > range.to) continue;
-
-      if (node.name === LINK_NODE || MARKED_NODES.has(node.name)) {
-        const key = `${node.name}:${node.from}:${node.to}`;
-        if (!visited.has(key)) {
-          visited.add(key);
-          collectInlineDecorations(node, selection, decorations);
+    tree.iterate({
+      from: range.from,
+      to: range.to,
+      enter(nodeRef) {
+        // Tree.iterate includes nodes touching either edge. Visible ranges
+        // are half-open, so skip edge-only nodes and their descendants.
+        if (nodeRef.to <= range.from || nodeRef.from >= range.to) {
+          return false;
         }
-      }
+        if (nodeRef.name !== LINK_NODE && !MARKED_NODES.has(nodeRef.name)) {
+          return;
+        }
 
-      const children = childNodes(node);
-      for (let index = children.length - 1; index >= 0; index -= 1) {
-        pending.push(children[index]);
-      }
-    }
+        collectInlineDecorations(
+          nodeRef.node,
+          selection,
+          decorations,
+          range,
+        );
+      },
+    });
   }
 
   return decorations.length > 0
@@ -150,20 +178,21 @@ export function buildLivePreviewDecorations(state, visibleRanges) {
 
 class LivePreviewView {
   constructor(view) {
-    this.decorations = buildLivePreviewDecorations(view.state, view.visibleRanges);
+    this.model = new MarkdownDecorationModel({
+      state: view.state,
+      visibleRanges: view.visibleRanges,
+      buildDecorations: buildLivePreviewDecorations,
+    });
   }
 
   update(update) {
     if (update.docChanged || update.selectionSet || update.viewportChanged) {
-      this.decorations = buildLivePreviewDecorations(
-        update.state,
-        update.view.visibleRanges,
-      );
+      this.model.update(update, update.view.visibleRanges);
     }
   }
 }
 
-/** A viewport-bounded, transaction-driven inline Markdown preview. */
+/** A transaction-driven, visible-range Markdown decoration model. */
 export const livePreviewExtension = ViewPlugin.fromClass(LivePreviewView, {
-  decorations: plugin => plugin.decorations,
+  decorations: plugin => plugin.model.decorations,
 });
