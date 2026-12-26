@@ -912,14 +912,23 @@ CodeMirror وLezer يعالجان النص وتراكيبه، لكنهما لا 
 - Backlinks تُستخرج من إسقاط حديث، وتزيل تكرار المصدر، وتستبعد الهدف غير النشط والمراجع المكسورة أو الملتبسة.
 - Lezer لا يقرر صلاحية مراجع Observant؛ لا تغيير في ملكية النص أو Schema أو مسار الكتابة لكل حرف.
 
-### P09.3 — Search and FTS
+### P09.3 — Search and FTS — مكتملة
 
-1. الإبقاء على البحث العام عبر NotesSearchIndex/FTS وRepository.
-2. استخدام المحتوى الكامل في content_md ومصدر الفهرسة الحالي.
-3. نتيجة البحث تحمل noteId ونطاق المصدر المناسب عند توفره.
-4. بعد فتح الملاحظة، ينتقل EditorHost إلى Source Range.
-5. لا ينشأ فهرس موازٍ من Widgets مرئية في viewport.
-6. اختبار أن النتائج لا تصبح قديمة بعد تعديل المستند؛ يراجع Revision أو يعاد البحث.
+**دليل الإغلاق:** [تقرير تدقيق وإغلاق P09.3](codemirror6-p09-3-search-indexing-ar.md). رأس كود التنفيذ `7bdd6cb306c1713ff9b9d171f78cf32dfce54a3b`.
+
+- البحث العام يبقى في `NotesRepository.searchPageEntries` و`NotesSearchIndex`/FTS5؛ لم ينشأ فهرس في JavaScript أو Lezer أو Widgets.
+- FTS إسقاط مشتق من `note_pages.content_md` مع العنوان والملخص والخصائص والـaliases والمرفقات النشطة. Triggers تضع الفهرس pending عند تغيّر مصادره، وbatching يمنع إعادة الفهرسة لكل تعديل وسيط.
+- إعادة بناء كل صفحة تستبدل صف FTS وحالة `indexed` و`source_content_version` داخل معاملة. `isFullyCurrent` يمنع استخدام إسقاط stale؛ `rebuildPending` والـretry circuit يعالجان الفشل دون التأثير في Markdown الدائم.
+- عند غياب FTS5 أو عدم جاهزية الإسقاط/فشل MATCH، يبقى literal `instr()` fallback متاحاً. هذا يحافظ على المطابقة الحرفية ولا يدّعي التطابق الكامل مع Unicode tokenizer/diacritic folding الخاص بـFTS5.
+- نتيجة البحث تحمل `noteId` ونطاق UTF-16 في الجسم فقط عند وجود تطابق حرفي، و`sourceContentVersion`. تطابق العنوان وحده لا ينتج نطاق جسم مصطنع.
+- `NotesExploreScreen` يعيد جلب الصفحة والقسم قبل فتحها، ويعيد حساب النطاق إذا تغيرت نسخة المصدر. Host يعيد التحقق من النطاق على المرآة قبل الانتقال إلى `goToSourceRange`.
+- أضيف اختباران تكامليان لنتائج FTS/Source Range، Emoji/UTF-16، title-only، استبعاد المؤرشف والمحذوف، وحداثة النتائج بعد Commit جديد.
+- لا تغيير في الإنتاج أو SQLite schema أو ملكية النص الحي.
+
+**نتائج CI على SHA التنفيذ:**
+- Notes validation run `51920536959`: تحليل Flutter دون ملاحظات و**778 اختباراً ناجحاً**.
+- CodeMirror validation run `51920536978`: **244 اختباراً ناجحاً** مع نجاح RTL/LTR والجسر وLifecycle وHost.
+- Android build run `51920536953`: انظر نتيجة التشغيل في تقرير P09.3؛ لا تصنف الحزمة مغلقة قبل اكتمال البناء ورفع الـArtifacts.
 
 ### P09.4 — Attachments and Resolver
 
