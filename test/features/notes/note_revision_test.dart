@@ -101,6 +101,16 @@ void main() {
         final restored = await repository.getPageById(page.id);
         expect(restored?.contentMd, '# Original\\n\\nArabic: مرحبا');
         expect(restored?.title, 'Revision fixture');
+        await database.close();
+        database = await databaseFactoryFfi.openDatabase(
+          temporary.path + '/notes.db',
+        );
+        await database.execute('PRAGMA foreign_keys = ON');
+        final reopenedRepository = NotesRepository(database: database);
+        await reopenedRepository.initialize();
+        final reopened = await reopenedRepository.getPageById(page.id);
+        expect(reopened?.contentMd, '# Original\\n\\nArabic: مرحبا');
+        expect(reopened?.contentVersion, restoreCommit.contentVersion);
         expect(restored?.summary, 'Keep this summary');
         expect(restored!.contentVersion, greaterThan(saved.contentVersion));
         expect(
