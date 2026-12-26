@@ -171,6 +171,16 @@ void main() {
         final importedDocument = engine.parse(imported.page.contentMd);
         expect(
           _flatten(originalDocument.blocks).map((node) => node.type),
+          contains(NoteMarkdownNodeType.table),
+          reason: 'The shared fixture GFM table must be represented in the AST.',
+        );
+        expect(
+          _flatten(importedDocument.blocks).map((node) => node.type),
+          contains(NoteMarkdownNodeType.table),
+          reason: 'Bundle import must preserve the GFM table node.',
+        );
+        expect(
+          _flatten(originalDocument.blocks).map((node) => node.type),
           _flatten(importedDocument.blocks).map((node) => node.type),
         );
         expect(
