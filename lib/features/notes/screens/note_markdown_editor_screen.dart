@@ -3125,6 +3125,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       ),
     );
     if (confirmed != true || !mounted || !await _flush()) return;
+    // The confirmation applies to the Repository version that was just flushed.
+    // A concurrent writer after this point must make the restore fail closed.
+    final expectedContentVersion = _contentVersion;
 
     final host = _editorHost;
     final previousValue = _body.value;
@@ -3132,6 +3135,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     var hostReplacementRevision = -1;
     var repositoryRestoreCommitted = false;
     var reconcileHostAfterFailure = false;
+    var reconcileTextFieldAfterFailure = false;
     var hostRollbackFailed = false;
     _restoringRevision = true;
     try {
@@ -3151,6 +3155,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       await _repository.restorePageRevision(
         pageId: pageId,
         revisionId: selected.id,
+        expectedContentVersion: expectedContentVersion,
       );
       repositoryRestoreCommitted = true;
       final restored = await _repository.getPageById(pageId);
@@ -3189,46 +3194,122 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _message(_rtl ? 'تمت استعادة المراجعة.' : 'Revision restored.');
     } catch (error, stackTrace) {
       _suppressEditorChanges = false;
+      var snapshotRecovered = host == null;
+      var hostStillAtRestoredRevision = false;
       if (host != null &&
           mounted &&
           identical(_editorHost, host) &&
           host.isReady) {
         // A CAS rejection may mean the user typed while restoration was
         // starting. Read the actual accepted Host revision before deciding
-        // whether it is safe to roll back; never overwrite a newer edit.
-        final snapshotRecovered = await _refreshHostSnapshot();
+        // whether it is safe to reconcile; never overwrite a newer edit.
+        snapshotRecovered = await _refreshHostSnapshot();
         if (snapshotRecovered) {
-          final hostStillAtRestoredRevision =
+          hostStillAtRestoredRevision =
               hostReplacementApplied &&
               _hostRevision == hostReplacementRevision &&
               _body.text == selected.contentMd;
-          if (!repositoryRestoreCommitted && hostStillAtRestoredRevision) {
-            try {
-              await _replaceHostDocument(
-                host: host,
-                markdown: previousValue.text,
-                selection: previousValue.selection,
-              );
-            } catch (rollbackError, rollbackStackTrace) {
-              hostRollbackFailed = true;
-              reconcileHostAfterFailure = true;
-              NoteLogService.instance.recordCaught(
-                scope: 'notes.screens.note_markdown_editor_screen.revisions',
-                event: 'revision_restore_host_rollback_failed',
-                level: 'error',
-                message: 'The editor source could not be rolled back after a failed revision restore.',
-                error: rollbackError,
-                stackTrace: rollbackStackTrace,
-              );
-            }
-          } else {
-            reconcileHostAfterFailure = _body.text != _savedBody;
-          }
         } else {
-          // Snapshot recovery can itself time out. Retry after clearing the
-          // restore guard so a recovered live document can still be persisted.
+          // Snapshot recovery can itself time out. Keep the accepted source
+          // dirty; never compensate with a potentially stale buffer.
           reconcileHostAfterFailure = true;
         }
+      }
+
+      var conflictReconciled = false;
+      if (error is NoteContentConflictException && snapshotRecovered) {
+        final noNewerLocalEdit = host == null
+            ? _body.value == previousValue
+            : hostStillAtRestoredRevision;
+        if (noNewerLocalEdit) {
+          try {
+            final latest = await _repository.getPageById(pageId);
+            if (latest != null &&
+                latest.contentVersion > expectedContentVersion) {
+              if (host != null) {
+                await _replaceHostDocument(
+                  host: host,
+                  markdown: latest.contentMd,
+                  selection: TextSelection.collapsed(
+                    offset: latest.contentMd.length,
+                  ),
+                );
+              } else {
+                _suppressEditorChanges = true;
+                _body.value = TextEditingValue(
+                  text: latest.contentMd,
+                  selection: TextSelection.collapsed(
+                    offset: latest.contentMd.length,
+                  ),
+                );
+                _suppressEditorChanges = false;
+              }
+              _contentVersion = latest.contentVersion;
+              _savedBody = latest.contentMd;
+              _lastBodyValue = _body.value;
+              _markdownUndoStack.clear();
+              _markdownRedoStack.clear();
+              if (mounted) {
+                setState(() {
+                  _didSave = true;
+                  _saveError = null;
+                });
+              }
+              _message(
+                _rtl
+                    ? 'تغيرت الملاحظة من مصدر آخر؛ تم تحميل المحتوى الأحدث ولم تُطبق الاستعادة.'
+                    : 'The note changed elsewhere. The latest content was loaded; the restore was not applied.',
+              );
+              conflictReconciled = true;
+            }
+          } catch (reconcileError, reconcileStackTrace) {
+            reconcileHostAfterFailure = host != null;
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.screens.note_markdown_editor_screen.revisions',
+              event: 'revision_restore_conflict_reconciliation_failed',
+              level: 'error',
+              message: 'The latest Repository content could not be reconciled after a revision conflict.',
+              error: reconcileError,
+              stackTrace: reconcileStackTrace,
+            );
+          }
+        } else if (host != null) {
+          // A newer editor generation won the race. Keep it in the Host and
+          // let the normal CAS path report that it still needs resolution.
+          reconcileHostAfterFailure = true;
+        } else {
+          reconcileTextFieldAfterFailure = true;
+        }
+      }
+
+      if (!conflictReconciled &&
+          error is! NoteContentConflictException &&
+          host != null &&
+          snapshotRecovered &&
+          hostStillAtRestoredRevision) {
+        try {
+          await _replaceHostDocument(
+            host: host,
+            markdown: previousValue.text,
+            selection: previousValue.selection,
+          );
+        } catch (rollbackError, rollbackStackTrace) {
+          hostRollbackFailed = true;
+          reconcileHostAfterFailure = true;
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.screens.note_markdown_editor_screen.revisions',
+            event: 'revision_restore_host_rollback_failed',
+            level: 'error',
+            message: 'The editor source could not be rolled back after a failed revision restore.',
+            error: rollbackError,
+            stackTrace: rollbackStackTrace,
+          );
+        }
+      } else if (!conflictReconciled &&
+          host != null &&
+          snapshotRecovered &&
+          !hostStillAtRestoredRevision) {
+        reconcileHostAfterFailure = _body.text != _savedBody;
       }
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.revisions',
@@ -3238,9 +3319,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         error: error,
         stackTrace: stackTrace,
       );
-      if (mounted) _message(error.toString());
+      if (!conflictReconciled && mounted) _message(error.toString());
     } finally {
       _restoringRevision = false;
+      if (reconcileTextFieldAfterFailure && mounted && host == null) {
+        _scheduleSave();
+      }
       if ((reconcileHostAfterFailure || hostRollbackFailed) &&
           mounted &&
           host != null &&
