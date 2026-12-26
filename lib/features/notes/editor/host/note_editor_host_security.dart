@@ -16,7 +16,11 @@ class NoteEditorHostSecurity {
   static const _flutterAssetFileSuffix = '/flutter_assets$_entryPath';
 
   /// Allows only the editor entry document loaded from Flutter's asset bundle.
-  /// Android applies the same allowlist in its Observant-owned PlatformView.
+  ///
+  /// Android uses the Observant-owned PlatformView and applies the same
+  /// allowlist natively. The file URL form is for WebKit's loadFlutterAsset.
+  /// It is intentionally restricted to the bundled Flutter asset path rather
+  /// than allowing arbitrary file:// navigation.
   static bool allowsNavigation(String value) {
     final uri = Uri.tryParse(value);
     if (uri == null ||
@@ -27,6 +31,9 @@ class NoteEditorHostSecurity {
       return false;
     }
     if (uri.scheme == 'https') {
+      // Uri normalizes an explicit default :443 port away in authority/port
+      // accessors. Compare the original URL as well, so only the exact
+      // loadFlutterAsset URL is accepted (including its original spelling).
       return value == 'https://flutter-asset$_entryPath' &&
           uri.authority == 'flutter-asset' &&
           uri.path == _entryPath;
