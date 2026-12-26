@@ -935,10 +935,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       return false;
     }
     final payload = jsonEncode(
-      result.toBridgePayload(
-        requestId: requestId,
-        revision: pending.revision,
-      ),
+      result.toBridgePayload(requestId: requestId, revision: pending.revision),
     );
     try {
       final response = await driver.runJavaScriptReturningResult(

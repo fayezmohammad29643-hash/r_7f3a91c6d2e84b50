@@ -92,6 +92,7 @@ class NoteEditorHostSecurity {
       RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$').hasMatch(value);
 
   static bool isSafeAttachmentRequestId(Object? value) =>
-      value is String &&
-      RegExp(r'^attachment-[1-9][0-9]*$').hasMatch(value);
+      value is String && RegExp(r'^attachment-[1-9][0-9]*
+}
+).hasMatch(value);
 }
