@@ -35,12 +35,14 @@ function addMark(ranges, from, to, className, visibleRange) {
 }
 
 function addHidden(ranges, node, visibleRange) {
-  if (node.to > node.from &&
-      node.from < visibleRange.to &&
-      node.to > visibleRange.from) {
+  // Syntax nodes can cross viewport boundaries (especially on very long
+  // lines). Decorations must still stay inside the half-open visible range.
+  const visibleFrom = Math.max(node.from, visibleRange.from);
+  const visibleTo = Math.min(node.to, visibleRange.to);
+  if (visibleTo > visibleFrom) {
     // No widget is attached: source delimiters are concealed, not replaced by
     // an independent visual component.
-    ranges.push(Decoration.replace({}).range(node.from, node.to));
+    ranges.push(Decoration.replace({}).range(visibleFrom, visibleTo));
   }
 }
 

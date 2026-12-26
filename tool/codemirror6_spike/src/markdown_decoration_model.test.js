@@ -155,8 +155,10 @@ test('keeps decoration storage bounded while scrolling through a long dense docu
   assert.ok(initialCount > 0);
   for (const group of groups.slice(1)) {
     const range = rangeFor(group);
+    // Keep the caret outside every visible Markdown syntax node so the
+    // assertion measures viewport storage rather than active-source reveal.
     const transaction = state.update({
-      selection: { anchor: range.from },
+      selection: { anchor: 0 },
     });
     state = transaction.state;
     model.update(transaction, [range]);

@@ -18,11 +18,13 @@ function createState(source, cursor = 0) {
   });
 }
 
-function collectDecorations(state) {
+function collectDecorations(
+  state,
+  visibleRanges = [{ from: 0, to: state.doc.length }],
+) {
   const found = [];
-  buildLivePreviewDecorations(state, [
-    { from: 0, to: state.doc.length },
-  ]).between(0, state.doc.length, (from, to, value) => {
+  buildLivePreviewDecorations(state, visibleRanges)
+    .between(0, state.doc.length, (from, to, value) => {
     found.push({
       from,
       to,
