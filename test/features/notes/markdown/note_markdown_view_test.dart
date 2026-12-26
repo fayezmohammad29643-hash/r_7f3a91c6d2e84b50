@@ -157,6 +157,48 @@ void main() {
     expect(find.text('Review'), findsOneWidget);
     expect(find.text('More'), findsOneWidget);
   });
+  testWidgets('delegates block Math and Mermaid to injected renderers', (
+    tester,
+  ) async {
+    const source = r"""
+$
+\\frac{a+b}{c}
+$
+
+\`\`\`mermaid
+flowchart TD
+  A[Source] --> B[Rendered]
+\`\`\`
+""";
+    final document = engine.parse(source);
+    var mathBuilds = 0;
+    var mermaidBuilds = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NoteMarkdownView(
+            document: document,
+            mathBuilder: (context, latex) {
+              mathBuilds++;
+              return Text('math:$latex');
+            },
+            mermaidBuilder: (context, diagram) {
+              mermaidBuilds++;
+              return Text('mermaid:$diagram');
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(mathBuilds, 1);
+    expect(mermaidBuilds, 1);
+    expect(find.textContaining(r'math:\\frac{a+b}{c}'), findsOneWidget);
+    expect(find.textContaining('mermaid:flowchart TD'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('does not activate reserved Project references', (tester) async {
     const source =
         '[Project](observant://project/project_1) and ![Project embed](observant://project/project_2)';
