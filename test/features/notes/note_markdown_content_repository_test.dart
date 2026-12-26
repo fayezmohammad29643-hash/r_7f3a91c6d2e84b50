@@ -270,6 +270,7 @@ void main() {
         await repository.restorePageRevision(
           pageId: page.id,
           revisionId: revisions.single.id,
+          expectedContentVersion: second.contentVersion,
         );
         final restored = await repository.getPageById(page.id);
         expect(restored?.contentMd, '# First source');
