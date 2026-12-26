@@ -3337,7 +3337,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           host != null &&
           snapshotRecovered &&
           !hostStillAtRestoredRevision) {
-        reconcileHostAfterFailure = _body.text != _savedBody;
+        reconcileHostAfterFailure =
+            reconcileHostAfterFailure || _body.text != _savedBody;
       }
       if (!conflictReconciled && error is NoteContentConflictException) {
         if (host != null) {
