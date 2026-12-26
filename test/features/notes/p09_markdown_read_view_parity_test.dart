@@ -47,7 +47,9 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // This is a static renderer contract; do not wait for unrelated or
+      // framework-owned animations to settle before asserting rendered output.
+      await tester.pump();
 
       expect(find.text('P09.5 service parity fixture'), findsOneWidget);
       expect(find.text('Preserve this callout'), findsOneWidget);
