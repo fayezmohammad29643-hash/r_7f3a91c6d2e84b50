@@ -20,6 +20,15 @@ test('accepts correlated display metadata without a path or URL', () => {
   assert.equal(f.bridge.resolve({ requestId: id, revision: 4, status: 'available', kind: 'image', fileName: 'photo.png', mimeType: 'image/png', sizeBytes: 123 }), true);
   assert.deepEqual(f.received[0], { requestId: id, revision: 4, status: 'available', kind: 'image', fileName: 'photo.png', mimeType: 'image/png', sizeBytes: 123 });
 });
+test('delivers unavailable attachments as status-only placeholder events', () => {
+  const f = fixture();
+  const id = f.bridge.request('missing_asset');
+  assert.equal(f.bridge.resolve({ requestId: id, revision: 4, status: 'unavailable' }), true);
+  assert.deepEqual(f.received, [
+    { requestId: id, revision: 4, status: 'unavailable' },
+  ]);
+});
+
 test('rejects stale, replayed, path-bearing and unsafe metadata responses', () => {
   const f = fixture();
   let id = f.bridge.request('asset_1'); f.setRevision(5);
