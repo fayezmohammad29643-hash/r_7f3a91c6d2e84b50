@@ -2635,6 +2635,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               _rtl
                   ? 'المرفق لا يتبع هذه الملاحظة'
                   : 'Attachment belongs to another note',
+            NoteAttachmentResolutionStatus.pageUnavailable =>
+              _rtl ? 'الملاحظة غير متاحة' : 'Owning note is unavailable',
             NoteAttachmentResolutionStatus.deleted =>
               _rtl ? 'المرفق محذوف' : 'Attachment was deleted',
             NoteAttachmentResolutionStatus.unsafePath =>
