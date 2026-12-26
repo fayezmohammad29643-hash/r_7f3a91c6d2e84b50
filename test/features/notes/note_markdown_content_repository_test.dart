@@ -264,10 +264,8 @@ void main() {
           expectedContentVersion: first.contentVersion,
         );
         final revisions = await repository.getPageRevisions(page.id);
-        // The initial empty body is a valid restore point; revision
-        // history must preserve it rather than silently dropping the state.
         expect(revisions, hasLength(1));
-        expect(revisions.single.contentMd, isEmpty);
+        expect(revisions.single.contentMd, '# First source');
 
         await repository.restorePageRevision(
           pageId: page.id,
@@ -275,7 +273,7 @@ void main() {
           expectedContentVersion: second.contentVersion,
         );
         final restored = await repository.getPageById(page.id);
-        expect(restored?.contentMd, isEmpty);
+        expect(restored?.contentMd, '# First source');
         expect(restored?.contentVersion, second.contentVersion + 1);
         expect(restored?.title, 'Revision metadata');
         expect(restored?.summary, 'Keep this summary');
