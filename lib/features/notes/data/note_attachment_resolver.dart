@@ -105,7 +105,10 @@ class NoteAttachmentResolver {
         attachment: attachment,
       );
     }
-    if (!NoteFileStore.isManagedPathForPage(attachment.localPath, normalizedPageId)) {
+    if (!NoteFileStore.isManagedPathForPage(
+      attachment.localPath,
+      normalizedPageId,
+    )) {
       return NoteAttachmentResolution(
         status: NoteAttachmentResolutionStatus.unsafePath,
         attachment: attachment,
