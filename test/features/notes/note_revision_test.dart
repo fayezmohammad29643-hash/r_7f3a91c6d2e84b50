@@ -91,11 +91,13 @@ void main() {
         final revisions = await repository.getPageRevisions(page.id);
         expect(revisions, isNotEmpty);
         expect(revisions.first.contentMd, '# Original\\n\\nArabic: مرحبا');
-        await repository.restorePageRevision(
+        final restoreCommit = await repository.restorePageRevision(
           pageId: page.id,
           revisionId: revisions.first.id,
           expectedContentVersion: saved.contentVersion,
         );
+        expect(restoreCommit.contentMd, '# Original\\n\\nArabic: مرحبا');
+        expect(restoreCommit.contentVersion, saved.contentVersion + 1);
         final restored = await repository.getPageById(page.id);
         expect(restored?.contentMd, '# Original\\n\\nArabic: مرحبا');
         expect(restored?.title, 'Revision fixture');
