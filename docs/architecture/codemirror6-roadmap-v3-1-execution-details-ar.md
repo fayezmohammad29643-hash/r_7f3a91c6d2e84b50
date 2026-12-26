@@ -2393,3 +2393,87 @@ CI on code HEAD `61d8e8962ff0954d13f03a9c8299f42112f3cefd` completed successfull
 
 قرار المالك يرفع الحاجز الإداري المرتبط باختبارات Force Stop/Crash ويتيح بدء P08 في طلب تنفيذ منفصل. **لم يبدأ تنفيذ P08 في هذا التغيير**؛ لا يفعّل CodeMirror افتراضياً ولا يغير مسار TextField fallback.
 
+
+
+---
+
+## P10.1 — Markdown Language Contract (26 ديسمبر 2026)
+
+**الحالة: CLOSED — CI VERIFIED.**
+
+تم تثبيت عقد لغة Markdown في طبقة المحرر باستخدام `@lezer/markdown` مع امتداد `GFM`، مع إبقاء Lezer محللاً نحوياً لا محرك HTML أو AST دلالياً ثانياً.
+
+### قرارات وحدود التنفيذ
+
+- CommonMark وGFM هما عقد التعرف النحوي للمحرر. تتعرف GFM على الجداول وقوائم المهام والشطب والروابط التلقائية؛ لا تنشئ هذه الوحدة عرضاً خاصاً للجداول أو Widgets، فذلك يبقى ضمن نطاق P12.
+- صيغ Observant الخاصة التي لا يفسرها Lezer تبقى نص مصدر محفوظاً دون تحويل دلالي في هذه الوحدة.
+- بقيت `NoteMarkdownEngine` وAST وخدمات Dart كما هي.
+- لم يتغير `content_md` أو مخطط SQLite أو TextField fallback، ولم يُفعّل CodeMirror كمحرر إنتاج افتراضي.
+
+### الملفات
+
+- `tool/codemirror6_spike/package.json` و`package-lock.json`: إضافة `@lezer/markdown` بالإصدار المقفل 1.8.3.
+- `src/markdown_language.js`: تعريف دعم Markdown المشترك مع GFM ودون keymap إضافي.
+- `src/core_editor.js`: تركيب دعم Markdown في محرر CodeMirror التجريبي.
+- اختبارات اللغة والمحرر للتحقق من CommonMark وGFM وحفظ المصدر وصمود التحليل عند المصدر غير المكتمل.
+
+### التحقق
+
+- Commit: `559ea1ffd448280fe1b1a54407b4711b0420873f`.
+- CodeMirror validation: [run 51967298061](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51967298061) — Success؛ 202/202 اختبار JavaScript و246/246 اختبار Bridge/Host/Lifecycle.
+- Notes consolidated: [run 51967297983](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51967297983) — Success؛ 788/788 اختبار Flutter.
+- Android APK: [run 51967297954](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51967297954) — Success؛ بناء APK ورفع QA artifacts بنجاح.
+
+---
+
+## P10.2 — Inline Markdown Live Preview (26 ديسمبر 2026)
+
+**الحالة: CLOSED — IMPLEMENTATION AND CI VERIFIED.**
+
+أضيفت معاينة Markdown داخل محرر CodeMirror التجريبي كطبقة Decorations مرتبطة بشجرة Lezer. لا تعيد هذه الطبقة كتابة النص ولا تنشئ نموذج مستند أو AST موازياً.
+
+### القرار المعماري
+
+1. يستخدم `Decoration.mark` لإظهار تنسيق النص الدلالي لـBold وItalic وInline Code وتسميات الروابط.
+2. يستخدم `Decoration.replace({})` لإخفاء محددات المصدر ووجهة الرابط بصرياً فقط عندما يكون المؤشر/التحديد خارج البنية النحوية.
+3. عند دخول المؤشر أو التحديد إلى البنية نفسها، تظهر محددات Markdown الأصلية كي يستطيع المستخدم تحرير المصدر.
+4. يحتفظ `EditorState` بالمصدر الحرفي دائماً؛ لا تُجرى عمليات استبدال أو تطبيع للنص، ولا تتغير offsets أو المعاملات أو Undo/Redo أو بيانات Bridge أو النص الدائم.
+5. تنفذ `ViewPlugin` تحديث المعاينة عند تغير المستند أو التحديد أو نطاق العرض، وتقتصر عملية اجتياز Lezer على `visibleRanges` بدلاً من مسح المستند كله مع كل حركة للمؤشر.
+6. لا تستخدم الوحدة Widgets أو DOM rendering موازياً. لا تتدخل في fenced code blocks أو GFM table presentation أو امتدادات Observant الخاصة.
+
+### الملفات المتغيرة
+
+- `tool/codemirror6_spike/package.json` و`package-lock.json`: تصريح مباشر عن `@codemirror/language` المستخدم للوصول إلى Lezer syntax tree.
+- `src/markdown_live_preview.js`: ViewPlugin وبناء Decorations بنطاق مرئي، مع استعادة العلامات أثناء التحرير.
+- `src/markdown_live_preview.test.js`: اختبارات العرض والإخفاء، واستعادة المصدر عند المؤشر، والروابط، والمصدر غير المكتمل، وحدود النطاق المرئي، وعدم إنشاء Widgets.
+- `src/core_editor.js` و`src/core_editor.test.js`: تركيب الإضافة والتحقق من وجودها في محرر CodeMirror.
+- `src/style.css`: أنماط تنسيق Bold وItalic وInline Code والروابط باستخدام متغيرات CSS الموجودة في المشروع.
+
+### سجل الإصلاح والتحقق
+
+كشفت دورات CI الأولى أن اجتياز `Tree.iterate` لا يوفر عقدة SyntaxNode بالشكل المطلوب للوصول إلى الأبناء، كما كشفت الاختبارات أن موضع المؤشر عند بداية/نهاية البنية يجب أن يعامل كموضع تحرير نشط. عولج اجتياز الشجرة باستخدام `tree.topNode` وعقد SyntaxNode الفعلية، وصُححت حالات الاختبار لتفصل موضع التحرير عن المواضع غير النشطة. لا تُحسب محاولات CI الوسيطة الفاشلة على أنها نجاح؛ معيار القبول هو تشغيل HEAD النهائي أدناه.
+
+- HEAD النهائي: `352f44aaf11072d9eb79de3ff03162b256aabfeb`.
+- CodeMirror validation: [run 51970703519](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51970703519) — Success؛ `npm ci` وبناء حزمة CodeMirror والتحقق من الأصول ناجحة، 210/210 اختبارات JavaScript، تنسيق Dart ناجح، تحليل 29 ملفاً دون مشكلات، و246/246 اختبار Bridge/Revision/Lifecycle/Host.
+- Notes consolidated: [run 51970703514](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51970703514) — Success؛ تحليل التطبيق دون مشكلات واختبارات P02.3 ناجحة و788/788 اختبار Flutter.
+- Android APK: [run 51970703531](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51970703531) — Success؛ اجتازت خطوات التحليل والاختبارات وبناء 32-bit Release APK وبناء QA APKs ورفع artifacts.
+
+### Artifacts على HEAD النهائي
+
+جميع الملفات التالية رُفعت بنجاح إلى GitHub Actions، وغير منتهية الصلاحية عند التحقق، وتنتهي صلاحيتها في 2 يناير 2027:
+
+| Artifact | ID |
+|---|---:|
+| `Observant-Release-32bit` | `17920753801` |
+| `Observant-TextField-Baseline-Profile` | `17921690535` |
+| `Observant-CodeMirror-Renderer-QA-32bit` | `17921476387` |
+| `Observant-CodeMirror-Feature-Flag-QA-32bit` | `17921193044` |
+| `Observant-P07-QA-32bit` | `17920524718` |
+
+تخطّي خطوة Telegram في Android workflow كان وفق شرطها، وليس فشلاً في البناء أو رفع artifacts.
+
+### حدود الإثبات
+
+التحقق أعلاه يثبت نجاح الاختبارات الآلية وبناء APKs ورفعها؛ لا يثبت تنفيذ اختبار بصري يدوي على جهاز Android فعلي. كما لا يغير قرار P10.2 أن CodeMirror يبقى ضمن محرر الـspike/مسار الاختبار، ولا يحول المعاينة إلى محرر إنتاج افتراضي. لم تتغير SQLite أو `content_md` أو `NoteMarkdownEngine` أو AST أو خدمات Dart أو TextField fallback.
+
+**P10.1 وP10.2 مغلقتان ضمن حدود التنفيذ والتحقق المسجلة. لم يبدأ P10.3 في هذا التغيير.** PR #13 ما زال Draft ومفتوحاً وغير مدمج.
