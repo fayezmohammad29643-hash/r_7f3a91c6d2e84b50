@@ -12,6 +12,27 @@ on:
     branches:
       - updates
 
+  # Build an installable CodeMirror P01 test APK for Notes PRs.
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'lib/features/notes/**'
+      - 'test/features/notes/**'
+      - 'integration_test/**'
+      - 'test_driver/**'
+      - 'test/performance/**'
+      - 'tool/notes_editor_benchmark/**'
+      - 'tool/codemirror6_spike/**'
+      - 'lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart'
+      - 'android/app/src/main/kotlin/**'
+      - 'assets/codemirror6_spike/**' # transitional deletion path
+      - 'assets/notes_editor/codemirror6/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'android/**'
+      - '.github/workflows/build_apk.yml'
+
   # Keep manual runs available for ad-hoc builds and verification.
   workflow_dispatch:
 
@@ -27,6 +48,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tool/codemirror6_spike/package-lock.json
+
+      - name: Build versioned local CodeMirror runtime package
+        working-directory: tool/codemirror6_spike
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Verify versioned local CodeMirror asset package
+        working-directory: tool/codemirror6_spike
+        run: npm run verify:assets
 
       # Free space before Android SDK/NDK setup. This APK build does not use
       # emulators or Android system images; preserve platforms, build-tools and NDKs.
@@ -73,14 +111,35 @@ jobs:
           touch assets/audio/.gitkeep assets/data/.gitkeep
 
           cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml || true
+          main_activity_path="android/app/src/main/kotlin/com/example/observant/MainActivity.kt"
+          renderer_view_path="android/app/src/main/kotlin/com/example/observant/NotesEditorWebViewPlatformView.kt"
+          cp "$main_activity_path" /tmp/ObservantMainActivity.kt
+          cp "$renderer_view_path" /tmp/NotesEditorWebViewPlatformView.kt
           widget_test_preexisted=false
           if [[ -f test/widget_test.dart ]]; then
             widget_test_preexisted=true
           fi
 
+          # Flutter create may synthesize a default analysis_options.yaml when
+          # this project intentionally has no repository-level analyzer policy.
+          # Preserve an existing project file exactly; otherwise remove only
+          # the generated file so APK CI analyzes the same source policy as the
+          # Notes validation workflow rather than adding 200+ default lint infos.
+          analysis_options_preexisted=false
+          if [[ -f analysis_options.yaml ]]; then
+            cp analysis_options.yaml /tmp/analysis_options.yaml
+            analysis_options_preexisted=true
+          fi
+
           # --empty skips Flutter's default app widget-test template. The
           # project owns its own ObservantApp entry point and test suite.
           flutter create --empty --platforms=android .
+
+          if [[ "$analysis_options_preexisted" == "true" ]]; then
+            cp /tmp/analysis_options.yaml analysis_options.yaml
+          else
+            rm -f analysis_options.yaml
+          fi
 
           # Guard against Flutter recreating the historical MyApp template
           # test in a checkout that does not contain that file.
@@ -90,6 +149,8 @@ jobs:
           fi
 
           cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml || true
+          cp /tmp/ObservantMainActivity.kt "$main_activity_path"
+          cp /tmp/NotesEditorWebViewPlatformView.kt "$renderer_view_path"
 
           # Pin Android build tool versions for a reproducible Flutter release build.
           python3 - <<'PY'
@@ -304,7 +365,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           # صمام أمان لتصحيح نصوص Proguard في الحزم القديمة لـ AGP 9
           find ~/.pub-cache/ -name "build.gradle" -exec sed -i 's/proguard-android\.txt/proguard-android-optimize\.txt/g' {} + 2>/dev/null || true
 
@@ -364,16 +425,22 @@ jobs:
       # أعد محاولة البناء بتأخير تصاعدي فقط عند أخطاء الشبكة المؤقتة؛ أما أخطاء Dart/Gradle الحقيقية فتفشل مباشرة.
       - name: Build 32-bit ARM APK (retry transient Maven errors)
         shell: bash
+        env:
+          ENABLE_CODEMIRROR_P01_TEST: ${{ github.event_name == 'pull_request' || github.ref_name == 'research/codemirror6-integration-architecture-20261219' }}
         run: |
           set -uo pipefail
           max_attempts=4
+          build_args=(apk --release --target-platform android-arm)
+          if [[ "$ENABLE_CODEMIRROR_P01_TEST" == "true" ]]; then
+            build_args+=(--dart-define=OBSERVANT_ENABLE_CODEMIRROR_P01=true)
+          fi
 
           for attempt in $(seq 1 "$max_attempts"); do
             log_file="$RUNNER_TEMP/flutter-build-attempt-${attempt}.log"
             echo "Building release APK (attempt ${attempt}/${max_attempts})..."
 
             set +e
-            flutter build apk --release --target-platform android-arm 2>&1 | tee "$log_file"
+            flutter build "${build_args[@]}" 2>&1 | tee "$log_file"
             build_status=${PIPESTATUS[0]}
             set -e
 
@@ -400,6 +467,143 @@ jobs:
             sleep "$delay"
           done
 
+      # Build a separate profile-only benchmark app for the physical P01 device.
+      # Its applicationId is deliberately different so it never replaces Observant.
+      - name: Build P02.3 phone-only TextField baseline APK
+        if: success() && github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASELINE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          gradle_text = gradle_file.read_text(encoding="utf-8")
+          old_app_id = 'applicationId = "com.example.observant"'
+          new_app_id = 'applicationId = "com.example.observant.baseline"'
+          if gradle_text.count(old_app_id) != 1:
+              raise SystemExit("Could not uniquely locate the Android applicationId")
+          gradle_file.write_text(gradle_text.replace(old_app_id, new_app_id, 1), encoding="utf-8")
+
+          manifest_file = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_text = manifest_file.read_text(encoding="utf-8")
+          old_label = 'android:label="Observant"'
+          new_label = 'android:label="Observant P02.3 Baseline"'
+          if manifest_text.count(old_label) != 1:
+              raise SystemExit("Could not uniquely locate the Android app label")
+          manifest_file.write_text(manifest_text.replace(old_label, new_label, 1), encoding="utf-8")
+          PY
+
+          flutter build apk --profile --target-platform android-arm \
+            --target=tool/notes_editor_benchmark/mobile_main.dart \
+            --dart-define="OBSERVANT_BENCHMARK_GIT_SHA=$BASELINE_COMMIT"
+          cp build/app/outputs/flutter-apk/app-profile.apk \
+            build/app/outputs/flutter-apk/Observant-TextField-Baseline-Profile.apk
+
+
+      # Build a separate, debuggable Android QA app that can request a real
+      # Chromium renderer crash through chrome://crash. It has a distinct
+      # applicationId and is not the production APK or TextField baseline.
+      - name: Build P03.3 Android renderer lifecycle QA APK
+        if: success() && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          gradle_text = gradle_file.read_text(encoding="utf-8")
+          old_app_id = 'applicationId = "com.example.observant.baseline"'
+          new_app_id = 'applicationId = "com.example.observant.codemirror6qa"'
+          if gradle_text.count(old_app_id) != 1:
+              raise SystemExit("Could not uniquely locate the baseline applicationId before QA build")
+          gradle_file.write_text(gradle_text.replace(old_app_id, new_app_id, 1), encoding="utf-8")
+
+          manifest_file = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_text = manifest_file.read_text(encoding="utf-8")
+          old_label = 'android:label="Observant P02.3 Baseline"'
+          new_label = 'android:label="Observant CodeMirror Renderer QA"'
+          if manifest_text.count(old_label) != 1:
+              raise SystemExit("Could not uniquely locate the baseline application label before QA build")
+          manifest_file.write_text(manifest_text.replace(old_label, new_label, 1), encoding="utf-8")
+          PY
+
+          flutter build apk --debug --target-platform android-arm \
+            --target=tool/codemirror6_spike/renderer_lifecycle_qa_main.dart \
+            --dart-define=OBSERVANT_ENABLE_RENDERER_TEST_HOOK=true
+          cp build/app/outputs/flutter-apk/app-debug.apk \
+            build/app/outputs/flutter-apk/Observant-CodeMirror-Renderer-QA-32bit.apk
+
+      # Build an isolated Profile APK with the P05.4 editor opt-in enabled.
+      # This app has a unique applicationId, so it can coexist with the
+      # production, TextField baseline, and renderer-lifecycle QA installs.
+      - name: Build P05.4 CodeMirror feature-flag QA APK
+        if: success() && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          gradle_text = gradle_file.read_text(encoding="utf-8")
+          old_app_id = 'applicationId = "com.example.observant.codemirror6qa"'
+          new_app_id = 'applicationId = "com.example.observant.codemirror6featureqa"'
+          if gradle_text.count(old_app_id) != 1:
+              raise SystemExit("Could not uniquely locate the renderer QA applicationId")
+          gradle_file.write_text(gradle_text.replace(old_app_id, new_app_id, 1), encoding="utf-8")
+
+          manifest_file = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_text = manifest_file.read_text(encoding="utf-8")
+          old_label = 'android:label="Observant CodeMirror Renderer QA"'
+          new_label = 'android:label="Observant CodeMirror Feature QA"'
+          if manifest_text.count(old_label) != 1:
+              raise SystemExit("Could not uniquely locate the renderer QA app label")
+          manifest_file.write_text(manifest_text.replace(old_label, new_label, 1), encoding="utf-8")
+          PY
+
+          flutter build apk --profile --target-platform android-arm \
+            --target=lib/main.dart \
+            --dart-define=OBSERVANT_ENABLE_CODEMIRROR_EDITOR=true
+          cp build/app/outputs/flutter-apk/app-profile.apk \
+            build/app/outputs/flutter-apk/Observant-CodeMirror-Feature-Flag-QA-32bit.apk
+
+      # Build the isolated P07 manual QA app for Repository/SQLite/autosave
+      # and WebView Renderer checks. It is not a process-death test target.
+      - name: Build P07 SQLite and autosave QA APK
+        if: success() && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          gradle_text = gradle_file.read_text(encoding="utf-8")
+          old_app_id = 'applicationId = "com.example.observant.codemirror6featureqa"'
+          new_app_id = 'applicationId = "com.example.observant.p07qa"'
+          if gradle_text.count(old_app_id) != 1:
+              raise SystemExit("Could not uniquely locate the feature QA applicationId before P07 build")
+          gradle_file.write_text(gradle_text.replace(old_app_id, new_app_id, 1), encoding="utf-8")
+
+          manifest_file = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_text = manifest_file.read_text(encoding="utf-8")
+          old_label = 'android:label="Observant CodeMirror Feature QA"'
+          new_label = 'android:label="Observant P07 QA"'
+          if manifest_text.count(old_label) != 1:
+              raise SystemExit("Could not uniquely locate the feature QA app label before P07 build")
+          manifest_file.write_text(manifest_text.replace(old_label, new_label, 1), encoding="utf-8")
+          PY
+
+          flutter build apk --debug --target-platform android-arm \
+            --target=tool/codemirror6_spike/p07_qa_main.dart \
+            --dart-define=OBSERVANT_ENABLE_RENDERER_TEST_HOOK=true
+          cp build/app/outputs/flutter-apk/app-debug.apk \
+            build/app/outputs/flutter-apk/Observant-P07-QA-32bit.apk
+
       # تجهيز ملف الـ APK
       - name: Prepare APK File
         run: |
@@ -410,7 +614,7 @@ jobs:
       # 1. إرسال ملف الـ APK أولاً ومباشرة إلى تليجرام فور انتهاء البناء
       # -----------------------------------------------------------------------
       - name: Send APK to Telegram
-        if: success()
+        if: success() && github.ref_name == 'updates'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -433,11 +637,49 @@ jobs:
       # 2. رفع الـ Artifact بعد التليجرام مع الحماية التامة ضد أي توقف
       # -----------------------------------------------------------------------
       - name: Upload APK Artifact to GitHub
-        continue-on-error: true
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Observant-Release-32bit
           path: build/app/outputs/flutter-apk/Observant-Release-32bit.apk
-          if-no-files-found: ignore
-          retention-days: 1
+          if-no-files-found: error
+          retention-days: 7
+
+      # A separate Profile APK can be downloaded and installed from a phone.
+      - name: Upload P02.3 phone-only baseline profile APK
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Observant-TextField-Baseline-Profile
+          path: build/app/outputs/flutter-apk/Observant-TextField-Baseline-Profile.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload P03.3 Android renderer lifecycle QA APK
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Observant-CodeMirror-Renderer-QA-32bit
+          path: build/app/outputs/flutter-apk/Observant-CodeMirror-Renderer-QA-32bit.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload P05.4 CodeMirror feature-flag QA APK
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Observant-CodeMirror-Feature-Flag-QA-32bit
+          path: build/app/outputs/flutter-apk/Observant-CodeMirror-Feature-Flag-QA-32bit.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload P07 SQLite and autosave QA APK
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Observant-P07-QA-32bit
+          path: build/app/outputs/flutter-apk/Observant-P07-QA-32bit.apk
+          if-no-files-found: error
+          retention-days: 7
+

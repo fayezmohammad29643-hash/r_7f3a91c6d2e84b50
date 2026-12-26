@@ -22,6 +22,59 @@ void main() {
     }
   });
 
+
+  test('persists allowlisted FTS health and SQLite message classes', () async {
+    service.log(
+      level: 'error',
+      scope: 'notes.database',
+      event: 'search_index_rebuild_failed',
+      metadata: const {
+        'sqlite_error_detail': 'no_such_column',
+        'fts_columns_valid': false,
+        'fts_shadow_tables_present': true,
+        'fts_trigger_count': 9,
+        'fts_row_count': 12,
+        'fts_page_count': 10,
+        'fts_pending_page_count': 2,
+        'fts_stale_page_count': 3,
+        'sqlite_message': 'SELECT * FROM private_note_table',
+      },
+    );
+    await service.flush();
+
+    final encoded = jsonEncode(service.entries.single.toJson());
+    expect(encoded, contains('"sqlite_error_detail":"no_such_column"'));
+    expect(encoded, contains('"fts_columns_valid":false'));
+    expect(encoded, contains('"fts_shadow_tables_present":true'));
+    expect(encoded, contains('"fts_trigger_count":9'));
+    expect(encoded, contains('"fts_row_count":12'));
+    expect(encoded, contains('"fts_page_count":10'));
+    expect(encoded, contains('"fts_pending_page_count":2'));
+    expect(encoded, contains('"fts_stale_page_count":3'));
+    expect(encoded, isNot(contains('private_note_table')));
+    expect(encoded, isNot(contains('sqlite_message')));
+  });
+
+  test('maps note page and category routes to stable safe route families', () async {
+    service.setActiveRoute('/notes/page/private-page-id-42');
+    expect(service.entries.last.metadata['route_family'], '/notes/editor');
+
+    service.setActiveRoute('/notes/category/private-category-id');
+    expect(service.entries.last.metadata['route_family'], '/notes/category');
+
+    service.setActiveRoute('/notes/knowledge-graph');
+    expect(
+      service.entries.last.metadata['route_family'],
+      '/notes/knowledge-graph',
+    );
+
+    final encoded = jsonEncode(
+      service.entries.map((entry) => entry.toJson()).toList(),
+    );
+    expect(encoded, isNot(contains('private-page-id-42')));
+    expect(encoded, isNot(contains('private-category-id')));
+  });
+
   test('persists structured diagnostics and reloads them', () async {
     service.log(
       level: 'error',
@@ -215,6 +268,133 @@ void main() {
     expect(encoded, isNot(contains('error_message')));
   });
 
+
+  test('persists allowlisted SQLite result codes without exception text', () async {
+    service.log(
+      level: 'error',
+      scope: 'notes.database',
+      event: 'search_index_rebuild_failed',
+      error: StateError('private note title and SQL values'),
+      metadata: const {
+        'sqlite_result_code': 518,
+        'sqlite_primary_code': 6,
+        'sqlite_error_family': 'locked',
+        'sqlite_operation_stage': 'delete_existing_projection',
+        'retry_attempt': 2,
+        'retry_delay_ms': 60000,
+        'sql': 'DELETE FROM note_pages_fts WHERE page_id = private-id',
+      },
+    );
+    await service.flush();
+
+    final encoded = jsonEncode(service.entries.single.toJson());
+    expect(encoded, contains('"sqlite_result_code":518'));
+    expect(encoded, contains('"sqlite_primary_code":6'));
+    expect(encoded, contains('"sqlite_error_family":"locked"'));
+    expect(encoded, contains('"sqlite_operation_stage":"delete_existing_projection"'));
+    expect(encoded, contains('"retry_attempt":2'));
+    expect(encoded, contains('"retry_delay_ms":60000'));
+    expect(encoded, isNot(contains('private note title')));
+    expect(encoded, isNot(contains('private-id')));
+    expect(encoded, isNot(contains('DELETE FROM')));
+  });
+
+  test('classifies unclosed sessions with durable checkpoint evidence', () async {
+    final previousSession = service.startSession(scope: 'note_editor');
+    service.log(
+      level: 'info',
+      scope: 'notes.editor',
+      event: 'editor_host_documentChanged',
+      sessionId: previousSession,
+      metadata: const {'revision': 3},
+    );
+    service.log(
+      level: 'info',
+      scope: 'notes.markdown_editor.snapshot',
+      event: 'markdown_snapshot_persist_succeeded',
+      sessionId: previousSession,
+      metadata: const {'has_page': true},
+    );
+    await service.flush();
+
+    final reopened = NoteLogService.forTesting(() async => temporaryDirectory);
+    await reopened.initialize();
+    reopened.startSession(scope: 'note_editor');
+
+    final warning = reopened.entries.firstWhere(
+      (entry) => entry.event == 'unclean_previous_sessions_detected',
+    );
+    expect(warning.metadata['unclosed_session_count'], 1);
+    expect(warning.metadata['checkpointed_unclosed_session_count'], 1);
+    expect(warning.metadata['unflushed_unclosed_session_count'], 0);
+    expect(warning.metadata['unknown_unclosed_session_count'], 0);
+    expect(warning.metadata['recovery_status'], 'all_changes_persisted');
+    reopened.dispose();
+  });
+
+  test('flags an unclosed session whose last change lacks a snapshot', () async {
+    final previousSession = service.startSession(scope: 'note_editor');
+    service.log(
+      level: 'info',
+      scope: 'notes.editor',
+      event: 'markdown_save_scheduled',
+      sessionId: previousSession,
+    );
+    await service.flush();
+
+    final reopened = NoteLogService.forTesting(() async => temporaryDirectory);
+    await reopened.initialize();
+    reopened.startSession(scope: 'note_editor');
+
+    final warning = reopened.entries.firstWhere(
+      (entry) => entry.event == 'unclean_previous_sessions_detected',
+    );
+    expect(warning.metadata['unclosed_session_count'], 1);
+    expect(warning.metadata['checkpointed_unclosed_session_count'], 0);
+    expect(warning.metadata['unflushed_unclosed_session_count'], 1);
+    expect(warning.metadata['unknown_unclosed_session_count'], 0);
+    expect(warning.metadata['recovery_status'], 'possible_unflushed_changes');
+    reopened.dispose();
+  });
+
+  test('keeps recovery unknown when a session has no persisted change trace', () async {
+    service.startSession(scope: 'note_editor');
+    await service.flush();
+
+    final reopened = NoteLogService.forTesting(() async => temporaryDirectory);
+    await reopened.initialize();
+    reopened.startSession(scope: 'note_editor');
+
+    final warning = reopened.entries.firstWhere(
+      (entry) => entry.event == 'unclean_previous_sessions_detected',
+    );
+    expect(warning.metadata['unclosed_session_count'], 1);
+    expect(warning.metadata['unknown_unclosed_session_count'], 1);
+    expect(warning.metadata['recovery_status'], 'unknown');
+    reopened.dispose();
+  });
+
+  test('writes one valid JSON object per physical JSONL line', () async {
+    service.log(level: 'info', scope: 'notes.editor', event: 'jsonl_record_one');
+    service.log(level: 'warning', scope: 'notes.editor', event: 'jsonl_record_two');
+    await service.flush();
+    final logFile = File(
+      '${temporaryDirectory.path}${Platform.pathSeparator}notes'
+      '${Platform.pathSeparator}logs'
+      '${Platform.pathSeparator}notes-debug.jsonl',
+    );
+    final lines = await logFile.readAsLines();
+    expect(lines, hasLength(2));
+    expect(lines.every((line) => line.isNotEmpty), isTrue);
+    final records = lines
+        .map((line) => jsonDecode(line) as Map<String, dynamic>)
+        .toList();
+    expect(records.map((record) => record['event']), [
+      'jsonl_record_one',
+      'jsonl_record_two',
+    ]);
+  });
+
   test('flushes buffered events in sequence without losing records', () async {
     for (var index = 0; index < 8; index++) {
       service.log(
@@ -332,6 +512,147 @@ void main() {
     await reopened.initialize();
     expect(reopened.detailedTracingEnabled, isFalse);
     reopened.dispose();
+  });
+
+  test('groups recurring errors by a stable content-free fingerprint', () async {
+    final stack = StackTrace.fromString(
+      '#0 EditorHost.save (package:notes/editor.dart:42:7)',
+    );
+    service.log(
+      level: 'error',
+      scope: 'notes.editor',
+      event: 'first_save_failure',
+      error: StateError('private title A'),
+      stackTrace: stack,
+    );
+    service.log(
+      level: 'error',
+      scope: 'notes.editor',
+      event: 'second_save_failure',
+      error: StateError('private title B'),
+      stackTrace: stack,
+    );
+
+    final first = service.entries[service.entries.length - 2];
+    final second = service.entries.last;
+    expect(first.errorFingerprint, isNotNull);
+    expect(first.errorFingerprint, second.errorFingerprint);
+    expect(service.uniqueErrorCount, 1);
+    expect(service.errorFingerprintCounts[first.errorFingerprint], 2);
+    final encoded = jsonEncode([first.toJson(), second.toJson()]);
+    expect(encoded, contains(first.errorFingerprint!));
+    expect(encoded, isNot(contains('private title A')));
+    expect(encoded, isNot(contains('private title B')));
+  });
+
+  test('correlates operation spans and writes one terminal event', () async {
+    final span = service.beginSpan(
+      scope: 'notes.editor.save',
+      operation: 'save_transaction',
+      metadata: const {'text_length': 42},
+    );
+    span.fail(
+      StateError('private note text'),
+      StackTrace.fromString(
+        '#0 SaveService.commit (package:notes/save.dart:8:2)',
+      ),
+      metadata: const {'save_state': 'failed'},
+    );
+    span.succeed();
+
+    final correlated = service.entries
+        .where((entry) => entry.traceId == span.traceId)
+        .toList();
+    expect(correlated.map((entry) => entry.event), [
+      'save_transaction_started',
+      'save_transaction_failed',
+    ]);
+    final encoded = jsonEncode(correlated.map((entry) => entry.toJson()).toList());
+    expect(encoded, isNot(contains('private note text')));
+  });
+
+  test('restores failed diagnostic batches after storage returns', () async {
+    final logDirectory = Directory(
+      '${temporaryDirectory.path}${Platform.pathSeparator}notes'
+      '${Platform.pathSeparator}logs',
+    );
+    final logFile = File(
+      '${logDirectory.path}${Platform.pathSeparator}notes-debug.jsonl',
+    );
+    await service.flush();
+    await logDirectory.delete(recursive: true);
+
+    service.log(
+      level: 'error',
+      scope: 'diagnostics.storage',
+      event: 'temporary_storage_failure_probe',
+      error: StateError('temporary failure'),
+    );
+    await service.flush();
+
+    expect(service.pendingEntryCount, 1);
+    expect(service.persistenceFailureCount, greaterThan(0));
+    expect(service.storageError, isNotNull);
+    expect(service.droppedEntryCount, 0);
+
+    await logDirectory.create(recursive: true);
+    await service.flush();
+
+    expect(service.pendingEntryCount, 0);
+    expect(service.persistenceFailureCount, 0);
+    expect(service.storageError, isNull);
+    expect(await logFile.exists(), isTrue);
+    expect(
+      await logFile.readAsString(),
+      contains('temporary_storage_failure_probe'),
+    );
+  });
+
+  test('counts corrupt JSONL records without discarding valid neighbors', () async {
+    service.log(
+      level: 'info',
+      scope: 'notes.editor',
+      event: 'valid_record_before_corruption',
+    );
+    await service.flush();
+    final logFile = File(
+      '${temporaryDirectory.path}${Platform.pathSeparator}notes'
+      '${Platform.pathSeparator}logs'
+      '${Platform.pathSeparator}notes-debug.jsonl',
+    );
+    await logFile.writeAsString(
+      'not-json-record\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+
+    final reopened = NoteLogService.forTesting(() async => temporaryDirectory);
+    await reopened.initialize();
+    expect(reopened.corruptRecordCount, 1);
+    expect(
+      reopened.entries.any(
+        (entry) => entry.event == 'valid_record_before_corruption',
+      ),
+      isTrue,
+    );
+    expect(
+      reopened.entries.any(
+        (entry) => entry.event == 'diagnostics_corrupt_records_skipped',
+      ),
+      isTrue,
+    );
+    reopened.dispose();
+  });
+
+  test('enables safe detailed tracing by default for profile diagnostics', () async {
+    expect(service.detailedTracingEnabled, isTrue);
+    service.log(
+      level: 'debug',
+      scope: 'notes.editor',
+      event: 'detailed_trace_probe',
+      metadata: const {'selection_extent': 3},
+    );
+    expect(service.entries.any((entry) => entry.event == 'detailed_trace_probe'), isTrue);
   });
 
   test('restores the parent note session after a linked note closes', () async {

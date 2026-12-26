@@ -1,0 +1,141 @@
+# CodeMirror 6 WebView spike
+
+This directory is the JavaScript source/build workspace for Observant's local CodeMirror 6 asset package. The Flutter runtime asset identity is `assets/notes_editor/codemirror6/`; generated files are built locally and are not committed. The developer Spike screen remains isolated from NotesRepository and persistent note storage.
+
+## Build the local CodeMirror bundle
+
+From this directory:
+
+```sh
+npm ci
+npm run build
+```
+
+The build writes the local runtime package to `assets/notes_editor/codemirror6/`:
+
+- `index.html` — tracked, CSP-restricted Flutter WebView entry point.
+- `generated/editor.bundle.js` and `generated/editor.css` — generated CodeMirror runtime.
+- `manifest.json` — generated package/protocol version plus SHA-256 and byte length for every runtime file.
+
+Run `npm run verify:assets` after `npm run build`; it rejects missing, stale, modified, oversized, unexpected, or remotely referenced assets. `npm test` checks manifest integrity and proves bundle tampering is detected.
+
+The Flutter screen loads `assets/notes_editor/codemirror6/index.html` through `WebViewController.loadFlutterAsset`. The app's root `pubspec.yaml` registers this asset directory and pins `webview_flutter: 4.10.0` with `webview_flutter_android: 4.10.1`. This keeps the spike aligned with the Android CI `minSdk = 21`; do not casually upgrade the Android implementation to 4.10.2+ because that line requires API 24.
+
+## Open the P01 device-test screen
+
+The APK workflow for the CodeMirror integration PR builds the local JS bundle and
+passes this compile-time flag:
+
+`OBSERVANT_ENABLE_CODEMIRROR_P01=true`
+
+Install the **CodeMirror P01 test APK**, open Observant, enter the Notes library,
+then tap the science-flask icon. The action is compiled out of normal builds
+without that explicit flag; it is not part of the production note-editor route.
+
+Both the optional `WebViewNoteEditorHost` and the isolated developer screen load the same versioned local asset package. The screen opens `CodeMirror6WebViewSpike` from
+`lib/features/notes/dev/codemirror6_webview_spike.dart`. It is isolated from
+`NotesRepository` and does not change note persistence. The production Notes
+editor remains the existing TextField fallback throughout P01.
+
+
+## P01.3 mobile interaction controls
+
+The isolated test screen includes controls for:
+
+- Select all: checks whole-document selection and reports the UTF-16 anchor/head.
+- Focus / hide keyboard: checks whether editor focus and the Android IME return after a Flutter toolbar action.
+- A− / A+: changes the WebView editor font size from 14px to 32px to check wrapping and readability.
+- A live interaction line reports selection offsets, focus state, and Android keyboard visibility to Flutter.
+
+Use the WebView's native long-press/context menu for word/paragraph selection, selection handles, Copy, Cut, and Paste. These OS/WebView interactions must be exercised on the physical phone; the Dart bridge unit tests cannot prove them.
+
+## Automatic RTL/LTR paragraph direction
+
+Each rendered CodeMirror line receives the HTML `dir="auto"` attribute through
+a CodeMirror `ViewPlugin` and `Decoration.line`. The browser determines the
+paragraph base direction from the first strongly directional character, while
+the Unicode bidirectional algorithm lays out mixed-script runs within that
+paragraph. This is directionality detection, not language detection.
+
+The plugin only decorates lines intersecting CodeMirror's visible ranges and
+rebuilds its decorations after document or viewport changes. It does not mutate
+CodeMirror-managed DOM directly. `EditorView.perLineTextDirection` then reads
+the computed direction for CodeMirror's bidi-aware cursor and selection logic.
+Blank or number/punctuation-only lines inherit the editor's explicit `dir="ltr"` fallback on `.cm-content`.
+
+Run `npm test` from this directory to verify line coverage, visible-range
+handling, updates after edits, and viewport refresh behavior.
+
+
+## P01.4 lifecycle diagnostics
+
+The isolated screen now exposes a lifecycle smoke harness:
+
+- **Recreate WebView** requests a snapshot, replaces the keyed
+  `WebViewWidget` with a fresh controller/platform view, and initializes a new
+  editor ID from the last document and revision. Messages captured by retired
+  sessions are rejected by a generation fence and counted.
+- Background/foreground transitions are counted. After resume, the harness
+  requests a complete CodeMirror snapshot and records a pass, timeout, or
+  recovery from a newer document revision.
+- Window metric changes are counted with logical viewport dimensions and DPR.
+- Startup timing records WebView page-ready and CodeMirror initialized latency
+  for every session, including the first session.
+- Memory records Flutter-host process RSS and, when exposed by Chromium,
+  JavaScript heap used/total. Host RSS is not WebView renderer PSS; JS heap can
+  be unavailable on some WebView builds.
+- A one-second JavaScript heartbeat tracks the maximum gap and flags a
+  suspected foreground stall after four seconds. Background timer throttling
+  is excluded from stall classification.
+- Android/system Back and the close button request a final snapshot before
+  allowing the test route to close. The report distinguishes an already-synced
+  Dart mirror from data recovered by that final snapshot.
+
+On the physical Android device, repeat route open/close at least five times,
+background/resume at least three times, rotate/resize where available, recreate
+the WebView at least five times, then type rapidly and close through the final
+snapshot dialog. The screen remains a non-persistent spike: it does not save to
+NotesRepository or SQLite, and these counters do not substitute for production
+autosave tests.
+
+## What to verify
+
+1. Run `npm ci`, `npm run build`, and `npm run verify:assets` before running Flutter. The build emits the manifest and the three hashed runtime assets.
+2. Confirm the page loads without network access.
+3. Type Arabic, English, emoji, and Markdown.
+   Arabic-first lines should use RTL/right alignment; English-first lines should use LTR/left alignment. CodeMirror detects direction per rendered line, while mixed Arabic/English text within one line follows the Unicode bidirectional algorithm.
+4. Confirm the read-only Dart mirror updates after each CodeMirror document transaction.
+5. Force a snapshot request and verify the mirror matches the editor.
+6. Run `flutter test test/features/notes/editor/codemirror6_bridge_protocol_test.dart`.
+7. Repeat on physical Android and iOS devices; a widget/unit test is not a substitute for IME/device validation.
+
+The scaffold intentionally does not write to NotesRepository and does not prove production autosave, selection, IME, or lifecycle behavior.
+
+
+Dependency maintenance: use `npm install` only when intentionally changing the dependency graph, review the resulting `package-lock.json`, run the spike tests/build, and commit both the manifest and lockfile. CI always uses `npm ci`.
+
+
+## P05.2 — Core editing profile
+
+The production-facing JavaScript runtime now uses a notes-oriented CodeMirror profile rather than the broad `basicSetup` bundle:
+
+- Default editing key bindings cover Enter, Backspace/Delete, cursor movement and selection.
+- The History extension and history keymap provide Undo/Redo (Mod-Z / platform redo bindings).
+- Browser-native selection is retained; `drawSelection` is intentionally omitted so WebView touch selection and the platform context menu remain available.
+- Copy, Cut and Paste use the WebView/browser clipboard integration and become normal CodeMirror document transactions. No raw clipboard payload or new bridge message type is introduced.
+- `EditorView.lineWrapping` and the content CSS wrap long paragraphs and unbroken tokens within the available width.
+- The presentation compartment continues to apply locale, direction, font, line height, surface, foreground, selection and focus styling without replacing the document state.
+- Typed ReadOnly mode blocks user-originated edits while keeping the content surface focusable/selectable for copying. Explicit host replacement transactions remain possible, and the mode is restored if the WebView page is recovered.
+
+Automated Node and Dart tests cover editing transactions, Unicode/UTF-16 ranges, history, keymaps, wrapping configuration, ReadOnly transitions, host invocation and recovery. These tests do **not** substitute for physical Android WebView checks of touch selection handles, long-press Copy/Cut/Paste menus, IME composition or OEM keyboard behavior; those remain device QA/P06 gates.
+
+
+## P05.3 — Transaction flow and revision integrity
+
+The live editor now translates each CodeMirror document-changing update into a bounded v1 bridge delta against the immutable UTF-16 base document. A delta carries only `sequence`, `baseRevision`, and sorted non-overlapping `changes`; it never includes a full Markdown document. One CodeMirror update consumes one revision, including when its ChangeSet contains multiple disjoint ranges.
+
+The runtime maintains a UTF-8 byte count incrementally from the replaced and inserted ranges. The shared 2 MiB document limit is checked before a user transaction is admitted to `EditorState`. UTF-16 validity, surrogate-pair boundaries, range order, resulting length, and safe revision bounds are checked before a delta is enqueued. A transaction that cannot be represented safely is rejected; an unexpected post-dispatch invariant failure blocks the outbox and enters the existing snapshot-fence recovery path rather than silently dropping a change.
+
+Flutter-originated replacements now include the expected document ID, session ID, and `expectedRevision`. The Host checks those values before calling JavaScript; the JavaScript runtime additionally compare-and-swaps the active editor/document/session identity and revision, protecting against a command that arrives after a page or document switch. A successful replacement uses one CodeMirror transaction. The Host completes the command only after its in-memory mirror accepts the resulting revision (or an authoritative snapshot proves the result); a stale command is rejected and reconciled, never replayed over newer editor input. Selection-only changes do not consume a document revision.
+
+The bridge remains protocol v1. This package does not introduce protocol v2, change SQLite/Repository persistence, or switch the production screen away from its existing TextField fallback. Automated coverage includes multi-range transactions, Arabic/combining marks/emoji, UTF-16 and UTF-8 bounds, oversized edits, sequence exhaustion, stale compare-and-swap replacements, selection-only updates, and Host resynchronization.

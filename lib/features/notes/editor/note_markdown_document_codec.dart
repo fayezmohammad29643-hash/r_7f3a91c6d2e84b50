@@ -104,7 +104,11 @@ class NoteMarkdownDocumentCodec {
       if (markdown.trim().isEmpty) {
         output.writeln('<!-- observant:empty-block:v1 -->');
       } else {
-        output.write(markdown);
+        output
+          ..write(markdown)
+          // Keep the next block anchor at the beginning of its own line.
+          // decode() deliberately recognizes anchors only at line starts.
+          ..writeln();
       }
     }
     return output.toString();

@@ -1,0 +1,942 @@
+import { redo, undo } from '@codemirror/commands';
+import { Compartment, EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { automaticLineDirection } from './bidi.js';
+import './style.css';
+import packageMetadata from '../package.json';
+import { ensureSingletonRuntime } from './runtime_singleton.js';
+import {
+  createCoreEditorExtensions,
+  createReadOnlyExtensions,
+  readOnlyCompartment,
+} from './core_editor.js';
+import {
+  attachSingleEditorView,
+  createEditorStateFromDocument,
+} from './single_editor_view.js';
+import { sha256Utf8 } from './snapshot_checksum.js';
+import {
+  applyExternalDocumentReplacement,
+  createDocumentChangeBatch,
+  createDocumentChangeFilter,
+  measureDocumentUtf8Bytes,
+} from './transaction_flow.js';
+import { RevisionChangeOutbox } from './change_outbox.js';
+import { createSelectionMessage } from './selection_bridge.js';
+import { createAttachmentBridge } from './attachment_bridge.js';
+import { applyToolbarCommand } from './toolbar_commands.js';
+import { buildReplaceAllChanges, buildReplaceNextChange, findNextMatch } from './find_replace.js';
+import {
+  compositionGuardResult,
+  createImeCompositionExtension,
+  ImeCompositionFence,
+} from './ime_composition.js';
+import {
+  createPresentationExtensions,
+  DEFAULT_PRESENTATION,
+  normalizePresentation,
+} from './presentation.js';
+
+const protocolVersion = packageMetadata.observantProtocolVersion;
+window.ObservantCodeMirrorProtocolVersion = protocolVersion;
+let editorId = null;
+let documentId = null;
+let sessionId = null;
+let revision = 0;
+let documentUtf8ByteLength = 0;
+let trackedDocument = null;
+let suppressOutboundChanges = false;
+let view = null;
+let editorFontSize = 16;
+let activePresentation = DEFAULT_PRESENTATION;
+let editorReadOnly = false;
+let compositionSequence = 0;
+let selectionSequence = 0;
+const presentationCompartment = new Compartment();
+let editorResizeObserver = null;
+let resizeFrame = null;
+
+function isValidIdentity(value) {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 256 &&
+    !/[\x00-\x1f\x7f]/.test(value);
+}
+
+function serializeBridgeMessage(message) {
+  return JSON.stringify({
+    protocolVersion,
+    editorId,
+    ...message,
+  });
+}
+
+function postSerialized(serialized) {
+  const channel = window.ObservantBridge;
+  if (!channel || typeof channel.postMessage !== 'function') return false;
+  channel.postMessage(serialized);
+  return true;
+}
+
+function post(message) {
+  try {
+    return postSerialized(serializeBridgeMessage(message));
+  } catch {
+    return false;
+  }
+}
+
+const attachmentBridge = createAttachmentBridge({
+  post,
+  getIdentity: () => ({ editorId, documentId, sessionId }),
+  getRevision: () => revision,
+  dispatch: detail => window.dispatchEvent(
+    new CustomEvent('observant:attachment-resolved', { detail }),
+  ),
+});
+
+function postCompositionState(composing) {
+  if (!view || !editorId || !documentId || !sessionId) return;
+  if (compositionSequence >= Number.MAX_SAFE_INTEGER) {
+    post({ type: 'error', code: 'protocol_mismatch' });
+    return;
+  }
+  compositionSequence += 1;
+  post({
+    type: 'composition',
+    documentId,
+    sessionId,
+    revision,
+    compositionSequence,
+    composing,
+  });
+}
+
+const compositionFence = new ImeCompositionFence({
+  onChange: postCompositionState,
+  setTimer: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimer: timer => window.clearTimeout(timer),
+});
+
+function compositionBlockReason() {
+  return compositionGuardResult(compositionFence, view);
+}
+
+function createChangeOutbox() {
+  return new RevisionChangeOutbox({
+    measureBytes: message =>
+      new TextEncoder().encode(serializeBridgeMessage(message)).length,
+    send: message => post(message),
+    onOverflow: detail => post({
+      type: 'outboxOverflow',
+      sequence: detail.sequence,
+      acknowledgedRevision: detail.acknowledgedRevision,
+      queueDepth: detail.queueDepth,
+      queuedBytes: detail.queuedBytes,
+      queueAgeMs: detail.queueAgeMs,
+      inFlightAgeMs: detail.inFlightAgeMs,
+      lastSentRevision: detail.lastSentRevision,
+      reason: detail.reason,
+      documentId,
+      sessionId,
+    }),
+  });
+}
+
+let changeOutbox = createChangeOutbox();
+
+function readRuntimeDiagnostics() {
+  const memory = performance.memory;
+  return {
+    jsHeapUsedBytes: memory && Number.isFinite(memory.usedJSHeapSize)
+      ? Math.round(memory.usedJSHeapSize)
+      : null,
+    jsHeapTotalBytes: memory && Number.isFinite(memory.totalJSHeapSize)
+      ? Math.round(memory.totalJSHeapSize)
+      : null,
+  };
+}
+
+function requestEditorMeasure() {
+  if (!view || resizeFrame !== null) return;
+  resizeFrame = window.requestAnimationFrame(() => {
+    resizeFrame = null;
+    if (view) view.requestMeasure();
+  });
+}
+
+function startEditorSizeObservation(mount) {
+  stopEditorSizeObservation();
+  if (typeof ResizeObserver === 'function') {
+    editorResizeObserver = new ResizeObserver(requestEditorMeasure);
+    editorResizeObserver.observe(mount);
+    editorResizeObserver.observe(view.dom);
+  }
+  window.addEventListener('resize', requestEditorMeasure, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', requestEditorMeasure, {
+      passive: true,
+    });
+    window.visualViewport.addEventListener('scroll', requestEditorMeasure, {
+      passive: true,
+    });
+  }
+}
+
+function stopEditorSizeObservation() {
+  if (editorResizeObserver) {
+    editorResizeObserver.disconnect();
+    editorResizeObserver = null;
+  }
+  window.removeEventListener('resize', requestEditorMeasure);
+  if (window.visualViewport) {
+    window.visualViewport.removeEventListener('resize', requestEditorMeasure);
+    window.visualViewport.removeEventListener('scroll', requestEditorMeasure);
+  }
+  if (resizeFrame !== null) {
+    window.cancelAnimationFrame(resizeFrame);
+    resizeFrame = null;
+  }
+}
+
+function applyPresentation(value) {
+  const next = normalizePresentation(value);
+  if (!next) return false;
+
+  activePresentation = next;
+  editorFontSize = next.fontSize;
+  const root = document.documentElement;
+  const fontFamily = next.fontFamily === 'system'
+    ? 'system-ui, sans-serif'
+    : 'ui-monospace, SFMono-Regular, Menlo, monospace';
+
+  root.lang = next.languageTag;
+  root.dir = next.fallbackDirection;
+  root.dataset.theme = next.brightness;
+  root.dataset.keyboardVisible = next.keyboardVisible ? 'true' : 'false';
+  root.style.colorScheme = next.brightness;
+  root.style.setProperty('--cm-font-size', `${next.fontSize}px`);
+  root.style.setProperty('--cm-line-height', String(next.lineHeight));
+  root.style.setProperty('--cm-font-family', fontFamily);
+  root.style.setProperty('--cm-surface', next.surface);
+  root.style.setProperty('--cm-foreground', next.foreground);
+  root.style.setProperty('--cm-muted', next.muted);
+  root.style.setProperty('--cm-accent', next.accent);
+  root.style.setProperty('--cm-border', next.border);
+  root.style.setProperty('--cm-selection', next.selectionBackground);
+  root.style.setProperty('--cm-active-line', next.activeLineBackground);
+  root.style.setProperty('--cm-gutter-background', next.gutterBackground);
+  root.style.setProperty('--cm-gutter-foreground', next.gutterForeground);
+  root.style.setProperty('--cm-cursor', next.cursor);
+  root.style.setProperty(
+    '--cm-flutter-viewport-width',
+    `${next.viewportWidth}px`,
+  );
+  root.style.setProperty(
+    '--cm-flutter-viewport-height',
+    `${next.viewportHeight}px`,
+  );
+  root.style.setProperty('--cm-flutter-device-pixel-ratio', String(next.devicePixelRatio));
+  root.style.setProperty('--cm-safe-area-top', `${next.safeAreaTop}px`);
+  root.style.setProperty('--cm-safe-area-bottom', `${next.safeAreaBottom}px`);
+  root.style.setProperty(
+    '--cm-keyboard-inset-bottom',
+    `${next.keyboardInsetBottom}px`,
+  );
+
+  if (view) {
+    view.contentDOM.lang = next.languageTag;
+    view.contentDOM.dir = next.fallbackDirection;
+    // Reconfigure only the presentation compartment. The document,
+    // selection, history, focus and active IME composition remain in the
+    // existing EditorView.
+    view.dispatch({
+      effects: presentationCompartment.reconfigure(
+        createPresentationExtensions(next),
+      ),
+    });
+    requestEditorMeasure();
+  }
+  return true;
+}
+
+function postSelection() {
+  if (!view || !editorId || suppressOutboundChanges) return false;
+  if (selectionSequence >= Number.MAX_SAFE_INTEGER) {
+    post({ type: 'error', code: 'protocol_mismatch' });
+    return false;
+  }
+
+  const selection = view.state.selection.main;
+  const nextSequence = selectionSequence + 1;
+  let message;
+  try {
+    message = createSelectionMessage({
+      anchor: selection.anchor,
+      head: selection.head,
+      hasFocus: view.hasFocus,
+      revision,
+      selectionSequence: nextSequence,
+    });
+  } catch {
+    post({ type: 'error', code: 'protocol_mismatch' });
+    return false;
+  }
+
+  if (!post(message)) return false;
+  selectionSequence = nextSequence;
+  return true;
+}
+
+function createEditorState(documentText) {
+  const state = createEditorStateFromDocument({
+    EditorState,
+    document: documentText,
+    extensions: [
+      ...createCoreEditorExtensions({
+        presentationCompartment,
+        presentation: activePresentation,
+        automaticLineDirection,
+        readOnly: editorReadOnly,
+      }),
+      createImeCompositionExtension(compositionFence),
+      createDocumentChangeFilter({
+        getRevision: () => revision,
+        getDocumentUtf8ByteLength: (baseDocument) =>
+          baseDocument === trackedDocument
+            ? documentUtf8ByteLength
+            : measureDocumentUtf8Bytes(baseDocument.toString()),
+        onReject: (reason) => {
+          document.documentElement.dataset.editorEditRejected = reason;
+        },
+      }),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) {
+          compositionFence.documentChanged(update.view);
+          attachmentBridge.clear();
+        }
+        if (update.docChanged && !suppressOutboundChanges) {
+          let batch;
+          try {
+            batch = createDocumentChangeBatch({
+              changeSet: update.changes,
+              baseDocument: update.startState.doc,
+              nextDocument: update.state.doc,
+              baseRevision: revision,
+              baseDocumentUtf8ByteLength: documentUtf8ByteLength,
+            });
+          } catch {
+            // The state filter normally rejects invalid/oversized transactions.
+            // If an invariant still fails after dispatch, block deltas and
+            // recover from one authoritative snapshot rather than dropping it.
+            if (revision < Number.MAX_SAFE_INTEGER) {
+              revision += 1;
+              try {
+                documentUtf8ByteLength = measureDocumentUtf8Bytes(
+                  update.state.doc.toString(),
+                );
+              } catch {
+                documentUtf8ByteLength = Number.MAX_SAFE_INTEGER;
+              }
+              trackedDocument = update.state.doc;
+              changeOutbox.invalidate('invalid_batch', revision);
+            } else {
+              post({ type: 'error', code: 'protocol_mismatch' });
+            }
+          }
+
+          if (batch) {
+            revision = batch.message.sequence;
+            documentUtf8ByteLength = batch.documentUtf8ByteLength;
+            trackedDocument = update.state.doc;
+            delete document.documentElement.dataset.editorEditRejected;
+
+            try {
+              changeOutbox.enqueue(batch.message);
+            } catch {
+              // Serialization/transport failure occurs after this transaction
+              // has already consumed its revision. Invalidate at that exact
+              // revision; never increment it a second time.
+              changeOutbox.invalidate('invalid_batch', revision);
+            }
+          }
+        }
+
+        if (update.selectionSet || update.focusChanged) {
+          postSelection();
+        }
+      }),
+    ],
+  });
+  trackedDocument = state.doc;
+  return state;
+}
+
+function initializeEditor(documentText) {
+  const mount = view ? null : document.querySelector('#editor');
+  const result = attachSingleEditorView({
+    currentView: view,
+    state: createEditorState(documentText),
+    parent: mount,
+    createView: options => new EditorView(options),
+  });
+
+  view = result.view;
+  if (result.created) startEditorSizeObservation(mount);
+}
+
+function setFontSize(nextSize) {
+  if (!Number.isFinite(nextSize)) return;
+  const bounded = Math.max(14, Math.min(64, Math.round(nextSize)));
+  applyPresentation({ ...activePresentation, fontSize: bounded });
+}
+
+function setReadOnly(readOnly) {
+  if (typeof readOnly !== 'boolean' || !view || !editorId) return false;
+  if (compositionBlockReason() === 'composition_active') {
+    return 'composition_active';
+  }
+  if (editorReadOnly === readOnly) return true;
+
+  try {
+    view.dispatch({
+      effects: readOnlyCompartment.reconfigure(
+        createReadOnlyExtensions(readOnly),
+      ),
+    });
+    editorReadOnly = readOnly;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function undoEditorChange() {
+  if (!view || !editorId || editorReadOnly) return false;
+  if (compositionBlockReason() === 'composition_active') {
+    return 'composition_active';
+  }
+  return Boolean(undo(view));
+}
+
+function redoEditorChange() {
+  if (!view || !editorId || editorReadOnly) return false;
+  if (compositionBlockReason() === 'composition_active') {
+    return 'composition_active';
+  }
+  return Boolean(redo(view));
+}
+
+const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
+  return {
+  initialize(payload) {
+    if (!payload ||
+        !isValidIdentity(payload.editorId) ||
+        !isValidIdentity(payload.documentId) ||
+        !isValidIdentity(payload.sessionId) ||
+        typeof payload.document !== 'string' ||
+        (payload.readOnly !== undefined && typeof payload.readOnly !== 'boolean') ||
+        !Number.isSafeInteger(payload.revision) ||
+        payload.revision < 0) {
+      post({ type: 'error', code: 'invalid_initialize_payload' });
+      return;
+    }
+
+    const requestedReadOnly = payload.readOnly ?? false;
+    let initialDocumentUtf8ByteLength;
+    try {
+      initialDocumentUtf8ByteLength = measureDocumentUtf8Bytes(
+        payload.document,
+      );
+    } catch {
+      post({ type: 'error', code: 'invalid_initialize_payload' });
+      return;
+    }
+
+    // Repeated initialization for the same identity must never replace a
+    // document that may already contain accepted or in-flight user edits.
+    if (editorId === payload.editorId) {
+      const sameSession =
+        documentId === payload.documentId &&
+        sessionId === payload.sessionId &&
+        view !== null &&
+        revision === payload.revision &&
+        editorReadOnly === requestedReadOnly &&
+        view.state.doc.toString() === payload.document;
+      if (!sameSession) {
+        post({ type: 'error', code: 'protocol_mismatch' });
+        return;
+      }
+
+      const previousSuppress = suppressOutboundChanges;
+      suppressOutboundChanges = true;
+      const presentationAccepted = applyPresentation(
+        payload.presentation ?? DEFAULT_PRESENTATION,
+      );
+      suppressOutboundChanges = previousSuppress;
+      if (!presentationAccepted) {
+        post({ type: 'error', code: 'protocol_mismatch' });
+        return;
+      }
+
+      post({
+        type: 'initialized',
+        sequence: revision,
+        ...readRuntimeDiagnostics(),
+      });
+      postSelection();
+      return;
+    }
+
+    // A session starts with a fresh immutable EditorState built directly from
+    // the accepted Markdown source. The EditorView itself is created lazily
+    // once per page and reused for later document sessions via setState().
+    // A new editor identity cannot inherit a preedit range from the previous
+    // document. Reset silently so an old state event is never labelled with
+    // the next document's bridge identity.
+    compositionFence.reset();
+    attachmentBridge.clear();
+    compositionSequence = 0;
+    selectionSequence = 0;
+    editorReadOnly = requestedReadOnly;
+    documentUtf8ByteLength = initialDocumentUtf8ByteLength;
+    editorId = payload.editorId;
+    documentId = payload.documentId;
+    sessionId = payload.sessionId;
+    revision = payload.revision;
+    changeOutbox.reset(revision);
+
+    const previousSuppress = suppressOutboundChanges;
+    suppressOutboundChanges = true;
+    try {
+      if (!applyPresentation(payload.presentation ?? DEFAULT_PRESENTATION)) {
+        post({ type: 'error', code: 'protocol_mismatch' });
+        return;
+      }
+      initializeEditor(payload.document);
+    } catch {
+      post({ type: 'error', code: 'protocol_mismatch' });
+      return;
+    } finally {
+      suppressOutboundChanges = previousSuppress;
+    }
+
+    post({
+      type: 'initialized',
+      sequence: revision,
+      ...readRuntimeDiagnostics(),
+    });
+    postSelection();
+  },
+
+  replaceDocument(payload) {
+    if (!view || !editorId) return false;
+    if (compositionBlockReason() === 'composition_active') {
+      return 'composition_active';
+    }
+    try {
+      return applyExternalDocumentReplacement({
+        view,
+        payload,
+        currentRevision: revision,
+        currentEditorId: editorId,
+        currentDocumentId: documentId,
+        currentSessionId: sessionId,
+      });
+    } catch {
+      post({ type: 'error', code: 'invalid_replace_document_payload' });
+      return false;
+    }
+  },
+
+  async requestSnapshot(
+    requestId,
+    requestedDocumentId,
+    requestedSessionId,
+    isResync = false,
+  ) {
+    if (typeof requestId !== 'string' ||
+        requestId.length > 64 ||
+        !/^host-snapshot-[1-9][0-9]*$/.test(requestId) ||
+        !view ||
+        !editorId ||
+        requestedDocumentId !== documentId ||
+        requestedSessionId !== sessionId) {
+      return;
+    }
+
+    // A snapshot must never persist an in-flight preedit buffer. Wait for the
+    // platform's compositionend and CodeMirror's final input transaction, then
+    // capture the document/revision/selection tuple atomically.
+    const requestedEditorId = editorId;
+    if (compositionBlockReason() === 'composition_active') {
+      await compositionFence.whenSettled();
+    }
+    if (editorId !== requestedEditorId ||
+        documentId !== requestedDocumentId ||
+        sessionId !== requestedSessionId ||
+        !view) {
+      return;
+    }
+    const snapshotEditorId = editorId;
+    const snapshotDocumentId = documentId;
+    const snapshotSessionId = sessionId;
+    const snapshotRevision = revision;
+    if (isResync &&
+        !changeOutbox.beginSnapshotFence(requestId, snapshotRevision)) {
+      post({
+        type: 'error',
+        requestId,
+        documentId: snapshotDocumentId,
+        sessionId: snapshotSessionId,
+        code: 'snapshot_fence_failed',
+      });
+      return;
+    }
+    const snapshotDocument = view.state.doc.toString();
+    const selection = {
+      anchor: view.state.selection.main.anchor,
+      head: view.state.selection.main.head,
+    };
+
+    try {
+      const checksum = await sha256Utf8(snapshotDocument);
+      if (editorId !== snapshotEditorId ||
+          documentId !== snapshotDocumentId ||
+          sessionId !== snapshotSessionId) {
+        return;
+      }
+      const posted = post({
+        type: 'snapshot',
+        requestId,
+        documentId: snapshotDocumentId,
+        sessionId: snapshotSessionId,
+        sequence: snapshotRevision,
+        document: snapshotDocument,
+        checksum,
+        selection,
+      });
+      if (posted) {
+        if (isResync) {
+          changeOutbox.markSnapshotSent(requestId, snapshotRevision);
+        }
+        // Re-announce the authoritative selection after the snapshot. The
+        // Host buffers it until the reconciled mirror is visible to Flutter.
+        postSelection();
+      }
+    } catch {
+      if (editorId === snapshotEditorId &&
+          documentId === snapshotDocumentId &&
+          sessionId === snapshotSessionId) {
+        post({
+          type: 'error',
+          requestId,
+          documentId: snapshotDocumentId,
+          sessionId: snapshotSessionId,
+          code: 'snapshot_checksum_failed',
+        });
+      }
+    }
+  },
+
+  requestAttachment(attachmentId) {
+    return attachmentBridge.request(attachmentId);
+  },
+
+  resolveAttachment(payload) {
+    return attachmentBridge.resolve(payload);
+  },
+
+  acknowledgeChangeBatch(acceptedRevision) {
+    if (!Number.isSafeInteger(acceptedRevision) || acceptedRevision < 0) {
+      return false;
+    }
+    return changeOutbox.acknowledge(acceptedRevision);
+  },
+
+  resumeOutboxFromSnapshot(requestId, acceptedRevision, acceptedDocumentId, acceptedSessionId) {
+    if (acceptedDocumentId !== documentId ||
+        acceptedSessionId !== sessionId ||
+        !Number.isSafeInteger(acceptedRevision) ||
+        acceptedRevision < 0) {
+      return false;
+    }
+    return changeOutbox.resumeFromSnapshot(requestId, acceptedRevision);
+  },
+
+  applyToolbarCommand(payload) {
+    if (!view || !editorId) return false;
+    return applyToolbarCommand({
+      view,
+      payload,
+      currentRevision: revision,
+      isComposing: compositionBlockReason() === 'composition_active',
+    });
+  },
+
+  findNext(payload) {
+    if (!view || !editorId || !payload ||
+        Object.keys(payload).some(key => !['query', 'expectedRevision', 'backwards'].includes(key)) ||
+        typeof payload.query !== 'string' || payload.query.length === 0 ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision !== revision ||
+        typeof payload.backwards !== 'boolean') return false;
+    if (compositionBlockReason() === 'composition_active') return 'composition_active';
+    const selection = view.state.selection.main;
+    const match = findNextMatch({
+      document: view.state.doc.toString(),
+      query: payload.query,
+      from: payload.backwards ? selection.from : selection.to,
+      direction: payload.backwards ? 'backward' : 'forward',
+    });
+    if (!match) return false;
+    view.dispatch({
+      selection: { anchor: match.index, head: match.index + match[0].length },
+      scrollIntoView: true,
+    });
+    view.focus();
+    return true;
+  },
+
+  replaceNext(payload) {
+    if (!view || !editorId || !payload ||
+        Object.keys(payload).some(key => !['query', 'replacement', 'expectedRevision'].includes(key)) ||
+        typeof payload.query !== 'string' || payload.query.length === 0 ||
+        typeof payload.replacement !== 'string' ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision !== revision) return false;
+    if (compositionBlockReason() === 'composition_active') return 'composition_active';
+    if (view.state.facet(EditorState.readOnly)) return 'editor_read_only';
+    const selection = view.state.selection.main;
+    const result = buildReplaceNextChange({
+      document: view.state.doc.toString(),
+      query: payload.query,
+      replacement: payload.replacement,
+      from: selection.from,
+    });
+    if (!result) return false;
+    try {
+      if (measureDocumentUtf8Bytes(result.document) > 2 * 1024 * 1024) {
+        return 'document_too_large';
+      }
+      const nextMatch = findNextMatch({
+        document: result.document,
+        query: payload.query,
+        from: result.selection.head,
+        direction: 'forward',
+      });
+      const transaction = view.state.update({
+        changes: result.change,
+        selection: nextMatch
+          ? { anchor: nextMatch.index, head: nextMatch.index + nextMatch[0].length }
+          : result.selection,
+        scrollIntoView: true,
+      });
+      if (transaction.newDoc.toString() !== result.document) return false;
+      view.dispatch(transaction);
+      view.focus();
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  replaceAll(payload) {
+    if (!view || !editorId || !payload ||
+        Object.keys(payload).some(key => !['query', 'replacement', 'expectedRevision'].includes(key)) ||
+        typeof payload.query !== 'string' || payload.query.length === 0 ||
+        typeof payload.replacement !== 'string' ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision !== revision) return false;
+    if (compositionBlockReason() === 'composition_active') return 'composition_active';
+    if (view.state.facet(EditorState.readOnly)) return 'editor_read_only';
+    const result = buildReplaceAllChanges({
+      document: view.state.doc.toString(),
+      query: payload.query,
+      replacement: payload.replacement,
+    });
+    if (!result) return false;
+    if (result.replacementCount === 0) return 0;
+    try {
+      if (measureDocumentUtf8Bytes(result.document) > 2 * 1024 * 1024) {
+        return 'document_too_large';
+      }
+      const transaction = view.state.update({
+        changes: result.changes,
+        selection: result.selection,
+        scrollIntoView: true,
+      });
+      if (transaction.newDoc.toString() !== result.document) return false;
+      view.dispatch(transaction);
+      view.focus();
+      return result.replacementCount;
+    } catch {
+      return false;
+    }
+  },
+
+  goToSourceRange(payload) {
+    if (!view || !editorId || !payload ||
+        Object.keys(payload).length !== 3 ||
+        !Number.isSafeInteger(payload.from) ||
+        !Number.isSafeInteger(payload.to) ||
+        !Number.isSafeInteger(payload.expectedRevision) ||
+        payload.expectedRevision !== revision ||
+        payload.from < 0 || payload.to <= payload.from ||
+        payload.to > view.state.doc.length) return false;
+    if (compositionBlockReason() === 'composition_active') return 'composition_active';
+    const document = view.state.doc.toString();
+    const isBoundary = offset => !(offset > 0 && offset < document.length &&
+      document.charCodeAt(offset - 1) >= 0xd800 &&
+      document.charCodeAt(offset - 1) <= 0xdbff &&
+      document.charCodeAt(offset) >= 0xdc00 &&
+      document.charCodeAt(offset) <= 0xdfff);
+    if (!isBoundary(payload.from) || !isBoundary(payload.to)) return false;
+    view.dispatch({
+      selection: { anchor: payload.from, head: payload.to },
+      scrollIntoView: true,
+    });
+    view.focus();
+    return true;
+  },
+
+  selectAll() {
+    if (!view || !editorId) return false;
+    if (compositionBlockReason() === 'composition_active') {
+      return 'composition_active';
+    }
+    view.dispatch({
+      selection: {
+        anchor: 0,
+        head: view.state.doc.length,
+      },
+    });
+    view.focus();
+    postSelection();
+    return true;
+  },
+
+  focusEditor() {
+    if (!view) return false;
+    view.focus();
+    postSelection();
+    return true;
+  },
+
+  blurEditor() {
+    if (!view) return false;
+    view.contentDOM.blur();
+    compositionFence.blur(view);
+    postSelection();
+    return true;
+  },
+
+  undo: undoEditorChange,
+  redo: redoEditorChange,
+  setReadOnly,
+  setFontSize,
+
+  setPresentation(presentation) {
+    if (!applyPresentation(presentation)) {
+      post({ type: 'error', code: 'invalid_presentation' });
+    }
+  },
+
+  closeDocument() {
+    if (!view) return false;
+    if (compositionBlockReason() === 'composition_active') {
+      return 'composition_active';
+    }
+    editorId = null;
+    documentId = null;
+    sessionId = null;
+    attachmentBridge.clear();
+    compositionFence.reset();
+    compositionSequence = 0;
+    selectionSequence = 0;
+    revision = 0;
+    documentUtf8ByteLength = 0;
+    trackedDocument = null;
+    changeOutbox.reset(0);
+    const previousSuppress = suppressOutboundChanges;
+    suppressOutboundChanges = true;
+    try {
+      editorReadOnly = false;
+      view.dispatch({
+        changes: {
+          from: 0,
+          to: view.state.doc.length,
+          insert: '',
+        },
+        selection: { anchor: 0, head: 0 },
+        effects: readOnlyCompartment.reconfigure(
+          createReadOnlyExtensions(false),
+        ),
+      });
+    } finally {
+      trackedDocument = view.state.doc;
+      suppressOutboundChanges = previousSuppress;
+    }
+    return true;
+  },
+
+  healthCheck() {
+    return Boolean(view && view.dom.isConnected);
+  },
+
+  isComposing() {
+    return compositionBlockReason() === 'composition_active';
+  },
+
+  disposeEditor() {
+    editorId = null;
+    documentId = null;
+    sessionId = null;
+    attachmentBridge.clear();
+    revision = 0;
+    documentUtf8ByteLength = 0;
+    trackedDocument = null;
+    editorReadOnly = false;
+    compositionFence.reset();
+    compositionSequence = 0;
+    selectionSequence = 0;
+    changeOutbox.reset(0);
+    stopEditorSizeObservation();
+    if (heartbeatTimer !== null) {
+      window.clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    if (view) {
+      view.destroy();
+      view = null;
+    }
+    if (window.__observantCodeMirrorRuntime?.api === api) {
+      delete window.__observantCodeMirrorRuntime;
+    }
+    if (window.ObservantCodeMirror === api) {
+      window.ObservantCodeMirror = null;
+    }
+  },
+  };
+});
+
+const api = runtime.api;
+window.ObservantCodeMirror = api;
+let heartbeatTimer = null;
+if (runtime.created) {
+  heartbeatTimer = window.setInterval(() => {
+    if (editorId) {
+      post({ type: 'heartbeat', timestamp: Date.now() });
+    }
+  }, 1000);
+
+  window.addEventListener('pagehide', () => {
+    if (heartbeatTimer !== null) {
+      window.clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    api.disposeEditor();
+  });
+}
+
+post({ type: 'ready' });

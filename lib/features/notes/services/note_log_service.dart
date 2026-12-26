@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Local, privacy-conscious diagnostics for the notes feature.
@@ -15,7 +16,7 @@ import 'package:path_provider/path_provider.dart';
 /// asynchronous batches. No note body, title, raw Delta, clipboard content,
 /// formula source, diagram source, attachment path, or stable database ID is
 /// written to the log.
-class NoteLogService extends ChangeNotifier {
+class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   NoteLogService._({Future<Directory> Function()? directoryProvider})
       : _directoryProvider =
             directoryProvider ?? getApplicationSupportDirectory;
@@ -35,8 +36,10 @@ class NoteLogService extends ChangeNotifier {
   static const int _maxStackLines = 24;
   static const int _persistBatchSize = 48;
   static const Duration _persistInterval = Duration(milliseconds: 250);
-  static const int _frameBudgetMicros = 16667;
+  static const int _fallbackFrameBudgetMicros = 16667;
   static const int _slowFrameLogIntervalMicros = 1000000;
+  static const int _maxFlushPasses = 8;
+  static const int _maximumPersistenceRetrySeconds = 30;
 
   final Future<Directory> Function() _directoryProvider;
   final ListQueue<NoteLogEntry> _entries = ListQueue<NoteLogEntry>();
@@ -49,12 +52,16 @@ class NoteLogService extends ChangeNotifier {
   bool _initialized = false;
   bool _handlersInstalled = false;
   bool _frameObserverInstalled = false;
+  bool _lifecycleObserverInstalled = false;
   bool _notifyScheduled = false;
   bool _disposed = false;
-  bool _detailedTracingEnabled = kDebugMode;
+  // Only allowlisted technical metadata is captured; note and clipboard text
+  // are never recorded. Keep diagnostics enabled in Profile builds too.
+  bool _detailedTracingEnabled = true;
   int _lastSlowFrameLogAtMicros = 0;
   int _suppressedSlowFrameCount = 0;
   String? _activeRoute;
+  String? _activeRouteFamily;
   String? _activeSessionId;
   int? _activeSessionStartedAtMicros;
   final List<String> _activeSessionStack = <String>[];
@@ -65,6 +72,12 @@ class NoteLogService extends ChangeNotifier {
   int _traceSequence = 0;
   int _sessionSequence = 0;
   int _droppedPendingEvents = 0;
+  int _droppedEntriesTotal = 0;
+  int _corruptRecordCount = 0;
+  int _persistenceFailureCount = 0;
+  int _persistedEntriesSinceStart = 0;
+  DateTime? _lastPersistAt;
+  AppLifecycleState? _lastLifecycleState;
   Timer? _persistTimer;
   FlutterExceptionHandler? _previousFlutterErrorHandler;
   bool Function(Object, StackTrace)? _previousPlatformErrorHandler;
@@ -73,6 +86,27 @@ class NoteLogService extends ChangeNotifier {
   int get count => _entries.length;
   int get errorCount =>
       _entries.where((entry) => entry.level == 'error').length;
+  int get uniqueErrorCount => _entries
+      .map((entry) => entry.errorFingerprint)
+      .whereType<String>()
+      .toSet()
+      .length;
+  Map<String, int> get errorFingerprintCounts {
+    final counts = <String, int>{};
+    for (final entry in _entries) {
+      final fingerprint = entry.errorFingerprint;
+      if (fingerprint != null) {
+        counts[fingerprint] = (counts[fingerprint] ?? 0) + 1;
+      }
+    }
+    return Map<String, int>.unmodifiable(counts);
+  }
+  int get pendingEntryCount => _pendingEntries.length;
+  int get droppedEntryCount => _droppedEntriesTotal;
+  int get corruptRecordCount => _corruptRecordCount;
+  int get persistenceFailureCount => _persistenceFailureCount;
+  int get persistedEntryCount => _persistedEntriesSinceStart;
+  DateTime? get lastPersistAt => _lastPersistAt;
   int get sessionCount =>
       _entries.map((entry) => entry.sessionId).whereType<String>().toSet().length;
 
@@ -101,6 +135,101 @@ class NoteLogService extends ChangeNotifier {
   bool get detailedTracingEnabled => _detailedTracingEnabled;
   String? get activeSessionId => _activeSessionId;
 
+  int _frameBudgetMicrosForCurrentDisplay() {
+    final views = ui.PlatformDispatcher.instance.views;
+    if (views.isEmpty) return _fallbackFrameBudgetMicros;
+    final refreshRate = views.first.display.refreshRate;
+    if (!refreshRate.isFinite || refreshRate <= 0) {
+      return _fallbackFrameBudgetMicros;
+    }
+    return (1000000 / refreshRate).round().clamp(1, 1000000).toInt();
+  }
+
+  double _currentDisplayRefreshRate() {
+    final views = ui.PlatformDispatcher.instance.views;
+    if (views.isEmpty) return 60;
+    final refreshRate = views.first.display.refreshRate;
+    return refreshRate.isFinite && refreshRate > 0 ? refreshRate : 60;
+  }
+
+  String _flutterBuildMode() {
+    if (kReleaseMode) return 'release';
+    if (kProfileMode) return 'profile';
+    return 'debug';
+  }
+
+  Map<String, Object?> _unclosedSessionRecoverySummary() {
+    final started = <String, int>{};
+    final ended = <String>{};
+    final lastChange = <String, int>{};
+    final lastPersist = <String, int>{};
+    String? previousLifecycleState;
+
+    for (final entry in _entries) {
+      if (entry.event == 'unclean_previous_sessions_detected') {
+        started.clear();
+        ended.clear();
+        lastChange.clear();
+        lastPersist.clear();
+      }
+
+      if (entry.event == 'application_lifecycle_changed') {
+        final state = entry.metadata['lifecycle_state'];
+        if (state is String) previousLifecycleState = state;
+      }
+
+      final sessionId = entry.sessionId;
+      if (sessionId == null) continue;
+      if (entry.event == 'session_started') {
+        started[sessionId] = entry.sequence;
+        ended.remove(sessionId);
+      } else if (entry.event == 'session_ended') {
+        ended.add(sessionId);
+      } else if (entry.event == 'editor_host_documentChanged' ||
+          entry.event == 'markdown_save_scheduled') {
+        lastChange[sessionId] = entry.sequence;
+      } else if (entry.event == 'markdown_snapshot_persist_succeeded' ||
+          entry.event == 'editor_exit_flush_succeeded') {
+        lastPersist[sessionId] = entry.sequence;
+      }
+    }
+
+    final unclosedIds =
+        started.keys.where((id) => !ended.contains(id)).toList(growable: false);
+    var checkpointed = 0;
+    var unflushed = 0;
+    var unknown = 0;
+    for (final id in unclosedIds) {
+      final changedAt = lastChange[id];
+      final persistedAt = lastPersist[id];
+      if (changedAt == null) {
+        unknown++;
+      } else if (persistedAt != null && persistedAt >= changedAt) {
+        checkpointed++;
+      } else {
+        unflushed++;
+      }
+    }
+
+    final recoveryStatus = unflushed > 0
+        ? 'possible_unflushed_changes'
+        : unknown > 0
+            ? 'unknown'
+            : unclosedIds.isNotEmpty
+                ? 'all_changes_persisted'
+                : 'unknown';
+
+    return {
+      'unclosed_session_count': unclosedIds.length,
+      'checkpointed_unclosed_session_count': checkpointed,
+      'unflushed_unclosed_session_count': unflushed,
+      'unknown_unclosed_session_count': unknown,
+      'recovery_status': recoveryStatus,
+      if (previousLifecycleState != null)
+        'previous_process_lifecycle_state': previousLifecycleState,
+    };
+  }
+
   Future<void> initialize() {
     if (_initialized) return Future<void>.value();
     final pending = _initializing;
@@ -128,6 +257,7 @@ class NoteLogService extends ChangeNotifier {
       await _loadDetailedTracingPreference(directory);
       _sequence = 0;
       final loadedEntries = <NoteLogEntry>[];
+      var corruptRecords = 0;
       if (await file.exists()) {
         final lines = await file.readAsLines();
         final start = lines.length > maxEntries ? lines.length - maxEntries : 0;
@@ -146,6 +276,7 @@ class NoteLogService extends ChangeNotifier {
             }
           } catch (_) {
             // A damaged record must not hide valid records after it.
+            corruptRecords++;
           }
         }
       }
@@ -175,15 +306,35 @@ class NoteLogService extends ChangeNotifier {
       _logFile = file;
       _initialized = true;
       _storageError = null;
+      _persistenceFailureCount = 0;
+      _corruptRecordCount += corruptRecords;
+      if (corruptRecords > 0) {
+        log(
+          level: 'warning',
+          scope: 'diagnostics.storage',
+          event: 'diagnostics_corrupt_records_skipped',
+          metadata: {'corrupt_record_count': corruptRecords},
+        );
+      }
       // Events captured before storage became ready stay in memory and are
       // scheduled only after initialization succeeds.
       if (_pendingEntries.isNotEmpty) _schedulePersist();
       _scheduleNotify();
-    } catch (error) {
+    } catch (error, stackTrace) {
       _initialized = false;
       _logFile = null;
+      _persistenceFailureCount++;
       _storageError =
           'تعذر تهيئة التخزين المحلي لسجل الملاحظات (${error.runtimeType}).';
+      log(
+        level: 'error',
+        scope: 'diagnostics.storage',
+        event: 'diagnostics_storage_initialization_failed',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'persistence_failure_count': _persistenceFailureCount},
+      );
+      _schedulePersistenceRetry();
       _scheduleNotify();
     }
   }
@@ -235,20 +386,97 @@ class NoteLogService extends ChangeNotifier {
 
   int nextTraceId() => ++_traceSequence;
 
+  NoteDiagnosticSpan beginSpan({
+    required String scope,
+    required String operation,
+    Map<String, Object?> metadata = const <String, Object?>{},
+    int? parentTraceId,
+    String? sessionId,
+  }) {
+    final traceId = nextTraceId();
+    final safeOperation = _safeLabel(operation, fallback: 'operation');
+    log(level: 'info', scope: scope, event: '${safeOperation}_started',
+        traceId: traceId, parentTraceId: parentTraceId,
+        sessionId: sessionId, metadata: metadata);
+    return NoteDiagnosticSpan._(service: this, scope: scope,
+        operation: safeOperation, traceId: traceId,
+        parentTraceId: parentTraceId, sessionId: sessionId);
+  }
+
+  Future<T> traceOperation<T>({
+    required String scope,
+    required String operation,
+    required Future<T> Function() action,
+    Map<String, Object?> metadata = const <String, Object?>{},
+    int? parentTraceId,
+    String? sessionId,
+  }) async {
+    final span = beginSpan(scope: scope, operation: operation,
+        metadata: metadata, parentTraceId: parentTraceId, sessionId: sessionId);
+    try {
+      final result = await action();
+      span.succeed();
+      return result;
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace);
+      rethrow;
+    }
+  }
+
+  Future<void> runHealthCheck() async {
+    final span = beginSpan(
+      scope: 'diagnostics.health',
+      operation: 'diagnostics_health_check',
+    );
+    try {
+      if (!_initialized) await initialize();
+      await flush();
+      final file = _logFile;
+      if (!_initialized || file == null) {
+        throw StateError('diagnostics_storage_unavailable');
+      }
+      if (_storageError != null || _pendingEntries.isNotEmpty) {
+        throw StateError('diagnostics_storage_not_drained');
+      }
+      await file.parent.create(recursive: true);
+      await file.writeAsString('', mode: FileMode.append, flush: true);
+      span.succeed(metadata: {
+        'storage_ready': true,
+        'pending_count': _pendingEntries.length,
+        'dropped_entry_count': _droppedEntriesTotal,
+        'corrupt_record_count': _corruptRecordCount,
+        'persisted_entry_count': _persistedEntriesSinceStart,
+        'persistence_failure_count': _persistenceFailureCount,
+      });
+      // Persist the successful self-check result as well as the events that
+      // preceded it, so the UI's healthy state refers to a durable record.
+      await flush();
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {
+        'storage_ready': _initialized && _logFile != null,
+        'pending_count': _pendingEntries.length,
+        'dropped_entry_count': _droppedEntriesTotal,
+        'corrupt_record_count': _corruptRecordCount,
+        'persistence_failure_count': _persistenceFailureCount,
+      });
+    }
+  }
+
   /// Starts a correlated editor session. The page reference is a salted
   /// pseudonym, not the database page ID or title.
   String startSession({
     required String scope,
     String? noteReference,
   }) {
-    final unclosed = unclosedSessionCount;
+    final recovery = _unclosedSessionRecoverySummary();
+    final unclosed = recovery['unclosed_session_count'] as int;
     if (_activeSessionStack.isEmpty && unclosed > 0) {
       log(
         level: 'warning',
         scope: scope,
         event: 'unclean_previous_sessions_detected',
         message: 'A prior note editor session has no recorded clean exit.',
-        metadata: {'unclosed_session_count': unclosed},
+        metadata: recovery,
       );
     }
     if (_activeSessionStack.isEmpty) {
@@ -312,7 +540,6 @@ class NoteLogService extends ChangeNotifier {
 
   Future<void> setDetailedTracingEnabled(bool enabled) async {
     if (!_initialized) await initialize();
-    if (_detailedTracingEnabled == enabled) return;
     _detailedTracingEnabled = enabled;
     log(
       level: 'info',
@@ -361,16 +588,27 @@ class NoteLogService extends ChangeNotifier {
   /// Captures only a safe route family, never route parameters or note IDs.
   void setActiveRoute(String? routeName) {
     _activeRoute = routeName;
+    _activeRouteFamily = null;
     final normalized = (routeName ?? '').toLowerCase();
     if (normalized.startsWith('/notes')) {
       final parts = normalized.split('/').where((part) => part.isNotEmpty).toList();
       final family = parts.length <= 1
           ? '/notes'
           : switch (parts[1]) {
-              'library' || 'logs' || 'editor' || 'calendar' || 'connections' =>
-                '/notes/${parts[1]}',
+              'library' ||
+              'logs' ||
+              'editor' ||
+              'calendar' ||
+              'connections' ||
+              'category' ||
+              'knowledge-graph' ||
+              'diagnostics' ||
+              'search' ||
+              'dev' => '/notes/${parts[1]}',
+              'page' => '/notes/editor',
               _ => '/notes/other',
             };
+      _activeRouteFamily = family;
       log(
         level: 'debug',
         scope: 'navigation',
@@ -430,11 +668,39 @@ class NoteLogService extends ChangeNotifier {
     SchedulerBinding.instance.addTimingsCallback(_handleFrameTimings);
   }
 
+  void installLifecycleObserver() {
+    if (_lifecycleObserverInstalled) return;
+    _lifecycleObserverInstalled = true;
+    WidgetsBinding.instance.addObserver(this);
+    log(level: 'info', scope: 'diagnostics.lifecycle',
+        event: 'diagnostics_lifecycle_observer_installed');
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_lastLifecycleState == state) return;
+    final previous = _lastLifecycleState;
+    _lastLifecycleState = state;
+    log(level: 'info', scope: 'application.lifecycle',
+        event: 'application_lifecycle_changed', metadata: {
+          'lifecycle_state': state.name,
+          if (previous != null) 'previous_lifecycle_state': previous.name,
+          'has_active_session': _activeSessionStack.isNotEmpty,
+        });
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(flush());
+    }
+  }
+
   void _handleFrameTimings(List<ui.FrameTiming> timings) {
     if (_activeSessionId == null) return;
+    final refreshRate = _currentDisplayRefreshRate();
+    final frameBudgetUs = _frameBudgetMicrosForCurrentDisplay();
     for (final timing in timings) {
       final totalUs = timing.totalSpan.inMicroseconds;
-      if (totalUs < _frameBudgetMicros) continue;
+      if (totalUs < frameBudgetUs) continue;
       final now = _monotonicClock.elapsedMicroseconds;
       if (_lastSlowFrameLogAtMicros != 0 &&
           now - _lastSlowFrameLogAtMicros < _slowFrameLogIntervalMicros) {
@@ -444,16 +710,44 @@ class NoteLogService extends ChangeNotifier {
       final suppressed = _suppressedSlowFrameCount;
       _suppressedSlowFrameCount = 0;
       _lastSlowFrameLogAtMicros = now;
+      final buildUs = timing.buildDuration.inMicroseconds;
+      final rasterUs = timing.rasterDuration.inMicroseconds;
+      final vsyncUs = timing.vsyncOverhead.inMicroseconds;
+      final buildOverBudget = buildUs >= frameBudgetUs;
+      final rasterOverBudget = rasterUs >= frameBudgetUs;
+      final vsyncOverBudget = vsyncUs >= frameBudgetUs;
+      final bottleneck = buildOverBudget && rasterOverBudget
+          ? 'mixed'
+          : buildOverBudget
+              ? 'build'
+              : rasterOverBudget
+                  ? 'raster'
+                  : vsyncOverBudget
+                      ? 'vsync'
+                      : 'pipeline';
       log(
         level: 'warning',
         scope: 'performance',
         event: 'frame_over_budget',
-        message: 'A notes screen frame exceeded the 60 Hz frame budget.',
+        message: 'A notes screen frame exceeded the active display frame budget.',
         metadata: {
-          'frame_budget_us': _frameBudgetMicros,
+          'frame_budget_us': frameBudgetUs,
           'frame_total_us': totalUs,
-          'frame_build_us': timing.buildDuration.inMicroseconds,
-          'frame_raster_us': timing.rasterDuration.inMicroseconds,
+          'frame_build_us': buildUs,
+          'frame_raster_us': rasterUs,
+          'frame_vsync_overhead_us': vsyncUs,
+          'frame_number': timing.frameNumber,
+          'frame_refresh_rate_hz': refreshRate,
+          'frame_build_over_budget': buildOverBudget,
+          'frame_raster_over_budget': rasterOverBudget,
+          'frame_vsync_over_budget': vsyncOverBudget,
+          'frame_bottleneck': bottleneck,
+          'flutter_mode': _flutterBuildMode(),
+          'route_family': _activeRouteFamily ?? '/notes/other',
+          'layer_cache_count': timing.layerCacheCount,
+          'layer_cache_bytes': timing.layerCacheBytes,
+          'picture_cache_count': timing.pictureCacheCount,
+          'picture_cache_bytes': timing.pictureCacheBytes,
           'suppressed_frame_count': suppressed,
         },
       );
@@ -526,11 +820,13 @@ class NoteLogService extends ChangeNotifier {
     _entries.addLast(entry);
     while (_entries.length > maxEntries) {
       _entries.removeFirst();
+      _droppedEntriesTotal++;
     }
     if (_pendingEntries.length >= _maxPendingEntries) {
       final overflow = _pendingEntries.length - _maxPendingEntries + 1;
       _pendingEntries.removeRange(0, overflow);
       _droppedPendingEvents += overflow;
+      _droppedEntriesTotal += overflow;
     }
     _pendingEntries.add(entry);
     _scheduleNotify();
@@ -546,6 +842,8 @@ class NoteLogService extends ChangeNotifier {
     String level = 'warning',
     String? sessionId,
     int? traceId,
+    int? parentTraceId,
+    Map<String, Object?> metadata = const <String, Object?>{},
   }) {
     log(
       level: level,
@@ -556,6 +854,8 @@ class NoteLogService extends ChangeNotifier {
       stackTrace: stackTrace,
       sessionId: sessionId,
       traceId: traceId,
+      parentTraceId: parentTraceId,
+      metadata: metadata,
     );
   }
 
@@ -582,26 +882,63 @@ class NoteLogService extends ChangeNotifier {
     _writeQueue = _writeQueue.then((_) async {
       if (!_initialized) await initialize();
       final file = _logFile;
-      if (file == null) return;
-      final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
+      if (file == null) throw StateError('diagnostics_storage_unavailable');
+final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
       await file.writeAsString(
         '$contents\n',
         mode: FileMode.append,
         flush: false,
       );
-      if (await file.length() > _maxFileBytes) {
-        await _trimLogFile(file);
-      }
+      _persistedEntriesSinceStart += batch.length;
+      _lastPersistAt = DateTime.now().toUtc();
+      _persistenceFailureCount = 0;
       if (_storageError != null) {
         _storageError = null;
         _scheduleNotify();
       }
+      try {
+        if (await file.length() > _maxFileBytes) {
+          await _trimLogFile(file);
+        }
+      } catch (error, stackTrace) {
+        // Compaction is maintenance; a completed append must never be replayed.
+        log(level: 'warning', scope: 'diagnostics.storage',
+            event: 'diagnostics_log_trim_failed', error: error,
+            stackTrace: stackTrace);
+      }
     }).catchError((Object error, StackTrace stackTrace) {
+      _persistenceFailureCount++;
       _storageError =
           'تعذرت كتابة سجل الملاحظات (${error.runtimeType}).';
+      _pendingEntries.insertAll(0, batch);
+      if (_pendingEntries.length > _maxPendingEntries) {
+        final overflow = _pendingEntries.length - _maxPendingEntries;
+        _pendingEntries.removeRange(0, overflow);
+        _droppedPendingEvents += overflow;
+        _droppedEntriesTotal += overflow;
+      }
+      _schedulePersistenceRetry();
       _scheduleNotify();
-      // The in-memory ring and export remain available when disk storage fails.
     });
+  }
+
+  void _schedulePersistenceRetry() {
+    if (_disposed || _persistTimer != null) return;
+    final exponent = (_persistenceFailureCount - 1).clamp(0, 5);
+    final seconds =
+        (1 << exponent).clamp(1, _maximumPersistenceRetrySeconds).toInt();
+    _persistTimer = Timer(Duration(seconds: seconds), () {
+      _persistTimer = null;
+      unawaited(_retryDiagnosticsPersistence());
+    });
+  }
+
+  Future<void> _retryDiagnosticsPersistence() async {
+    if (_disposed) return;
+    if (!_initialized) await initialize();
+    if (_initialized && _pendingEntries.isNotEmpty) {
+      _enqueuePersistBatch();
+    }
   }
 
   Future<void> _trimLogFile(File file) async {
@@ -633,24 +970,27 @@ class NoteLogService extends ChangeNotifier {
   Future<void> flush() async {
     _persistTimer?.cancel();
     _persistTimer = null;
-    while (true) {
+    var passes = 0;
+    while (passes < _maxFlushPasses) {
       _enqueuePersistBatch();
       final queuedWrite = _writeQueue;
       await queuedWrite;
-      if (_pendingEntries.isEmpty && identical(queuedWrite, _writeQueue)) {
-        break;
-      }
+      passes++;
+      if (_storageError != null) break;
+      if (_pendingEntries.isEmpty && identical(queuedWrite, _writeQueue)) break;
     }
-    // Normal batches avoid fsync to keep diagnostics lightweight. A lifecycle
-    // or exit flush explicitly asks the filesystem to commit the completed
-    // append before the caller leaves the editor or backgrounds the app.
     final file = _logFile;
-    if (file != null) {
-      await file.writeAsString(
-        '',
-        mode: FileMode.append,
-        flush: true,
-      );
+    if (file != null && _pendingEntries.isEmpty && _storageError == null) {
+      try {
+        await file.writeAsString('', mode: FileMode.append, flush: true);
+      } catch (error, stackTrace) {
+        _persistenceFailureCount++;
+        _storageError =
+            'تعذر تأكيد حفظ سجل الملاحظات (${error.runtimeType}).';
+        _schedulePersistenceRetry();
+        _scheduleNotify();
+        debugPrintStack(stackTrace: stackTrace);
+      }
     }
   }
 
@@ -678,6 +1018,9 @@ class NoteLogService extends ChangeNotifier {
     await flush();
     _entries.clear();
     _pendingEntries.clear();
+    _droppedPendingEvents = 0;
+    _droppedEntriesTotal = 0;
+    _corruptRecordCount = 0;
     try {
       final file = _logFile;
       if (file != null && await file.exists()) {
@@ -795,6 +1138,31 @@ class NoteLogService extends ChangeNotifier {
     'frame_total_us',
     'frame_build_us',
     'frame_raster_us',
+    'frame_vsync_overhead_us',
+    'frame_number',
+    'frame_refresh_rate_hz',
+    'layer_cache_count',
+    'layer_cache_bytes',
+    'picture_cache_count',
+    'picture_cache_bytes',
+    'sqlite_result_code',
+    'sqlite_primary_code',
+    'fts_trigger_count',
+    'fts_row_count',
+    'fts_page_count',
+    'fts_pending_page_count',
+    'fts_stale_page_count',
+    'checkpointed_unclosed_session_count',
+    'unflushed_unclosed_session_count',
+    'unknown_unclosed_session_count',
+    'page_query_duration_ms',
+    'preview_duration_ms',
+    'category_count',
+    'search_indexed_count',
+    'reference_indexed_count',
+    'page_count',
+    'archived_page_count',
+    'preview_count',
     'generation',
     'dirty_generation',
     'saved_generation',
@@ -804,6 +1172,27 @@ class NoteLogService extends ChangeNotifier {
     'queue_depth',
     'build_count',
     'raster_count',
+    'revision',
+    'sequence',
+    'message_bytes',
+    'pending_count',
+    'pending_entry_count',
+    'persisted_entry_count',
+    'persistence_failure_count',
+    'dropped_entry_count',
+    'corrupt_record_count',
+    'unique_error_count',
+    'change_count',
+    'change_inserted_bytes',
+    'change_deleted_length',
+    'utf16_length',
+    'utf8_byte_length',
+    'viewport_width',
+    'viewport_height',
+    'selection_anchor',
+    'selection_head',
+    'retry_attempt',
+    'retry_delay_ms',
   };
 
   static const Set<String> _booleanMetadataKeys = <String>{
@@ -849,6 +1238,14 @@ class NoteLogService extends ChangeNotifier {
     'editor_ready',
     'has_page',
     'has_pending_changes',
+    'show_loading',
+    'frame_build_over_budget',
+    'frame_raster_over_budget',
+    'frame_vsync_over_budget',
+    'sqlite_fts5_compile_option_present',
+    'fts_table_exists',
+    'fts_columns_valid',
+    'fts_shadow_tables_present',
     'timed_out',
     'scan_failed',
 
@@ -868,11 +1265,112 @@ class NoteLogService extends ChangeNotifier {
     'selection_restored',
     'same_controller',
     'source_visible',
+    'dirty',
+    'saving',
+    'storage_ready',
+    'is_ready',
+    'is_composing',
+    'has_active_session',
+    'diagnostics_handlers_installed',
   };
 
   static const Map<String, Set<String>> _enumMetadataValues =
       <String, Set<String>>{
     'operation': <String>{'insert', 'delete', 'format', 'mixed', 'unknown'},
+    'sqlite_error_family': <String>{
+      'sqlite_error',
+      'sqlite_internal',
+      'sqlite_permission',
+      'sqlite_abort',
+      'busy',
+      'locked',
+      'out_of_memory',
+      'read_only',
+      'interrupted',
+      'io_error',
+      'corrupt',
+      'not_found',
+      'full',
+      'cannot_open',
+      'protocol',
+      'empty',
+      'schema_changed',
+      'too_big',
+      'constraint',
+      'type_mismatch',
+      'misuse',
+      'no_large_file_support',
+      'authorization',
+      'format',
+      'range',
+      'not_a_database',
+      'unknown',
+      'non_sqlite_exception',
+      'sqlite_code_unavailable',
+      'fts5_unavailable',
+    },
+    'sqlite_error_detail': <String>{
+      'unavailable',
+      'fts5_module_missing',
+      'no_such_column',
+      'no_such_table',
+      'no_such_function',
+      'no_such_module',
+      'database_locked',
+      'database_malformed',
+      'database_read_only',
+      'disk_full',
+      'fts5_operation_error',
+      'syntax_error',
+      'constraint_failed',
+      'sql_logic_error',
+      'other_sqlite_error',
+    },
+    'sqlite_operation_stage': <String>{
+      'check_retry_backoff',
+      'begin_transaction',
+      'repair_fts_schema',
+      'verify_fts_schema',
+      'read_page_version',
+      'check_fts_table',
+      'check_fts_table_for_deleted_page',
+      'fts_table_unavailable',
+      'delete_existing_projection',
+      'insert_projection',
+      'write_index_state',
+      'ensure_batch_table',
+      'ensure_derived_schema',
+      'create_fts_table',
+      'replace_fts_triggers',
+      'ensure_search_state',
+      'initial_rebuild',
+      'rebuild_existing_pending_pages',
+      'mark_search_pending',
+      'clear_fts_table',
+      'load_page_ids',
+      'query_pending_pages',
+      'persist_retry_control',
+    },
+    'recovery_status': <String>{
+      'possible_unflushed_changes',
+      'all_changes_persisted',
+      'unknown',
+    },
+    'previous_process_lifecycle_state': <String>{
+      'inactive',
+      'hidden',
+      'paused',
+      'resumed',
+      'detached',
+    },
+    'frame_bottleneck': <String>{
+      'build',
+      'raster',
+      'mixed',
+      'vsync',
+      'pipeline',
+    },
+    'flutter_mode': <String>{'debug', 'profile', 'release'},
     'clipboard_source': <String>{'plain_text', 'html', 'plain_text_and_html', 'native_uri', 'none'},
     'parser_type': <String>{'markdown_text', 'html_markdown', 'mixed_markdown', 'native_quill'},
     'previous_state': <String>{'rendered', 'markdown_source', 'checked', 'unchecked', 'enabled', 'disabled'},
@@ -1153,6 +1651,11 @@ class NoteLogService extends ChangeNotifier {
       '/notes/editor',
       '/notes/calendar',
       '/notes/connections',
+      '/notes/category',
+      '/notes/knowledge-graph',
+      '/notes/diagnostics',
+      '/notes/search',
+      '/notes/dev',
       '/notes/other',
     };
     for (final entry in values.entries) {
@@ -1186,13 +1689,44 @@ class NoteLogService extends ChangeNotifier {
               .hasMatch(normalized)) {
             safe[key] = normalized;
           }
+        } else if (key == 'sqlite_version') {
+          if (RegExp(r'^\d{1,3}\.\d{1,3}\.\d{1,3}$')
+              .hasMatch(normalized)) {
+            safe[key] = normalized;
+          }
         } else if (_enumMetadataValues[key]?.contains(normalized) == true &&
+            _safeEnumValue.hasMatch(normalized)) {
+          safe[key] = normalized;
+        } else if (const {
+              'operation',
+              'component',
+              'phase',
+              'error_code',
+              'failure_code',
+              'editor_mode',
+              'bridge_message_type',
+              'lifecycle_state',
+              'previous_lifecycle_state',
+              'storage_state',
+              'outcome',
+              'save_state',
+            }.contains(key) &&
             _safeEnumValue.hasMatch(normalized)) {
           safe[key] = normalized;
         }
       }
     }
     return safe;
+  }
+
+  static String _fingerprintError(String errorType, String? stackTrace) {
+    final frames = (stackTrace ?? '').split('\n').take(5).join('\n');
+    final value = '$errorType|$frames';
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return 'err_${hash.toRadixString(16).padLeft(8, '0')}';
   }
 
   static String _eventMessage(String event) {
@@ -1281,6 +1815,9 @@ class NoteLogService extends ChangeNotifier {
     if (_frameObserverInstalled) {
       SchedulerBinding.instance.removeTimingsCallback(_handleFrameTimings);
     }
+    if (_lifecycleObserverInstalled) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     super.dispose();
   }
 }
@@ -1323,6 +1860,9 @@ class NoteLogEntry {
   /// New entries never serialize exception text.
   final String? errorMessage;
   final String? stackTrace;
+  String? get errorFingerprint => errorType == null
+      ? null
+      : NoteLogService._fingerprintError(errorType!, stackTrace);
   final Map<String, Object?> metadata;
 
   NoteLogEntry withSequence(int nextSequence) => NoteLogEntry(
@@ -1413,6 +1953,39 @@ class NoteLogEntry {
         if (durationMs != null) 'duration_ms': durationMs,
         if (errorType != null) 'error_type': errorType,
         if (stackTrace != null) 'stack_trace': stackTrace,
+        if (errorFingerprint != null) 'error_fingerprint': errorFingerprint,
         if (metadata.isNotEmpty) 'metadata': metadata,
       };
+}
+
+/// Single-use operation span used to build causal diagnostic timelines.
+class NoteDiagnosticSpan {
+  NoteDiagnosticSpan._({required NoteLogService service, required this.scope,
+    required this.operation, required this.traceId, required this.parentTraceId,
+    required this.sessionId}) : _service = service, _stopwatch = Stopwatch()..start();
+  final NoteLogService _service;
+  final String scope;
+  final String operation;
+  final int traceId;
+  final int? parentTraceId;
+  final String? sessionId;
+  final Stopwatch _stopwatch;
+  bool _completed = false;
+  void succeed({Map<String, Object?> metadata = const <String, Object?>{}}) {
+    if (_completed) return;
+    _completed = true;
+    _stopwatch.stop();
+    _service.log(level: 'info', scope: scope, event: '${operation}_succeeded',
+      traceId: traceId, parentTraceId: parentTraceId, sessionId: sessionId,
+      durationMs: _stopwatch.elapsedMilliseconds, metadata: metadata);
+  }
+  void fail(Object error, StackTrace stackTrace, {
+    Map<String, Object?> metadata = const <String, Object?>{}, String level = 'error'}) {
+    if (_completed) return;
+    _completed = true;
+    _stopwatch.stop();
+    _service.recordCaught(scope: scope, event: '${operation}_failed', error: error,
+      stackTrace: stackTrace, level: level, sessionId: sessionId,
+      traceId: traceId, parentTraceId: parentTraceId, metadata: metadata);
+  }
 }

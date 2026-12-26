@@ -40,6 +40,7 @@ dependencies:
 
   # محرك قواعد البيانات المحلية (Offline User Data, Cities & Holy Quran)
   sqflite: ^2.4.1
+  sqflite_ffi: ^0.1.1+2
   path: ^1.9.1
 
   # المزامنة السحابية
@@ -63,6 +64,7 @@ dependencies:
 
   cupertino_icons: ^1.0.8
   material_symbols_icons: ^4.2960.0
+  flutter_svg: ^2.6.0
 
   # محرك تحرير الملاحظات الموحد (Delta-based)
   flutter_quill: ^11.6.0
@@ -72,20 +74,37 @@ dependencies:
   flutter_math_fork: ^0.7.4
   mermaid_flutter: ^0.5.0
 
+  # API 21 baseline: pair this core package with Android implementation 4.10.1.
+  # Do not raise this pair until the minimum Android API decision is changed deliberately.
+  webview_flutter: 4.10.0
+
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^5.0.0
   sqflite_common_ffi: ^2.4.7
 
 
+dependency_overrides:
+  # Keep Android API 21 support: 4.10.2 removed the implementation path for SDK <24.
+  # Remove only after an approved minSdk >=24 migration and device-matrix validation.
+  webview_flutter_android: 4.10.1
+
 flutter:
   uses-material-design: true
 
-  # مسارات الأصول المحلية للبيانات الثابتة والصوتيات
+  # Versioned, offline-only CodeMirror runtime package (entrypoint + manifest + generated JS/CSS).
+  # Run tool/codemirror6_spike: npm ci && npm run build && npm run verify:assets before Flutter builds.
   assets:
+    - assets/notes_editor/codemirror6/
+    - assets/notes_editor/codemirror6/manifest.json
+    - assets/notes_editor/codemirror6/generated/editor.bundle.js
+    - assets/notes_editor/codemirror6/generated/editor.css
     - assets/data/
     - assets/audio/
+    - assets/icons/
 
   # خط واجهة التطبيق المتغير؛ ملف واحد يدعم الأوزان 100–800
   fonts:

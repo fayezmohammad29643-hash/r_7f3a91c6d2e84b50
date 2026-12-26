@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -12,8 +13,15 @@ import '../data/note_attachment_resolver.dart';
 import '../data/note_file_store.dart';
 import '../data/note_id_generator.dart';
 import '../data/note_markdown_autosave_coordinator.dart';
+import '../data/note_markdown_autosave_snapshot_adapter.dart';
 import '../data/note_transfer_service.dart';
 import '../data/notes_repository.dart';
+import '../editor/host/note_editor_feature_flag.dart';
+import '../editor/host/note_editor_host.dart';
+import '../editor/host/note_editor_attachment_descriptor.dart';
+import '../editor/host/note_editor_host_security.dart';
+import '../editor/host/note_editor_presentation.dart';
+import '../editor/host/webview_note_editor_host.dart';
 import '../markdown/note_markdown_ast.dart';
 import '../markdown/note_markdown_engine.dart';
 import '../markdown/note_markdown_renderer.dart';
@@ -21,6 +29,7 @@ import '../models/note_attachment.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
 import '../models/note_revision.dart';
+import '../services/note_log_service.dart';
 import '../utils/note_text_direction.dart';
 
 typedef NoteMarkdownImagePicker = Future<XFile?> Function();
@@ -41,16 +50,23 @@ typedef NoteMarkdownPlatformFileStore = Future<StoredNoteFile> Function({
 
 class _MarkdownEditorSaveSnapshot {
   const _MarkdownEditorSaveSnapshot({
+    required this.pageId,
     required this.contentMd,
     required this.title,
     required this.summary,
     required this.attachments,
+    this.editorSessionId,
+    this.editorRevision,
   });
 
+  /// Stable key shared by every editor coordinator that saves this note.
+  final String pageId;
   final String contentMd;
   final String title;
   final String summary;
   final List<NoteAttachment> attachments;
+  final String? editorSessionId;
+  final int? editorRevision;
 }
 
 /// Edits the note body as one Markdown source string. Preview ASTs are
@@ -66,10 +82,20 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
     this.pickFile,
     this.storeImage,
     this.storePlatformFile,
+    this.editorHost,
+    this.editorHostFactory,
     this.initialHeading,
     this.initialBlockId,
     this.initialAnchorId,
-  });
+    this.initialSearchQuery,
+    this.initialSourceRangeStart,
+    this.initialSourceRangeEnd,
+    this.initialSourceContentVersion,
+    this.onEditorReady,
+  }) : assert(
+         editorHost == null || editorHostFactory == null,
+         'Provide either editorHost or editorHostFactory, not both.',
+       );
 
   final NoteCategory category;
   final NotePage? page;
@@ -80,11 +106,27 @@ class NoteMarkdownEditorScreen extends StatefulWidget {
   final NoteMarkdownImageStore? storeImage;
   final NoteMarkdownPlatformFileStore? storePlatformFile;
 
+  /// Optional host seam used by the staged CodeMirror migration.
+  /// Normal routes keep this null and continue using the TextField fallback.
+  final NoteEditorHost? editorHost;
+
+  /// Test seam for verifying automatic host selection without a real WebView.
+  /// Production routes should leave this unset and use the build-time flag.
+  final NoteEditorHost Function()? editorHostFactory;
+
+  /// Optional benchmark hook called after the editor's ready state is laid out.
+  /// Normal application routes leave this null and are unaffected.
+  final ValueChanged<TextEditingController>? onEditorReady;
+
   // Legacy navigation hints remain accepted during the staged migration.
   // They are not translated into persistent Block IDs.
   final String? initialHeading;
   final String? initialBlockId;
   final String? initialAnchorId;
+  final String? initialSearchQuery;
+  final int? initialSourceRangeStart;
+  final int? initialSourceRangeEnd;
+  final int? initialSourceContentVersion;
 
   @override
   State<NoteMarkdownEditorScreen> createState() =>
@@ -104,6 +146,27 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   late final TextEditingController _body;
   late final TextEditingController _title;
   late final TextEditingController _summary;
+  late final String _hostDocumentId =
+      widget.page?.id ?? NoteIdGenerator.create('note_draft');
+  late final String _hostSessionId = NoteIdGenerator.create('editor_session');
+  StreamSubscription<NoteEditorHostEvent>? _hostSubscription;
+  late NoteEditorHost? _editorHost;
+  Future<void> _hostUpdateQueue = Future<void>.value();
+  Future<void> _flushQueue = Future<void>.value();
+  Future<void> _presentationUpdateQueue = Future<void>.value();
+  int _presentationGeneration = 0;
+  NoteEditorPresentation? _lastPresentation;
+  int _hostRevision = 0;
+  bool _findModeActive = false;
+  bool _findModeReplace = false;
+  String _activeFindQuery = '';
+  String _activeReplacement = '';
+  bool _hostHasFocus = false;
+  bool _transferMenuHadEditorFocus = false;
+  bool _attachmentMenuHadEditorFocus = false;
+  bool _hostEventMutation = false;
+  bool _hostEverReady = false;
+  bool _fallbackTransition = false;
   final _bodyUndo = UndoHistoryController();
   final _titleUndo = UndoHistoryController();
   final _bodyFocus = FocusNode();
@@ -111,28 +174,41 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   final Map<String, NoteAttachment> _pendingAttachments = {};
   late final NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>
   _autosave;
+  late final NoteMarkdownAutosaveSnapshotAdapter? _hostAutosaveSnapshotAdapter;
   bool _suppressEditorChanges = false;
   bool _applyingMarkdownHistory = false;
+  bool _restoringRevision = false;
   TextEditingValue _lastBodyValue = TextEditingValue.empty;
-  // Bounded, transient editing history supports Undo/Redo without persisting
-  // a second current-body representation alongside note_pages.content_md.
+  // Bounded transient history belongs only to the TextField fallback.
+  // Active CodeMirror sessions keep history in their single EditorState.
   final List<TextEditingValue> _markdownUndoStack = <TextEditingValue>[];
   final List<TextEditingValue> _markdownRedoStack = <TextEditingValue>[];
   static const int _maximumMarkdownHistory = 100;
   String? _pageId;
   int _contentVersion = 1;
+  String? _persistedEditorSessionId;
+  int? _persistedEditorRevision;
+  int? _persistedEditorContentVersion;
+  String? _diagnosticSessionId;
   String _savedBody = '';
   String _savedTitle = '';
   String _savedSummary = '';
   bool _ready = false;
+  bool _documentDataLoaded = false;
   bool _loading = true;
   bool _preview = false;
   bool _saving = false;
   bool _picking = false;
   bool _closing = false;
   bool _didSave = false;
+  bool _needsForegroundHealthCheck = false;
+  bool _lifecycleFlushRequested = false;
+  bool _recoveryNoticePending = false;
   String? _loadError;
   String? _saveError;
+  NoteContentConflictException? _saveConflict;
+  ({int start, int end})? _pendingInitialSourceRange;
+  bool _initialSourceRangeHandled = false;
 
   bool get _dirty =>
       _body.text != _savedBody ||
@@ -140,13 +216,77 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _summary.text.trim() != _savedSummary ||
       _pendingAttachments.isNotEmpty;
 
+  // A generation can still be queued/in flight after the visible values have
+  // converged. Route protection therefore includes coordinator state too.
+  bool get _hasPendingSave => _dirty || _autosave.isDirty || _autosave.isSaving;
+
   bool get _rtl =>
       (Directionality.maybeOf(context) ?? TextDirection.ltr) ==
       TextDirection.rtl;
 
+  ({int start, int end})? _findSourceRange(String markdown, String query) {
+    final terms = query.split(RegExp(r'\s+')).where((term) => term.isNotEmpty);
+    Match? first;
+    for (final term in terms) {
+      final match = RegExp(
+        RegExp.escape(term),
+        caseSensitive: false,
+        unicode: true,
+      ).firstMatch(markdown);
+      if (match != null && (first == null || match.start < first.start)) {
+        first = match;
+      }
+    }
+    return first == null ? null : (start: first.start, end: first.end);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _queueHostPresentation(NoteEditorPresentation.fromContext(context));
+  }
+
+  void _queueHostPresentation(NoteEditorPresentation presentation) {
+    final host = _editorHost;
+    if (host == null ||
+        !presentation.isValid ||
+        _lastPresentation == presentation) {
+      return;
+    }
+    _lastPresentation = presentation;
+    final generation = ++_presentationGeneration;
+
+    _presentationUpdateQueue = _presentationUpdateQueue.then((_) async {
+      if (!mounted ||
+          !identical(_editorHost, host) ||
+          generation != _presentationGeneration) {
+        return;
+      }
+      try {
+        await host.updatePresentation(presentation);
+      } catch (error, stackTrace) {
+        // Appearance/viewport updates must not reset or disable the active
+        // document. Keep the last accepted presentation and record a bounded
+        // diagnostic without logging note content or bridge payloads.
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.screens.note_markdown_editor_screen.presentation',
+          event: 'editor_presentation_update_failed',
+          level: 'warning',
+          message: 'The editor presentation could not be updated.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _diagnosticSessionId = NoteLogService.instance.startSession(
+      scope: 'notes.markdown_editor',
+      noteReference: widget.page?.id,
+    );
     _repository = widget.repository ?? NotesRepository();
     _fileStore = widget.fileStore ?? NoteFileStore();
     _attachmentResolver = NoteAttachmentResolver(
@@ -159,12 +299,76 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _autosave = NoteMarkdownAutosaveCoordinator<_MarkdownEditorSaveSnapshot>(
       captureSnapshot: _captureSaveSnapshot,
       persistSnapshot: _persistSnapshot,
-      shouldRetry: (error) => error is! NoteContentConflictException,
+      serializationKey: (snapshot) => 'notes:${snapshot.pageId}',
+      shouldRetry: (error) {
+        if (error is NoteContentConflictException) return false;
+        if (error is NoteMarkdownAutosaveSnapshotException) {
+          return error.code == 'mirror_unavailable';
+        }
+        return true;
+      },
       onError: (error, stackTrace) {
-        if (mounted) setState(() => _saveError = error.toString());
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.markdown_editor.autosave',
+          event: 'markdown_autosave_failed',
+          level: 'error',
+          error: error,
+          stackTrace: stackTrace,
+          sessionId: _diagnosticSessionId,
+        );
+        if (mounted) {
+          setState(() {
+            _saveError = error.toString();
+            if (error is NoteContentConflictException) {
+              _saveConflict = error;
+            }
+          });
+        }
+      },
+      onStateChanged: (isDirty, isSaving) {
+        NoteLogService.instance.log(
+          level: 'debug',
+          scope: 'notes.markdown_editor.autosave',
+          event: 'markdown_autosave_state_changed',
+          sessionId: _diagnosticSessionId,
+          metadata: {'has_pending_changes': isDirty, 'saving': isSaving},
+        );
+      },
+      onRetryScheduled: (attempt, delay) {
+        NoteLogService.instance.log(
+          level: 'warning',
+          scope: 'notes.markdown_editor.autosave',
+          event: 'markdown_autosave_retry_scheduled',
+          sessionId: _diagnosticSessionId,
+          metadata: {
+            'retry_attempt': attempt,
+            'retry_delay_ms': delay.inMilliseconds,
+          },
+        );
       },
     );
     _body.addListener(_bodyChanged);
+    _editorHost =
+        widget.editorHost ??
+        widget.editorHostFactory?.call() ??
+        (NoteEditorFeatureFlag.isCodeMirrorEnabled
+            ? WebViewNoteEditorHost()
+            : null);
+    final editorHost = _editorHost;
+    _hostAutosaveSnapshotAdapter = editorHost == null
+        ? null
+        : NoteMarkdownAutosaveSnapshotAdapter(
+            host: editorHost,
+            documentId: _hostDocumentId,
+            sessionId: _hostSessionId,
+          );
+    if (editorHost != null) {
+      _hostSubscription = editorHost.events.listen((event) {
+        // Once the screen switches implementations, late messages from the
+        // retired Host must never mutate the TextField mirror or trigger saves.
+        if (identical(_editorHost, editorHost)) _handleHostEvent(event);
+      });
+    }
     _title.addListener(_metadataChanged);
     _summary.addListener(_metadataChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -172,6 +376,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   Future<void> _load() async {
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor',
+      operation: 'editor_load',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'is_ready': _ready,
+        'editor_mode': _editorHost == null ? 'textfield' : 'codemirror',
+      },
+    );
     try {
       await _repository.initialize();
       NotePage? page = widget.page;
@@ -205,22 +418,74 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           }
         }
       }
+      final searchQuery = widget.initialSearchQuery?.trim() ?? '';
+      if (searchQuery.isNotEmpty) {
+        final suppliedRangeIsCurrent =
+            widget.initialSourceContentVersion == _contentVersion &&
+            widget.initialSourceRangeStart != null &&
+            widget.initialSourceRangeEnd != null &&
+            widget.initialSourceRangeStart! >= 0 &&
+            widget.initialSourceRangeEnd! > widget.initialSourceRangeStart! &&
+            widget.initialSourceRangeEnd! <= _savedBody.length;
+        _pendingInitialSourceRange = suppliedRangeIsCurrent
+            ? (
+                start: widget.initialSourceRangeStart!,
+                end: widget.initialSourceRangeEnd!,
+              )
+            : _findSourceRange(_savedBody, searchQuery);
+        final range = _pendingInitialSourceRange;
+        if (range != null) {
+          _body.value = _body.value.copyWith(
+            selection: TextSelection(
+              baseOffset: range.start,
+              extentOffset: range.end,
+            ),
+          );
+        }
+      }
       _lastBodyValue = _body.value;
+      _documentDataLoaded = true;
       _markdownUndoStack.clear();
       _markdownRedoStack.clear();
       _title.text = _savedTitle;
       _summary.text = _savedSummary;
       if (!mounted) return;
-      setState(() {
-        _ready = true;
-        _loading = false;
-      });
-      if (requestedAnchor.isNotEmpty) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _bodyFocus.requestFocus();
+      final editorHost = _editorHost;
+      if (editorHost != null) {
+        await editorHost.initialize();
+        if (!mounted) return;
+        await editorHost.openDocument(
+          documentId: _hostDocumentId,
+          sessionId: _hostSessionId,
+          markdown: _savedBody,
+        );
+        // editorReady arrives through the host event stream. WebView load
+        // completion alone must not unblock editing or autosave.
+      } else {
+        setState(() {
+          _ready = true;
+          _loading = false;
         });
+        _notifyEditorReady();
+        if (requestedAnchor.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _bodyFocus.requestFocus();
+          });
+        }
       }
-    } catch (error) {
+      span.succeed(
+        metadata: {
+          'is_ready': _ready,
+          'has_page': _pageId != null,
+          'text_length': _body.text.length,
+        },
+      );
+    } catch (error, stackTrace) {
+      span.fail(
+        error,
+        stackTrace,
+        metadata: {'is_ready': _ready, 'has_page': _pageId != null},
+      );
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -229,44 +494,700 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-  _MarkdownEditorSaveSnapshot _captureSaveSnapshot() =>
+  Future<void> _retryLoad() async {
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor',
+      operation: 'editor_retry_load',
+      sessionId: _diagnosticSessionId,
+    );
+    final editorHost = _editorHost;
+    if (editorHost == null || !_documentDataLoaded) {
+      await _load();
+      span.succeed(metadata: {'delegated_to_initial_load': true});
+      return;
+    }
+
+    try {
+      await editorHost.initialize();
+      if (!mounted) return;
+      await editorHost.openDocument(
+        documentId: _hostDocumentId,
+        sessionId: _hostSessionId,
+        markdown: _body.text,
+      );
+      span.succeed(metadata: {'is_ready': editorHost.isReady});
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {'is_ready': editorHost.isReady});
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = error.toString();
+      });
+    }
+  }
+
+  void _notifyEditorReady() {
+    final callback = widget.onEditorReady;
+    if (callback == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) callback(_body);
+    });
+  }
+
+  void _handleHostEvent(NoteEditorHostEvent event) {
+    if (!mounted || _fallbackTransition) return;
+
+    // The first Android PlatformView must be mounted before the driver can
+    // finish loading the local asset, so its initial event has no document ID.
+    if (event.type == NoteEditorHostEventType.surfaceChanged) {
+      NoteLogService.instance.log(
+        level: 'debug',
+        scope: 'notes.markdown_editor.host',
+        event: 'editor_surface_changed',
+        sessionId: _diagnosticSessionId,
+      );
+      setState(() {});
+      return;
+    }
+    if (event.documentId != _hostDocumentId ||
+        event.sessionId != _hostSessionId) {
+      NoteLogService.instance.log(
+        level: 'debug',
+        scope: 'notes.markdown_editor.host',
+        event: 'stale_editor_host_event_ignored',
+        sessionId: _diagnosticSessionId,
+        metadata: {'revision': event.revision ?? -1},
+      );
+      return;
+    }
+    final eventLevel = switch (event.type) {
+      NoteEditorHostEventType.error ||
+      NoteEditorHostEventType.terminated => 'error',
+      NoteEditorHostEventType.recovering => 'warning',
+      NoteEditorHostEventType.ready ||
+      NoteEditorHostEventType.attachmentRequested ||
+      NoteEditorHostEventType.documentChanged ||
+      NoteEditorHostEventType.snapshot => 'info',
+      _ => 'debug',
+    };
+    NoteLogService.instance.log(
+      level: eventLevel,
+      scope: 'notes.markdown_editor.host',
+      event: 'editor_host_${event.type.name}',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        if (event.revision != null) 'revision': event.revision!,
+        'is_ready': _editorHost?.isReady ?? false,
+      },
+    );
+
+    switch (event.type) {
+      case NoteEditorHostEventType.surfaceChanged:
+        // Handled above before checking document/session identity.
+        break;
+      case NoteEditorHostEventType.ready:
+        final showRecoveryNotice = _recoveryNoticePending;
+        _recoveryNoticePending = false;
+        _hostEverReady = true;
+        _hostHasFocus = false;
+        _hostRevision = event.revision ?? 0;
+        setState(() {
+          _ready = true;
+          _loading = false;
+          _loadError = null;
+        });
+        _notifyEditorReady();
+        unawaited(_revealInitialSourceRange());
+        if (showRecoveryNotice) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_ready) return;
+            _message(
+              _rtl
+                  ? 'تمت استعادة آخر نسخة متزامنة. قد تكون التعديلات الأحدث التي لم تصل قبل التعطل قد فُقدت.'
+                  : 'The last synchronized version was restored. More recent edits that had not reached the app before the interruption may be missing.',
+            );
+          });
+        }
+        break;
+      case NoteEditorHostEventType.documentChanged:
+        final revision = event.revision;
+        if (revision == null || revision <= _hostRevision) return;
+        if (revision != _hostRevision + 1 || event.changes == null) {
+          unawaited(_refreshHostSnapshot());
+          return;
+        }
+        try {
+          var updated = _body.text;
+          final changes = [...event.changes!]
+            ..sort((a, b) => b.from.compareTo(a.from));
+          for (final change in changes) {
+            if (change.from < 0 ||
+                change.to < change.from ||
+                change.to > updated.length) {
+              throw const FormatException('host_change_out_of_bounds');
+            }
+            updated = updated.replaceRange(
+              change.from,
+              change.to,
+              change.insert,
+            );
+          }
+          _hostRevision = revision;
+          _setHostMirror(updated);
+          if (!_restoringRevision) _scheduleSave();
+        } catch (error, stackTrace) {
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.markdown_editor.host',
+            event: 'host_change_mirror_apply_failed',
+            level: 'error',
+            error: error,
+            stackTrace: stackTrace,
+            sessionId: _diagnosticSessionId,
+            metadata: {
+              'revision': revision,
+              'change_count': event.changes!.length,
+            },
+          );
+          unawaited(_refreshHostSnapshot());
+        }
+        break;
+      case NoteEditorHostEventType.attachmentRequested:
+        unawaited(_resolveEditorAttachmentRequest(event));
+        break;
+      case NoteEditorHostEventType.selectionChanged:
+        if (event.revision == null || event.revision != _hostRevision) return;
+        final anchor = event.payload?['anchor'];
+        final head = event.payload?['head'];
+        final hasFocus = event.payload?['hasFocus'];
+        if (anchor is! int ||
+            head is! int ||
+            hasFocus is! bool ||
+            anchor < 0 ||
+            head < 0 ||
+            anchor > _body.text.length ||
+            head > _body.text.length) {
+          return;
+        }
+        _hostHasFocus = hasFocus;
+        _hostEventMutation = true;
+        _body.value = _body.value.copyWith(
+          selection: TextSelection(baseOffset: anchor, extentOffset: head),
+        );
+        _hostEventMutation = false;
+        _lastBodyValue = _body.value;
+        break;
+      case NoteEditorHostEventType.snapshot:
+        final snapshotDocument = event.payload?['document'];
+        final snapshotRevision = event.revision;
+        if (snapshotDocument is String &&
+            snapshotRevision != null &&
+            snapshotRevision >= _hostRevision) {
+          _hostRevision = snapshotRevision;
+          _setHostMirror(snapshotDocument);
+          if (!_restoringRevision) _scheduleSave();
+        }
+        break;
+      case NoteEditorHostEventType.recovering:
+        _recoveryNoticePending = true;
+        _hostHasFocus = false;
+        _hostRevision = event.revision ?? _hostRevision;
+        setState(() {
+          _ready = false;
+          _loading = true;
+          _loadError = null;
+          _saveError = null;
+        });
+        break;
+      case NoteEditorHostEventType.error:
+        if (_editorHost?.isReady != true) {
+          setState(() {
+            _ready = false;
+            _loading = false;
+            _loadError = event.errorCode ?? 'editor_host_initialization_failed';
+          });
+        } else {
+          setState(() => _saveError = event.errorCode ?? 'editor_host_error');
+        }
+        break;
+      case NoteEditorHostEventType.terminated:
+        _hostHasFocus = false;
+        if (!_closing && !_fallbackTransition) {
+          setState(() {
+            _ready = false;
+            _loading = false;
+            _loadError ??= 'editor_host_terminated';
+            _saveError ??= 'editor_host_terminated';
+          });
+        }
+        break;
+    }
+  }
+
+  Future<void> _resolveEditorAttachmentRequest(
+    NoteEditorHostEvent event,
+  ) async {
+    final host = _editorHost;
+    final requestId = event.payload?['requestId'];
+    final attachmentId = event.payload?['attachmentId'];
+    final pageId = _pageId;
+    if (host == null || requestId is! String || attachmentId is! String) {
+      return;
+    }
+    if (!NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId) ||
+        !NoteEditorHostSecurity.isSafeAttachmentId(attachmentId) ||
+        event.revision == null) {
+      return;
+    }
+
+    var descriptor = NoteEditorAttachmentDescriptor.unavailable(
+      attachmentId: attachmentId,
+    );
+    if (pageId != null) {
+      try {
+        final resolution = await _attachmentResolver.resolve(
+          pageId: pageId,
+          uri: 'observant-attachment://$attachmentId',
+        );
+        if (resolution.isResolved) {
+          final attachment = resolution.attachment!;
+          final resolvedMimeType = NoteFileStore.resolveMimeType(
+            mimeType: attachment.mimeType,
+            fileName: attachment.fileName,
+          );
+          final mimeType = resolvedMimeType ?? 'application/octet-stream';
+          descriptor = NoteEditorAttachmentDescriptor.available(
+            attachmentId: attachment.id,
+            fileName: attachment.fileName,
+            mimeType: mimeType,
+            sizeBytes: attachment.sizeBytes,
+          );
+        }
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.markdown_editor.attachments',
+          event: 'editor_attachment_resolution_failed',
+          level: 'warning',
+          error: error,
+          stackTrace: stackTrace,
+          sessionId: _diagnosticSessionId,
+        );
+      }
+    }
+    final isCurrentHost =
+        mounted && identical(host, _editorHost) && pageId == _pageId;
+    if (!isCurrentHost) return;
+    await host.respondToAttachmentRequest(
+      requestId: requestId,
+      result: descriptor,
+    );
+  }
+
+  Future<void> _revealInitialSourceRange() async {
+    if (_initialSourceRangeHandled || _pendingInitialSourceRange == null) {
+      return;
+    }
+    final host = _editorHost;
+    if (host == null || !host.isReady) return;
+    final query = widget.initialSearchQuery?.trim() ?? '';
+    var range = _pendingInitialSourceRange!;
+    // Re-search the current mirror when the search result's content version
+    // was superseded while the editor route was being opened.
+    if (query.isNotEmpty) {
+      range = _findSourceRange(_body.text, query) ?? range;
+    }
+    try {
+      await host.goToSourceRange(
+        from: range.start,
+        to: range.end,
+        expectedRevision: _hostRevision,
+      );
+      _initialSourceRangeHandled = true;
+      _pendingInitialSourceRange = null;
+    } on StateError catch (error, stackTrace) {
+      if (error.toString().contains('stale_editor_revision')) {
+        try {
+          if (await _refreshHostSnapshot()) {
+            final refreshed = query.isEmpty
+                ? null
+                : _findSourceRange(_body.text, query);
+            if (refreshed != null) {
+              await host.goToSourceRange(
+                from: refreshed.start,
+                to: refreshed.end,
+                expectedRevision: _hostRevision,
+              );
+              _initialSourceRangeHandled = true;
+              _pendingInitialSourceRange = null;
+              return;
+            }
+          }
+        } catch (recoveryError, recoveryStackTrace) {
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.markdown_editor.search',
+            event: 'source_range_revalidation_failed',
+            level: 'warning',
+            error: recoveryError,
+            stackTrace: recoveryStackTrace,
+            sessionId: _diagnosticSessionId,
+          );
+        }
+      }
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.markdown_editor.search',
+        event: 'initial_source_range_navigation_failed',
+        level: 'warning',
+        error: error,
+        stackTrace: stackTrace,
+        sessionId: _diagnosticSessionId,
+      );
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.markdown_editor.search',
+        event: 'initial_source_range_navigation_failed',
+        level: 'warning',
+        error: error,
+        stackTrace: stackTrace,
+        sessionId: _diagnosticSessionId,
+      );
+    }
+  }
+
+  void _setHostMirror(String markdown) {
+    final currentSelection = _body.selection;
+    final base = currentSelection.isValid
+        ? currentSelection.baseOffset.clamp(0, markdown.length).toInt()
+        : markdown.length;
+    final extent = currentSelection.isValid
+        ? currentSelection.extentOffset.clamp(0, markdown.length).toInt()
+        : markdown.length;
+    _hostEventMutation = true;
+    _body.value = TextEditingValue(
+      text: markdown,
+      selection: TextSelection(baseOffset: base, extentOffset: extent),
+    );
+    _hostEventMutation = false;
+    _lastBodyValue = _body.value;
+  }
+
+  Future<bool> _refreshHostSnapshot() async {
+    final host = _editorHost;
+    if (host == null || !host.isReady) return false;
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor.snapshot',
+      operation: 'host_snapshot',
+      sessionId: _diagnosticSessionId,
+      metadata: {'revision': _hostRevision},
+    );
+    try {
+      final snapshot = await host.requestSnapshot();
+      if (!mounted ||
+          snapshot.documentId != _hostDocumentId ||
+          snapshot.sessionId != _hostSessionId ||
+          snapshot.revision < _hostRevision) {
+        span.fail(
+          StateError('snapshot_identity_or_revision_mismatch'),
+          StackTrace.current,
+          metadata: {
+            'received_revision': snapshot.revision,
+            'expected_revision': _hostRevision,
+          },
+        );
+        return false;
+      }
+      _hostRevision = snapshot.revision;
+      _setHostMirror(snapshot.document);
+      if (!_restoringRevision) _scheduleSave();
+      span.succeed(
+        metadata: {
+          'revision': snapshot.revision,
+          'text_length': snapshot.document.length,
+        },
+      );
+      return true;
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace, metadata: {'revision': _hostRevision});
+      if (mounted) setState(() => _saveError = error.toString());
+      return false;
+    }
+  }
+
+  void _queueHostReplacement(TextEditingValue value) {
+    final host = _editorHost;
+    if (host == null || !host.isReady) return;
+    final markdown = value.text;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: markdown.length);
+    _hostUpdateQueue = _hostUpdateQueue
+        .then((_) async {
+          if (!mounted || !host.isReady) return;
+          // Read the latest acknowledged Host revision inside the serialized
+          // queue. The Host enforces this as a compare-and-swap condition so
+          // a delayed toolbar action cannot replace newer CodeMirror input.
+          await host.replaceDocument(
+            expectedDocumentId: _hostDocumentId,
+            expectedSessionId: _hostSessionId,
+            expectedRevision: _hostRevision,
+            markdown: markdown,
+            selectionAnchor: selection.baseOffset,
+            selectionHead: selection.extentOffset,
+          );
+        })
+        .catchError((Object error, StackTrace stackTrace) async {
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.markdown_editor.commands',
+            event: 'host_document_replacement_failed',
+            level: 'error',
+            error: error,
+            stackTrace: stackTrace,
+            sessionId: _diagnosticSessionId,
+            metadata: {
+              'revision': _hostRevision,
+              'text_length': markdown.length,
+              'editor_mode': 'codemirror',
+            },
+          );
+          if (error is StateError &&
+              error.message == 'stale_editor_revision' &&
+              host.isReady) {
+            // A newer WebView transaction won the compare-and-swap race.
+            // Refresh the accepted mirror; never retry the stale command.
+            await _refreshHostSnapshot();
+          }
+          if (mounted) setState(() => _saveError = error.toString());
+        });
+  }
+
+  _MarkdownEditorSaveSnapshot _captureSaveSnapshot() {
+    final host = _editorHost;
+    final NoteEditorSnapshot? editorSnapshot;
+    final String contentMd;
+    if (host == null) {
+      // TextField remains the production fallback when no Host is injected.
+      editorSnapshot = null;
+      contentMd = _body.text;
+    } else {
+      // Never persist the Flutter mirror/controller as a fallback for a live
+      // CodeMirror session: it may lag the Host's last accepted transaction.
+      final adapter = _hostAutosaveSnapshotAdapter;
+      if (adapter == null) {
+        throw const NoteMarkdownAutosaveSnapshotException(
+          'mirror_adapter_unavailable',
+        );
+      }
+      editorSnapshot = adapter.capture();
+      contentMd = editorSnapshot.document;
+    }
+
+    return _MarkdownEditorSaveSnapshot(
+      pageId: _pageId ?? _hostDocumentId,
+      contentMd: contentMd,
+      title: _title.text.trim(),
+      summary: _summary.text.trim(),
+      attachments: List<NoteAttachment>.unmodifiable(
+        _pendingAttachments.values,
+      ),
+      editorSessionId: editorSnapshot?.sessionId,
+      editorRevision: editorSnapshot?.revision,
+    );
+  }
+
+  void _validateSaveSnapshotEditorRevision(
+    _MarkdownEditorSaveSnapshot snapshot,
+  ) {
+    final sessionId = snapshot.editorSessionId;
+    final revision = snapshot.editorRevision;
+    if (sessionId == null && revision == null) return;
+    if (sessionId != _hostSessionId || revision == null || revision < 0) {
+      throw const NoteMarkdownAutosaveSnapshotException(
+        'editor_revision_identity_invalid',
+      );
+    }
+
+    if (_persistedEditorSessionId != sessionId) return;
+    final persistedRevision = _persistedEditorRevision;
+    if (persistedRevision != null && revision < persistedRevision) {
+      throw const NoteMarkdownAutosaveSnapshotException(
+        'editor_revision_regressed_before_persist',
+      );
+    }
+    final persistedContentVersion = _persistedEditorContentVersion;
+    if (persistedContentVersion != null &&
+        _contentVersion < persistedContentVersion) {
+      throw const NoteMarkdownAutosaveSnapshotException(
+        'repository_content_version_regressed',
+      );
+    }
+  }
+
+  void _recordPersistedEditorRevision(
+    _MarkdownEditorSaveSnapshot snapshot,
+    NotePage savedPage,
+  ) {
+    final sessionId = snapshot.editorSessionId;
+    final revision = snapshot.editorRevision;
+    if (sessionId == null || revision == null) return;
+    _persistedEditorSessionId = sessionId;
+    _persistedEditorRevision = revision;
+    _persistedEditorContentVersion = savedPage.contentVersion;
+    NoteLogService.instance.log(
+      level: 'debug',
+      scope: 'notes.markdown_editor.autosave',
+      event: 'editor_revision_committed',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'editor_revision': revision,
+        'content_version': savedPage.contentVersion,
+      },
+    );
+  }
+
+  void _recordCurrentHostRevisionIfMatching(NotePage savedPage) {
+    final snapshot = _editorHost?.acceptedSnapshot;
+    if (snapshot == null ||
+        snapshot.documentId != savedPage.id ||
+        snapshot.sessionId != _hostSessionId ||
+        snapshot.document != savedPage.contentMd) {
+      return;
+    }
+    _recordPersistedEditorRevision(
       _MarkdownEditorSaveSnapshot(
-        contentMd: _body.text,
+        pageId: savedPage.id,
+        contentMd: snapshot.document,
         title: _title.text.trim(),
         summary: _summary.text.trim(),
-        attachments: List<NoteAttachment>.unmodifiable(
-          _pendingAttachments.values,
-        ),
-      );
+        attachments: const <NoteAttachment>[],
+        editorSessionId: snapshot.sessionId,
+        editorRevision: snapshot.revision,
+      ),
+      savedPage,
+    );
+  }
 
   void _bodyChanged() {
     final currentValue = _body.value;
-    if (!_applyingMarkdownHistory && currentValue.text != _lastBodyValue.text) {
-      _markdownUndoStack.add(_lastBodyValue);
+    if (_hostEventMutation) {
+      // Mirror updates are acknowledgements from CodeMirror or temporary
+      // rollback while a Host replacement is in flight. They must never start
+      // an autosave against a source the Host has not accepted.
+      _lastBodyValue = currentValue;
+      return;
+    }
+    final previousValue = _lastBodyValue;
+    final textChanged = currentValue.text != previousValue.text;
+    if (_editorHost == null &&
+        !_hostEventMutation &&
+        !_applyingMarkdownHistory &&
+        textChanged) {
+      _markdownUndoStack.add(previousValue);
       if (_markdownUndoStack.length > _maximumMarkdownHistory) {
         _markdownUndoStack.removeAt(0);
       }
       _markdownRedoStack.clear();
     }
-    _lastBodyValue = currentValue;
 
-    if (!_ready || !mounted || _suppressEditorChanges) return;
+    if (!_ready || !mounted || _suppressEditorChanges || _restoringRevision) {
+      _lastBodyValue = currentValue;
+      return;
+    }
+
+    final selectionChanged = currentValue.selection != previousValue.selection;
+    if (textChanged || selectionChanged) {
+      NoteLogService.instance.log(
+        level: 'debug',
+        scope: 'notes.markdown_editor.input',
+        event: textChanged
+            ? 'markdown_source_changed'
+            : 'markdown_selection_changed',
+        sessionId: _diagnosticSessionId,
+        metadata: {
+          'text_length': currentValue.text.length,
+          'selection_base': currentValue.selection.baseOffset,
+          'selection_extent': currentValue.selection.extentOffset,
+          'is_composing':
+              currentValue.composing.isValid &&
+              !currentValue.composing.isCollapsed,
+          'editor_mode': _editorHost == null ? 'textfield' : 'codemirror',
+        },
+      );
+    }
+
+    if (textChanged && _editorHost != null && _editorHost!.isReady) {
+      // External controller edits are commands against CodeMirror, not edits
+      // to a competing Dart buffer. Restore the last acknowledged mirror
+      // until the Host transaction returns through documentChanged.
+      _queueHostReplacement(currentValue);
+      _hostEventMutation = true;
+      _body.value = previousValue;
+      _hostEventMutation = false;
+      _lastBodyValue = previousValue;
+      setState(() => _saveError = null);
+      return;
+    }
+
+    _lastBodyValue = currentValue;
     setState(() => _saveError = null);
     _scheduleSave();
   }
 
   void _metadataChanged() {
     if (!_ready || !mounted || _suppressEditorChanges) return;
+    NoteLogService.instance.log(
+      level: 'debug',
+      scope: 'notes.markdown_editor.metadata',
+      event: 'note_metadata_changed',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'title_char_count': _title.text.trim().length,
+        'summary_char_count': _summary.text.trim().length,
+      },
+    );
     setState(() => _saveError = null);
     _scheduleSave();
   }
 
+  /// Only the TextField fallback owns Flutter-originated body persistence.
+  /// In Host mode, the accepted CodeMirror transaction schedules the save after
+  /// its document-change acknowledgement; saving the previous mirror here can
+  /// incorrectly prune a just-inserted attachment while a Host replacement is
+  /// still in flight.
+  void _scheduleFlutterBodySave() {
+    if (_editorHost != null) return;
+    _scheduleSave();
+  }
+
   void _scheduleSave() {
-    if (!_dirty) return;
+    // Optimistic-concurrency conflicts are terminal for this editor generation.
+    // Do not retry the same stale content_version on every subsequent edit.
+    if (_saveConflict != null || !_dirty) return;
+    NoteLogService.instance.log(
+      level: 'debug',
+      scope: 'notes.markdown_editor.autosave',
+      event: 'markdown_save_scheduled',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'has_pending_changes': true,
+        'text_length': _body.text.length,
+        'attachment_count': _pendingAttachments.length,
+        'editor_mode': _editorHost == null ? 'textfield' : 'codemirror',
+      },
+    );
     _autosave.markDirty();
   }
 
   Future<void> _persistSnapshot(_MarkdownEditorSaveSnapshot snapshot) async {
+    _validateSaveSnapshotEditorRevision(snapshot);
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor.save',
+      operation: 'markdown_snapshot_persist',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'text_length': snapshot.contentMd.length,
+        'title_char_count': snapshot.title.length,
+        'summary_char_count': snapshot.summary.length,
+        'attachment_count': snapshot.attachments.length,
+      },
+    );
     final body = snapshot.contentMd;
     final title = snapshot.title;
     final summaryText = snapshot.summary;
@@ -276,6 +1197,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         title.isEmpty &&
         summaryText.isEmpty &&
         snapshot.attachments.isEmpty) {
+      span.succeed(metadata: {'outcome': 'empty_draft'});
       return;
     }
 
@@ -296,6 +1218,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         _pageId = page.id;
         _contentVersion = page.contentVersion;
         _savedBody = page.contentMd;
+        _recordPersistedEditorRevision(snapshot, page);
         _savedTitle = page.title;
         _savedSummary = page.summary ?? '';
         _didSave = true;
@@ -340,6 +1263,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         );
         _contentVersion = saved.contentVersion;
         _savedBody = saved.contentMd;
+        _recordPersistedEditorRevision(snapshot, saved);
         for (final item in attachments) {
           if (identical(_pendingAttachments[item.id], item)) {
             _pendingAttachments.remove(item.id);
@@ -347,31 +1271,356 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         }
         _didSave = true;
       }
-    } catch (error) {
-      if (mounted) setState(() => _saveError = error.toString());
+      span.succeed(
+        metadata: {
+          'has_page': _pageId != null,
+          'content_version': _contentVersion,
+          if (snapshot.editorRevision != null)
+            'editor_revision': snapshot.editorRevision!,
+        },
+      );
+    } catch (error, stackTrace) {
+      span.fail(
+        error,
+        stackTrace,
+        metadata: {
+          'has_page': _pageId != null,
+          'content_version': _contentVersion,
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _saveError = error.toString();
+          if (error is NoteContentConflictException) {
+            _saveConflict = error;
+          }
+        });
+      }
       rethrow;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  Future<bool> _flush() async {
+  Future<bool> _flush({bool blurBeforeSnapshot = false}) {
+    // Lifecycle transitions and an explicit route close can arrive together.
+    // Serialize their snapshots so an older request cannot race a newer one.
+    final operation = _flushQueue.then(
+      (_) => _flushOnce(blurBeforeSnapshot: blurBeforeSnapshot),
+    );
+    _flushQueue = operation.then<void>((_) {}).catchError((Object _) {});
+    return operation;
+  }
+
+  Future<bool> _flushOnce({required bool blurBeforeSnapshot}) async {
+    final host = _editorHost;
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor.save',
+      operation: 'editor_exit_flush',
+      sessionId: _diagnosticSessionId,
+      metadata: {'dirty': _dirty, 'is_ready': host?.isReady ?? _ready},
+    );
     try {
+      await _hostUpdateQueue;
+      if (host != null) {
+        // An unavailable Host is not proof that its last JavaScript
+        // transaction reached the accepted Dart mirror. Persist the last
+        // accepted mirror best-effort, but never report a completed final flush.
+        if (!host.isReady) {
+          throw StateError('editor_host_not_ready_for_final_snapshot');
+        }
+        if (blurBeforeSnapshot) {
+          await host.executeCommand(NoteEditorCommand.blur);
+        }
+        if (!await _refreshHostSnapshot()) {
+          await _autosave.flush();
+          span.fail(
+            StateError('editor_final_snapshot_unavailable'),
+            StackTrace.current,
+            metadata: {'dirty': _dirty, 'is_ready': host.isReady},
+          );
+          return false;
+        }
+      }
+      if (_saveConflict != null) {
+        span.fail(
+          _saveConflict!,
+          StackTrace.current,
+          metadata: {'dirty': _hasPendingSave, 'save_state': 'conflict'},
+        );
+        return false;
+      }
       await _autosave.flush();
-      return !_dirty;
-    } catch (_) {
+      final saved = !_hasPendingSave;
+      if (saved && _saveError != null && mounted) {
+        // A successful final snapshot and durable autosave recover a prior
+        // transient Host/IME flush error. Keep PopScope's route state aligned
+        // with the now-confirmed persisted source.
+        setState(() => _saveError = null);
+      }
+      span.succeed(
+        metadata: {
+          'dirty': _dirty,
+          'save_state': saved ? 'saved' : 'still_dirty',
+        },
+      );
+      if (!saved) {
+        NoteLogService.instance.log(
+          level: 'warning',
+          scope: 'notes.markdown_editor.save',
+          event: 'editor_flush_completed_with_dirty_state',
+          sessionId: _diagnosticSessionId,
+          metadata: {'dirty': _dirty, 'text_length': _body.text.length},
+        );
+      }
+      return saved;
+    } catch (error, stackTrace) {
+      // Keep the last host-acknowledged mirror durable even when the final
+      // WebView snapshot cannot be obtained. This does not authorize route pop.
+      try {
+        await _autosave.flush();
+      } catch (persistError, persistStackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.markdown_editor.save',
+          event: 'accepted_mirror_flush_failed',
+          level: 'error',
+          message: 'The last accepted Markdown mirror could not be persisted.',
+          error: persistError,
+          stackTrace: persistStackTrace,
+        );
+      }
+      span.fail(error, stackTrace, metadata: {'dirty': _dirty});
       return false;
+    }
+  }
+
+  Future<void> _switchToTextFieldFallback() async {
+    final host = _editorHost;
+    if (host == null || _fallbackTransition || _closing) return;
+    final restoreFocusOnCancel = _editorHasFocus;
+
+    var snapshotConfirmed = false;
+    try {
+      // Drain host-originated screen commands and presentation updates before
+      // asking for a final snapshot or retiring the WebView.
+      await _hostUpdateQueue;
+      await _presentationUpdateQueue;
+      if (!mounted || !identical(_editorHost, host)) return;
+
+      if (host.isReady) {
+        snapshotConfirmed = await _refreshHostSnapshot();
+        // A live host that cannot provide a final snapshot must not be
+        // discarded silently. The user can retry or explicitly close later.
+        if (!snapshotConfirmed && host.isReady) {
+          if (mounted) {
+            setState(() {
+              _saveError ??= 'editor_snapshot_unavailable_before_fallback';
+            });
+          }
+          return;
+        }
+      }
+
+      // If the renderer stopped after becoming ready, Flutter's controller
+      // contains only the last accepted mirror. Ask before abandoning any
+      // potentially unacknowledged edits still inside the WebView.
+      if (!snapshotConfirmed && _hostEverReady) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              _rtl ? 'الرجوع إلى محرر النص؟' : 'Switch to TextField?',
+            ),
+            content: Text(
+              _rtl
+                  ? 'تعذر الحصول على لقطة نهائية من WebView. سيحتفظ محرر النص بآخر نسخة قبلتها مرآة Flutter وحُفظت أو ستبقى ظاهرة كغير محفوظة. قد لا تتضمن هذه النسخة تعديلات لم يؤكدها الجسر بعد.'
+                  : 'The WebView could not provide a final snapshot. TextField will resume from the latest Markdown accepted by Flutter and will preserve it as unsaved if persistence fails. Changes that the bridge had not acknowledged may be missing.',
+            ),
+            actions: [
+              TextButton(
+                key: const ValueKey<String>('note-editor-fallback-cancel'),
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(_rtl ? 'إبقاء المحرر' : 'Keep editor'),
+              ),
+              FilledButton(
+                key: const ValueKey<String>('note-editor-fallback-confirm'),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(
+                  _rtl
+                      ? 'المتابعة بآخر نسخة مقبولة'
+                      : 'Continue with accepted copy',
+                ),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true) {
+          if (restoreFocusOnCancel &&
+              mounted &&
+              identical(_editorHost, host) &&
+              host.isReady) {
+            await _focusEditor();
+          }
+          return;
+        }
+      }
+
+      if (!mounted || !identical(_editorHost, host)) return;
+      setState(() => _fallbackTransition = true);
+
+      // Flush the accepted Flutter mirror before detaching the editor. A save
+      // failure does not block fallback: the same controller remains mounted
+      // as the TextField source and the screen continues to protect dirty data.
+      try {
+        await _autosave.flush();
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.screens.note_markdown_editor_screen.fallback',
+          event: 'fallback_mirror_flush_failed',
+          level: 'warning',
+          message: 'The accepted Markdown mirror could not be flushed before fallback.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        if (mounted) setState(() => _saveError = error.toString());
+      }
+
+      if (!mounted) return;
+      final usedAcceptedMirrorOnly = _hostEverReady && !snapshotConfirmed;
+
+      // Detach the WebView/PlatformView first. Complete the transition from
+      // a post-frame callback rather than awaiting endOfFrame: the frame is
+      // already scheduled by setState, and the callback runs only after Flutter
+      // has removed the Host surface from the widget tree.
+      setState(() {
+        _editorHost = null;
+        _hostHasFocus = false;
+        _hostRevision = 0;
+        _ready = false;
+        _loading = true;
+        _loadError = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // The Host is now detached. Cancel its stream, close the document and
+        // dispose the native view asynchronously; none of those platform
+        // acknowledgements may block the single TextField fallback.
+        unawaited(_retireDetachedEditorHost(host));
+        if (!mounted) return;
+
+        setState(() {
+          _ready = true;
+          _loading = false;
+          _fallbackTransition = false;
+        });
+
+        // The initial load may have failed before CodeMirror ever reached Ready.
+        // In that case the callback belongs to the now-active TextField.
+        if (!_hostEverReady) _notifyEditorReady();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _editorHost == null) _bodyFocus.requestFocus();
+        });
+        _message(
+          usedAcceptedMirrorOnly
+              ? (_rtl
+                    ? 'تم الرجوع إلى محرر النص باستخدام آخر نسخة قبلتها Flutter. راجع حالة الحفظ قبل الإغلاق.'
+                    : 'Switched to TextField using Flutter’s latest accepted Markdown. Check the save status before closing.')
+              : (_rtl
+                    ? 'تم الرجوع إلى محرر النص مع الاحتفاظ بمحتوى الملاحظة.'
+                    : 'Switched to TextField and retained the note content.'),
+        );
+      });
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.fallback',
+        event: 'editor_host_fallback_failed',
+        level: 'warning',
+        message: 'The CodeMirror host could not be safely retired for TextField fallback.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        setState(() {
+          _fallbackTransition = false;
+          _loadError = 'editor_host_fallback_shutdown_failed';
+          _saveError = error.toString();
+        });
+      }
+    }
+  }
+
+  Future<void> _retireDetachedEditorHost(NoteEditorHost host) async {
+    final subscription = _hostSubscription;
+    _hostSubscription = null;
+    try {
+      await subscription?.cancel();
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.fallback',
+        event: 'detached_editor_host_subscription_cancel_failed',
+        level: 'warning',
+        message:
+            'A detached CodeMirror host stream could not be cancelled cleanly.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    try {
+      await host.closeDocument();
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.fallback',
+        event: 'detached_editor_host_close_failed',
+        level: 'warning',
+        message: 'A detached CodeMirror document session could not be closed cleanly.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    try {
+      await host.dispose();
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.fallback',
+        event: 'detached_editor_host_dispose_failed',
+        level: 'warning',
+        message: 'A detached CodeMirror host failed its final native disposal.',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
   }
 
   Future<void> _close() async {
     if (_closing) return;
+    if (_saveConflict != null) {
+      _message(
+        _rtl
+            ? 'يوجد إصدار أحدث محفوظ في مكان آخر. احتُفظ بتعديلاتك المحلية وبقيت الملاحظة مفتوحة؛ لم تتم الكتابة فوق الإصدار الأحدث.'
+            : 'A newer version was saved elsewhere. Your local edits are preserved here; the newer version was not overwritten.',
+      );
+      return;
+    }
     _closing = true;
-    final saved = await _flush();
-    _closing = false;
+    var saved = false;
+    try {
+      // The AppBar back action does not pass through PopScope's keyboard-first
+      // system-back path. Blur CodeMirror first so Android/WebView can finish
+      // any active IME composition before the final authoritative snapshot.
+      await _dismissKeyboard();
+      saved = await _flush();
+    } finally {
+      _closing = false;
+    }
     if (!mounted) return;
 
     if (saved) {
+      // Let PopScope rebuild after a recovered flush error is cleared before
+      // asking Navigator to remove this route.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       Navigator.of(context).pop(_didSave);
     } else {
       _message(
@@ -384,20 +1633,150 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.resumed) {
+      final shouldCheckHost = _needsForegroundHealthCheck;
+      _needsForegroundHealthCheck = false;
+      _lifecycleFlushRequested = false;
+      final host = _editorHost;
+      if (shouldCheckHost && host != null) {
+        unawaited(host.handleAppResume());
+      }
+      return;
+    }
+
+    // Android emits inactive for transient focus/IME changes too. Do not
+    // snapshot while the user is still editing; hidden/paused indicates an
+    // actual background transition. Blur first so Android can settle its IME.
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _needsForegroundHealthCheck = true;
+    }
+    if ((state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) &&
+        !_lifecycleFlushRequested &&
+        !_closing) {
+      _lifecycleFlushRequested = true;
       unawaited(
-        _autosave.flush().catchError((Object error) {
-          if (mounted) setState(() => _saveError = error.toString());
+        _flush(blurBeforeSnapshot: true).then((saved) {
+          if (!saved && mounted) {
+            setState(() => _saveError ??= 'lifecycle_flush_failed');
+          }
         }),
       );
+    }
+  }
+
+  Future<void> _disposeEditorHost() async {
+    final host = _editorHost;
+    if (host == null) return;
+    try {
+      await _hostUpdateQueue;
+    } catch (_) {}
+    final subscription = _hostSubscription;
+    _hostSubscription = null;
+    try {
+      await subscription?.cancel();
+    } catch (_) {}
+    try {
+      await host.closeDocument();
+    } catch (_) {}
+    await host.dispose();
+  }
+
+  bool get _editorHasFocus =>
+      _editorHost != null ? _hostHasFocus : _bodyFocus.hasFocus;
+
+  Future<void> _focusEditor() async {
+    final host = _editorHost;
+    if (host == null) {
+      if (mounted) _bodyFocus.requestFocus();
+      return;
+    }
+
+    // Focus restoration shares the same FIFO as document replacements and
+    // history commands. It therefore cannot overtake the toolbar transaction
+    // whose selection it is meant to preserve.
+    final operation = _hostUpdateQueue.then((_) async {
+      if (!mounted || !identical(_editorHost, host) || !host.isReady) return;
+      await host.executeCommand(NoteEditorCommand.focus);
+    });
+    _hostUpdateQueue = operation.catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.focus',
+        event: 'editor_focus_restore_failed',
+        level: 'warning',
+        message: 'CodeMirror focus could not be restored after a Flutter interaction.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    });
+    await _hostUpdateQueue;
+  }
+
+  Future<void> _dismissKeyboard() async {
+    final host = _editorHost;
+    if (host != null && host.isReady) {
+      try {
+        await _hostUpdateQueue;
+        if (mounted && identical(_editorHost, host) && host.isReady) {
+          await host.executeCommand(NoteEditorCommand.blur);
+        }
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.screens.note_markdown_editor_screen.focus',
+          event: 'editor_keyboard_blur_failed',
+          level: 'warning',
+          message: 'CodeMirror could not release input focus for the system back action.',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    } catch (_) {
+      // The platform may already have hidden the IME before routing back.
+    }
+  }
+
+  Future<T> _withEditorFocusRestoration<T>(
+    Future<T> Function() operation,
+  ) async {
+    final restoreFocus = _editorHasFocus;
+    final host = _editorHost;
+    try {
+      return await operation();
+    } finally {
+      final sameEditorSurface = host == null
+          ? _editorHost == null
+          : identical(_editorHost, host) && host.isReady;
+      if (restoreFocus && mounted && sameEditorSurface) {
+        await _focusEditor();
+      }
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    final diagnosticSession = _diagnosticSessionId;
+    if (diagnosticSession != null) {
+      NoteLogService.instance.endSession(
+        diagnosticSession,
+        result: _saveError != null || _dirty
+            ? 'retained_for_retry'
+            : (_didSave ? 'saved' : 'closed'),
+        scope: 'notes.markdown_editor',
+      );
+      _diagnosticSessionId = null;
+    }
+    unawaited(_disposeEditorHost());
     _autosave.dispose();
     _body
       ..removeListener(_bodyChanged)
@@ -416,6 +1795,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _undoMarkdown() {
+    final host = _editorHost;
+    if (host != null) {
+      if (host.isReady) {
+        unawaited(_executeHostHistoryCommand(host, NoteEditorCommand.undo));
+      }
+      return;
+    }
     if (_markdownUndoStack.isEmpty) return;
     _markdownRedoStack.add(_body.value);
     final previous = _markdownUndoStack.removeLast();
@@ -423,10 +1809,102 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _redoMarkdown() {
+    final host = _editorHost;
+    if (host != null) {
+      if (host.isReady) {
+        unawaited(_executeHostHistoryCommand(host, NoteEditorCommand.redo));
+      }
+      return;
+    }
     if (_markdownRedoStack.isEmpty) return;
     _markdownUndoStack.add(_body.value);
     final next = _markdownRedoStack.removeLast();
     _applyMarkdownHistory(next);
+  }
+
+  Future<void> _executeHostHistoryCommand(
+    NoteEditorHost host,
+    NoteEditorCommand command,
+  ) async {
+    // Keep History commands in the same FIFO as Flutter-originated
+    // replacements so a rapid toolbar Undo/Redo cannot overtake an edit.
+    final operation = _hostUpdateQueue.then((_) async {
+      if (!mounted || !identical(_editorHost, host)) return;
+      if (!host.isReady) throw StateError('editor_not_ready');
+      await host.executeCommand(command);
+      if (command == NoteEditorCommand.undo ||
+          command == NoteEditorCommand.redo) {
+        await host.executeCommand(NoteEditorCommand.focus);
+      }
+    });
+    _hostUpdateQueue = operation.catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.history',
+        event: 'editor_history_command_failed',
+        level: 'warning',
+        message: 'A CodeMirror history command could not be completed.',
+        error: error,
+        stackTrace: stackTrace,
+        sessionId: _diagnosticSessionId,
+        metadata: {'component': 'history', 'editor_mode': 'codemirror'},
+      );
+      if (mounted && identical(_editorHost, host)) {
+        setState(() => _saveError = error.toString());
+      }
+    });
+    await _hostUpdateQueue;
+  }
+
+  Future<void> _replaceHostDocument({
+    required NoteEditorHost host,
+    required String markdown,
+    required TextSelection selection,
+  }) async {
+    // Capture the CAS identity before waiting for queued Host work. Reading
+    // the revision after the await would let a delayed restore overwrite an
+    // edit that arrived while this command was waiting.
+    final expectedDocumentId = _hostDocumentId;
+    final expectedSessionId = _hostSessionId;
+    final expectedRevision = _hostRevision;
+    await _hostUpdateQueue;
+    if (!mounted || !identical(_editorHost, host) || !host.isReady) {
+      throw StateError('editor_host_unavailable');
+    }
+    final safeSelection =
+        selection.isValid &&
+            selection.baseOffset <= markdown.length &&
+            selection.extentOffset <= markdown.length
+        ? selection
+        : TextSelection.collapsed(offset: markdown.length);
+    await host.replaceDocument(
+      expectedDocumentId: expectedDocumentId,
+      expectedSessionId: expectedSessionId,
+      expectedRevision: expectedRevision,
+      markdown: markdown,
+      selectionAnchor: safeSelection.baseOffset,
+      selectionHead: safeSelection.extentOffset,
+    );
+  }
+
+  void _applyBodyEdit(TextEditingValue value) {
+    final host = _editorHost;
+    if (host != null) {
+      // The Host owns the live document and is the authoritative readiness
+      // signal. Do not drop a toolbar edit just because the screen's ready
+      // event has not yet been rendered into Flutter state.
+      if (!host.isReady) {
+        setState(() => _saveError = 'editor_not_ready');
+        return;
+      }
+      // The Dart controller remains the last acknowledged mirror until the
+      // Host emits documentChanged for the accepted CodeMirror transaction.
+      _queueHostReplacement(value);
+      return;
+    }
+    _body.value = value;
   }
 
   void _applyMarkdownHistory(TextEditingValue value) {
@@ -449,6 +1927,55 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _lastBodyValue = _body.value;
   }
 
+  void _runToolbarCommand(
+    NoteEditorToolbarCommand command,
+    VoidCallback fallback,
+  ) {
+    final host = _editorHost;
+    if (host == null) {
+      fallback();
+      return;
+    }
+    if (!host.isReady) {
+      if (mounted) setState(() => _saveError = 'editor_not_ready');
+      return;
+    }
+    final expectedRevision = _hostRevision;
+    unawaited(() async {
+      try {
+        await host.executeToolbarCommand(
+          command: command,
+          expectedRevision: expectedRevision,
+        );
+        if (mounted && identical(_editorHost, host)) {
+          await _focusEditor();
+        }
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.markdown_editor.commands',
+          event: 'semantic_toolbar_command_failed',
+          level: 'warning',
+          error: error,
+          stackTrace: stackTrace,
+          sessionId: _diagnosticSessionId,
+          metadata: {
+            'command': command.name,
+            'expected_revision': expectedRevision,
+            'current_revision': _hostRevision,
+          },
+        );
+        if (mounted && identical(_editorHost, host)) {
+          setState(() => _saveError = error.toString());
+          if (error is StateError &&
+              error.message == 'stale_editor_revision' &&
+              host.isReady) {
+            await _refreshHostSnapshot();
+          }
+        }
+      }
+    }());
+  }
+
   void _wrapSelection(String prefix, String suffix, {String placeholder = ''}) {
     final value = _body.value;
     final text = value.text;
@@ -461,16 +1988,18 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final inner = selected.isEmpty ? placeholder : selected;
     final insertion = prefix + inner + suffix;
     final next = text.replaceRange(start, end, insertion);
-    _body.value = TextEditingValue(
-      text: next,
-      selection: selected.isEmpty
-          ? TextSelection(
-              baseOffset: start + prefix.length,
-              extentOffset: start + prefix.length + placeholder.length,
-            )
-          : TextSelection.collapsed(offset: start + insertion.length),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: next,
+        selection: selected.isEmpty
+            ? TextSelection(
+                baseOffset: start + prefix.length,
+                extentOffset: start + prefix.length + placeholder.length,
+              )
+            : TextSelection.collapsed(offset: start + insertion.length),
+      ),
     );
-    _bodyFocus.requestFocus();
+    unawaited(_focusEditor());
   }
 
   void _prefixLine(String prefix) {
@@ -480,11 +2009,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         : TextSelection.collapsed(offset: text.length);
     final cursor = selection.extentOffset.clamp(0, text.length).toInt();
     final lineStart = cursor == 0 ? 0 : text.lastIndexOf('\n', cursor - 1) + 1;
-    _body.value = TextEditingValue(
-      text: text.replaceRange(lineStart, lineStart, prefix),
-      selection: TextSelection.collapsed(offset: cursor + prefix.length),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: text.replaceRange(lineStart, lineStart, prefix),
+        selection: TextSelection.collapsed(offset: cursor + prefix.length),
+      ),
     );
-    _bodyFocus.requestFocus();
+    unawaited(_focusEditor());
   }
 
   void _insertAtCursor(String value) {
@@ -494,11 +2025,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         : TextSelection.collapsed(offset: text.length);
     final start = selection.start.clamp(0, text.length).toInt();
     final end = selection.end.clamp(start, text.length).toInt();
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, value),
-      selection: TextSelection.collapsed(offset: start + value.length),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: text.replaceRange(start, end, value),
+        selection: TextSelection.collapsed(offset: start + value.length),
+      ),
     );
-    _bodyFocus.requestFocus();
+    unawaited(_focusEditor());
   }
 
   void _insertLink() {
@@ -514,14 +2047,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     const destination = 'https://example.com';
     final prefix = '[' + label + '](';
     final whole = prefix + destination + ')';
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, whole),
-      selection: TextSelection(
-        baseOffset: start + prefix.length,
-        extentOffset: start + prefix.length + destination.length,
+    _applyBodyEdit(
+      TextEditingValue(
+        text: text.replaceRange(start, end, whole),
+        selection: TextSelection(
+          baseOffset: start + prefix.length,
+          extentOffset: start + prefix.length + destination.length,
+        ),
       ),
     );
-    _bodyFocus.requestFocus();
+    unawaited(_focusEditor());
   }
 
   void _insertBlock(String markdown) {
@@ -533,18 +2068,195 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _insertAtCursor(spacing + markdown + '\n\n');
   }
 
-  Future<void> _findReplace() async {
-    final result = await showDialog<({String find, String replace})>(
-      context: context,
-      builder: (_) => _MarkdownFindReplaceDialog(isArabic: _rtl),
-    );
+  Future<void> _findReplace() =>
+      _withEditorFocusRestoration(_showFindReplaceDialog);
+
+  Future<void> _showFindReplaceDialog() async {
+    final result =
+        await showDialog<({String find, String replace, String action})>(
+          context: context,
+          builder: (_) => _MarkdownFindReplaceDialog(isArabic: _rtl),
+        );
     if (result == null || result.find.isEmpty) return;
 
-    final updated = _body.text.replaceAll(result.find, result.replace);
-    _body.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: updated.length),
+    if (result.action == 'replaceAll') {
+      try {
+        final host = _editorHost;
+        if (host != null) {
+          final count = await host.replaceAllInDocument(
+            query: result.find,
+            replacement: result.replace,
+            expectedRevision: _hostRevision,
+          );
+          _message(
+            _rtl
+                ? 'تم استبدال $count من التطابقات.'
+                : 'Replaced $count matches.',
+          );
+        } else {
+          final matches = RegExp(
+            RegExp.escape(result.find),
+            caseSensitive: false,
+          ).allMatches(_body.text).length;
+          final updated = _body.text.replaceAllMapped(
+            RegExp(RegExp.escape(result.find), caseSensitive: false),
+            (_) => result.replace,
+          );
+          _applyBodyEdit(
+            TextEditingValue(
+              text: updated,
+              selection: TextSelection.collapsed(offset: updated.length),
+            ),
+          );
+          _message(
+            _rtl
+                ? 'تم استبدال $matches من التطابقات.'
+                : 'Replaced $matches matches.',
+          );
+        }
+      } catch (error, stackTrace) {
+        _recordFindReplaceFailure(error, stackTrace);
+      }
+      return;
+    }
+
+    setState(() {
+      _findModeActive = true;
+      _findModeReplace = result.action == 'replaceNext';
+      _activeFindQuery = result.find;
+      _activeReplacement = result.replace;
+    });
+    final found = await _navigateFind(backwards: false, reportFailure: false);
+    if (!found) {
+      _message(_rtl ? 'لم يتم العثور على تطابق.' : 'No match found.');
+    }
+  }
+
+  Future<bool> _navigateFind({
+    required bool backwards,
+    bool reportFailure = true,
+  }) async {
+    if (!_findModeActive || _activeFindQuery.isEmpty) return false;
+    try {
+      final host = _editorHost;
+      if (host != null) {
+        return await host.findInDocument(
+          query: _activeFindQuery,
+          expectedRevision: _hostRevision,
+          backwards: backwards,
+        );
+      }
+      final matches = RegExp(
+        RegExp.escape(_activeFindQuery),
+        caseSensitive: false,
+      ).allMatches(_body.text).toList(growable: false);
+      if (matches.isEmpty) return false;
+      final selection = _body.selection;
+      final offset = backwards
+          ? (selection.isValid ? selection.start : _body.text.length)
+          : (selection.isValid ? selection.end : 0);
+      final match = backwards
+          ? matches.reversed.firstWhere(
+              (item) => item.start < offset,
+              orElse: () => matches.last,
+            )
+          : matches.firstWhere(
+              (item) => item.start >= offset,
+              orElse: () => matches.first,
+            );
+      _body.value = _body.value.copyWith(
+        selection: TextSelection(
+          baseOffset: match.start,
+          extentOffset: match.end,
+        ),
+      );
+      _bodyFocus.requestFocus();
+      return true;
+    } catch (error, stackTrace) {
+      if (reportFailure) _recordFindReplaceFailure(error, stackTrace);
+      return false;
+    }
+  }
+
+  Future<void> _replaceActiveMatch() async {
+    if (!_findModeActive || !_findModeReplace) return;
+    try {
+      final host = _editorHost;
+      final replaced = host != null
+          ? await host.replaceNextInDocument(
+              query: _activeFindQuery,
+              replacement: _activeReplacement,
+              expectedRevision: _hostRevision,
+            )
+          : _replaceNextInTextField(_activeFindQuery, _activeReplacement);
+      if (!replaced) {
+        _message(
+          _rtl
+              ? 'لا يوجد تطابق محدد للاستبدال.'
+              : 'No selected match to replace.',
+        );
+      }
+    } catch (error, stackTrace) {
+      _recordFindReplaceFailure(error, stackTrace);
+    }
+  }
+
+  void _closeFindMode() {
+    setState(() {
+      _findModeActive = false;
+      _findModeReplace = false;
+      _activeFindQuery = '';
+      _activeReplacement = '';
+    });
+    unawaited(_focusEditor());
+  }
+
+  void _recordFindReplaceFailure(Object error, StackTrace stackTrace) {
+    NoteLogService.instance.recordCaught(
+      scope: 'notes.markdown_editor.search',
+      event: 'find_replace_failed',
+      level: 'warning',
+      error: error,
+      stackTrace: stackTrace,
+      sessionId: _diagnosticSessionId,
     );
+    _message(error.toString());
+  }
+
+  bool _replaceNextInTextField(String query, String replacement) {
+    final matches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(_body.text);
+    if (matches.isEmpty) return false;
+    final start = _body.selection.start.clamp(0, _body.text.length);
+    final match = matches.firstWhere(
+      (item) => item.start >= start,
+      orElse: () => matches.first,
+    );
+    final updated = _body.text.replaceRange(
+      match.start,
+      match.end,
+      replacement,
+    );
+    final caret = match.start + replacement.length;
+    final nextMatches = RegExp(
+      RegExp.escape(query),
+      caseSensitive: false,
+    ).allMatches(updated);
+    final next = nextMatches.firstWhere(
+      (item) => item.start >= caret,
+      orElse: () => nextMatches.isEmpty ? match : nextMatches.first,
+    );
+    _applyBodyEdit(
+      TextEditingValue(
+        text: updated,
+        selection: nextMatches.isEmpty
+            ? TextSelection.collapsed(offset: caret)
+            : TextSelection(baseOffset: next.start, extentOffset: next.end),
+      ),
+    );
+    return true;
   }
 
   List<Widget> _toolbar() => [
@@ -553,37 +2265,77 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.format_bold_rounded,
       'Bold',
-      () => _wrapSelection('**', '**', placeholder: 'bold text'),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.bold,
+        () => _wrapSelection('**', '**', placeholder: 'bold text'),
+      ),
     ),
     _tool(
       Icons.format_italic_rounded,
       'Italic',
-      () => _wrapSelection('*', '*', placeholder: 'italic text'),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.italic,
+        () => _wrapSelection('*', '*', placeholder: 'italic text'),
+      ),
     ),
     _tool(
       Icons.format_strikethrough_rounded,
       'Strikethrough',
       () => _wrapSelection('~~', '~~', placeholder: 'strikethrough'),
     ),
-    _tool(Icons.title_rounded, 'Heading', () => _prefixLine('## ')),
+    _tool(
+      Icons.title_rounded,
+      'Heading',
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.heading,
+        () => _prefixLine('## '),
+      ),
+    ),
     _tool(
       Icons.format_list_bulleted_rounded,
       'Bullet list',
-      () => _prefixLine('- '),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.bulletList,
+        () => _prefixLine('- '),
+      ),
     ),
     _tool(
       Icons.format_list_numbered_rounded,
       'Numbered list',
-      () => _prefixLine('1. '),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.numberedList,
+        () => _prefixLine('1. '),
+      ),
     ),
-    _tool(Icons.check_box_outlined, 'Checklist', () => _prefixLine('- [ ] ')),
-    _tool(Icons.format_quote_rounded, 'Quote', () => _prefixLine('> ')),
+    _tool(
+      Icons.check_box_outlined,
+      'Checklist',
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.checklist,
+        () => _prefixLine('- [ ] '),
+      ),
+    ),
+    _tool(
+      Icons.format_quote_rounded,
+      'Quote',
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.quote,
+        () => _prefixLine('> '),
+      ),
+    ),
     _tool(
       Icons.code_rounded,
       'Code block',
-      () => _wrapSelection('~~~\n', '\n~~~', placeholder: 'code'),
+      () => _runToolbarCommand(
+        NoteEditorToolbarCommand.code,
+        () => _wrapSelection('~~~\n', '\n~~~', placeholder: 'code'),
+      ),
     ),
-    _tool(Icons.link_rounded, 'Link', _insertLink),
+    _tool(
+      Icons.link_rounded,
+      'Link',
+      () => _runToolbarCommand(NoteEditorToolbarCommand.link, _insertLink),
+    ),
     _tool(
       Icons.table_chart_outlined,
       'Table',
@@ -598,7 +2350,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(
       Icons.functions_rounded,
       'Math',
-      () => _wrapSelection('\$\$\n', '\n\$\$', placeholder: 'x^2 + y^2'),
+      () =>
+          _wrapSelection(r'$$' + '\n', '\n' + r'$$', placeholder: 'x^2 + y^2'),
     ),
     _tool(
       Icons.account_tree_outlined,
@@ -612,7 +2365,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Widget _tool(IconData icon, String name, VoidCallback action) => IconButton(
     visualDensity: VisualDensity.compact,
     tooltip: name,
-    onPressed: _preview || _saving || _picking ? null : action,
+    onPressed:
+        _preview || _saving || _picking || (_editorHost != null && !_ready)
+        ? null
+        : action,
     icon: Icon(icon, size: 20),
   );
 
@@ -642,7 +2398,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     return page.id;
   }
 
-  Future<void> _pickImage() async {
+  Future<void> _pickImage() => _withEditorFocusRestoration(_pickImageImpl);
+
+  Future<void> _pickImageImpl() async {
     if (_picking || _preview || _saving) return;
     setState(() => _picking = true);
     String? storedPath;
@@ -693,7 +2451,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             attachment.id +
             ')',
       );
-      _scheduleSave();
+      _scheduleFlutterBodySave();
     } catch (error) {
       if (storedPath != null) {
         try {
@@ -706,7 +2464,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-  Future<void> _pickFile() async {
+  Future<void> _pickFile() => _withEditorFocusRestoration(_pickFileImpl);
+
+  Future<void> _pickFileImpl() async {
     if (_picking || _preview || _saving) return;
     setState(() => _picking = true);
     String? storedPath;
@@ -765,7 +2525,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           attachment.id +
           ')';
       _insertAtCursor(marker);
-      _scheduleSave();
+      _scheduleFlutterBodySave();
     } catch (error) {
       if (storedPath != null) {
         try {
@@ -875,6 +2635,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               _rtl
                   ? 'المرفق لا يتبع هذه الملاحظة'
                   : 'Attachment belongs to another note',
+            NoteAttachmentResolutionStatus.pageUnavailable =>
+              _rtl ? 'الملاحظة غير متاحة' : 'Owning note is unavailable',
             NoteAttachmentResolutionStatus.deleted =>
               _rtl ? 'المرفق محذوف' : 'Attachment was deleted',
             NoteAttachmentResolutionStatus.unsafePath =>
@@ -989,18 +2751,81 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
   }
 
-  Widget _bodyView() {
-    if (_preview) {
-      final document = _engine.parse(_body.text);
-      return SingleChildScrollView(
-        key: const ValueKey<String>('note-markdown-preview'),
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-        child: NoteMarkdownView(
-          document: document,
-          attachmentBuilder: _attachmentPlaceholder,
+  Widget _previewView() {
+    final document = _engine.parse(_body.text);
+    return SingleChildScrollView(
+      key: const ValueKey<String>('note-markdown-preview'),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      child: NoteMarkdownView(
+        document: document,
+        attachmentBuilder: _attachmentPlaceholder,
+      ),
+    );
+  }
+
+  Widget _hostSurfaceView(NoteEditorHost editorHost) => LayoutBuilder(
+    builder: (context, constraints) {
+      final media = MediaQuery.of(context);
+      // Keep the screen-level metrics: Scaffold removes bottom viewInsets
+      // from its body subtree after using them to resize the body itself.
+      final screenMetrics = MediaQuery.of(this.context);
+      final width = constraints.maxWidth.isFinite
+          ? constraints.maxWidth
+          : media.size.width;
+      final height = constraints.maxHeight.isFinite
+          ? constraints.maxHeight
+          : media.size.height;
+      _queueHostPresentation(
+        NoteEditorPresentation.fromContext(
+          context,
+          viewportWidth: width,
+          viewportHeight: height,
+          mediaQueryData: screenMetrics,
         ),
       );
+
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRect(
+            child: SizedBox.expand(
+              child: Semantics(
+                label: _rtl ? 'محرر Markdown' : 'Markdown editor',
+                child: editorHost.buildSurface(),
+              ),
+            ),
+          ),
+          if (!_ready)
+            Positioned.fill(
+              child: AbsorbPointer(
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.surface
+                      .withValues(alpha: 0.78),
+                  child: const Center(child: CircularProgressIndicator()),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _bodyView() {
+    final editorHost = _editorHost;
+    if (editorHost != null) {
+      // Offstage keeps the Android PlatformView mounted while the user reads
+      // Preview. Removing AndroidView disposes its MethodChannel, but the
+      // existing driver cannot bind a second platform-view ID.
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(offstage: _preview, child: _hostSurfaceView(editorHost)),
+          Offstage(offstage: !_preview, child: _previewView()),
+        ],
+      );
     }
+
+    if (_preview) return _previewView();
 
     return TextField(
       key: const ValueKey<String>('note-markdown-content-field'),
@@ -1261,11 +3086,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final end = reference.range.end.clamp(start, _body.text.length).toInt();
     if (end <= start) return;
     final updated = _body.text.replaceRange(start, end, '');
-    _body.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: start),
+    _applyBodyEdit(
+      TextEditingValue(
+        text: updated,
+        selection: TextSelection.collapsed(offset: start),
+      ),
     );
-    _scheduleSave();
+    _scheduleFlutterBodySave();
     _message(
       _rtl ? 'أزيل مرجع المرفق؛ ستحتفظ به المراجعات التي ما زالت تستخدمه.' : 'Attachment reference removed; retained revisions keep their files.',
     );
@@ -1275,11 +3102,24 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     return PopupMenuButton<String>(
       tooltip: _rtl ? 'خيارات المرفق' : 'Attachment actions',
       icon: const Icon(Icons.more_vert, size: 19),
+      onOpened: () => _attachmentMenuHadEditorFocus = _editorHasFocus,
+      onCanceled: () {
+        final restoreFocus = _attachmentMenuHadEditorFocus;
+        _attachmentMenuHadEditorFocus = false;
+        if (restoreFocus) unawaited(_focusEditor());
+      },
       onSelected: (action) {
+        final restoreFocus = _attachmentMenuHadEditorFocus;
+        _attachmentMenuHadEditorFocus = false;
         if (action == 'copy') {
-          _copyAttachmentUri(reference.uri);
+          unawaited(
+            _copyAttachmentUri(reference.uri).whenComplete(() {
+              if (restoreFocus && mounted) unawaited(_focusEditor());
+            }),
+          );
         } else if (action == 'remove') {
           _removeAttachmentReference(reference);
+          if (restoreFocus) unawaited(_focusEditor());
         }
       },
       itemBuilder: (_) => [
@@ -1295,7 +3135,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
   }
 
-  Future<void> _showRevisions() async {
+  Future<void> _showRevisions() =>
+      _withEditorFocusRestoration(_showRevisionsSheet);
+
+  Future<void> _showRevisionsSheet() async {
     final pageId = _pageId;
     if (pageId == null) return;
     if (!await _flush() || !mounted) {
@@ -1418,37 +3261,246 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       ),
     );
     if (confirmed != true || !mounted || !await _flush()) return;
+    // The confirmation applies to the Repository version that was just flushed.
+    // A concurrent writer after this point must make the restore fail closed.
+    final expectedContentVersion = _contentVersion;
 
+    final host = _editorHost;
+    final previousValue = _body.value;
+    var hostReplacementApplied = false;
+    var hostReplacementRevision = -1;
+    var repositoryRestoreCommitted = false;
+    var reconcileHostAfterFailure = false;
+    var reconcileTextFieldAfterFailure = false;
+    var hostRollbackFailed = false;
+    _restoringRevision = true;
     try {
-      await _repository.restorePageRevision(
+      if (host != null) {
+        if (!host.isReady) throw StateError('editor_host_unavailable');
+        // The live CodeMirror document is authoritative. Apply the restored
+        // source through the Host before committing the repository revision.
+        await _replaceHostDocument(
+          host: host,
+          markdown: selected.contentMd,
+          selection: TextSelection.collapsed(offset: selected.contentMd.length),
+        );
+        hostReplacementApplied = true;
+        hostReplacementRevision = _hostRevision;
+      }
+
+      final restored = await _repository.restorePageRevision(
         pageId: pageId,
         revisionId: selected.id,
+        expectedContentVersion: expectedContentVersion,
       );
-      final restored = await _repository.getPageById(pageId);
-      if (!mounted || restored == null) return;
-      _suppressEditorChanges = true;
+      repositoryRestoreCommitted = true;
+      if (!mounted) return;
+      // Update the SQLite version baseline from the exact committed transaction
+      // result before validating the live mirror. If the user makes a newer
+      // Host edit while the transaction is in flight, reconciliation saves
+      // against this committed version.
       _contentVersion = restored.contentVersion;
       _savedBody = restored.contentMd;
-      _body.value = TextEditingValue(
-        text: restored.contentMd,
-        selection: TextSelection.collapsed(offset: restored.contentMd.length),
-      );
-      _suppressEditorChanges = false;
+      _recordCurrentHostRevisionIfMatching(restored);
+
+      if (restored.contentMd != selected.contentMd) {
+        throw StateError('restored_note_page_content_mismatch');
+      }
+
+      if (host == null) {
+        _suppressEditorChanges = true;
+        _body.value = TextEditingValue(
+          text: restored.contentMd,
+          selection: TextSelection.collapsed(offset: restored.contentMd.length),
+        );
+        _suppressEditorChanges = false;
+        _lastBodyValue = _body.value;
+      } else if (_body.text != restored.contentMd) {
+        throw StateError('editor_restore_mirror_mismatch');
+      }
+
+      _markdownUndoStack.clear();
+      _markdownRedoStack.clear();
       setState(() {
         _didSave = true;
         _saveError = null;
       });
       _message(_rtl ? 'تمت استعادة المراجعة.' : 'Revision restored.');
-    } catch (error) {
+    } catch (error, stackTrace) {
       _suppressEditorChanges = false;
-      if (mounted) _message(error.toString());
+      var snapshotRecovered = host == null;
+      var hostStillAtRestoredRevision = false;
+      if (host != null &&
+          mounted &&
+          identical(_editorHost, host) &&
+          host.isReady) {
+        // A CAS rejection may mean the user typed while restoration was
+        // starting. Read the actual accepted Host revision before deciding
+        // whether it is safe to reconcile; never overwrite a newer edit.
+        snapshotRecovered = await _refreshHostSnapshot();
+        if (snapshotRecovered) {
+          hostStillAtRestoredRevision =
+              hostReplacementApplied &&
+              _hostRevision == hostReplacementRevision &&
+              _body.text == selected.contentMd;
+        } else {
+          // Snapshot recovery can itself time out. Keep the accepted source
+          // dirty; never compensate with a potentially stale buffer.
+          reconcileHostAfterFailure = true;
+        }
+      }
+
+      var conflictReconciled = false;
+      if (error is NoteContentConflictException && snapshotRecovered) {
+        final noNewerLocalEdit = host == null
+            ? _body.value == previousValue
+            : hostStillAtRestoredRevision;
+        if (noNewerLocalEdit) {
+          try {
+            final latest = await _repository.getPageById(pageId);
+            if (latest != null &&
+                latest.contentVersion > expectedContentVersion) {
+              if (host != null) {
+                await _replaceHostDocument(
+                  host: host,
+                  markdown: latest.contentMd,
+                  selection: TextSelection.collapsed(
+                    offset: latest.contentMd.length,
+                  ),
+                );
+              } else {
+                _suppressEditorChanges = true;
+                _body.value = TextEditingValue(
+                  text: latest.contentMd,
+                  selection: TextSelection.collapsed(
+                    offset: latest.contentMd.length,
+                  ),
+                );
+                _suppressEditorChanges = false;
+              }
+              _contentVersion = latest.contentVersion;
+              _savedBody = latest.contentMd;
+              _recordCurrentHostRevisionIfMatching(latest);
+              _lastBodyValue = _body.value;
+              _markdownUndoStack.clear();
+              _markdownRedoStack.clear();
+              if (mounted) {
+                setState(() {
+                  _didSave = true;
+                  _saveError = null;
+                });
+              }
+              _message(
+                _rtl
+                    ? 'تغيرت الملاحظة من مصدر آخر؛ تم تحميل المحتوى الأحدث ولم تُطبق الاستعادة.'
+                    : 'The note changed elsewhere. The latest content was loaded; the restore was not applied.',
+              );
+              conflictReconciled = true;
+            }
+          } catch (reconcileError, reconcileStackTrace) {
+            reconcileHostAfterFailure = host != null;
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.screens.note_markdown_editor_screen.revisions',
+              event: 'revision_restore_conflict_reconciliation_failed',
+              level: 'error',
+              message: 'The latest Repository content could not be reconciled after a revision conflict.',
+              error: reconcileError,
+              stackTrace: reconcileStackTrace,
+            );
+          }
+        } else if (host != null) {
+          // A newer editor generation won the race. Keep it in the Host and
+          // let the normal CAS path report that it still needs resolution.
+          reconcileHostAfterFailure = true;
+        } else {
+          reconcileTextFieldAfterFailure = true;
+        }
+      }
+
+      if (!conflictReconciled &&
+          !repositoryRestoreCommitted &&
+          error is! NoteContentConflictException &&
+          host != null &&
+          snapshotRecovered &&
+          hostStillAtRestoredRevision) {
+        try {
+          await _replaceHostDocument(
+            host: host,
+            markdown: previousValue.text,
+            selection: previousValue.selection,
+          );
+        } catch (rollbackError, rollbackStackTrace) {
+          hostRollbackFailed = true;
+          reconcileHostAfterFailure = true;
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.screens.note_markdown_editor_screen.revisions',
+            event: 'revision_restore_host_rollback_failed',
+            level: 'error',
+            message: 'The editor source could not be rolled back after a failed revision restore.',
+            error: rollbackError,
+            stackTrace: rollbackStackTrace,
+          );
+        }
+      } else if (!conflictReconciled &&
+          host != null &&
+          snapshotRecovered &&
+          !hostStillAtRestoredRevision) {
+        reconcileHostAfterFailure =
+            reconcileHostAfterFailure || _body.text != _savedBody;
+      }
+      if (!conflictReconciled && error is NoteContentConflictException) {
+        if (host != null) {
+          reconcileHostAfterFailure = true;
+        } else if (_body.value != previousValue) {
+          reconcileTextFieldAfterFailure = true;
+        }
+      }
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.screens.note_markdown_editor_screen.revisions',
+        event: 'revision_restore_failed',
+        level: 'warning',
+        message: 'The selected Markdown revision could not be restored.',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (!conflictReconciled && mounted) _message(error.toString());
+    } finally {
+      _restoringRevision = false;
+      if (reconcileTextFieldAfterFailure && mounted && host == null) {
+        _scheduleSave();
+      }
+      if ((reconcileHostAfterFailure || hostRollbackFailed) &&
+          mounted &&
+          host != null &&
+          identical(_editorHost, host) &&
+          host.isReady) {
+        // Preserve a newer Host edit when the restore CAS loses a race, or
+        // reconcile the accepted source if a compensating rollback failed.
+        final recovered = await _refreshHostSnapshot();
+        if (recovered) {
+          try {
+            await _autosave.flush();
+          } catch (error, stackTrace) {
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.screens.note_markdown_editor_screen.revisions',
+              event: 'revision_restore_reconciliation_failed',
+              level: 'error',
+              message: 'The accepted editor source could not be persisted after revision restore failed.',
+              error: error,
+              stackTrace: stackTrace,
+            );
+            if (mounted) setState(() => _saveError = error.toString());
+          }
+        }
+      }
     }
   }
 
   String get _status {
+    if (_saveConflict != null) return _rtl ? 'تعارض إصدار' : 'Version conflict';
     if (_saveError != null) return _rtl ? 'فشل الحفظ' : 'Save failed';
-    if (_saving) return _rtl ? 'جارٍ الحفظ…' : 'Saving…';
-    if (_dirty) return _rtl ? 'تعديلات غير محفوظة' : 'Unsaved changes';
+    if (_saving || _autosave.isSaving) return _rtl ? 'جارٍ الحفظ…' : 'Saving…';
+    if (_hasPendingSave) return _rtl ? 'تعديلات غير محفوظة' : 'Unsaved changes';
     if (_didSave || _pageId != null) return _rtl ? 'تم الحفظ' : 'Saved';
     return _rtl ? 'ملاحظة جديدة' : 'New note';
   }
@@ -1461,13 +3513,32 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => developer.Timeline.timeSync(
+    'notes.markdown_editor.build',
+    () => _buildEditorScaffold(context),
+    arguments: const {'surface': 'markdown_editor'},
+  );
+
+  Widget _buildEditorScaffold(BuildContext context) {
+    final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
     return PopScope<bool>(
-      canPop: !_dirty && !_saving && _saveError == null,
+      canPop:
+          !keyboardVisible &&
+          !_hasPendingSave &&
+          !_closing &&
+          _saveConflict == null &&
+          _saveError == null,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) unawaited(_close());
+        if (!didPop) {
+          if (keyboardVisible) {
+            unawaited(_dismissKeyboard());
+          } else {
+            unawaited(_close());
+          }
+        }
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: true,
         appBar: AppBar(
           leading: IconButton(
             tooltip: 'Back',
@@ -1492,7 +3563,21 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               ),
             PopupMenuButton<String>(
               tooltip: _rtl ? 'استيراد وتصدير' : 'Import and export',
-              onSelected: _handleTransferAction,
+              onOpened: () => _transferMenuHadEditorFocus = _editorHasFocus,
+              onCanceled: () {
+                final restoreFocus = _transferMenuHadEditorFocus;
+                _transferMenuHadEditorFocus = false;
+                if (restoreFocus) unawaited(_focusEditor());
+              },
+              onSelected: (action) {
+                final restoreFocus = _transferMenuHadEditorFocus;
+                _transferMenuHadEditorFocus = false;
+                unawaited(
+                  _handleTransferAction(action).whenComplete(() {
+                    if (restoreFocus && mounted) unawaited(_focusEditor());
+                  }),
+                );
+              },
               itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'save-template',
@@ -1543,7 +3628,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
                       setState(() => _preview = !_preview);
                       if (!_preview) {
                         WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _bodyFocus.requestFocus();
+                          if (mounted) unawaited(_focusEditor());
                         });
                       }
                     },
@@ -1553,92 +3638,229 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             ),
           ],
         ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _loadError != null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.error_outline_rounded, size: 34),
-                      const SizedBox(height: 10),
-                      Text(_loadError!, textAlign: TextAlign.center),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: () {
-                          setState(() {
-                            _loading = true;
-                            _loadError = null;
-                          });
-                          _load();
-                        },
-                        child: const Text('Retry'),
-                      ),
-                    ],
+        body: SafeArea(
+          top: false,
+          bottom: true,
+          child: _loading && _editorHost == null
+              ? const Center(child: CircularProgressIndicator())
+              : _loadError != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline_rounded, size: 34),
+                        const SizedBox(height: 10),
+                        Text(_loadError!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _fallbackTransition
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _loading = true;
+                                    _loadError = null;
+                                  });
+                                  _retryLoad();
+                                },
+                          child: const Text('Retry'),
+                        ),
+                        if (_editorHost != null && _documentDataLoaded) ...[
+                          const SizedBox(height: 8),
+                          if (_hostEverReady)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Text(
+                                _rtl
+                                    ? 'عند تعذر استعادة WebView يمكنك الرجوع إلى TextField. سيُطلب تأكيد إضافي إذا لم تتوفر لقطة نهائية.'
+                                    : 'If WebView recovery is unavailable, you can return to TextField. An additional confirmation is required when no final snapshot is available.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            key: const ValueKey<String>(
+                              'note-editor-textfield-fallback',
+                            ),
+                            onPressed: _fallbackTransition
+                                ? null
+                                : _switchToTextFieldFallback,
+                            icon: const Icon(Icons.edit_note_rounded),
+                            label: Text(
+                              _fallbackTransition
+                                  ? (_rtl ? 'جارٍ التبديل…' : 'Switching…')
+                                  : (_rtl
+                                        ? 'استخدام محرر النص'
+                                        : 'Use TextField editor'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Keep the title, summary and toolbar reachable on short
+                    // screens and with large text scales. At least 120 logical
+                    // pixels remain allocated to the actual editor viewport.
+                    final maxHeaderHeight = constraints.maxHeight > 120
+                        ? constraints.maxHeight - 120
+                        : 0.0;
+                    return Column(
+                      children: [
+                        if (_findModeActive)
+                          Material(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            child: SizedBox(
+                              height: 52,
+                              child: Row(
+                                children: [
+                                  IconButton(
+                                    tooltip: _rtl ? 'السابق' : 'Previous match',
+                                    onPressed: () =>
+                                        _navigateFind(backwards: true),
+                                    icon: const Icon(
+                                      Icons.chevron_left_rounded,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: _rtl ? 'التالي' : 'Next match',
+                                    onPressed: () =>
+                                        _navigateFind(backwards: false),
+                                    icon: const Icon(
+                                      Icons.chevron_right_rounded,
+                                    ),
+                                  ),
+                                  if (_findModeReplace)
+                                    IconButton(
+                                      tooltip: _rtl
+                                          ? 'استبدال التطابق المحدد'
+                                          : 'Replace selected match',
+                                      onPressed: _replaceActiveMatch,
+                                      icon: const Icon(
+                                        Icons.subdirectory_arrow_left_rounded,
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: Text(
+                                      _findModeReplace
+                                          ? (_rtl
+                                                ? 'استبدال: "$_activeFindQuery" ← "$_activeReplacement"'
+                                                : 'Replace: "$_activeFindQuery" → "$_activeReplacement"')
+                                          : (_rtl
+                                                ? 'بحث: "$_activeFindQuery"'
+                                                : 'Find: "$_activeFindQuery"'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: _rtl
+                                        ? 'إنهاء البحث'
+                                        : 'Exit find mode',
+                                    onPressed: _closeFindMode,
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: maxHeaderHeight,
+                          ),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    18,
+                                    8,
+                                    18,
+                                    4,
+                                  ),
+                                  child: TextField(
+                                    key: const ValueKey<String>(
+                                      'note-markdown-title-field',
+                                    ),
+                                    controller: _title,
+                                    undoController: _titleUndo,
+                                    textInputAction: TextInputAction.next,
+                                    maxLines: 1,
+                                    textDirection: resolveNoteTextDirection(
+                                      _title.text,
+                                      fallback:
+                                          Directionality.maybeOf(context) ??
+                                          TextDirection.ltr,
+                                    ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                    decoration: InputDecoration(
+                                      hintText: _rtl
+                                          ? 'عنوان الملاحظة'
+                                          : 'Note title',
+                                      border: InputBorder.none,
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                  ),
+                                  child: TextField(
+                                    key: const ValueKey<String>(
+                                      'note-markdown-summary-field',
+                                    ),
+                                    controller: _summary,
+                                    textDirection: resolveNoteTextDirection(
+                                      _summary.text,
+                                      fallback:
+                                          Directionality.maybeOf(context) ??
+                                          TextDirection.ltr,
+                                    ),
+                                    minLines: 1,
+                                    maxLines: 2,
+                                    decoration: InputDecoration(
+                                      hintText: _rtl
+                                          ? 'ملخص (اختياري)'
+                                          : 'Summary (optional)',
+                                      border: InputBorder.none,
+                                    ),
+                                  ),
+                                ),
+                                if (!_preview)
+                                  SizedBox(
+                                    height: 48,
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(children: _toolbar()),
+                                    ),
+                                  ),
+                                const Divider(height: 1),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(child: _bodyView()),
+                      ],
+                    );
+                  },
                 ),
-              )
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-                    child: TextField(
-                      key: const ValueKey<String>('note-markdown-title-field'),
-                      controller: _title,
-                      undoController: _titleUndo,
-                      textInputAction: TextInputAction.next,
-                      maxLines: 1,
-                      textDirection: resolveNoteTextDirection(
-                        _title.text,
-                        fallback:
-                            Directionality.maybeOf(context) ??
-                            TextDirection.ltr,
-                      ),
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                      decoration: InputDecoration(
-                        hintText: _rtl ? 'عنوان الملاحظة' : 'Note title',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: TextField(
-                      key: const ValueKey<String>(
-                        'note-markdown-summary-field',
-                      ),
-                      controller: _summary,
-                      textDirection: resolveNoteTextDirection(
-                        _summary.text,
-                        fallback:
-                            Directionality.maybeOf(context) ??
-                            TextDirection.ltr,
-                      ),
-                      minLines: 1,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        hintText: _rtl
-                            ? 'ملخص (اختياري)'
-                            : 'Summary (optional)',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  if (!_preview)
-                    SizedBox(
-                      height: 48,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(children: _toolbar()),
-                      ),
-                    ),
-                  const Divider(height: 1),
-                  Expanded(child: _bodyView()),
-                ],
-              ),
+        ),
       ),
     );
   }
@@ -1695,10 +3917,27 @@ class _MarkdownFindReplaceDialogState
           onPressed: () => Navigator.pop(context),
           child: Text(isArabic ? 'إلغاء' : 'Cancel'),
         ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, (
+            find: _findController.text,
+            replace: _replaceController.text,
+            action: 'findNext',
+          )),
+          child: Text(isArabic ? 'بحث' : 'Find'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, (
+            find: _findController.text,
+            replace: _replaceController.text,
+            action: 'replaceNext',
+          )),
+          child: Text(isArabic ? 'استبدال' : 'Replace'),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(context, (
             find: _findController.text,
             replace: _replaceController.text,
+            action: 'replaceAll',
           )),
           child: Text(isArabic ? 'استبدال الكل' : 'Replace all'),
         ),

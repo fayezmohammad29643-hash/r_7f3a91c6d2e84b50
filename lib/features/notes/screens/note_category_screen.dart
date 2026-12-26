@@ -62,6 +62,11 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
   }
 
   Future<void> _loadPages({bool showLoading = true}) async {
+    final loadSpan = NoteLogService.instance.beginSpan(
+      scope: 'notes.screens.note_category_screen',
+      operation: 'note_category_load',
+      metadata: {'show_loading': showLoading},
+    );
     if (showLoading && mounted) {
       setState(() {
         _isLoading = true;
@@ -71,6 +76,7 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
 
     try {
       await _repository.initialize();
+      final pageQueryWatch = Stopwatch()..start();
       final results = await Future.wait([
         _repository.getPagesByCategory(
           widget.category.id,
@@ -83,13 +89,25 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
           limit: null,
         ),
       ]);
+      pageQueryWatch.stop();
       final pages = results[0];
       final archivedPages = results[1];
       final allPageIds = [
         ...pages.map((page) => page.id),
         ...archivedPages.map((page) => page.id),
       ];
+      final previewWatch = Stopwatch()..start();
       final previews = await _repository.getPagePreviews(allPageIds);
+      previewWatch.stop();
+      loadSpan.succeed(
+        metadata: {
+          'page_count': pages.length,
+          'archived_page_count': archivedPages.length,
+          'preview_count': previews.length,
+          'page_query_duration_ms': pageQueryWatch.elapsedMilliseconds,
+          'preview_duration_ms': previewWatch.elapsedMilliseconds,
+        },
+      );
       if (!mounted) return;
       setState(() {
         _pages = pages;
@@ -99,6 +117,7 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
         _loadError = null;
       });
     } catch (error, stackTrace) {
+      loadSpan.fail(error, stackTrace);
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_category_screen',
         error: error,
@@ -175,7 +194,12 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
                 ),
                 if (templates.isEmpty)
                   Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 12),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      20,
+                      4,
+                      20,
+                      12,
+                    ),
                     child: Text(
                       _t(
                         'لا توجد قوالب محفوظة بعد. يمكنك البدء بأحد القوالب الجاهزة.',
@@ -193,10 +217,8 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    onTap: () => Navigator.pop(
-                      sheetContext,
-                      'saved:${template.id}',
-                    ),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, 'saved:${template.id}'),
                   ),
                 const Divider(),
                 Padding(
@@ -215,10 +237,8 @@ class _NoteCategoryScreenState extends State<NoteCategoryScreen> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    onTap: () => Navigator.pop(
-                      sheetContext,
-                      'preset:${preset.id}',
-                    ),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, 'preset:${preset.id}'),
                   ),
               ],
             ),

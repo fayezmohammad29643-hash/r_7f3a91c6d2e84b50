@@ -1,0 +1,119 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  --cm-font-size: 16px;
+  --cm-line-height: 1.65;
+  --cm-surface: #FFFFFF;
+  --cm-foreground: #202124;
+  --cm-muted: #5F6368;
+  --cm-accent: #3659A9;
+  --cm-border: #DADCE0;
+  --cm-selection: #DCE7FF;
+  --cm-active-line: #F5F7FA;
+  --cm-cursor: #202124;
+  --cm-flutter-viewport-width: 0px;
+  --cm-flutter-viewport-height: 0px;
+}
+
+html,
+body {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--cm-surface);
+  color: var(--cm-foreground);
+}
+
+body,
+#editor,
+.cm-editor {
+  direction: ltr;
+}
+
+#editor {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--cm-surface);
+}
+
+.cm-editor {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  font-size: var(--cm-font-size);
+  line-height: var(--cm-line-height);
+  background: var(--cm-surface);
+  color: var(--cm-foreground);
+}
+
+.cm-scroller {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.cm-content {
+  box-sizing: border-box;
+  min-height: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: var(--cm-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  caret-color: var(--cm-cursor);
+}
+
+.cm-activeLine {
+  background: var(--cm-active-line);
+}
+
+.cm-editor ::selection {
+  background: var(--cm-selection);
+  color: var(--cm-foreground);
+}
+
+/* Resolve start against each line's own computed dir=auto direction. */
+.cm-line {
+  text-align: start;
+}
+
+.cm-editor.cm-focused {
+  outline: 3px solid var(--cm-focus-indicator, var(--cm-accent));
+  outline-offset: -3px;
+}
+
+
+/* Inline Markdown live preview. Syntax remains in EditorState and is revealed
+   whenever the caret/selection enters the corresponding source construct. */
+.cm-observant-markdown-strong {
+  font-weight: 700;
+}
+
+.cm-observant-markdown-emphasis {
+  font-style: italic;
+}
+
+.cm-observant-markdown-inline-code {
+  padding: 0 0.2em;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.25em;
+  background: var(--cm-active-line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.cm-observant-markdown-link {
+  color: var(--cm-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}

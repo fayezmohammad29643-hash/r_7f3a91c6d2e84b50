@@ -128,6 +128,20 @@ void main() {
         )).status,
         NoteAttachmentResolutionStatus.invalidUri,
       );
+      for (final unsafeUri in const [
+        'file:///etc/passwd',
+        'observant-attachment://valid_id?path=/private/file',
+        'observant-attachment://user@valid_id',
+        'observant-attachment://valid_id#fragment',
+        'observant-attachment://../escape',
+        'observant-attachment://valid%2Fid',
+      ]) {
+        expect(
+          (await resolver.resolve(pageId: pageId, uri: unsafeUri)).status,
+          NoteAttachmentResolutionStatus.invalidUri,
+          reason: unsafeUri,
+        );
+      }
       expect(
         (await resolver.resolve(
           pageId: pageId,
@@ -181,6 +195,44 @@ void main() {
         NoteAttachmentResolutionStatus.deleted,
       );
     });
+
+    test(
+      'does not resolve attachments when the owning page is unavailable',
+      () async {
+        final attachment = await addAttachment(
+          id: 'deleted_page_asset',
+          ownerId: pageId,
+          relativeFolder: 'images',
+          fileName: 'still-on-disk.png',
+        );
+        final resolver = NoteAttachmentResolver(
+          repository: repository,
+          fileStore: fileStore,
+        );
+
+        expect(
+          (await resolver.resolve(
+            pageId: 'missing_page',
+            uri: 'observant-attachment://deleted_page_asset',
+          )).status,
+          NoteAttachmentResolutionStatus.pageUnavailable,
+        );
+
+        await database.update(
+          'note_pages',
+          {'deleted_at': DateTime.utc(2026, 12, 26).toIso8601String()},
+          where: 'id = ?',
+          whereArgs: [pageId],
+        );
+        final result = await resolver.resolve(
+          pageId: pageId,
+          uri: 'observant-attachment://deleted_page_asset',
+        );
+        expect(result.status, NoteAttachmentResolutionStatus.pageUnavailable);
+        expect(result.isResolved, isFalse);
+        expect(await File(attachment.localPath).exists(), isTrue);
+      },
+    );
 
     test('rejects paths outside the page-owned managed directory', () async {
       final outside = File('${temporaryDirectory.path}/outside.png');

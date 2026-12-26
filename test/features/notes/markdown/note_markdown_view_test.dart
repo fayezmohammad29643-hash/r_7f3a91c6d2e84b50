@@ -49,6 +49,16 @@ void main() {
     expect(find.byType(Image), findsNothing);
     expect(find.byType(RichText), findsWidgets);
     expect(find.textContaining('Remote diagram'), findsWidgets);
+    // Raw HTML remains source text; it is never handed to a WebView/HTML
+    // renderer or interpreted as executable markup.
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            widget.data == '<script>run()</script>',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('isolates inline code as LTR inside an RTL paragraph', (
@@ -147,6 +157,40 @@ void main() {
     expect(find.text('Review'), findsOneWidget);
     expect(find.text('More'), findsOneWidget);
   });
+  testWidgets('delegates block Math and Mermaid to injected renderers', (
+    tester,
+  ) async {
+    const source = r'$$' '\n' r'\frac{a+b}{c}' '\n' r'$$' '\n\n'
+        '```mermaid\nflowchart TD\n  A[Source] --> B[Rendered]\n```';
+    final document = engine.parse(source);
+    var mathBuilds = 0;
+    var mermaidBuilds = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NoteMarkdownView(
+            document: document,
+            mathBuilder: (context, latex) {
+              mathBuilds++;
+              return Text('math:$latex');
+            },
+            mermaidBuilder: (context, diagram) {
+              mermaidBuilds++;
+              return Text('mermaid:$diagram');
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(mathBuilds, 1);
+    expect(mermaidBuilds, 1);
+    expect(find.textContaining(r'math:\frac{a+b}{c}'), findsOneWidget);
+    expect(find.textContaining('mermaid:flowchart TD'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('does not activate reserved Project references', (tester) async {
     const source =
         '[Project](observant://project/project_1) and ![Project embed](observant://project/project_2)';

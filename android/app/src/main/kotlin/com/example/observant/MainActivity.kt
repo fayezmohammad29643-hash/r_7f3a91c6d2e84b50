@@ -37,6 +37,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            NotesEditorWebViewPlatformViewFactory.VIEW_TYPE,
+            NotesEditorWebViewPlatformViewFactory(
+                flutterEngine.dartExecutor.binaryMessenger,
+                applicationContext.assets,
+            ),
+        )
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method != "getNotificationSoundUri") {

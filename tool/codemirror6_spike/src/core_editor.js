@@ -1,0 +1,92 @@
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { Compartment, EditorState } from '@codemirror/state';
+import {
+  EditorView,
+  highlightActiveLine,
+  highlightSpecialChars,
+  keymap,
+} from '@codemirror/view';
+import { markdownKeymap } from '@codemirror/lang-markdown';
+
+import { createPresentationExtensions } from './presentation.js';
+import { normalizeClipboardInput } from './clipboard_input.js';
+import { observantMarkdownSupport } from './markdown_language.js';
+import { livePreviewExtension } from './markdown_live_preview.js';
+
+export const readOnlyCompartment = new Compartment();
+
+export const CORE_EDITOR_KEYMAP = Object.freeze([
+  ...markdownKeymap,
+  ...defaultKeymap,
+  ...historyKeymap,
+]);
+
+/**
+ * Keeps CodeMirror's DOM editable so focus, touch selection and native
+ * clipboard actions remain available. EditorState.readOnly blocks
+ * user-originated document changes and editing commands; explicit host
+ * transactions (such as a restore) can still update the source.
+ */
+export function createReadOnlyExtensions(readOnly) {
+  if (typeof readOnly !== 'boolean') {
+    throw new TypeError('editor_read_only_must_be_boolean');
+  }
+
+  return [
+    EditorState.readOnly.of(readOnly),
+    EditorView.editable.of(true),
+    EditorView.contentAttributes.of({
+      'aria-readonly': String(readOnly),
+    }),
+  ];
+}
+
+/**
+ * Small, notes-oriented editing profile. We intentionally do not install
+ * drawSelection(): CodeMirror then leaves selection rendering to the browser,
+ * preserving the native WebView text-selection and context-menu path.
+ */
+export function createCoreEditorExtensions({
+  presentationCompartment,
+  presentation,
+  automaticLineDirection,
+  readOnly = false,
+}) {
+  if (!presentationCompartment ||
+      typeof presentationCompartment.of !== 'function') {
+    throw new TypeError('editor_presentation_compartment_required');
+  }
+  if (!presentation || typeof presentation !== 'object') {
+    throw new TypeError('editor_presentation_required');
+  }
+  if (!automaticLineDirection) {
+    throw new TypeError('editor_line_direction_extension_required');
+  }
+
+  return [
+    history({ minDepth: 100, newGroupDelay: 500 }),
+    keymap.of(CORE_EDITOR_KEYMAP),
+    highlightSpecialChars(),
+    highlightActiveLine(),
+    // Install the Markdown-specific Enter/Backspace bindings above, rather
+    // than allowing markdown() to add an implicit second keymap. Commands
+    // fall through to the standard keymap outside Markdown markup contexts.
+    // No indentOnInput or closeBrackets extension is installed: the browser
+    // and CodeMirror retain native control of an active IME pre-edit range.
+    observantMarkdownSupport,
+    livePreviewExtension,
+    EditorView.lineWrapping,
+    EditorState.allowMultipleSelections.of(false),
+    EditorView.contentAttributes.of({ spellcheck: 'true' }),
+    // Keep clipboard operations in CodeMirror's native DOM event pipeline.
+    // Normalize platform line endings only; never trim, parse HTML, or send
+    // clipboard contents through the Flutter bridge.
+    EditorView.clipboardInputFilter.of(normalizeClipboardInput),
+    presentationCompartment.of(
+      createPresentationExtensions(presentation),
+    ),
+    readOnlyCompartment.of(createReadOnlyExtensions(readOnly)),
+    automaticLineDirection,
+    EditorView.perLineTextDirection.of(true),
+  ];
+}

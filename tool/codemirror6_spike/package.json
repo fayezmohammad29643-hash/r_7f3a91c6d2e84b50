@@ -1,0 +1,24 @@
+{
+  "name": "observant-notes-codemirror6-editor-assets",
+  "private": true,
+  "version": "0.1.0",
+  "observantProtocolVersion": 1,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "verify:assets": "node verify-assets.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@lezer/markdown": "^1.8.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "codemirror": "^6.0.2"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -176,6 +177,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         _navigationTile(
           title: isArabic ? 'القرآن الكريم' : 'Holy Quran',
           icon: Icons.menu_book_outlined,
+          iconAsset: 'assets/icons/quran_index_book.svg',
           palette: palette,
           isArabic: isArabic,
           onTap: () => Navigator.pushNamed(context, '/quran_index'),
@@ -212,6 +214,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     required String title,
     String? subtitle,
     required IconData icon,
+    String? iconAsset,
     required AppPalette palette,
     required bool isArabic,
     required VoidCallback onTap,
@@ -219,7 +222,14 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 3),
       dense: true,
-      leading: Icon(icon, color: palette.primary, size: 22),
+      leading: iconAsset == null
+          ? Icon(icon, color: palette.primary, size: 22)
+          : SvgPicture.asset(
+              iconAsset,
+              width: 22,
+              height: 22,
+              colorFilter: ColorFilter.mode(palette.primary, BlendMode.srcIn),
+            ),
       title: Text(
         title,
         style: const TextStyle(
