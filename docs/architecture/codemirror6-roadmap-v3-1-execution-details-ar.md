@@ -2628,3 +2628,75 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - PR #13 ما زال Open وDraft وغير مدموج.
 
 **P10.4 مغلقة ضمن حدود التنفيذ والتحقق الآلي أعلاه، مع إبقاء اختبار الجهاز الفعلي ضمن بوابة القبول المناسبة.**
+
+
+---
+
+## P10.5 — Viewport-bounded Rendering واختبارات المستندات الطويلة (26 ديسمبر 2026)
+
+**الحالة: CLOSED — IMPLEMENTATION AND CI VERIFIED على HEAD `bfa6f446880fb1376cc1f4ee4499179092ad911c`.**
+
+### القرار المعماري وحدود الملكية
+
+1. **CodeMirror هو مالك نافذة المحرر:** يعتمد العرض على `EditorView.visibleRanges` كما يقدمها CodeMirror، وليس على تقدير Flutter مستقل ولا على كامل `viewport` bounding interval. استخدام visibleRanges يحافظ على الفجوات غير المرئية، ومنها المحتوى المطوي/المستبعد، بدلاً من افتراض أن كل ما بين أول وآخر موضع مرئي يجب أن يرسم.
+2. **النطاقات نصف مفتوحة:** كل نطاق مرئي هو `[from, to)`. تتجاهل الإضافات النطاقات الفارغة، ولا تُدخل سطراً تالياً إذا كانت نهاية النطاق عند بداية ذلك السطر.
+3. **Lezer traversal مقيد:** ينفذ `syntaxTree(state).iterate({from, to})` لكل visibleRange فقط. لا يوجد مسح كامل من `topNode` لكل تحديث.
+4. **العقدة التي تعبر حد البداية:** قد يبدأ النطاق داخل رابط/تنسيق بدأ قبل النافذة. في هذه الحالة يُستخدم `tree.resolveInner(range.from, 1)` لاسترجاع سلسلة الآباء التي تعبر حد البداية فقط، ثم يستمر الاجتياز المقيد بالنطاق. تمنع مجموعة `visited` معالجة العقد نفسها مرتين. لا ينتج عن ذلك اجتياز بديل لكامل المستند.
+5. **قصّ الزخارف:** تقص Mark وReplace decorations إلى تقاطعها مع النطاق المرئي؛ فلا تمتد علامة مصدر أو تنسيق خارج الجزء المرئي عندما يعبر التركيب النحوي حدّ النافذة.
+6. **اتجاه الفقرة:** يحسب `bidi.js` زخرفة `dir=auto` للأسطر التي تتقاطع فعلياً مع visibleRanges غير الفارغة فقط، مع احترام الحد الأعلى نصف المفتوح ومنع تكرار السطر بين نطاقات متجاورة/متداخلة.
+7. **لا محرك عرض موازٍ:** لم يُضف Flutter `TextPainter` virtualization أو Viewport Layout Index أو شجرة نص ثانية أو ScrollView بديل. يظل CodeMirror مسؤولاً عن viewport lifecycle وقياس/رسم النص داخل محرره.
+
+### الاختبارات البنيوية والضغط
+
+| الملف | الاختبار والضمان |
+|---|---|
+| `src/markdown_live_preview.test.js` | علامة تنسيق ورابط تتقاطع بدايتهما/نهايتهما مع viewport boundary؛ كل زخرفة تقع داخل النطاق المرئي والمصدر لم يتغير. |
+| `src/markdown_live_preview.test.js` | مقارنة نفس ثلاثة النطاقات المرئية داخل مستند صغير من 40 سطراً ومستند Markdown كثيف من 6,000 سطر؛ عدد الزخارف المرئية متطابق ولا توجد Widgets لكل Token. |
+| `src/markdown_decoration_model.test.js` | الانتقال المتتابع عبر خمسة viewports في مستند كثيف من 1,200 سطر؛ تزال زخارف النافذة السابقة وتبقى المجموعة الحالية محصورة في النطاق الجديد وبحجم ثابت. |
+| `src/markdown_decoration_model.test.js` | إدراج نص محلي داخل سطر مرئي في منتصف مستند 1,200 سطر؛ يُثبت الاختبار أن callback إعادة البناء استقبل النطاق المرئي الحالي فقط، وأن عدد الزخارف بقي ثابتاً وأن المستند الناتج مطابق للإدراج المتوقع. |
+| `src/bidi.test.js` | مستند من 6,000 سطر عربي/إنجليزي مع ثلاثة نطاقات منفصلة؛ تُنشأ زخارف الاتجاه للـ60 سطراً المرئية فقط. |
+| `src/bidi.test.js` | اختبار حدّ نهاية النطاق عند بداية السطر التالي، مع Arabic diacritics وأرقام مختلطة ورموز وEmoji وoffsets UTF-16. |
+
+اختيرت اختبارات البنية/عدد الزخارف/حدود النطاق بدلاً من حد زمني جامد بالـmilliseconds؛ نتائج زمن الجدار تختلف باختلاف Runner وازدحامه، أما هذه التأكيدات فتثبت أن حجم العمل والزخارف تابعان للنطاقات المرئية، وأن التعديل المحلي لا يحول المسار إلى إعادة بناء المستند كله. الاختبار الإضافي يعزل كذلك إعادة بناء viewport الحالية بعد Transaction تحرير فعلي، لا مجرد تنقل Selection.
+
+### الملفات المتغيرة
+
+- `tool/codemirror6_spike/src/markdown_live_preview.js`: قصّ Replace إلى visibleRange، استعادة عقد الآباء التي تعبر بداية النطاق عبر `resolveInner`، منع تكرار العقد، والإبقاء على `iterate({from,to})` المقيد.
+- `tool/codemirror6_spike/src/markdown_live_preview.test.js`: اختبارات حدود المصدر والرابط، وفحص 6,000 سطر كثيف ومقارنة حجم الزخارف عبر مستندين مختلفي الحجم.
+- `tool/codemirror6_spike/src/markdown_decoration_model.test.js`: تدوير viewport في مستند طويل، ثم تعديل محلي داخل viewport وإثبات أن builder لا يستقبل إلا النطاق المرئي الحالي.
+- `tool/codemirror6_spike/src/bidi.js` و`src/bidi.test.js`: احترام visibleRanges نصف المفتوحة وتغطية الاتجاه على مستند عربي/إنجليزي من 6,000 سطر.
+- `tool/codemirror6_spike/README.md`: توثيق P10.5 وحدود الأداء وعدم بناء Flutter virtualization موازية.
+
+لم تتغير الحزم أو ملفات Dart/Flutter الإنتاجية أو Android WebView أو SQLite أو `content_md` أو MarkdownEngine أو AST أو Bridge protocol أو إعداد المحرر الافتراضي. لم تُضف أي dependency.
+
+### التحقق النهائي على HEAD
+
+جميع Workflows الثلاثة انتهت `success` على SHA `bfa6f446880fb1376cc1f4ee4499179092ad911c`:
+
+- CodeMirror validation — [run 52009792976](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52009792976): بناء حزمة ES Modules والتحقق من 4 أصول محلية؛ **226/226 Node tests**؛ تنسيق Dart وتحليله دون مشكلات؛ **246/246 اختبار Bridge/Revision/Lifecycle/Host**.
+- Notes consolidated validation — [run 52009792965](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52009792965): تحليل Flutter الكامل دون مشكلات؛ اختبارات P02.3 المرجعية ناجحة؛ **788/788 Flutter tests**.
+- Android APK — [run 52009792973](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52009792973): تحليل Flutter دون مشكلات و**788/788 Flutter tests**؛ ARM32 Release وTextField Baseline وRenderer Lifecycle QA وFeature-Flag QA وP07 QA بُنيت جميعاً ورفعت Artifacts الخاصة بها بنجاح.
+
+### Android Artifacts على HEAD النهائي
+
+كانت الملفات الخمسة جميعها `expired=false` عند التحقق، وتنتهي صلاحيتها في **2 يناير 2027**:
+
+| Artifact | ID |
+|---|---:|
+| `Observant-Release-32bit` | `17935174657` |
+| `Observant-TextField-Baseline-Profile` | `17936271669` |
+| `Observant-CodeMirror-Renderer-QA-32bit` | `17935513666` |
+| `Observant-CodeMirror-Feature-Flag-QA-32bit` | `17936640686` |
+| `Observant-P07-QA-32bit` | `17935409138` |
+
+تخطّي إرسال Telegram كان وفق شرط الـWorkflow، وليس فشلاً في البناء أو رفع الملفات.
+
+### حدود الإثبات والقبول
+
+- يثبت CI أن استخراج الزخارف واجتياز Lezer وعددها وإعادة بنائها بعد التحرير المحلي محصورة في visibleRanges على المستندات الطويلة والكثيفة، وأن اتجاه السطور لا ينتج زخارف للأسطر غير المرئية.
+- لا يقدم هذا التغيير benchmark زمنيّاً مرجعياً بالـmilliseconds، ولا يثبت وحده معدل إطارات على أجهزة Android مختلفة؛ استُخدمت اختبارات بنيوية حتمية بدلاً من threshold زمني قابل للتذبذب.
+- لم يُجر اختبار بصري يدوي على جهاز Android فعلي لهذه الوحدة؛ بناء APK واختبارات CI لا يثبتان القياس البصري على كل WebView/OEM.
+- لم يُفعّل CodeMirror كمحرر إنتاج افتراضي، ولم تتغير طبقة التخزين أو TextField fallback.
+- PR #13 ما زال Open وDraft وغير مدموج.
+
+**P10.5 مغلقة ضمن حدود التنفيذ والتحقق الآلي أعلاه، دون بدء P10.6.**
