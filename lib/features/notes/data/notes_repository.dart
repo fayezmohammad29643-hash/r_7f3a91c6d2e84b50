@@ -1110,9 +1110,12 @@ class NotesRepository {
     return rows.map(NoteRevision.fromMap).toList(growable: false);
   }
 
-  /// Restores only the Markdown body from a historical snapshot. Metadata is
-  /// untouched, the current body is snapshotted first, and the content version
-  /// advances atomically so an older editor cannot overwrite the restoration.
+  /// Restores only the Markdown body from a historical snapshot.
+  ///
+  /// [expectedContentVersion] is a compare-and-swap precondition captured by
+  /// the editor after its final flush. Metadata remains untouched, the current
+  /// body is snapshotted first, and the new [NotePage] is returned from the
+  /// committing transaction so callers do not need a racy follow-up read.
   Future<NotePage> restorePageRevision({
     required String pageId,
     required String revisionId,
