@@ -1203,6 +1203,11 @@ class NotesRepository {
     NotePage page, {
     bool force = false,
   }) async {
+    // Automatic autosaves intentionally omit blank source states. An
+    // explicit restore uses force=true and must snapshot even an empty body
+    // so the restore itself remains reversible.
+    if (page.contentMd.trim().isEmpty && !force) return;
+
     final latestRows = await txn.query(
       'note_revisions',
       where: 'page_id = ?',
