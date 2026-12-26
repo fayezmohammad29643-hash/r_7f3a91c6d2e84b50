@@ -143,12 +143,21 @@ test('clips source-hiding decorations to a partially visible syntax marker', () 
   const urlStart = source.indexOf('https://example.test/path');
   const partialUrl = { from: urlStart + 4, to: urlStart + 9 };
 
-  for (const range of [openingDelimiter, partialUrl]) {
+  for (const [label, range] of [
+    ['strong opener crossing the left edge', openingDelimiter],
+    ['link destination crossing both edges', partialUrl],
+  ]) {
     const decorations = collectDecorations(state, [range]);
-    assert.ok(decorations.length > 0);
-    assert.ok(decorations.every(item =>
-      item.from >= range.from && item.to <= range.to,
-    ));
+    assert.ok(
+      decorations.length > 0,
+      `expected a clipped decoration for ${label} at [${range.from}, ${range.to})`,
+    );
+    assert.ok(
+      decorations.every(item =>
+        item.from >= range.from && item.to <= range.to,
+      ),
+      `decoration escaped the visible range for ${label}`,
+    );
     assert.equal(state.doc.toString(), source);
   }
 
