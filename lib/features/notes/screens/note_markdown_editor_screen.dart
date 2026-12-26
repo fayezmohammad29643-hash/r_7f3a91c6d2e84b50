@@ -752,8 +752,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             mimeType: attachment.mimeType,
             fileName: attachment.fileName,
           );
-          final mimeType =
-              resolvedMimeType ?? 'application/octet-stream';
+          final mimeType = resolvedMimeType ?? 'application/octet-stream';
           descriptor = NoteEditorAttachmentDescriptor.available(
             attachmentId: attachment.id,
             fileName: attachment.fileName,
