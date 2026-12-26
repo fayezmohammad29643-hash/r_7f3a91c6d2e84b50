@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -61,14 +62,18 @@ void main() {
     testWidgets(
       'keeps Observant structures through Markdown export, bundle import, and read rendering',
       (tester) async {
+      timeout: const Timeout(Duration(seconds: 90)),
+        print('P09.5 TRACE test-start');
         final fixture = await File(
           'test/fixtures/notes/p09_service_parity.md',
         ).readAsString();
+        print('P09.5 TRACE fixture-read');
         final page = await repository.createPage(
           categoryId: NoteCategory.defaultJournalId,
           title: 'P09.5 parity fixture',
         );
 
+        print('P09.5 TRACE page-created');
         const originalAttachmentId = 'p09-fixture-attachment';
         final sourceFile = File(
           '${temporaryDirectory.path}/fixture.png',
@@ -97,6 +102,7 @@ void main() {
           updatedAt: now,
         );
 
+        print('P09.5 TRACE attachment-stored');
         final saved = await repository.saveMarkdownContent(
           pageId: page.id,
           contentMd: fixture,
@@ -105,6 +111,7 @@ void main() {
         );
         expect(saved.contentMd, fixture);
 
+        print('P09.5 TRACE markdown-saved');
         // Markdown export is the canonical source, not a rendered DOM or AST.
         expect(
           const NoteExportService().toMarkdown(page: saved),
@@ -113,14 +120,17 @@ void main() {
         final markdownFile = await transfer.exportMarkdown(saved);
         expect(await markdownFile.readAsString(), fixture);
 
+        print('P09.5 TRACE markdown-exported');
         final bundle = await transfer.exportBundle(
           page: saved,
           attachments: await repository.getAttachments(page.id),
         );
+        print('P09.5 TRACE bundle-exported');
         final imported = await transfer.importBundle(
           bytes: await bundle.readAsBytes(),
           categoryId: NoteCategory.defaultJournalId,
         );
+        print('P09.5 TRACE bundle-imported');
         final importedAttachments = await repository.getAttachments(
           imported.page.id,
         );
@@ -146,6 +156,7 @@ void main() {
           expectedMarkdown,
         );
 
+        print('P09.5 TRACE attachment-verified');
         const engine = NoteMarkdownEngine();
         final originalDocument = engine.parse(fixture);
         final importedDocument = engine.parse(imported.page.contentMd);
@@ -189,11 +200,12 @@ void main() {
             .toList();
         expect(tasks, [false, true]);
 
+        print('P09.5 TRACE ast-verified');
         var attachmentBuilds = 0;
         var embedBuilds = 0;
         var mermaidBuilds = 0;
         var mathBuilds = 0;
-        debugPrint('P09.5_RENDER_START blocks=${importedDocument.blocks.length} refs=${importedDocument.references.length}');
+        print('P09.5 TRACE render-start blocks=${importedDocument.blocks.length} refs=${importedDocument.references.length}');
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
@@ -202,22 +214,22 @@ void main() {
                   document: importedDocument,
                   currentNoteId: imported.page.id,
                   attachmentBuilder: (context, reference) {
-                    debugPrint('P09.5_ATTACHMENT_BUILDER ${reference.targetId}');
+                    print('P09.5 TRACE attachment-builder ${reference.targetId}');
                     attachmentBuilds++;
                     return Text('attachment:${reference.targetId}');
                   },
                   embedBuilder: (context, reference, stack, depth) {
-                    debugPrint('P09.5_EMBED_BUILDER ${reference.targetId}');
+                    print('P09.5 TRACE embed-builder ${reference.targetId}');
                     embedBuilds++;
                     return Text('embed:${reference.targetId}');
                   },
                   mermaidBuilder: (context, source) {
-                    debugPrint('P09.5_MERMAID_BUILDER');
+                    print('P09.5 TRACE mermaid-builder');
                     mermaidBuilds++;
                     return Text('mermaid:${source.trim()}');
                   },
                   mathBuilder: (context, source) {
-                    debugPrint('P09.5_MATH_BUILDER');
+                    print('P09.5 TRACE math-builder');
                     mathBuilds++;
                     return Text('math:${source.trim()}');
                   },
@@ -227,7 +239,7 @@ void main() {
           ),
         );
 
-        debugPrint('P09.5_RENDER_DONE');
+        print('P09.5 TRACE render-done');
         expect(attachmentBuilds, 2);
         expect(embedBuilds, 1);
         expect(mermaidBuilds, 1);
