@@ -2547,3 +2547,84 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - لم يبدأ P10.4 في هذا التغيير.
 
 **P10.3 مغلقة ضمن حدود التنفيذ والتحقق الآلي المسجلة.** PR #13 ما زال Draft ومفتوحاً وغير مدمج.
+
+
+---
+
+## P10.4 — Fenced Code وLanguage Highlighting كسول (26 ديسمبر 2026)
+
+**الحالة: CLOSED — IMPLEMENTATION AND CI VERIFIED على HEAD `df09be529035d28ebc13533b5864d0dbd1fb63cf`.**
+
+### جرد اللغات وحدود التغطية
+
+فُحصت Fixtures المحفوظة في المستودع ضمن:
+
+- `test/features/notes/markdown/note_markdown_engine_test.dart`
+- `test/features/notes/markdown/note_markdown_engine_regression_test.dart`
+- `test/features/notes/markdown/note_markdown_view_test.dart`
+
+تظهر `dart` كلغة شيفرة عامة صريحة. أما `latex` و`mermaid` فتظهران ككتل Math وMermaid مخصصة، ولدى محرك Markdown عقد دلالي وعارض Flutter مستقل لهما؛ لذلك لا تُسجلان كلغتي شيفرة عامتين ولا يعاد تفسيرهما بواسطة Dart mode. لم تُضف لغات أخرى بالتخمين. وسوم اللغة غير المسجلة لا تحصل على parser فرعي، وتظل محتوياتها نصاً عادياً.
+
+**حد الجرد:** هذا جرد لFixtures والملفات المرجعية المحفوظة في Git، وليس مسحاً لبيانات ملاحظات المستخدم الفعلية داخل SQLite أو النسخ المحلية؛ لم تُقرأ قاعدة بيانات المستخدم لهذا القرار. إضافة لغة جديدة تتطلب إثبات استعمالها/طلبها وإضافة Fixture واختبار مستقل قبل تسجيلها.
+
+### القرارات المعمارية
+
+1. **Lezer يملك Markdown structure فقط:** يتعرف parser على عقدة `FencedCode` ويحدد نطاق الكتلة. لا ينشأ Parser Markdown ثالث ولا AST دلالي جديد.
+2. **سجل لغات محدود:** يستخدم `LanguageDescription` و`codeLanguages` في `@codemirror/lang-markdown`. التسجيل الحالي يحتوي Dart فقط، بالاسم المستعار `dart` والامتداد `.dart`.
+3. **تحميل كسول حقيقي:** لا يحمل Dart mode عند إنشاء ملف Markdown أو عند عرض المحرر. تستدعي `LanguageDescription.load` استيراداً ديناميكياً محلياً لوحدة `@codemirror/legacy-modes/mode/clike` فقط حين يطابق Fence مسجل.
+4. **Adapter مطابق لواجهات CodeMirror:** يوفر سجل CodeMirror الرسمي للغات helper باسم `legacy`، لكنه ليس export من `@codemirror/language`. يستعمل المشروع adapter محلياً مكافئاً مبنياً على `LanguageSupport(StreamLanguage.define(dart))`؛ لا يستورد API غير موجودة ولا يضيف parser آخر.
+5. **تلوين الرموز منفصل عن التحليل:** يركب `syntaxHighlighting(defaultHighlightStyle, { fallback: true })` لعرض token styles. وضع Dart legacy يوفر syntax highlighting فقط، ولا يدعي وظائف Dart Analyzer أو type checking أو diagnostics.
+6. **لا محرر متداخل:** كل كتلة code تبقى ضمن `EditorState` و`EditorView` الواحدة. لا `EditorView` فرعي ولا TextField لكل Code Block ولا Widget لكل token.
+7. **المصدر لا يتغير ولا ينفذ:** محتوى الكتلة بما فيه HTML النصي يبقى نص مصدر قابل للتحديد والنسخ والتحرير. لا يمر عبر HTML renderer ولا ينفذ JavaScript أو HTML. لا تعدّل Decorations النص المحفوظ.
+8. **Fallback مغلق:** لا تخمين للغة ولا تحميل parser افتراضي. اللغات غير المعروفة تظل نصاً؛ Math وMermaid خارج سجل الشيفرة العام.
+
+### البناء والأمان والأصول المحلية
+
+الاستيراد الديناميكي يحتاج ES modules، ولذلك تحوّل إخراج Vite من IIFE ذي ملف واحد إلى ES module محلي مع chunk ثابت الاسم `generated/chunks/dart-language.js`. يظل التحميل الأول للمحرر مستقلاً عن Dart mode؛ لا يُحمّل chunk إلا عند طلب اللغة.
+
+أضيفت وحدة chunk إلى قائمة الأصول الثابتة وبصمات SHA-256 في `build.mjs` و`verify-assets.mjs` وFlutter `NoteEditorAssetManifest` وAndroid `ALLOWED_ASSETS` و`pubspec.yaml`. يظل HTML يستخدم `script-src 'self'` و`connect-src 'none'`، ولا يوجد CDN أو عنوان شبكي جديد. لا يقبل Android إلا المسار المحلي الدقيق للـchunk، ويخضع هو نفسه لفحص manifest والحجم والبصمة قبل تشغيل WebView.
+
+### الملفات المتغيرة
+
+- `tool/codemirror6_spike/package.json` و`package-lock.json`: إضافة `@codemirror/legacy-modes`، والتصريح المباشر عن `@lezer/highlight` المستخدم في اختبار التلوين.
+- `src/markdown_language.js`: سجل Dart وLanguageDescription والتحميل الديناميكي وAdapter StreamLanguage.
+- `src/markdown_language.test.js`: إثبات عدم تحميل Dart قبل الطلب، المطابقة بالاسم المستعار، رفض unknown/latex/mermaid من سجل الشيفرة، وتحميل Dart وتلوين keyword/string/comment.
+- `src/core_editor.js` و`src/core_editor.test.js`: تركيب syntax highlighting والتحقق من وجود الامتداد.
+- `src/markdown_live_preview.test.js`: التأكد من أن Fenced Code لا تحصل على Inline Markdown Decorations وأن المصدر المحتوي على HTML نصي لا يتحول إلى markup.
+- `vite.config.js` و`build.mjs` و`verify-assets.mjs` و`tests/assets-manifest.test.js`: ES module output، chunk كسول ثابت، وأربع أصول Runtime مسجلة ومتحقق منها.
+- `assets/notes_editor/codemirror6/index.html`: تحميل entry module محلي مع الإبقاء على CSP.
+- `lib/features/notes/editor/host/note_editor_asset_manifest.dart` واختباره، و`pubspec.yaml` و`NotesEditorWebViewPlatformView.kt`: توسيع قائمة الأصول المسموح بها إلى المسار الدقيق للـchunk.
+- `tool/codemirror6_spike/README.md`: توثيق نطاق P10.4 وسلوك fallback والأمان.
+
+لم تتغير `NotesRepository` أو SQLite أو `content_md` أو Bridge protocol أو `NoteMarkdownEngine` أو AST أو خدمات Dart الدلالية. بقي TextField هو المحرر الافتراضي ومسار الرجوع؛ لم يُفعّل CodeMirror للمستخدمين افتراضياً.
+
+### الاختبارات والتحقق النهائي على SHA الكود
+
+جميع التشغيلات الثلاثة التالية انتهت `success` على SHA `df09be529035d28ebc13533b5864d0dbd1fb63cf`:
+
+- CodeMirror validation — [run 51999700941](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51999700941): بناء الحزمة والتحقق من 4 أصول محلية ناجحان؛ **219/219 Node tests**؛ تنسيق Dart وتحليله ناجحان دون مشكلات؛ **246/246 اختبار Bridge/Revision/Lifecycle/Host**.
+- Notes consolidated validation — [run 51999701081](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51999701081): بناء الأصول والتحقق منها ناجحان؛ تحليل Flutter الكامل دون مشكلات؛ P02.3 fixtures ناجحة؛ **788/788 Flutter tests**.
+- Android APK — [run 51999701044](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51999701044): تحليل Flutter و**788/788 tests** ناجحة؛ ARM32 Release وTextField Baseline وRenderer Lifecycle QA وFeature-Flag QA وP07 QA بُنيت جميعاً بنجاح؛ رُفعت الـArtifacts الخمسة بنجاح.
+
+### Artifacts على HEAD النهائي
+
+كل الـArtifacts التالية مرتبطة بتشغيل Android أعلاه، وكانت `expired=false` عند التحقق، وتنتهي في **2 يناير 2027**:
+
+| Artifact | ID |
+|---|---:|
+| `Observant-Release-32bit` | `17931964092` |
+| `Observant-TextField-Baseline-Profile` | `17931864434` |
+| `Observant-CodeMirror-Renderer-QA-32bit` | `17931824612` |
+| `Observant-CodeMirror-Feature-Flag-QA-32bit` | `17932449023` |
+| `Observant-P07-QA-32bit` | `17932557310` |
+
+تخطي خطوة Telegram كان نتيجة شرط الفرع في Workflow؛ كل خطوات بناء/رفع APKs وArtifacts المطلوبة نجحت.
+
+### حدود الإثبات والقبول
+
+- CI يثبت بناء ES modules والـchunk المحلي وتكامل manifest/allowlists واختبارات اللغة والجسر وتحليل/اختبارات Flutter وبناء APKs ورفعها.
+- لم يُجر اختبار بصري يدوي على جهاز Android فعلي بعد لهذه الوحدة؛ لذلك لا أدعي تحققاً ميدانياً من شكل Dart highlighting أو سلوك dynamic import في كل إصدار/OEM WebView.
+- هذه الوحدة لا تفتح P10.5 ولا تنفذ Viewport benchmarks، ولا تحول CodeMirror إلى محرر الإنتاج الافتراضي.
+- PR #13 ما زال Open وDraft وغير مدموج.
+
+**P10.4 مغلقة ضمن حدود التنفيذ والتحقق الآلي أعلاه، مع إبقاء اختبار الجهاز الفعلي ضمن بوابة القبول المناسبة.**
