@@ -928,7 +928,7 @@ CodeMirror وLezer يعالجان النص وتراكيبه، لكنهما لا 
 **نتائج CI على SHA التنفيذ:**
 - Notes validation run `51920536959`: تحليل Flutter دون ملاحظات و**778 اختباراً ناجحاً**.
 - CodeMirror validation run `51920536978`: **244 اختباراً ناجحاً** مع نجاح RTL/LTR والجسر وLifecycle وHost.
-- Android build run `51920536953`: انظر نتيجة التشغيل في تقرير P09.3؛ لا تصنف الحزمة مغلقة قبل اكتمال البناء ورفع الـArtifacts.
+- Android build run `51921055502` على HEAD الوثائقي النهائي: **Success**؛ اكتمل ARM32 Release وبناء ورفع P02.3 Baseline وP03.3 Renderer QA وP05.4 Feature-Flag QA وP07 QA. راجع تقرير P09.3 لأرقام الـArtifacts.
 
 ### P09.4 — Attachments and Resolver
 

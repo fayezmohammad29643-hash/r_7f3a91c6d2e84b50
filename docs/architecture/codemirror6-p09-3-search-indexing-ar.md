@@ -52,7 +52,7 @@
 
 - Notes consolidated validation — run [51920536959](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51920536959): **778 اختبار Flutter ناجحاً**، وFlutter static analysis دون ملاحظات، وP02.3 fixture gate ناجح.
 - CodeMirror validation — run [51920536978](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51920536978): **244 اختباراً ناجحاً**، بما في ذلك RTL/LTR والبروتوكول والجسر وRevision وLifecycle وHost.
-- Android APK — run [51920536953](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51920536953): يُسجل اكتماله ونتيجة بناء ARM32 وQA APKs بعد انتهاء جميع الخطوات؛ لا تُعد خطوة الاختبارات وحدها إثباتاً لنجاح البناء أو رفع Artifacts.
+- Android APK — run [51921055502](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51921055502) على HEAD الوثائقي النهائي: **Success**. نجح Flutter analysis و778 اختباراً، وبُني ARM32 Release وP02.3 Baseline وP03.3 Renderer QA وP05.4 Feature-Flag QA وP07 QA، واكتمل رفع جميع الـArtifacts. Artifacts: Release `17901643183`، TextField Baseline `17902226218`، Renderer QA `17901419474`، Feature-Flag QA `17902326371`، P07 QA `17901504900`.
 
 ## التغييرات وحدودها
 
