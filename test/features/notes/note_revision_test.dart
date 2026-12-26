@@ -106,8 +106,10 @@ void main() {
           temporary.path + '/notes.db',
         );
         await database.execute('PRAGMA foreign_keys = ON');
+        // Read directly through a fresh Repository instance. Read methods
+        // operate on the reopened durable database without running unrelated
+        // background index maintenance as part of this persistence assertion.
         final reopenedRepository = NotesRepository(database: database);
-        await reopenedRepository.initialize();
         final reopened = await reopenedRepository.getPageById(page.id);
         expect(reopened?.contentMd, '# Original\\n\\nArabic: مرحبا');
         expect(reopened?.contentVersion, restoreCommit.contentVersion);
