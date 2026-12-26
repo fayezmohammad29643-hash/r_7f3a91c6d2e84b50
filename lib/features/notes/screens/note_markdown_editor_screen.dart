@@ -3283,6 +3283,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       }
 
       if (!conflictReconciled &&
+          !repositoryRestoreCommitted &&
           error is! NoteContentConflictException &&
           host != null &&
           snapshotRecovered &&
@@ -3310,6 +3311,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           snapshotRecovered &&
           !hostStillAtRestoredRevision) {
         reconcileHostAfterFailure = _body.text != _savedBody;
+      }
+      if (!conflictReconciled && error is NoteContentConflictException) {
+        if (host != null) {
+          reconcileHostAfterFailure = true;
+        } else if (_body.value != previousValue) {
+          reconcileTextFieldAfterFailure = true;
+        }
       }
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.revisions',
