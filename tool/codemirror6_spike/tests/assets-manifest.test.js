@@ -38,9 +38,10 @@ test('entry module references the local Dart chunk instead of embedding it in th
     'utf8',
   );
 
-  assert.match(bundle, /chunks\\/dart-language\\.js/);
+  assert.ok(bundle.includes('chunks/dart-language.js'));
   assert.ok(dartChunk.length > 0);
-  assert.doesNotMatch(dartChunk, /https?:\\/\\//);
+  assert.equal(dartChunk.includes('https://'), false);
+  assert.equal(dartChunk.includes('http://'), false);
 });
 
 test('asset verifier rejects modified bundle bytes', async (t) => {

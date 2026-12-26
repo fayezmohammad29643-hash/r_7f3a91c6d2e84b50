@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { EditorState } from '@codemirror/state';
+import { highlightTree } from '@lezer/highlight';
 import {
   defaultHighlightStyle,
-  highlightTree,
   LanguageDescription,
 } from '@codemirror/language';
 
@@ -55,7 +55,7 @@ test('registers Dart through a lazy, local CodeMirror language description', asy
     '  String greet() => "مرحبا";',
     '  // A Dart comment',
     '}',
-  ].join('\\n');
+  ].join('\n');
   const styledTokens = [];
   highlightTree(
     support.language.parser.parse(source),
