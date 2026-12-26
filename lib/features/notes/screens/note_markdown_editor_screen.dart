@@ -3159,9 +3159,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       );
       repositoryRestoreCommitted = true;
       if (!mounted) return;
-      // Update the SQLite version baseline before validating the live mirror.
-      // If the user makes a newer Host edit while the repository read is in
-      // flight, the reconciliation path below must save against this version.
+      // Update the SQLite version baseline from the exact committed transaction
+      // result before validating the live mirror. If the user makes a newer
+      // Host edit while the transaction is in flight, reconciliation saves
+      // against this committed version.
       _contentVersion = restored.contentVersion;
       _savedBody = restored.contentMd;
 
