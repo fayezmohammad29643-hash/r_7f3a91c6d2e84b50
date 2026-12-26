@@ -77,6 +77,10 @@ void main() {
           expect(
             fixture.substring(reference.range.start, reference.range.end),
             reference.uri,
+            reason: 'Attachment reference range ' +
+                reference.range.toString() +
+                ' for ' +
+                reference.uri,
           );
         }
 
