@@ -139,3 +139,13 @@ The runtime maintains a UTF-8 byte count incrementally from the replaced and ins
 Flutter-originated replacements now include the expected document ID, session ID, and `expectedRevision`. The Host checks those values before calling JavaScript; the JavaScript runtime additionally compare-and-swaps the active editor/document/session identity and revision, protecting against a command that arrives after a page or document switch. A successful replacement uses one CodeMirror transaction. The Host completes the command only after its in-memory mirror accepts the resulting revision (or an authoritative snapshot proves the result); a stale command is rejected and reconciled, never replayed over newer editor input. Selection-only changes do not consume a document revision.
 
 The bridge remains protocol v1. This package does not introduce protocol v2, change SQLite/Repository persistence, or switch the production screen away from its existing TextField fallback. Automated coverage includes multi-range transactions, Arabic/combining marks/emoji, UTF-16 and UTF-8 bounds, oversized edits, sequence exhaustion, stale compare-and-swap replacements, selection-only updates, and Host resynchronization.
+
+
+## P10.4 — fenced code language highlighting
+
+- Markdown fences remain source text in the single CodeMirror EditorState; there is no nested EditorView, HTML rendering, or execution of code contents.
+- The language registry contains only **Dart**, the language explicitly used by the Observant Markdown regression fixtures. Unknown tags stay plain text.
+- Dart uses CodeMirror's maintained `@codemirror/legacy-modes` Dart stream mode through `LanguageDescription` and `legacy()`. This is syntax highlighting compatibility, not a second semantic parser or a promise of Dart analyzer diagnostics.
+- The Dart mode is a separate local ES-module chunk. It is fetched only when a matching `dart` fence is parsed; the initial editor bundle does not embed it. The Flutter manifest and Android WebView resource allowlist include that exact path and SHA-256.
+- `latex` and `mermaid` are deliberately not aliases for Dart or generic source highlighting; their rendering remains in the separate Math and Mermaid phases.
+- The runtime uses a local-only module script and retains `script-src 'self'`, `connect-src 'none'`, and the exact Android subresource allowlist. No CDN or network import is introduced.

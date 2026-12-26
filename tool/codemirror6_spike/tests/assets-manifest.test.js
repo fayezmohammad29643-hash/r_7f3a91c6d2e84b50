@@ -22,8 +22,25 @@ test('generated local asset manifest matches package version, protocol and SHA-2
   assert.equal(manifest.package.version, '0.1.0');
   assert.deepEqual(
     Object.keys(manifest.assets).sort(),
-    ['generated/editor.bundle.js', 'generated/editor.css', 'index.html'].sort(),
+    [
+      'generated/editor.bundle.js',
+      'generated/editor.css',
+      'generated/chunks/dart-language.js',
+      'index.html',
+    ].sort(),
   );
+});
+
+test('entry module references the local Dart chunk instead of embedding it in the initial bundle', async () => {
+  const bundle = await readFile(join(assetRoot, 'generated/editor.bundle.js'), 'utf8');
+  const dartChunk = await readFile(
+    join(assetRoot, 'generated/chunks/dart-language.js'),
+    'utf8',
+  );
+
+  assert.match(bundle, /chunks\\/dart-language\\.js/);
+  assert.ok(dartChunk.length > 0);
+  assert.doesNotMatch(dartChunk, /https?:\\/\\//);
 });
 
 test('asset verifier rejects modified bundle bytes', async (t) => {

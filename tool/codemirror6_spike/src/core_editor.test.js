@@ -17,6 +17,7 @@ import {
   createCoreEditorExtensions,
   createReadOnlyExtensions,
   readOnlyCompartment,
+  CODE_SYNTAX_HIGHLIGHTING,
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
 import { observantMarkdownSupport } from './markdown_language.js';
@@ -196,6 +197,7 @@ test('installs the Observant Markdown language support in the core editor', () =
   });
 
   assert.ok(extensions.includes(observantMarkdownSupport));
+  assert.ok(extensions.includes(CODE_SYNTAX_HIGHLIGHTING));
   assert.ok(extensions.includes(livePreviewExtension));
 });
 

@@ -1,4 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import {
+  defaultHighlightStyle,
+  syntaxHighlighting,
+} from '@codemirror/language';
 import { Compartment, EditorState } from '@codemirror/state';
 import {
   EditorView,
@@ -14,6 +18,13 @@ import { observantMarkdownSupport } from './markdown_language.js';
 import { livePreviewExtension } from './markdown_live_preview.js';
 
 export const readOnlyCompartment = new Compartment();
+
+// LanguageSupport supplies syntax trees; this extension maps their tags to
+// visible token styles, including nested fenced-code parsers.
+export const CODE_SYNTAX_HIGHLIGHTING = syntaxHighlighting(
+  defaultHighlightStyle,
+  { fallback: true },
+);
 
 export const CORE_EDITOR_KEYMAP = Object.freeze([
   ...markdownKeymap,
@@ -74,6 +85,7 @@ export function createCoreEditorExtensions({
     // No indentOnInput or closeBrackets extension is installed: the browser
     // and CodeMirror retain native control of an active IME pre-edit range.
     observantMarkdownSupport,
+    CODE_SYNTAX_HIGHLIGHTING,
     livePreviewExtension,
     EditorView.lineWrapping,
     EditorState.allowMultipleSelections.of(false),

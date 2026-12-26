@@ -10,6 +10,7 @@ const REQUIRED_ASSETS = [
   'index.html',
   'generated/editor.bundle.js',
   'generated/editor.css',
+  'generated/chunks/dart-language.js',
 ];
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 const MAX_MANIFEST_BYTES = 32 * 1024;
@@ -70,7 +71,7 @@ export function validateContentSecurityPolicy(html) {
   const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)];
   assert(
     scripts.length === 1 &&
-      /^\s+src=["']generated\/editor\.bundle\.js["']\s*$/i.test(
+      /^\s+type=["']module["']\s+src=["']generated\/editor\.bundle\.js["']\s*$/i.test(
         scripts[0][1],
       ),
     'index.html must load only the packaged local editor bundle without inline code',
@@ -147,6 +148,10 @@ export async function verifyAssets({
   assert(bundle.includes('ObservantCodeMirror'), 'bundle does not expose the expected editor bridge');
   assert(bundle.includes('ObservantCodeMirrorProtocolVersion'),
     'bundle does not expose its protocol version marker');
+  assert(bundle.includes('chunks/dart-language.js'),
+    'editor entry bundle does not lazy-load the local Dart language chunk');
+  assert(!/\bimport\s*\(\s*["'](?:https?:|\/\/|\/)/.test(bundle),
+    'editor bundle must not lazy-load remote or absolute modules');
 
   return manifest;
 }

@@ -2,8 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { EditorState } from '@codemirror/state';
+import {
+  defaultHighlightStyle,
+  highlightTree,
+  LanguageDescription,
+} from '@codemirror/language';
 
-import { observantMarkdownSupport } from './markdown_language.js';
+import {
+  DART_CODE_LANGUAGE,
+  OBSERVANT_CODE_LANGUAGES,
+  observantMarkdownSupport,
+} from './markdown_language.js';
 
 const parser = observantMarkdownSupport.language.parser;
 
@@ -17,6 +26,47 @@ function parseNames(source) {
   });
   return { tree, names };
 }
+
+test('registers Dart through a lazy, local CodeMirror language description', async () => {
+  // Importing the Markdown profile must not load a programming-language mode.
+  assert.equal(DART_CODE_LANGUAGE.support, undefined);
+  assert.strictEqual(
+    LanguageDescription.matchLanguageName(OBSERVANT_CODE_LANGUAGES, 'DART'),
+    DART_CODE_LANGUAGE,
+  );
+  assert.equal(
+    LanguageDescription.matchLanguageName(OBSERVANT_CODE_LANGUAGES, 'unknown-language'),
+    null,
+  );
+  assert.equal(
+    LanguageDescription.matchLanguageName(OBSERVANT_CODE_LANGUAGES, 'mermaid'),
+    null,
+  );
+  assert.equal(
+    LanguageDescription.matchLanguageName(OBSERVANT_CODE_LANGUAGES, 'latex'),
+    null,
+  );
+
+  const support = await DART_CODE_LANGUAGE.load();
+  assert.strictEqual(DART_CODE_LANGUAGE.support, support);
+
+  const source = [
+    'class Greeter {',
+    '  String greet() => "مرحبا";',
+    '  // A Dart comment',
+    '}',
+  ].join('\\n');
+  const styledTokens = [];
+  highlightTree(
+    support.language.parser.parse(source),
+    defaultHighlightStyle,
+    (_from, _to, classes) => styledTokens.push(classes),
+  );
+
+  assert.match(styledTokens.join(' '), /tok-keyword/);
+  assert.match(styledTokens.join(' '), /tok-string/);
+  assert.match(styledTokens.join(' '), /tok-comment/);
+});
 
 test('parses the CommonMark structures used by Observant notes', () => {
   const source = [

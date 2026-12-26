@@ -21,6 +21,7 @@ class NoteEditorAssetManifest {
     'index.html',
     'generated/editor.bundle.js',
     'generated/editor.css',
+    'generated/chunks/dart-language.js',
   ];
 
   /// Loads and validates the manifest and every file it identifies.

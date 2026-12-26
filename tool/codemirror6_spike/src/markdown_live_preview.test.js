@@ -113,6 +113,26 @@ test('leaves incomplete Markdown source untouched and does not invent preview de
   assert.equal(collectDecorations(state).length, 0);
 });
 
+test('keeps fenced code as literal selectable source with no inline Markdown decorations', () => {
+  const source = [
+    '~~~dart',
+    'const html = "<script>not executable</script>";',
+    'final markdown = "**not bold** and [not a link](https://example.invalid)";',
+    '~~~',
+  ].join('\\n');
+  const state = createState(source);
+  const names = new Set();
+  syntaxTree(state).iterate({
+    enter(node) {
+      names.add(node.name);
+    },
+  });
+
+  assert.ok(names.has('FencedCode'));
+  assert.equal(state.doc.toString(), source);
+  assert.deepEqual(collectDecorations(state), []);
+});
+
 test('never creates DOM widgets for inline Markdown preview', () => {
   const state = createState('**bold** `code` [link](https://example.test)');
   for (const item of collectDecorations(state)) {

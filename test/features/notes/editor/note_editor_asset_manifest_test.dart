@@ -10,11 +10,13 @@ void main() {
   const editorHtml = '<!doctype html><title>editor</title>';
   const editorBundle = 'window.ObservantCodeMirrorProtocolVersion = 1;';
   const editorCss = ':root { color-scheme: light; }';
+  const dartLanguageChunk = 'export const dartMode = true;';
 
   Map<String, List<int>> bytes() => {
     'index.html': utf8.encode(editorHtml),
     'generated/editor.bundle.js': utf8.encode(editorBundle),
     'generated/editor.css': utf8.encode(editorCss),
+    'generated/chunks/dart-language.js': utf8.encode(dartLanguageChunk),
   };
 
   Map<String, dynamic> manifestFor(Map<String, List<int>> files) => {
