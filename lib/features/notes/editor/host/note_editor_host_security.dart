@@ -2,10 +2,6 @@ class NoteEditorHostSecurity {
   NoteEditorHostSecurity._();
 
   static const maxDocumentBytes = 2 * 1024 * 1024;
-
-  // A JSON-encoded snapshot can expand control characters to six ASCII bytes.
-  // Keep the full-document response bounded while keeping incremental events
-  // substantially smaller.
   static const maxEventMessageBytes = 1024 * 1024;
   static const maxBridgeMessageBytes = maxDocumentBytes * 6 + 64 * 1024;
   static const maxChangesPerBatch = 256;
@@ -20,11 +16,7 @@ class NoteEditorHostSecurity {
   static const _flutterAssetFileSuffix = '/flutter_assets$_entryPath';
 
   /// Allows only the editor entry document loaded from Flutter's asset bundle.
-  ///
-  /// Android uses the Observant-owned PlatformView and applies the same
-  /// allowlist natively. The file URL form is for WebKit's loadFlutterAsset.
-  /// It is intentionally restricted to the bundled Flutter asset path rather
-  /// than allowing arbitrary file:// navigation.
+  /// Android applies the same allowlist in its Observant-owned PlatformView.
   static bool allowsNavigation(String value) {
     final uri = Uri.tryParse(value);
     if (uri == null ||
@@ -34,16 +26,11 @@ class NoteEditorHostSecurity {
         uri.userInfo.isNotEmpty) {
       return false;
     }
-
     if (uri.scheme == 'https') {
-      // Uri normalizes an explicit default :443 port away in authority/port
-      // accessors. Compare the original URL as well, so only the exact
-      // loadFlutterAsset URL is accepted (including its original spelling).
       return value == 'https://flutter-asset$_entryPath' &&
           uri.authority == 'flutter-asset' &&
           uri.path == _entryPath;
     }
-
     if (uri.scheme != 'file' || uri.authority.isNotEmpty) return false;
     return uri.path.endsWith(_flutterAssetFileSuffix);
   }
@@ -98,19 +85,13 @@ class NoteEditorHostSecurity {
   }.contains(value);
 
   static bool isSafeSnapshotChecksum(Object? value) =>
-      value is String && RegExp(r'^[a-f0-9]{64}
-}
-).hasMatch(value);
+      value is String && RegExp(r'^[a-f0-9]{64}$').hasMatch(value);
 
   static bool isSafeAttachmentId(Object? value) =>
       value is String &&
-      RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,127}
-}
-).hasMatch(value);
+      RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$').hasMatch(value);
 
   static bool isSafeAttachmentRequestId(Object? value) =>
       value is String &&
-      RegExp(r'^attachment-[1-9][0-9]*
-}
-).hasMatch(value);
+      RegExp(r'^attachment-[1-9][0-9]*$').hasMatch(value);
 }

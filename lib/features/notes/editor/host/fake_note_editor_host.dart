@@ -232,12 +232,14 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   @override
+  @override
   Future<bool> respondToAttachmentRequest({
     required String requestId,
     required NoteEditorAttachmentDescriptor result,
   }) async {
     _check();
-    return isReady && NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId);
+    return isReady &&
+        NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId);
   }
 
   @override

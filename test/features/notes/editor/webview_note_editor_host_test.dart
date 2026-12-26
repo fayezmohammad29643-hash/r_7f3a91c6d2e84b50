@@ -2751,50 +2751,95 @@ void main() {
       expect(host.isReady, isTrue);
     });
 
-    test('resolves attachment requests through Dart and returns metadata only', () async {
-      await host.initialize();
-      await host.openDocument(documentId: 'note-attachment', sessionId: 'session-attachment', markdown: '![x](observant-attachment://asset_1)');
-      final initialized = await drivers.single.initializeDocument();
-      final events = <NoteEditorHostEvent>[];
-      final subscription = host.events.listen(events.add);
-      drivers.single.send({
-        'type': 'resolveAttachment',
-        'editorId': initialized['editorId'],
-        'requestId': 'attachment-1',
-        'attachmentId': 'asset_1',
-        'revision': 0,
-      });
-      await Future<void>.delayed(Duration.zero);
-      final request = events.singleWhere((event) => event.type == NoteEditorHostEventType.attachmentRequested);
-      expect(request.payload, {'requestId': 'attachment-1', 'attachmentId': 'asset_1'});
-      final descriptor = NoteEditorAttachmentDescriptor.available(
-        attachmentId: 'asset_1', fileName: 'diagram.png', mimeType: 'image/png', sizeBytes: 12,
-      );
-      expect(await host.respondToAttachmentRequest(requestId: 'attachment-1', result: descriptor), isTrue);
-      final responseScript = drivers.single.returningScripts.last;
-      expect(responseScript, contains('resolveAttachment('));
-      expect(responseScript, contains('diagram.png'));
-      expect(responseScript, isNot(contains('localPath')));
-      expect(responseScript, isNot(contains('/private/')));
-      await subscription.cancel();
-    });
+    test(
+      'resolves attachment requests through Dart and returns metadata only',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-attachment',
+          sessionId: 'session-attachment',
+          markdown: '![x](observant-attachment://asset_1)',
+        );
+        final initialized = await drivers.single.initializeDocument();
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
+        drivers.single.send({
+          'type': 'resolveAttachment',
+          'editorId': initialized['editorId'],
+          'requestId': 'attachment-1',
+          'attachmentId': 'asset_1',
+          'revision': 0,
+        });
+        await Future<void>.delayed(Duration.zero);
+        final request = events.singleWhere(
+          (event) => event.type == NoteEditorHostEventType.attachmentRequested,
+        );
+        expect(request.payload, {
+          'requestId': 'attachment-1',
+          'attachmentId': 'asset_1',
+        });
+        final descriptor = NoteEditorAttachmentDescriptor.available(
+          attachmentId: 'asset_1',
+          fileName: 'diagram.png',
+          mimeType: 'image/png',
+          sizeBytes: 12,
+        );
+        expect(
+          await host.respondToAttachmentRequest(
+            requestId: 'attachment-1',
+            result: descriptor,
+          ),
+          isTrue,
+        );
+        final responseScript = drivers.single.returningScripts.last;
+        expect(responseScript, contains('resolveAttachment('));
+        expect(responseScript, contains('diagram.png'));
+        expect(responseScript, isNot(contains('localPath')));
+        expect(responseScript, isNot(contains('/private/')));
+        await subscription.cancel();
+      },
+    );
 
-    test('retires pending attachment requests when the document session changes', () async {
-      await host.initialize();
-      await host.openDocument(documentId: 'note-old', sessionId: 'session-old', markdown: 'old');
-      final initialized = await drivers.single.initializeDocument();
-      drivers.single.send({
-        'type': 'resolveAttachment', 'editorId': initialized['editorId'],
-        'requestId': 'attachment-2', 'attachmentId': 'asset_old', 'revision': 0,
-      });
-      await Future<void>.delayed(Duration.zero);
-      await host.openDocument(documentId: 'note-new', sessionId: 'session-new', markdown: 'new');
-      await drivers.single.initializeDocument();
-      expect(await host.respondToAttachmentRequest(
-        requestId: 'attachment-2',
-        result: NoteEditorAttachmentDescriptor.unavailable(attachmentId: 'asset_old'),
-      ), isFalse);
-      expect(drivers.single.returningScripts.where((script) => script.contains('resolveAttachment(')), isEmpty);
-    });
+    test(
+      'retires pending attachment requests when the document session changes',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'note-old',
+          sessionId: 'session-old',
+          markdown: 'old',
+        );
+        final initialized = await drivers.single.initializeDocument();
+        drivers.single.send({
+          'type': 'resolveAttachment',
+          'editorId': initialized['editorId'],
+          'requestId': 'attachment-2',
+          'attachmentId': 'asset_old',
+          'revision': 0,
+        });
+        await Future<void>.delayed(Duration.zero);
+        await host.openDocument(
+          documentId: 'note-new',
+          sessionId: 'session-new',
+          markdown: 'new',
+        );
+        await drivers.single.initializeDocument();
+        expect(
+          await host.respondToAttachmentRequest(
+            requestId: 'attachment-2',
+            result: const NoteEditorAttachmentDescriptor.unavailable(
+              attachmentId: 'asset_old',
+            ),
+          ),
+          isFalse,
+        );
+        expect(
+          drivers.single.returningScripts.where(
+            (script) => script.contains('resolveAttachment('),
+          ),
+          isEmpty,
+        );
+      },
+    );
   });
 }

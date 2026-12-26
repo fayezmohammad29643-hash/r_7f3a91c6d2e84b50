@@ -864,11 +864,19 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     int hostGeneration,
     int pageGeneration,
   ) {
-    if (!_ready || _resyncRequired ||
+    if (!_ready ||
+        _resyncRequired ||
         !NoteEditorHostSecurity.hasOnlyKeys(decoded, {
-          'protocolVersion', 'editorId', 'type', 'requestId', 'attachmentId', 'revision',
+          'protocolVersion',
+          'editorId',
+          'type',
+          'requestId',
+          'attachmentId',
+          'revision',
         }) ||
-        !NoteEditorHostSecurity.isSafeAttachmentRequestId(decoded['requestId']) ||
+        !NoteEditorHostSecurity.isSafeAttachmentRequestId(
+          decoded['requestId'],
+        ) ||
         !NoteEditorHostSecurity.isSafeAttachmentId(decoded['attachmentId']) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['revision']) ||
         decoded['revision'] != _revision) {
@@ -913,7 +921,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _check();
     final pending = _pendingAttachmentRequests.remove(requestId);
     final driver = _driver;
-    if (pending == null || driver == null || !isReady ||
+    if (pending == null ||
+        driver == null ||
+        !isReady ||
         pending.documentId != _documentId ||
         pending.sessionId != _sessionId ||
         pending.editorId != _editorId ||
@@ -924,10 +934,12 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         (result.isAvailable && result.attachmentId != pending.attachmentId)) {
       return false;
     }
-    final payload = jsonEncode(result.toBridgePayload(
-      requestId: requestId,
-      revision: pending.revision,
-    ));
+    final payload = jsonEncode(
+      result.toBridgePayload(
+        requestId: requestId,
+        revision: pending.revision,
+      ),
+    );
     try {
       final response = await driver.runJavaScriptReturningResult(
         'window.ObservantCodeMirror?.resolveAttachment($payload) === true',

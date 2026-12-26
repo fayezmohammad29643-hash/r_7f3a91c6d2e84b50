@@ -723,15 +723,20 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     }
   }
 
-  Future<void> _resolveEditorAttachmentRequest(NoteEditorHostEvent event) async {
+  Future<void> _resolveEditorAttachmentRequest(
+    NoteEditorHostEvent event,
+  ) async {
     final host = _editorHost;
     final requestId = event.payload?['requestId'];
     final attachmentId = event.payload?['attachmentId'];
     final pageId = _pageId;
-    if (host == null || requestId is! String ||
+    if (host == null ||
+        requestId is! String ||
         !NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId) ||
         !NoteEditorHostSecurity.isSafeAttachmentId(attachmentId) ||
-        event.revision == null) return;
+        event.revision == null) {
+      return;
+    }
 
     var descriptor = NoteEditorAttachmentDescriptor.unavailable(
       attachmentId: attachmentId,
@@ -745,9 +750,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         if (resolution.isResolved) {
           final attachment = resolution.attachment!;
           final mimeType = NoteFileStore.resolveMimeType(
-            mimeType: attachment.mimeType,
-            fileName: attachment.fileName,
-          ) ?? 'application/octet-stream';
+                mimeType: attachment.mimeType,
+                fileName: attachment.fileName,
+              ) ??
+              'application/octet-stream';
           descriptor = NoteEditorAttachmentDescriptor.available(
             attachmentId: attachment.id,
             fileName: attachment.fileName,
@@ -766,8 +772,15 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         );
       }
     }
-    if (!mounted || !identical(host, _editorHost) || pageId != _pageId) return;
-    await host.respondToAttachmentRequest(requestId: requestId, result: descriptor);
+    if (!mounted ||
+        !identical(host, _editorHost) ||
+        pageId != _pageId) {
+      return;
+    }
+    await host.respondToAttachmentRequest(
+      requestId: requestId,
+      result: descriptor,
+    );
   }
 
   Future<void> _revealInitialSourceRange() async {
