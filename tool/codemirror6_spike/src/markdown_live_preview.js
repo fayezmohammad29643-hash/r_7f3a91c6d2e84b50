@@ -152,6 +152,29 @@ export function buildLivePreviewDecorations(state, visibleRanges) {
   const decorations = [];
 
   for (const range of scanRanges) {
+    // When a visible range starts in the middle of an inline construct,
+    // resolving the boundary gives us the syntax-node ancestors that contain
+    // the visible slice. Only that one boundary path is visited; the remainder
+    // of the syntax traversal stays restricted to the visible range below.
+    const visited = new Set();
+    const visit = node => {
+      if (node.name !== LINK_NODE && !MARKED_NODES.has(node.name)) return;
+      const identity = `${node.name}:${node.from}:${node.to}`;
+      if (visited.has(identity)) return;
+      visited.add(identity);
+      collectInlineDecorations(node, selection, decorations, range);
+    };
+
+    for (
+      let ancestor = tree.resolveInner(range.from, 1);
+      ancestor;
+      ancestor = ancestor.parent
+    ) {
+      if (ancestor.from < range.from && ancestor.to > range.from) {
+        visit(ancestor);
+      }
+    }
+
     tree.iterate({
       from: range.from,
       to: range.to,
@@ -161,16 +184,7 @@ export function buildLivePreviewDecorations(state, visibleRanges) {
         if (nodeRef.to <= range.from || nodeRef.from >= range.to) {
           return false;
         }
-        if (nodeRef.name !== LINK_NODE && !MARKED_NODES.has(nodeRef.name)) {
-          return;
-        }
-
-        collectInlineDecorations(
-          nodeRef.node,
-          selection,
-          decorations,
-          range,
-        );
+        visit(nodeRef.node);
       },
     });
   }
