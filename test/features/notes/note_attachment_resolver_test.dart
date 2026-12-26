@@ -196,7 +196,9 @@ void main() {
       );
     });
 
-    test('does not resolve attachments when the owning page is unavailable', () async {
+    test(
+      'does not resolve attachments when the owning page is unavailable',
+      () async {
       final attachment = await addAttachment(
         id: 'deleted_page_asset',
         ownerId: pageId,
@@ -229,7 +231,8 @@ void main() {
       expect(result.status, NoteAttachmentResolutionStatus.pageUnavailable);
       expect(result.isResolved, isFalse);
       expect(await File(attachment.localPath).exists(), isTrue);
-    });
+      },
+    );
 
     test('rejects paths outside the page-owned managed directory', () async {
       final outside = File('${temporaryDirectory.path}/outside.png');
