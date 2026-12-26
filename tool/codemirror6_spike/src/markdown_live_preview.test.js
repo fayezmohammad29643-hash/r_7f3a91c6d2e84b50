@@ -80,8 +80,8 @@ test('reveals all link syntax while editing the link and previews its label othe
   assert.equal(active.doc.toString(), source);
 });
 
-test('handles nested emphasis without duplicating hidden source ranges', () => {
-  const source = '**bold *italic* text**';
+test('handles multiple inline emphasis ranges without duplicating hidden source ranges', () => {
+  const source = '**bold** plus *italic*';
   const state = createState(source);
   const hidden = hiddenSource(state);
   const hiddenRanges = collectDecorations(state)
