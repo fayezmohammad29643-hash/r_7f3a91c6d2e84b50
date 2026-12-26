@@ -1113,15 +1113,15 @@ class NotesRepository {
   /// Restores only the Markdown body from a historical snapshot. Metadata is
   /// untouched, the current body is snapshotted first, and the content version
   /// advances atomically so an older editor cannot overwrite the restoration.
-  Future<void> restorePageRevision({
+  Future<NotePage> restorePageRevision({
     required String pageId,
     required String revisionId,
     required int expectedContentVersion,
   }) async {
     await initialize();
     final db = await _database;
-    await db.transaction((txn) async {
-      await NotesSearchIndex.withPageBatch(txn, pageId, () async {
+    final restoredPage = await db.transaction<NotePage>((txn) async {
+      return NotesSearchIndex.withPageBatch(txn, pageId, () async {
         final pageRows = await txn.query(
           'note_pages',
           where: 'id = ? AND deleted_at IS NULL',
@@ -1148,9 +1148,10 @@ class NotesRepository {
           throw StateError('النسخة السابقة غير موجودة.');
         }
         final revision = NoteRevision.fromMap(revisionRows.single);
-        if (revision.contentMd == page.contentMd) return;
+        if (revision.contentMd == page.contentMd) return page;
 
         await _captureMarkdownRevisionIfNeeded(txn, page, force: true);
+        final now = DateTime.now().toIso8601String();
         final changed = await txn.rawUpdate(
           '''
           UPDATE note_pages
@@ -1161,7 +1162,7 @@ class NotesRepository {
           ''',
           [
             revision.contentMd,
-            DateTime.now().toIso8601String(),
+            now,
             pageId,
             expectedContentVersion,
           ],
@@ -1183,9 +1184,20 @@ class NotesRepository {
             actualVersion: actualVersion,
           );
         }
+        final restoredRows = await txn.query(
+          'note_pages',
+          where: 'id = ?',
+          whereArgs: [pageId],
+          limit: 1,
+        );
+        if (restoredRows.isEmpty) {
+          throw StateError('الملاحظة المستعادة غير موجودة.');
+        }
+        return NotePage.fromMap(restoredRows.single);
       });
     });
     await NoteReferenceIndex.rebuildPage(db, pageId);
+    return restoredPage;
   }
 
   Future<void> _captureMarkdownRevisionIfNeeded(
