@@ -82,6 +82,16 @@ test('reveals all link syntax while editing the link and previews its label othe
   assert.equal(active.doc.toString(), source);
 });
 
+test('reveals link source when the caret is exactly at the closing boundary', () => {
+  const source = '[label](https://example.test)';
+  const state = createState(source, source.length);
+
+  // The closing boundary belongs to the active source-editing range. This
+  // distinguishes caret semantics from a viewport that clips an inactive link.
+  assert.deepEqual(hiddenSource(state), []);
+  assert.equal(state.doc.toString(), source);
+});
+
 test('handles multiple inline emphasis ranges without duplicating hidden source ranges', () => {
   const source = '**bold** plus *italic*';
   const state = createState(source, source.indexOf(' plus') + 2);
