@@ -204,6 +204,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   bool _recoveryNoticePending = false;
   String? _loadError;
   String? _saveError;
+  NoteContentConflictException? _saveConflict;
   ({int start, int end})? _pendingInitialSourceRange;
   bool _initialSourceRangeHandled = false;
 
@@ -212,6 +213,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _title.text.trim() != _savedTitle ||
       _summary.text.trim() != _savedSummary ||
       _pendingAttachments.isNotEmpty;
+
+  // A generation can still be queued/in flight after the visible values have
+  // converged. Route protection therefore includes coordinator state too.
+  bool get _hasPendingSave =>
+      _dirty || _autosave.isDirty || _autosave.isSaving;
 
   bool get _rtl =>
       (Directionality.maybeOf(context) ?? TextDirection.ltr) ==
@@ -309,7 +315,14 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           stackTrace: stackTrace,
           sessionId: _diagnosticSessionId,
         );
-        if (mounted) setState(() => _saveError = error.toString());
+        if (mounted) {
+          setState(() {
+            _saveError = error.toString();
+            if (error is NoteContentConflictException) {
+              _saveConflict = error;
+            }
+          });
+        }
       },
       onStateChanged: (isDirty, isSaving) {
         NoteLogService.instance.log(
@@ -1080,7 +1093,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   void _scheduleSave() {
-    if (!_dirty) return;
+    // Optimistic-concurrency conflicts are terminal for this editor generation.
+    // Do not retry the same stale content_version on every subsequent edit.
+    if (_saveConflict != null || !_dirty) return;
     NoteLogService.instance.log(
       level: 'debug',
       scope: 'notes.markdown_editor.autosave',
@@ -1209,7 +1224,14 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'content_version': _contentVersion,
         },
       );
-      if (mounted) setState(() => _saveError = error.toString());
+      if (mounted) {
+        setState(() {
+          _saveError = error.toString();
+          if (error is NoteContentConflictException) {
+            _saveConflict = error;
+          }
+        });
+      }
       rethrow;
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -1256,8 +1278,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           return false;
         }
       }
+      if (_saveConflict != null) {
+        span.fail(
+          _saveConflict!,
+          StackTrace.current,
+          metadata: {'dirty': _hasPendingSave, 'save_state': 'conflict'},
+        );
+        return false;
+      }
       await _autosave.flush();
-      final saved = !_dirty;
+      final saved = !_hasPendingSave;
       if (saved && _saveError != null && mounted) {
         // A successful final snapshot and durable autosave recover a prior
         // transient Host/IME flush error. Keep PopScope's route state aligned
@@ -1501,13 +1531,25 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
 
   Future<void> _close() async {
     if (_closing) return;
+    if (_saveConflict != null) {
+      _message(
+        _rtl
+            ? 'يوجد إصدار أحدث محفوظ في مكان آخر. احتُفظ بتعديلاتك المحلية وبقيت الملاحظة مفتوحة؛ لم تتم الكتابة فوق الإصدار الأحدث.'
+            : 'A newer version was saved elsewhere. Your local edits are preserved here; the newer version was not overwritten.',
+      );
+      return;
+    }
     _closing = true;
-    // The AppBar back action does not pass through PopScope's keyboard-first
-    // system-back path. Blur CodeMirror first so Android/WebView can finish
-    // any active IME composition before the final authoritative snapshot.
-    await _dismissKeyboard();
-    final saved = await _flush();
-    _closing = false;
+    var saved = false;
+    try {
+      // The AppBar back action does not pass through PopScope's keyboard-first
+      // system-back path. Blur CodeMirror first so Android/WebView can finish
+      // any active IME composition before the final authoritative snapshot.
+      await _dismissKeyboard();
+      saved = await _flush();
+    } finally {
+      _closing = false;
+    }
     if (!mounted) return;
 
     if (saved) {
@@ -3389,9 +3431,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   }
 
   String get _status {
+    if (_saveConflict != null) return _rtl ? 'تعارض إصدار' : 'Version conflict';
     if (_saveError != null) return _rtl ? 'فشل الحفظ' : 'Save failed';
-    if (_saving) return _rtl ? 'جارٍ الحفظ…' : 'Saving…';
-    if (_dirty) return _rtl ? 'تعديلات غير محفوظة' : 'Unsaved changes';
+    if (_saving || _autosave.isSaving) return _rtl ? 'جارٍ الحفظ…' : 'Saving…';
+    if (_hasPendingSave) return _rtl ? 'تعديلات غير محفوظة' : 'Unsaved changes';
     if (_didSave || _pageId != null) return _rtl ? 'تم الحفظ' : 'Saved';
     return _rtl ? 'ملاحظة جديدة' : 'New note';
   }
@@ -3413,7 +3456,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Widget _buildEditorScaffold(BuildContext context) {
     final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
     return PopScope<bool>(
-      canPop: !keyboardVisible && !_dirty && !_saving && _saveError == null,
+      canPop: !keyboardVisible &&
+          !_hasPendingSave &&
+          !_closing &&
+          _saveConflict == null &&
+          _saveError == null,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) {
           if (keyboardVisible) {
