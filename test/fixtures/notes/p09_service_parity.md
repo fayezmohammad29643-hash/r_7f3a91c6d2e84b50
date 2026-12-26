@@ -10,6 +10,13 @@ This fixture keeps **bold**, *italic*, `inline code`, ~~strike~~, and [an extern
 > [!WARNING] Preserve this callout
 > The callout body must survive an export/import cycle.
 
+## GFM table
+
+| Name | Value |
+| :--- | ---: |
+| Alpha | 1 |
+| Beta | 2 |
+
 ## Internal references
 
 [Internal note](observant://note/target_note)
