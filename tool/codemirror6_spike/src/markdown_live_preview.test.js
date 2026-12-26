@@ -82,7 +82,7 @@ test('reveals all link syntax while editing the link and previews its label othe
 
 test('handles multiple inline emphasis ranges without duplicating hidden source ranges', () => {
   const source = '**bold** plus *italic*';
-  const state = createState(source);
+  const state = createState(source, source.indexOf(' plus') + 2);
   const hidden = hiddenSource(state);
   const hiddenRanges = collectDecorations(state)
     .filter(item => item.widget === undefined && item.className === undefined);
