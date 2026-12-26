@@ -29,6 +29,20 @@ void main() {
       ).keys, isNot(contains('path')));
     });
 
+    test('encodes unavailable attachments as status-only placeholders', () {
+      const descriptor = NoteEditorAttachmentDescriptor.unavailable(
+        attachmentId: 'missing_asset',
+      );
+      expect(
+        descriptor.toBridgePayload(requestId: 'attachment-2', revision: 4),
+        {
+          'requestId': 'attachment-2',
+          'revision': 4,
+          'status': 'unavailable',
+        },
+      );
+    });
+
     test('rejects path-bearing names, malformed MIME and excessive size', () {
       expect(
         NoteEditorAttachmentDescriptor.available(
