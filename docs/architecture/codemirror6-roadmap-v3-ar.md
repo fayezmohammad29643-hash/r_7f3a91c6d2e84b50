@@ -621,16 +621,21 @@ Cache والمهام غير المتزامنة:
 - لا تغيير في الإنتاج أو SQLite schema؛ راجع [تقرير إغلاق P09.3](codemirror6-p09-3-search-indexing-ar.md).
 - لا فهرس موازٍ في JavaScript أو Lezer أو Widgets؛ البحث العام يبقى في Dart/SQLite.
 
-**P09.4 — Attachments**
-- Dart يبقى المالك للتحقق من attachment ID والصفحة والملف والمسار والملكية والحالة.
-- JavaScript لا يفتح file:// أو مساراً من Markdown.
-- التواصل مع Resolver يتم برسائل محددة ذات Schema، لا بواجهة Native عامة.
-- عند تعذر العرض يظهر Placeholder آمن ورابط المصدر يبقى سليماً.
+**P09.4 — Attachments (مكتملة)**
+- أُغلق Resolver/Descriptor/Host/JavaScript bridge مع تحقق page ownership وmanaged path وfile existence، ورفض stale/replayed/path-bearing responses.
+- لا يمرر JavaScript مساراً محلياً أو file:// أو Native capability؛ الفشل ينتج Placeholder ولا يمحو Markdown.
+- أدلة الإغلاق والاختبارات في [تقرير P09.4](codemirror6-p09-4-attachments-resolver-ar.md).
 
-**P09.5 — Export/Import/Read View**
-- تبقى خدمات الاستيراد والتصدير والنسخ الاحتياطي.
-- يبقى NoteMarkdownView لأسطح القراءة والمراجعات حتى إثبات بديل كامل.
-- مجموعة Fixtures تثبت عدم فقد بنى Observant الخاصة.
+**P09.5 — Export/Import/Backup/Read View (مكتملة)**
+- ثبتت دورة Markdown export/import وBundle backup/import مع attachment checksum/bytes وID rebinding وmanifest/path/size validation.
+- ثبتت قراءة AST وNoteReadingView والمراجعات واستعادة Markdown مع إبقاء `content_md` مصدراً دائماً.
+- Bundle backup موكل إلى `NoteTransferService`؛ لا خدمة Backup موازية ولا تصدير DOM/AST.
+- أدلة الإغلاق في [تقرير P09.5](codemirror6-p09-5-transfer-read-view-parity-ar.md).
+
+**P09.6 — Service Parity Matrix (مكتملة)**
+- أُنشئت مصفوفة تربط كل خدمة بمصدرها ومستهلكي الإنتاج وعقد CodeMirror/Host واختبارات الإثبات.
+- توثق حدود Lezer وDart، نطاقات UTF-16 وإصدارات المحتوى، المرفقات، النقل، القراءة، revisions وclipboard.
+- راجع [مصفوفة تكافؤ الخدمات P09.6](codemirror6-p09-6-service-parity-matrix-ar.md).
 
 **المخرج:** مصفوفة خدمة × مستهلك × اختبار تثبت عدم اعتماد الخدمات على محرر Quill.
 

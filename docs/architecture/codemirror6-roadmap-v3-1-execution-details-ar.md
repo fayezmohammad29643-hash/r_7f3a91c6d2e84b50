@@ -930,28 +930,39 @@ CodeMirror وLezer يعالجان النص وتراكيبه، لكنهما لا 
 - CodeMirror validation run `51920536978`: **244 اختباراً ناجحاً** مع نجاح RTL/LTR والجسر وLifecycle وHost.
 - Android build run `51921055502` على HEAD الوثائقي النهائي: **Success**؛ اكتمل ARM32 Release وبناء ورفع P02.3 Baseline وP03.3 Renderer QA وP05.4 Feature-Flag QA وP07 QA. راجع تقرير P09.3 لأرقام الـArtifacts.
 
-### P09.4 — Attachments and Resolver
+### P09.4 — Attachments and Resolver — مكتملة
 
-1. Dart يظل المالك للتحقق من attachment ID والصفحة والملكية والملف والمسار والحالة.
-2. JavaScript لا يستقبل مسار نظام خام ولا يفتح file:// من Markdown.
-3. تعريف طلب Renderer مثل resolveAttachment بمعرفات محددة وليس API Native عاماً.
-4. Resolver يتحقق من أن المرفق تابع للملاحظة والمستخدم/المساحة وفق قواعد التطبيق.
-5. إعادة نتيجة محدودة: حالة العرض، عنوان مورد مسموح، metadata لازمة، أو Placeholder.
-6. عند فقد المرفق لا يحذف مصدره من Markdown؛ يظهر Placeholder آمن ويظل النص قابلاً للتحرير.
-7. اختبار الروابط المكسورة والمرفقات المحذوفة والمرفقات غير المملوكة.
+**دليل الإغلاق:** [تقرير P09.4](codemirror6-p09-4-attachments-resolver-ar.md).
 
-### P09.5 — Export, Import, Backup, Read View
+- `NoteAttachmentResolver` يقبل URI ذات scheme/authority محددين ويستخرج opaque ID فقط؛ يتحقق من الصفحة، وسجل المرفق، وpage ownership، وعدم الحذف، والمسار المُدار والملف الفعلي.
+- `NoteFileStore.resolveExistingManagedFile` يتحقق من الملف داخل مجلد الصفحة ويرفض symlink/path escape.
+- `WebViewNoteEditorHost._handleAttachmentRequest` يفرض schema مفاتيح ضيقاً، editor/request/attachment IDs آمنة، revision حالية، وbackpressure بحد 32 طلباً؛ ويربط الطلب بهويات document/session/editor/page generation.
+- `NoteMarkdownEditorScreen._resolveEditorAttachmentRequest` ينفذ الحل في Dart ويعيد `NoteEditorAttachmentDescriptor` محدوداً؛ لا `localPath` ولا file:// ولا Native capability تصل إلى JavaScript.
+- `attachment_bridge.js` يرفض stale/replayed/path-bearing responses وينظف الطلبات عند lifecycle changes.
+- اختبارات Resolver (6)، Descriptor (4)، Host attachment lifecycle، JS bridge (5)، screen insertion/ack وmedia storage اجتازت CI.
+- لا تغيير Schema أو `content_md` أو حذف لمكوّن قديم.
 
-1. استمرار خدمات الاستيراد والتصدير والنسخ الاحتياطي على Markdown والمخطط الحالي.
-2. عدم تصدير DOM الخاص بـCodeMirror على أنه المصدر.
-3. إبقاء NoteMarkdownView للقارئ والمراجعات حتى إثبات بديل كامل لجميع أنواع المحتوى.
-4. الحفاظ على Math وMermaid Flutter renderers لأسطح القراءة خلال فترة انتقال المحرر.
-5. بناء Fixtures لـNote Embeds والروابط والمرفقات والمهام والمراجع المخصصة.
-6. مقارنة تصدير/استيراد المستند قبل وبعد تغيير المحرر.
+### P09.5 — Export, Import, Backup, Read View — مكتملة
 
-### P09.6 — Service Parity Matrix
+**دليل الإغلاق:** [تقرير P09.5](codemirror6-p09-5-transfer-read-view-parity-ar.md).
 
-إنشاء جدول لكل ميزة يذكر: مصدرها، مستهلكها في Dart/Flutter، هل تعمل على Snapshot أو Saved content، أي نطاق مصدر ترسله إلى المحرر، واختبار التكافؤ الخاص بها. لا تعتمد موافقة الحزمة على اختبارات التحرير وحدها.
+- `NoteExportService` يصدر Markdown الخام كما هو؛ `NoteTransferService` يملك Markdown import/export وBundle backup/import.
+- Bundle يتحقق من manifest وZIP expansion والمسارات والأحجام والبصمات وpayloads، ويعيد ربط Attachment IDs مع الحفاظ على bytes/checksum؛ الفشل يتراجع عن الملفات/الصفحة حسب مسار العملية.
+- Fixture مشتركة تثبت exact source وAST node types وreference types وtasks وattachment source ranges بعد SQLite/filesystem round-trip.
+- `NoteMarkdownView` يبقى AST renderer للـPreview/Embeds؛ `NoteReadingView` يبقى قارئ نموذج القراءة القائم. اختبارات القراءة متخصصة ومنفصلة عن اختبار round-trip.
+- Revision snapshots تخزن `content_md`؛ restore ذري مع expected content version ويترك metadata كما هي، ثم يزامن CodeMirror عبر CAS.
+- Bundle backup هو مسار `NoteTransferService`؛ لا توجد خدمة Notes مستقلة باسم `NoteBackupService` في الشجرة التي جرى تدقيقها.
+- اجتازت اختبارات export/transfer/read/revision ضمن Notes suite؛ لا تغيير إنتاجي أو Schema مطلوب.
+
+### P09.6 — Service Parity Matrix — مكتملة
+
+**دليل الإغلاق:** [مصفوفة تكافؤ خدمات P09.6](codemirror6-p09-6-service-parity-matrix-ar.md).
+
+- تربط المصفوفة كل خدمة بمصدر البيانات الدائم ومالكها ومستهلكي الإنتاج وحد CodeMirror/Host واختباراتها.
+- تغطي Parser/AST، References/Backlinks، Search/FTS، Attachments، Markdown/Bundle transfer، Read View، Revision/Restore، Clipboard Import وAttachment Cleanup.
+- توثق UTF-16 Source Ranges و`sourceContentVersion`، وتؤكد أن Lezer لا ينشئ ST موازية ولا يحل محل خدمات Observant الدلالية.
+- تم التحقق على SHA `92a5d16ceebac8fb254421f1ff3f0abc78902875`: Notes validation run **51958677272** — **788 اختباراً ناجحاً**؛ CodeMirror validation run **51958677258** — **246 اختباراً ناجحاً**؛ Android build run **51958677280** — **Success** مع ARM32 Release وQA artifacts.
+- لا حذف لـQuill أو NoteMarkdownEngine أو AST أو NoteMarkdownView أو NoteReadingView؛ TextField يظل مسار الرجوع.
 
 ## كيف يصبح المحرر بعد P09؟
 
