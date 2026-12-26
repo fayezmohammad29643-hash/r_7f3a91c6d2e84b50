@@ -114,7 +114,7 @@ void main() {
         expect(restored?.summary, 'Keep this summary');
         expect(restored!.contentVersion, greaterThan(saved.contentVersion));
         expect(
-          (await repository.getPageRevisions(page.id)).length,
+          (await reopenedRepository.getPageRevisions(page.id)).length,
           lessThanOrEqualTo(20),
         );
       },
@@ -187,30 +187,37 @@ void main() {
         final page = await repository.createPage(
           categoryId: NoteCategory.defaultJournalId,
           title: 'Empty body revision',
-          contentMd: '',
-        );
-        final saved = await repository.saveMarkdownContent(
-          pageId: page.id,
           contentMd: 'Non-empty body',
+        );
+        final savedEmpty = await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: '',
           expectedContentVersion: page.contentVersion,
         );
-        final revisions = await repository.getPageRevisions(page.id);
-        expect(revisions, isNotEmpty);
-        expect(revisions.first.contentMd, isEmpty);
+        final nonEmptyRevision = (await repository.getPageRevisions(page.id))
+            .first;
+        expect(nonEmptyRevision.contentMd, 'Non-empty body');
 
-        await repository.restorePageRevision(
+        // Restoring from an empty current body must force-capture that blank
+        // source even though ordinary autosave history omits blank snapshots.
+        final restoredNonEmpty = await repository.restorePageRevision(
           pageId: page.id,
-          revisionId: revisions.first.id,
-          expectedContentVersion: saved.contentVersion,
+          revisionId: nonEmptyRevision.id,
+          expectedContentVersion: savedEmpty.contentVersion,
         );
+        expect(restoredNonEmpty.contentMd, 'Non-empty body');
+        final emptyRevision = (await repository.getPageRevisions(page.id))
+            .firstWhere((revision) => revision.contentMd.isEmpty);
 
-        final restored = await repository.getPageById(page.id);
-        expect(restored?.contentMd, isEmpty);
-        expect(restored?.contentVersion, saved.contentVersion + 1);
+        final restoredEmpty = await repository.restorePageRevision(
+          pageId: page.id,
+          revisionId: emptyRevision.id,
+          expectedContentVersion: restoredNonEmpty.contentVersion,
+        );
+        expect(restoredEmpty.contentMd, isEmpty);
         expect(
-          (await repository.getPageRevisions(page.id))
-              .any((revision) => revision.contentMd == 'Non-empty body'),
-          isTrue,
+          restoredEmpty.contentVersion,
+          restoredNonEmpty.contentVersion + 1,
         );
       },
     );
