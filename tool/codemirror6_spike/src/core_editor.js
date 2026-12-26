@@ -11,6 +11,7 @@ import { markdownKeymap } from '@codemirror/lang-markdown';
 import { createPresentationExtensions } from './presentation.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
 import { observantMarkdownSupport } from './markdown_language.js';
+import { livePreviewExtension } from './markdown_live_preview.js';
 
 export const readOnlyCompartment = new Compartment();
 
@@ -73,6 +74,7 @@ export function createCoreEditorExtensions({
     // No indentOnInput or closeBrackets extension is installed: the browser
     // and CodeMirror retain native control of an active IME pre-edit range.
     observantMarkdownSupport,
+    livePreviewExtension,
     EditorView.lineWrapping,
     EditorState.allowMultipleSelections.of(false),
     EditorView.contentAttributes.of({ spellcheck: 'true' }),

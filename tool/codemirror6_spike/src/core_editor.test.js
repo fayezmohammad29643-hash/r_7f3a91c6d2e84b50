@@ -20,6 +20,7 @@ import {
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
 import { observantMarkdownSupport } from './markdown_language.js';
+import { livePreviewExtension } from './markdown_live_preview.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
 
 import { DEFAULT_PRESENTATION } from './presentation.js';
@@ -195,6 +196,7 @@ test('installs the Observant Markdown language support in the core editor', () =
   });
 
   assert.ok(extensions.includes(observantMarkdownSupport));
+  assert.ok(extensions.includes(livePreviewExtension));
 });
 
 test('rejects invalid ReadOnly and incomplete core-editor configuration', () => {

@@ -10,6 +10,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@codemirror/language": "^6.13.1",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.3",
     "@lezer/markdown": "^1.8.3",

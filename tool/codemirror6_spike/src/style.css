@@ -91,3 +91,29 @@ body,
   outline: 3px solid var(--cm-focus-indicator, var(--cm-accent));
   outline-offset: -3px;
 }
+
+
+/* Inline Markdown live preview. Syntax remains in EditorState and is revealed
+   whenever the caret/selection enters the corresponding source construct. */
+.cm-observant-markdown-strong {
+  font-weight: 700;
+}
+
+.cm-observant-markdown-emphasis {
+  font-style: italic;
+}
+
+.cm-observant-markdown-inline-code {
+  padding: 0 0.2em;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.25em;
+  background: var(--cm-active-line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.cm-observant-markdown-link {
+  color: var(--cm-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
