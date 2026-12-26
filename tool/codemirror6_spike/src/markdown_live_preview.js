@@ -120,17 +120,27 @@ export function buildLivePreviewDecorations(state, visibleRanges) {
   const visited = new Set();
 
   for (const range of scanRanges) {
-    tree.iterate({
-      from: range.from,
-      to: range.to,
-      enter(node) {
-        if (node.name !== LINK_NODE && !MARKED_NODES.has(node.name)) return;
+    // Tree.iterate callbacks are lightweight node references. Walk SyntaxNode
+    // children from topNode so delimiter nodes can be inspected without
+    // forcing a whole-document traversal for every selection update.
+    const pending = [tree.topNode];
+    while (pending.length > 0) {
+      const node = pending.pop();
+      if (node.to < range.from || node.from > range.to) continue;
+
+      if (node.name === LINK_NODE || MARKED_NODES.has(node.name)) {
         const key = `${node.name}:${node.from}:${node.to}`;
-        if (visited.has(key)) return;
-        visited.add(key);
-        collectInlineDecorations(node, selection, decorations);
-      },
-    });
+        if (!visited.has(key)) {
+          visited.add(key);
+          collectInlineDecorations(node, selection, decorations);
+        }
+      }
+
+      const children = childNodes(node);
+      for (let index = children.length - 1; index >= 0; index -= 1) {
+        pending.push(children[index]);
+      }
+    }
   }
 
   return decorations.length > 0
