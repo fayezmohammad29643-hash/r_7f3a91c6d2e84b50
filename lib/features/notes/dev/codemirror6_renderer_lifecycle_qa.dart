@@ -74,6 +74,9 @@ class _CodeMirrorRendererLifecycleQaScreenState
       case NoteEditorHostEventType.surfaceChanged:
         setState(() {});
         break;
+      case NoteEditorHostEventType.attachmentRequested:
+        // Renderer QA does not exercise page-owned attachment resolution.
+        break;
       case NoteEditorHostEventType.ready:
         setState(() {
           _ready = true;

@@ -730,7 +730,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final requestId = event.payload?['requestId'];
     final attachmentId = event.payload?['attachmentId'];
     final pageId = _pageId;
-    if (host == null || requestId is! String) return;
+    if (host == null || requestId is! String || attachmentId is! String) {
+      return;
+    }
     if (!NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId) ||
         !NoteEditorHostSecurity.isSafeAttachmentId(attachmentId) ||
         event.revision == null) {
