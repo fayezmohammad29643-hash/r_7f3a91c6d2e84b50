@@ -193,6 +193,7 @@ void main() {
 
         var attachmentBuilds = 0;
         var embedBuilds = 0;
+        var mermaidBuilds = 0;
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
@@ -208,6 +209,10 @@ void main() {
                     embedBuilds++;
                     return Text('embed:${reference.targetId}');
                   },
+                  mermaidBuilder: (context, source) {
+                    mermaidBuilds++;
+                    return Text('mermaid:${source.trim()}');
+                  },
                 ),
               ),
             ),
@@ -216,10 +221,11 @@ void main() {
 
         expect(attachmentBuilds, 2);
         expect(embedBuilds, 1);
+        expect(mermaidBuilds, 1);
         expect(find.text('attachment:$reboundId'), findsNWidgets(2));
         expect(find.text('embed:embedded_note'), findsOneWidget);
         expect(find.byType(Math), findsOneWidget);
-        expect(find.byType(MermaidView), findsOneWidget);
+        expect(find.textContaining('mermaid:flowchart TD'), findsOneWidget);
         expect(find.text('Preserve this callout'), findsOneWidget);
         expect(tester.takeException(), isNull);
         expect(importedDocument.source, expectedMarkdown);
