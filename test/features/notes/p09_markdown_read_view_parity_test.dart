@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/notes/markdown/note_markdown_ast.dart';
 import 'package:observant/features/notes/markdown/note_markdown_engine.dart';
 import 'package:observant/features/notes/markdown/note_markdown_renderer.dart';
 
@@ -13,7 +14,7 @@ void main() {
         'test/fixtures/notes/p09_service_parity.md',
       ).readAsString();
       final document = const NoteMarkdownEngine().parse(source);
-      final openedReferences = <dynamic>[];
+      final openedReferences = <NoteMarkdownReference>[];
       final resolvedAttachments = <String>[];
       final renderedEmbeds = <String>[];
 
