@@ -19,6 +19,7 @@ import {
   readOnlyCompartment,
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
+import { observantMarkdownSupport } from './markdown_language.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
 
 import { DEFAULT_PRESENTATION } from './presentation.js';
@@ -184,6 +185,16 @@ test('configures line wrapping and a single selection range for note editing', (
   const state = EditorState.create({ doc: 'long line', extensions });
   assert.equal(state.facet(EditorState.allowMultipleSelections), false);
   assert.equal(state.facet(EditorView.perLineTextDirection), true);
+});
+
+test('installs the Observant Markdown language support in the core editor', () => {
+  const extensions = createCoreEditorExtensions({
+    presentationCompartment: new Compartment(),
+    presentation: DEFAULT_PRESENTATION,
+    automaticLineDirection,
+  });
+
+  assert.ok(extensions.includes(observantMarkdownSupport));
 });
 
 test('rejects invalid ReadOnly and incomplete core-editor configuration', () => {
