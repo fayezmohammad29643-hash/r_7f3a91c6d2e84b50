@@ -60,12 +60,20 @@ test('registers Dart through a lazy, local CodeMirror language description', asy
   highlightTree(
     support.language.parser.parse(source),
     defaultHighlightStyle,
-    (_from, _to, classes) => styledTokens.push(classes),
+    (from, to, classes) => styledTokens.push({
+      text: source.slice(from, to),
+      classes,
+    }),
   );
 
-  assert.match(styledTokens.join(' '), /tok-keyword/);
-  assert.match(styledTokens.join(' '), /tok-string/);
-  assert.match(styledTokens.join(' '), /tok-comment/);
+  const keyword = styledTokens.find(token => token.text === 'class');
+  const string = styledTokens.find(token => token.text.includes('مرحبا'));
+  const comment = styledTokens.find(token => token.text.includes('// A Dart comment'));
+  assert.ok(keyword?.classes, 'Dart keyword must receive a syntax style');
+  assert.ok(string?.classes, 'Dart string must receive a syntax style');
+  assert.ok(comment?.classes, 'Dart comment must receive a syntax style');
+  assert.notEqual(keyword.classes, string.classes);
+  assert.notEqual(comment.classes, string.classes);
 });
 
 test('parses the CommonMark structures used by Observant notes', () => {
