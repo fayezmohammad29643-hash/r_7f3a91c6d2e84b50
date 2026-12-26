@@ -1,128 +1,92 @@
-# تدقيق P09.1 — NoteMarkdownEngine ومستهلكو AST
+# إغلاق P09.1 — تدقيق NoteMarkdownEngine ومستهلكي AST
 
 **التاريخ:** 26 ديسمبر 2026  
 **الفرع:** `research/codemirror6-integration-architecture-20261219`  
-**PR:** #13  
-**HEAD عند بدء التدقيق:** `c9bf8fc52c7065388f77af372ba11a586a759335`  
-**الحالة:** IN PROGRESS — جرد أولي موثق، وليس إغلاقاً للوحدة.
+**PR:** [#13](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/pull/13)  
+**HEAD الذي اكتمل عليه المسح:** `f33d2d22780643d5ee8e8b7ae6dfc7dd071926f9`  
+**الحالة:** COMPLETE — جرد استدعاءات المصدر والاختبارات مكتمل، ولا توجد فجوة مثبتة تتطلب تغيير إنتاجي.
 
-## القرار المعماري
+## 1. القرار المعماري
 
-- `NoteMarkdownEngine` يبقى محلل Dart للخدمات الدلالية والقراءة والفهرسة والتصدير/الاستيراد.
-- `NoteMarkdownDocument` و`NoteMarkdownNode` و`NoteMarkdownReference` نتائج تحليل مؤقتة في الذاكرة؛ لا تمثل صيغة تخزين ولا تستبدل Markdown.
-- CodeMirror يملك النص الحي وLezer يملك Syntax Tree داخل المحرر. لا يُمرر AST من Dart إلى WebView لكل ضغطة مفتاح، ولا ينشأ Parser/Tree ثالث.
-- SQLite `note_pages.content_md` يبقى المصدر الدائم. لا تعديل في Schema أو ملكية النص أو مسار TextField fallback.
-- لا حذف لـNoteMarkdownEngine أو AST أو NoteMarkdownView أو Quill ضمن P09.1.
+- `NoteMarkdownEngine` يبقى محلل Dart للخدمات الدلالية والقراءة والفهرسة وعمليات النقل/التنظيف.
+- `NoteMarkdownDocument` و`NoteMarkdownNode` و`NoteMarkdownReference` كائنات تحليل مؤقتة في الذاكرة؛ لا تمثل صيغة تخزين ولا تستبدل Markdown.
+- CodeMirror يملك النص الحي وLezer شجرة المحرر. لا يمر AST من Dart إلى WebView مع كل ضغطة مفتاح، ولا ينشأ Parser/Tree ثالث.
+- SQLite `note_pages.content_md` يبقى مصدر التخزين الدائم.
+- `NoteMarkdownView` عارض قراءة/Preview فقط، وليس محرر النص الحي.
+- لا حذف لـNoteMarkdownEngine أو AST أو NoteMarkdownView أو Quill ضمن P09.1، ولا تغيير في Schema أو ملكية النص أو TextField fallback.
 
-## المستهلكون المؤكدون في الملفات التي فُحصت
+## 2. منهجية الجرد ونطاقه
 
-| المستهلك | المسار | الغرض وتوقيت التحليل |
+عند HEAD المذكور أعلاه، جرى:
+1. جلب شجرة Git recursive كاملة؛ الشجرة تضمنت 468 عنصراً ولم تكن مقتطعة.
+2. حصر وقراءة محتوى كل ملفات Dart في `lib/` و`test/`: **248 ملفاً** (156 إنتاجياً و92 اختبارياً)، على دفعات من GitHub Contents API.
+3. مسح المحتوى بحثاً عن أسماء المحرك والوثيقة والعقد والمراجع والعارض، وعن مسارات استيراد ملفات `note_markdown_engine.dart` و`note_markdown_ast.dart` و`note_markdown_renderer.dart`.
+4. مراجعة مواضع الاستدعاء المباشر في الملفات التي ظهرت بها المطابقات، وربط مسارات الإنتاج باختبارات الخدمات/الشاشات ذات الصلة.
+5. التحقق من شجرة الاختبارات ذات الصلة وسجلات CI. لم يُعتمد GitHub Code Search كوسيلة إثبات لأنه لا يفهرس هذا الفرع في نتائج البحث؛ الجرد هنا مبني على قراءة ملفات المصدر عند SHA محدد.
+
+لم تفشل أي عملية جلب من ملفات Dart الـ248. المسح يثبت الاستدعاءات النصية المباشرة والاستيرادات في ملفات Dart المفحوصة؛ لا يدعي كشف استخدامات خارج Dart أو مولدة وقت التشغيل غير موجودة في المصدر.
+
+## 3. جميع مستهلكي الإنتاج المؤكدين
+
+| الملف | استدعاء/استهلاك المحرك أو AST | الحدث والبيانات |
 |---|---|---|
-| محرر الملاحظة | `lib/features/notes/screens/note_markdown_editor_screen.dart` | تحليل النص المحفوظ فقط عند فتح الملاحظة للانتقال إلى Anchor؛ وتحليل `_body.text` عند عرض Preview. سطح Host/CodeMirror لا يستخدم المحرك لتحرير كل حرف. |
-| فهرس المراجع | `lib/features/notes/data/note_reference_index.dart` | تحليل Markdown المقروء من SQLite أثناء إعادة بناء References/Backlinks، بما فيها استخراج Anchors وحل أنواع مراجع Observant. |
-| مستودع الملاحظات | `lib/features/notes/data/notes_repository.dart` | تحليل Markdown في عمليات القوالب لإزالة/تحديد مراجع المرفقات؛ ليس مسار إدخال النص الحي. |
-| نقل الملاحظات | `lib/features/notes/data/note_transfer_service.dart` | تحليل Markdown لاستخراج Attachment IDs أثناء تصدير/استيراد الحزم وإعادة ربط المعرفات؛ لا يحول DOM إلى مصدر. |
-| عرض الملاحظة المضمنة | `lib/features/notes/widgets/note_reading_view.dart` | تحليل محتوى الملاحظة المستهدفة بعد تحميلها ثم تمرير الوثيقة إلى عارض القراءة. |
+| `lib/features/notes/screens/note_markdown_editor_screen.dart` | `NoteMarkdownEngine.parse`، AST references، و`NoteMarkdownView` | حل Anchor عند تحميل الملاحظة عند الحاجة؛ Preview من النص الحالي عند فتح وضع Preview؛ معاينة محتوى مراجعة محفوظ؛ عرض Preview/المراجعة. لا استدعاء في callback كل حرف في Host/CodeMirror. |
+| `lib/features/notes/data/note_reference_index.dart` | المحرك و`NoteMarkdownDocument.references` | إعادة بناء References/Backlinks من Markdown المحفوظ؛ استخراج anchors والروابط الدلالية. |
+| `lib/features/notes/data/note_transfer_service.dart` | المحرك و`NoteMarkdownReference` | تحليل Markdown لحصر Attachment IDs أثناء Import/Export وإعادة ربط المعرفات. |
+| `lib/features/notes/data/notes_repository.dart` | المحرك و`NoteMarkdownReferenceType` | عمليات القوالب التي تحتاج تحديد/إزالة روابط المرفقات؛ ليست مسار كتابة كل حرف. |
+| `lib/features/notes/data/note_attachment_cleanup_service.dart` | المحرك و`NoteMarkdownDocument.references` | تحليل `content_md` الحالي وكل المراجعات المحتفظ بها لتحديد المرفقات المستخدمة، وإعادة تفعيل المحذوف منها منطقياً، ومنع حذف الملفات المشار إليها. |
+| `lib/features/notes/widgets/note_reading_view.dart` | المحرك و`NoteMarkdownView` | تحليل الصفحة المضمنة بعد تحميل `page.contentMd` وعرضها للقراءة. |
+| `lib/features/notes/markdown/note_markdown_renderer.dart` | تعريف `NoteMarkdownView` واستهلاك AST | تحويل AST إلى Widgets؛ عرض فقط ولا يكتب إلى مصدر Markdown. |
 
-## مستهلكو AST/العرض المؤكدون
+### نتائج الاستبعاد المتعمد
 
-- `lib/features/notes/markdown/note_markdown_renderer.dart`: `NoteMarkdownView` عارض Flutter للقراءة، ويقبل callbacks محددة للمراجع والمرفقات. لا يكتب إلى المصدر.
-- `note_markdown_editor_screen.dart`: يستخدم `NoteMarkdownView` في وضع Preview وفي معاينة النسخ/المراجعات؛ ليس بديلاً عن CodeMirror.
-- `note_reading_view.dart`: يعرض محتوى Note Embed بعد جلب الصفحة وتحليل Markdown.
-- `note_reference_index.dart` و`note_transfer_service.dart`: يستهلكان `NoteMarkdownDocument.references` لاستخراج المعنى الدلالي ومعرفات المرفقات.
-- `note_markdown_ast.dart` يصرح صراحة بأن الكائنات مؤقتة ولا تُسلسل إلى SQLite.
+- `lib/features/notes/data/note_export_service.dart` يعتمد على Markdown document codec ومسار التصدير، ولا يستدعي `NoteMarkdownEngine` مباشرة.
+- `lib/core/database/notes_search_index.dart` وفهرسة FTS لا تستدعي المحرك؛ هذا مسار بحث مستقل يقع ضمن P09.3.
+- `note_attachment_resolver.dart` يحل الملفات/المسارات ولا يعيد تحليل Markdown.
+- `NoteMarkdownDocumentCodec` في طبقة editor codec ليس AST ولا محلل Dart؛ تشابه الاسم لا يجعله مستهلكاً لـ`NoteMarkdownEngine`.
 
-## حدود المسار الحرج
+## 4. مستهلكو AST وNoteMarkdownView
 
-المواضع التي تمت معاينتها لاستدعاء `parse` هي:
-- Anchor resolution بعد تحميل الصفحة من Repository.
-- `_previewView()` عند طلب وضع Preview.
-- إعادة بناء فهرس References انطلاقاً من `content_md`.
-- عمليات القوالب وعمليات Import/Export التي تحتاج تحليل المراجع.
-- تحميل محتوى Note Embed للقراءة.
+- AST يُستهلك في renderer، شاشة المحرر، reference index، transfer service، repository template operations، وattachment cleanup service، إضافة إلى reading view.
+- `NoteMarkdownView` يُستخدم في Preview ومعاينة المراجعة داخل شاشة المحرر، وفي Note Embed/reading view.
+- لا توجد إشارة إلى تسلسل AST في SQLite أو تمريره إلى CodeMirror باعتباره مصدر النص.
+- لا توجد مطابقة إضافية لأسماء المحرك/AST/العارض أو مسارات استيرادها في بقية ملفات Dart الـ248 التي جرى مسحها.
 
-لم يظهر في هذه المسارات استدعاء للمحرك من callback كل حرف في وضع Host. هذا استنتاج من call sites المفحوصة، وليس ادعاء اكتمال بحث آلي شامل لكل المستودع.
+## 5. ربط المستهلكين بالاختبارات
 
-## الاختبارات الموجودة ذات الصلة
+| المسار | الاختبار | الحالات | الدليل الوظيفي |
+|---|---|---:|---|
+| Parser وAST | `test/features/notes/markdown/note_markdown_engine_test.dart` | 24 | Markdown الأساسي والامتدادات والمراجع وأنواع العقد. |
+| Parser regression | `test/features/notes/markdown/note_markdown_engine_regression_test.dart` | 10 | نطاقات المصدر، المراجع، التعافي، URI وحالات الحواف. |
+| AST renderer | `test/features/notes/markdown/note_markdown_view_test.dart` | 8 | عرض العقد، HTML inert، الروابط، المرفقات وعدم تعديل المصدر. |
+| Reference index | `test/features/notes/note_reference_index_test.dart` | 6 | إعادة بناء الفهرس وحل المراجع. |
+| Import/Export transfer | `test/features/notes/note_transfer_service_test.dart` | 12 | حفظ المصدر، bundle، استخراج المرفقات وإعادة ربطها. |
+| Editor Preview/Anchor/revisions | `test/features/notes/note_markdown_editor_screen_test.dart` | 43 | سلوك الشاشة والمعاينة والحفظ واستعادة المراجعة. |
+| Note Embed / reading view | `test/features/notes/widgets/note_reading_view_test.dart` | 10 | عرض المحتوى المقروء والمضمن. |
+| Export codec/service | `test/features/notes/note_export_service_test.dart` | 2 | مسار تصدير Markdown المستقل عن المحرك. |
+| Attachment resolver | `test/features/notes/note_attachment_resolver_test.dart` | 5 | حل المرفقات ومساراتها. |
+| Attachment cleanup (المستهلك الإضافي المكتشف) | `test/features/notes/note_attachment_cleanup_test.dart` | 9 | الاحتفاظ بمرفقات Markdown الحالي والمراجعات؛ حذف غير المشار إليه؛ إعادة التفعيل؛ المراجع المكسورة؛ التكرار؛ الملفات اليتيمة؛ retry؛ symlink؛ حذف الصفحة. |
 
-| الاختبار | التغطية الظاهرة |
-|---|---|
-| `test/features/notes/markdown/note_markdown_engine_test.dart` | 24 test cases؛ CommonMark/GFM وامتدادات Observant والمراجع والسلامة والحفاظ على المصدر. |
-| `test/features/notes/markdown/note_markdown_engine_regression_test.dart` | 10 test cases؛ هوية المراجع ونطاقات المصدر والتعافي والتشخيص وسلامة URI. |
-| `test/features/notes/note_reference_index_test.dart` | 6 test cases؛ استخراج المراجع وحل الروابط وإعادة الفهرسة. |
-| `test/features/notes/note_transfer_service_test.dart` | 12 test cases؛ Markdown exact-source round-trip، bundle وrebind للمرفقات وحالات الرفض. |
-| `test/features/notes/markdown/note_markdown_view_test.dart` | 8 Widget tests؛ عدم تغيير المصدر، HTML inert، الروابط المعتمدة، المرفقات وNote Embeds. |
+عدد الحالات أعلاه هو عدد استدعاءات `test/testWidgets` في الملفات، لا عدد مجموعات `group`.
 
-على HEAD التدقيق `c9bf8fc52c7065388f77af372ba11a586a759335`:
-- CodeMirror validation run `51908668852`: Success.
-- Notes consolidated validation run `51908668840`: Success.
-- Android APK run `51908668856`: كان قيد التنفيذ عند إعداد هذا التدقيق؛ لا يسجل هنا كنجاح مكتمل.
+### قرار فجوات الاختبار
 
-## ما لم يُغلق بعد
+لا توجد فجوة وظيفية مثبتة في مستهلك Attachment Cleanup؛ الاختبار التكاملـي الحالي يمر عبر Repository إلى خدمة التنظيف ويغطي تأثير تحليل مراجع Markdown والمراجعات على قرار الحذف. كذلك لا توجد فجوة مثبتة في الخدمات/العارض تستدعي تعديل إنتاجي.
 
-1. يلزم استكمال حصر المستهلكين على مستوى المستودع ومراجعة كل import/call site لـ`NoteMarkdownEngine` و`NoteMarkdownAst` و`NoteMarkdownView`، بما فيها المستهلكون غير المباشرين.
-2. يلزم ربط كل مستهلك باختبار تكافؤ محدد وبيان ما إذا كان يعمل على Saved Snapshot أو طلب قراءة/خدمة.
-3. الاختبارات الحالية تثبت سلوك المحرك والخدمات كلٌّ على حدة؛ لا تثبت وحدها تكافؤاً شاملاً بين كل نتائج الخدمات قبل/بعد مسار CodeMirror.
-4. لا تُعلن P09.1 مكتملة قبل إغلاق هذه الفجوات وتوثيق الدليل النهائي.
+لا يوجد اختبار عدّاد runtime منفصل لعدد مرات `parse` في Host. لكن جرد كل ملفات Dart وفحص جميع مواضع الاستيراد/الاستخدام أظهر أن استدعاءات الشاشة تقع في Anchor/Preview/revision paths، ولا توجد في callback إدخال النص أو Host bridge. لذلك لم نضف dependency injection أو instrumentation إنتاجياً غير مطلوب لاختبار غياب call site يمكن إثباته من المصدر.
 
-**النتيجة الحالية:** لا يوجد مبرر لحذف المحرك أو AST أو عارض القراءة. الاستخدامات التي تمت معاينتها متوافقة مبدئياً مع إبقاء التحليل الكامل خارج مسار CodeMirror لكل حرف. هذا تدقيق مرحلي، وليس إعلان تكافؤ P09 أو إغلاقها.
+## 6. نتائج CI
 
+أُكملت جميع workflows الثلاثة على الكود الإنتاجي نفسه الموجود في HEAD التدقيق (التغييرات اللاحقة كانت توثيقية فقط):
 
-## تحديث التدقيق الموسع — 26 ديسمبر 2026
+- [Notes consolidated validation — run 51909670909](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51909670909): Format/Analyze وFlutter suite نجحت؛ السجل يظهر **774 اختبار Flutter ناجحاً**.
+- [CodeMirror validation — run 51909670938](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51909670938): بناء/التحقق من assets، RTL/LTR، Dart analyze واختبارات bridge/lifecycle نجحت؛ **244 اختباراً**.
+- [Android APK — run 51909670913](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51909670913): تحليل واختبارات Flutter وبناء ARM32 Release وQA APKs ورفع artifacts نجحت. خطوة Telegram كانت `skipped` بشرط workflow، وليست فشلاً.
 
-**HEAD المراجع:** `0126dfbf3341d092bef82d276f1f2b26027615e5`
+تم فحص Jobs وSteps وسجلات هذه التشغيلات. لا توجد عملية CI معلقة على HEAD المصدر الذي تمت مراجعته. لم تُشغّل workflows جديدة للـcommits التوثيقية لأن path filters لا تتضمن ملف التدقيق.
 
-### نتائج فحص الاستدعاءات
+## 7. خلاصة الإغلاق
 
-تم فحص شجرة Git الكاملة عند هذا الـHEAD (370 ملفاً، دون اقتطاع)، ثم فحص ملفات التنفيذ والاختبارات المرتبطة مباشرة بالمحرك. الاستدعاءات المباشرة التي تم تأكيدها:
+**P09.1 = COMPLETE.** جرى مسح كل ملفات Dart الـ248 عند SHA ثابت، وحُدد مستهلك إضافي كان ناقصاً في الجرد السابق وهو `NoteAttachmentCleanupService`، ثم رُبط باختباره التكاملـي ذي الحالات التسع. لا توجد فجوة وظيفية مثبتة تتطلب تغييراً في كود الإنتاج أو قاعدة البيانات.
 
-| الملف | موضع الاستخدام | الحدث الذي يطلق التحليل | بيانات الإدخال |
-|---|---|---|---|
-| `note_markdown_editor_screen.dart` | تحميل الصفحة، حل Anchor | فقط إذا طُلب Anchor ابتدائي | `_savedBody` المحمّل من Repository |
-| `note_markdown_editor_screen.dart` | `_previewView()` | بناء وضع Preview | `_body.text` عند عرض Preview |
-| `note_markdown_editor_screen.dart` | معاينة استعادة المراجعة | فتح حوار المراجعة | `selected.contentMd` من سجل المراجعة |
-| `note_reference_index.dart` | إعادة بناء References | طلب فهرسة مشتق/إعادة فهرسة | محتوى الصفحة المحفوظ |
-| `note_transfer_service.dart` | استخراج مراجع المرفقات | Import/Export bundle | Markdown المنقول |
-| `notes_repository.dart` | قوالب الملاحظات | إنشاء/تطبيق/إزالة روابط المرفقات في القالب | Markdown القالب |
-| `note_reading_view.dart` | تحميل Note Embed | تحميل الصفحة المضمنة أو تغير target page id | `page.contentMd` المحفوظ |
-
-لم يظهر استدعاء للمحرك داخل callback تغيير النص في `NoteMarkdownEditorScreen` أو داخل مسار Host/CodeMirror. سطح Host يمرر القياسات/العرض إلى `NoteEditorHost`؛ ولا يستدعي `_engine.parse`. لذلك لا يوجد دليل على إعادة تحليل Dart الكامل لكل ضغطة مفتاح.
-
-### مستهلكو AST وNoteMarkdownView
-
-- AST types مستهلكة في `note_markdown_renderer.dart` (تحويل AST إلى Widgets)، `note_markdown_editor_screen.dart` (المراجع والمعاينات)، `note_reference_index.dart`، `note_transfer_service.dart`، `notes_repository.dart`، و`note_reading_view.dart`.
-- `NoteMarkdownView` مستخدم كعارض قراءة في وضع Preview ومعاينة المراجعة داخل شاشة المحرر، وفي عرض Note Embed. لا يمثل محرر النص الحي ولا ينافس CodeMirror على ملكية المصدر.
-- `note_export_service.dart` لا يستدعي المحرك؛ يستخدم Markdown codec/خدمات التصدير. و`notes_search_index.dart` لا يستدعي `NoteMarkdownEngine`؛ فهرسة النص والبحث FTS مسار مستقل ضمن P09.3.
-
-### مطابقة الاختبارات الحالية
-
-أعداد الاختبارات التي قرئت فعلياً من ملفات الاختبار (عدد استدعاءات `test/testWidgets`، وليس عدد مجموعات group):
-
-| الاختبار | عدد الحالات | ما يغطيه |
-|---|---:|---|
-| `note_markdown_engine_test.dart` | 24 | التحليل الأساسي وامتدادات Markdown والمراجع |
-| `note_markdown_engine_regression_test.dart` | 10 | نطاقات المصدر، المراجع، التعافي وحالات الحواف |
-| `note_markdown_view_test.dart` | 8 | عرض AST وHTML inert والروابط والمرفقات |
-| `note_reference_index_test.dart` | 6 | إعادة بناء المراجع والفهرسة المشتقة |
-| `note_transfer_service_test.dart` | 12 | Import/Export واستخراج وإعادة ربط المرفقات |
-| `note_markdown_editor_screen_test.dart` | 43 | Anchor/Preview وتكامل الشاشة والحفظ/الاستعادة |
-| `note_reading_view_test.dart` | 10 | القراءة والمحتوى المضمن |
-| `note_export_service_test.dart` | 2 | تصدير Markdown |
-| `note_attachment_resolver_test.dart` | 5 | حل المرفقات |
- 
-لم تُظهر الملفات المقروءة فشلاً وظيفياً قائماً يستدعي تعديل إنتاجي. ولا يوجد اختبار حقن/عداد للمحرك يثبت مباشرة عدد مرات `parse` في مسار Host؛ إثبات عدم وجود تحليل لكل keystroke هنا مبني على مراجعة مواضع الاستدعاء في الشاشة، وليس على اختبار runtime مخصص. لا نضيف abstraction اختبارية أو تغييراً إنتاجياً لمجرد فرض اختبار شكلي.
-
-### CI على HEAD الحالي
-
-تم التحقق من اكتمال جميع workflows الثلاثة على SHA الدقيق أعلاه:
-
-- Notes consolidated validation — run [51909670909](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51909670909): Format/Analyze وFlutter test suite نجحت؛ السجل يظهر `774` اختبار Flutter ناجحاً.
-- CodeMirror validation — run [51909670938](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51909670938): بناء الأصول والتحقق منها وRTL/LTR وتحليل Dart و`244` اختباراً نجحت.
-- Android APK — run [51909670913](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51909670913): تحليل واختبارات Flutter وبناء ARM32 Release وQA APKs ورفع artifacts نجح. خطوة Telegram كانت `skipped` بشرط الفرع، وليست فشلاً.
-- Runs السابقة على HEAD الأقدم، بما فيها Android run `51908668856`، اكتملت أيضاً بنجاح؛ لم تعد قيد التنفيذ.
-
-### حدود الإغلاق
-
-هذا الفحص وسّع الجرد إلى شجرة Git الكاملة وفحص ملفات المستهلكين المعروفة، لكنه لم ينتج مسحاً آلياً شاملاً لكل 248 ملف Dart (156 في lib و92 في test) لأن Code Search في GitHub لم يعطِ نتائج لهذا الفرع. لذلك لا نصفه بأنه إثبات آلي شامل لكل import أو استدعاء انعكاسي/غير مباشر.
-
-**الحالة تبقى IN PROGRESS:** لا توجد فجوة وظيفية مكشوفة تستلزم تغيير كود أو اختبار إضافي الآن، وCI أخضر على HEAD الحالي. لكن يلزم إكمال مسح الاستدعاءات الآلي/الشامل قبل إغلاق P09.1 رسمياً. لا يبدأ P09.2 قبل ذلك. لا تغيير في الإنتاج أو SQLite، ولا حذف لأي محرك/AST/عارض.
+هذا الإغلاق يخص P09.1 فقط؛ لا يعني إغلاق P09 كاملة، ولا يغير نطاق P09.2 أو P09.3. يمكن الآن الانتقال إلى P09.2 وفق ترتيب الخطة.
