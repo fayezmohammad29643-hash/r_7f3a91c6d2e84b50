@@ -2890,7 +2890,7 @@ class _SourceMapper {
     if (node.tag.toLowerCase() == 'img') {
       return node.attributes['src'] ?? '';
     }
-    for (final child in node.children) {
+    for (final child in node.children ?? const <md.Node>[]) {
       final destination = _firstImageDestination(child);
       if (destination.isNotEmpty) return destination;
     }
