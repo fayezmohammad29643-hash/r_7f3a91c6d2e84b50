@@ -902,13 +902,15 @@ CodeMirror وLezer يعالجان النص وتراكيبه، لكنهما لا 
 5. مقارنة نتائج المحرك على مجموعة Fixtures مع النتائج السابقة.
 6. توثيق ما يخص Syntax وما يخص Semantics حتى لا يحاول Lezer أن يحل محل خدمة لا يملك قواعدها.
 
-### P09.2 — References and Backlinks
+### P09.2 — References and Backlinks — مكتملة
 
-1. إعادة بناء الروابط عبر NoteReferenceIndex من Markdown المعتمد.
-2. الحفاظ على أنواع المراجع التي يفهمها Observant: Note، Note Embed، Quran Ayah، Dhikr، Schedule Task، Project، Anchor، Tag، وأي أنواع موجودة في مواصفة التطبيق.
-3. التحقق من المعرفات وصلاحيتها في Dart.
-4. تحديث Backlinks بعد التغييرات المحفوظة أو وفق مسار الفهرسة الحالي.
-5. عدم افتراض أن عقدة Syntax من Lezer تعني أن مرجع Observant صالح أو موجود.
+**دليل الإغلاق:** [تقرير تدقيق وإغلاق P09.2](codemirror6-p09-2-references-backlinks-ar.md). جرى التحقق من NoteReferenceIndex وRepository وSQLite projection وTriggers وإعادة البناء من Markdown المحفوظ. أضيفت تغطية تكاملية لتعدد الروابط وEmbeds، وأرشفة الهدف/استعادته، ومنع Backlinks عند غموض Wiki Link. اجتازت CI على كود التنفيذ SHA `5852955322b9616a27386610e3da0aea05380bdc` تحليل Flutter الكامل و**776 اختباراً**، إضافة إلى CodeMirror validation الناجح.
+
+- المصدر الدائم هو `note_pages.content_md`؛ صفوف المراجع إسقاط مشتق قابل لإعادة البناء ومقيد بـ`source_content_version`.
+- يمنع فحص النسخة داخل معاملة الاستبدال اعتماد Snapshot قديم، ويظل الفهرس pending عند الفشل دون تعديل Markdown.
+- يحتفظ الفهرس بأنواع Note/Embed وQuran وDhikr وSchedule وProject وAnchor وTag وAttachment والروابط الخارجية والقديمة، مع الفصل الصريح بين صحة الصيغة وحل الهدف وملكيته.
+- Backlinks تُستخرج من إسقاط حديث، وتزيل تكرار المصدر، وتستبعد الهدف غير النشط والمراجع المكسورة أو الملتبسة.
+- Lezer لا يقرر صلاحية مراجع Observant؛ لا تغيير في ملكية النص أو Schema أو مسار الكتابة لكل حرف.
 
 ### P09.3 — Search and FTS
 

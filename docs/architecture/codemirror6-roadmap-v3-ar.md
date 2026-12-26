@@ -609,10 +609,10 @@ Cache والمهام غير المتزامنة:
 - لا يُشغّل في المسار الحرج لكل حرف.
 - يمكن تشغيله على Snapshot معتمدة بعد الحفظ أو عند طلب خدمة تحتاج التحليل الكامل.
 
-**P09.2 — References**
-- إعادة بناء الروابط وBacklinks من المصدر باستخدام NoteReferenceIndex.
-- الاحتفاظ بمعرفات Note وNote Embed وQuran Ayah وDhikr وSchedule Task وProject وAnchor وTag وفق مواصفة Observant.
-- Lezer لا يقرر وحده صلاحية هذه المراجع.
+**P09.2 — References and Backlinks (مكتملة)**
+- اكتملت مراجعة NoteReferenceIndex ومسار إعادة البناء وإبطال الفهرس وحل الأهداف وBacklinks.
+- أضيفت اختبارات لتعدد الروابط/Embeds، دورة أرشفة الهدف واستعادته، ومنع Backlinks الاعتباطية للـWiki Links الملتبسة.
+- لم يلزم تغيير إنتاجي أو Schema؛ راجع [تقرير إغلاق P09.2](codemirror6-p09-2-references-backlinks-ar.md) لتفاصيل دلالات الحالة وحدود التحقق.
 
 **P09.3 — Search**
 - يبقى البحث العام عبر NotesSearchIndex/FTS وRepository.
