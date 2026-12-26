@@ -730,9 +730,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final requestId = event.payload?['requestId'];
     final attachmentId = event.payload?['attachmentId'];
     final pageId = _pageId;
-    if (host == null ||
-        requestId is! String ||
-        !NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId) ||
+    if (host == null || requestId is! String) return;
+    if (!NoteEditorHostSecurity.isSafeAttachmentRequestId(requestId) ||
         !NoteEditorHostSecurity.isSafeAttachmentId(attachmentId) ||
         event.revision == null) {
       return;
@@ -749,11 +748,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         );
         if (resolution.isResolved) {
           final attachment = resolution.attachment!;
-          final mimeType = NoteFileStore.resolveMimeType(
-                mimeType: attachment.mimeType,
-                fileName: attachment.fileName,
-              ) ??
-              'application/octet-stream';
+          final resolvedMimeType = NoteFileStore.resolveMimeType(
+            mimeType: attachment.mimeType,
+            fileName: attachment.fileName,
+          );
+          final mimeType =
+              resolvedMimeType ?? 'application/octet-stream';
           descriptor = NoteEditorAttachmentDescriptor.available(
             attachmentId: attachment.id,
             fileName: attachment.fileName,
@@ -772,11 +772,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         );
       }
     }
-    if (!mounted ||
-        !identical(host, _editorHost) ||
-        pageId != _pageId) {
-      return;
-    }
+    final isCurrentHost =
+        mounted && identical(host, _editorHost) && pageId == _pageId;
+    if (!isCurrentHost) return;
     await host.respondToAttachmentRequest(
       requestId: requestId,
       result: descriptor,
