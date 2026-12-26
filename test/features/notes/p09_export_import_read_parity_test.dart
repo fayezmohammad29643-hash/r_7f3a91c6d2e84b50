@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:observant/core/database/notes_schema.dart';
@@ -17,7 +16,7 @@ import 'package:observant/features/notes/models/note_category.dart';
 void main() {
   setUpAll(sqfliteFfiInit);
 
-  group('P09.5 Markdown service and read-view parity', () {
+  group('P09.5 Markdown service parity', () {
     late Directory temporaryDirectory;
     late Database database;
     late NotesRepository repository;
@@ -57,6 +56,8 @@ void main() {
       }
     });
 
+    // The dedicated NoteMarkdownView widget suite covers read rendering; this
+    // real-async integration test owns SQLite and filesystem round-trip work.
     test(
       'keeps Observant structures through Markdown export and bundle import',
       () async {
