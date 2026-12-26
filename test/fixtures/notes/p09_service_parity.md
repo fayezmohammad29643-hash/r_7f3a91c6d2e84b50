@@ -37,7 +37,7 @@ A footnote reference [^source] remains connected.
 ## Mathematics
 
 $$
-\\frac{a+b}{c}
+\frac{a+b}{c}
 $$
 
 ## Mermaid
