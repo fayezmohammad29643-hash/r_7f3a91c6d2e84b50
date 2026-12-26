@@ -965,6 +965,28 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     );
   }
 
+  void _recordCurrentHostRevisionIfMatching(NotePage savedPage) {
+    final snapshot = _editorHost?.acceptedSnapshot;
+    if (snapshot == null ||
+        snapshot.documentId != savedPage.id ||
+        snapshot.sessionId != _hostSessionId ||
+        snapshot.document != savedPage.contentMd) {
+      return;
+    }
+    _recordPersistedEditorRevision(
+      _MarkdownEditorSaveSnapshot(
+        pageId: savedPage.id,
+        contentMd: snapshot.document,
+        title: _title.text.trim(),
+        summary: _summary.text.trim(),
+        attachments: const <NoteAttachment>[],
+        editorSessionId: snapshot.sessionId,
+        editorRevision: snapshot.revision,
+      ),
+      savedPage,
+    );
+  }
+
   void _bodyChanged() {
     final currentValue = _body.value;
     if (_hostEventMutation) {
@@ -3165,6 +3187,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       // against this committed version.
       _contentVersion = restored.contentVersion;
       _savedBody = restored.contentMd;
+      _recordCurrentHostRevisionIfMatching(restored);
 
       if (restored.contentMd != selected.contentMd) {
         throw StateError('restored_note_page_content_mismatch');
@@ -3243,6 +3266,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
               }
               _contentVersion = latest.contentVersion;
               _savedBody = latest.contentMd;
+              _recordCurrentHostRevisionIfMatching(latest);
               _lastBodyValue = _body.value;
               _markdownUndoStack.clear();
               _markdownRedoStack.clear();
