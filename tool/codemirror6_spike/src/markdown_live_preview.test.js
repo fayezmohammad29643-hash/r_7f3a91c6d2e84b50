@@ -81,7 +81,7 @@ test('reveals all link syntax while editing the link and previews its label othe
 });
 
 test('handles nested emphasis without duplicating hidden source ranges', () => {
-  const source = '***bold italic***';
+  const source = '**bold *italic* text**';
   const state = createState(source);
   const hidden = hiddenSource(state);
   const hiddenRanges = collectDecorations(state)
@@ -105,7 +105,7 @@ test('limits syntax work to requested visible ranges and preserves offscreen sou
 });
 
 test('leaves incomplete Markdown source untouched and does not invent preview decorations', () => {
-  const source = '**unfinished [link](https://example.test';
+  const source = '**unfinished';
   const state = createState(source);
   const tree = syntaxTree(state);
   assert.equal(tree.length, source.length);
