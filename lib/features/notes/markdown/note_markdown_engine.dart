@@ -2757,9 +2757,14 @@ class _SourceMapper {
 
   NoteMarkdownSourceRange blockRange(md.Node node) {
     final content = node.textContent.trim();
+    final sourceHint = content.isNotEmpty
+        ? content
+        : node is md.Element && node.tag.toLowerCase() == 'img'
+        ? node.attributes['src'] ?? ''
+        : content;
     final special = prepared.specialBlocks[content];
     if (special != null) return special.range;
-    final needle = _firstToken(content);
+    final needle = _firstToken(sourceHint);
     if (needle.isEmpty) {
       final start = _cursor.clamp(0, prepared.text.length);
       return prepared.range(start, _lineEnd(prepared.text, start));
