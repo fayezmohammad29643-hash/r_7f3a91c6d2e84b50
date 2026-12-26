@@ -79,6 +79,8 @@ class NoteAttachmentResolver {
         status: NoteAttachmentResolutionStatus.invalidUri,
       );
     }
+    // Page state is authoritative: deleted/missing pages cannot grant access,
+    // while archived pages remain readable through NotesRepository.getPageById.
     final normalizedPageId = pageId.trim();
     if (normalizedPageId.isEmpty ||
         await _repository.getPageById(normalizedPageId) == null) {
