@@ -234,7 +234,7 @@ void main() {
       },
     );
 
-    test('rejects paths outside the page-owned managed directory', () async {    test('rejects paths outside the page-owned managed directory', () async {
+    test('rejects paths outside the page-owned managed directory', () async {
       final outside = File('${temporaryDirectory.path}/outside.png');
       await outside.writeAsBytes([9, 8, 7], flush: true);
       await addAttachment(
