@@ -138,6 +138,38 @@ test('viewport transactions remove prior viewport decorations and add only the n
   assert.equal(transaction.state.doc.toString(), source);
 });
 
+
+test('keeps decoration storage bounded while scrolling through a long dense document', () => {
+  const line = '**row** *cell* `code` [link](https://example.test)';
+  const source = Array.from({ length: 1200 }, () => line).join('\\n');
+  let state = createState(source, source.length);
+  const groups = [[2, 12], [22, 32], [42, 52], [62, 72], [82, 92]];
+  const rangeFor = ([first, last]) => ({
+    from: state.doc.line(first).from,
+    to: state.doc.line(last).to,
+  });
+  const firstRange = rangeFor(groups[0]);
+  const model = createModel(state, [firstRange]);
+  const initialCount = collectDecorations(state, model.decorations).length;
+
+  assert.ok(initialCount > 0);
+  for (const group of groups.slice(1)) {
+    const range = rangeFor(group);
+    const transaction = state.update({
+      selection: { anchor: range.from },
+    });
+    state = transaction.state;
+    model.update(transaction, [range]);
+
+    const current = collectDecorations(state, model.decorations);
+    assert.equal(current.length, initialCount);
+    assert.ok(current.every(item =>
+      item.from >= range.from && item.to <= range.to,
+    ));
+    assert.equal(state.doc.toString(), source);
+  }
+});
+
 test('does not create one DOM widget per syntax token', () => {
   const source = '**bold** *italic* `code` [link](https://example.test)';
   const state = createState(source);

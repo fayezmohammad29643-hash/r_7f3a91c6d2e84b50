@@ -34,8 +34,8 @@ function collectDecorations(state) {
   return found;
 }
 
-function hiddenSource(state) {
-  return collectDecorations(state)
+function hiddenSource(state, visibleRanges) {
+  return collectDecorations(state, visibleRanges)
     .filter(item => item.widget === undefined && item.className === undefined)
     .map(item => item.text);
 }
@@ -131,6 +131,60 @@ test('keeps fenced code as literal selectable source with no inline Markdown dec
   assert.ok(names.has('FencedCode'));
   assert.equal(state.doc.toString(), source);
   assert.deepEqual(collectDecorations(state), []);
+});
+
+
+test('clips source-hiding decorations to a partially visible syntax marker', () => {
+  const source = '**bold** and [label](https://example.test/path)';
+  const state = createState(source, source.length);
+  const openingDelimiter = { from: 1, to: 2 };
+  const urlStart = source.indexOf('https://example.test/path');
+  const partialUrl = { from: urlStart + 4, to: urlStart + 9 };
+
+  for (const range of [openingDelimiter, partialUrl]) {
+    const decorations = collectDecorations(state, [range]);
+    assert.ok(decorations.length > 0);
+    assert.ok(decorations.every(item =>
+      item.from >= range.from && item.to <= range.to,
+    ));
+    assert.equal(state.doc.toString(), source);
+  }
+
+  assert.deepEqual(
+    collectDecorations(state, [openingDelimiter]).map(({ from, to }) => ({ from, to })),
+    [{ from: 1, to: 2 }],
+  );
+});
+
+test('keeps decoration work bounded on a long dense Markdown document', () => {
+  const denseLine = '**bold** *italic* `code` [link](https://example.test/path)';
+  const visibleLineGroups = [[3, 8], [15, 20], [27, 32]];
+  const compactSource = Array.from({ length: 40 }, () => denseLine).join('\\n');
+  const longSource = Array.from({ length: 6000 }, () => denseLine).join('\\n');
+  const compactState = createState(compactSource, compactSource.length);
+  const longState = createState(longSource, longSource.length);
+
+  const rangesForGroups = state => visibleLineGroups.map(([first, last]) => ({
+    from: state.doc.line(first).from,
+    to: state.doc.line(last).to,
+  }));
+  const compactRanges = rangesForGroups(compactState);
+  const longRanges = rangesForGroups(longState);
+  const compactDecorations = collectDecorations(compactState, compactRanges);
+  const longDecorations = collectDecorations(longState, longRanges);
+
+  assert.ok(longState.doc.length > 300_000);
+  assert.ok(compactDecorations.length > 0);
+  // The same visible lines must produce the same decoration count, regardless
+  // of whether the source has 40 lines or 6,000 dense lines.
+  assert.equal(longDecorations.length, compactDecorations.length);
+  assert.ok(longDecorations.every(item =>
+    longRanges.some(range =>
+      item.from >= range.from && item.to <= range.to,
+    ),
+  ));
+  assert.equal(longDecorations.filter(item => item.widget !== undefined).length, 0);
+  assert.equal(longState.doc.toString(), longSource);
 });
 
 test('never creates DOM widgets for inline Markdown preview', () => {

@@ -132,6 +132,8 @@ function mergeRanges(ranges, documentLength) {
 
 /**
  * Build Mark and source-concealment Replace decorations for visible syntax.
+ * The caller supplies EditorView.visibleRanges (not the whole viewport
+ * bounding interval), so folded/hidden gaps are excluded as well.
  * The Lezer iterator is range-bounded; it exposes SyntaxNodeRef, whose
  * node accessor provides the child-linked SyntaxNode used by this mapper.
  */

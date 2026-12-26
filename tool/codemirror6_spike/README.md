@@ -149,3 +149,32 @@ The bridge remains protocol v1. This package does not introduce protocol v2, cha
 - The Dart mode is a separate local ES-module chunk. It is fetched only when a matching `dart` fence is parsed; the initial editor bundle does not embed it. The Flutter manifest and Android WebView resource allowlist include that exact path and SHA-256.
 - `latex` and `mermaid` are deliberately not aliases for Dart or generic source highlighting; their rendering remains in the separate Math and Mermaid phases.
 - The runtime uses a local-only module script and retains `script-src 'self'`, `connect-src 'none'`, and the exact Android subresource allowlist. No CDN or network import is introduced.
+
+
+## P10.5 — Viewport-bounded Markdown rendering
+
+The Markdown live-preview and automatic line-direction plugins consume
+`EditorView.visibleRanges`, not the complete document and not merely the
+viewport's outer bounding range. This is the CodeMirror-provided set of
+half-open text ranges that excludes content not currently visible (including
+folded gaps). Lezer traversal is invoked separately with each exact
+`{from, to}` range; no Markdown tree walk starts at the document root for a
+whole-document scan during a view update.
+
+Inline Mark decorations are clipped to each visible range. Source-hiding
+Replace decorations are clipped as well, so a syntax marker crossing a range
+boundary cannot leak decoration outside the visible slice. Line-direction
+decorations visit only lines intersecting non-empty half-open visible ranges;
+the end offset does not accidentally include the next line.
+
+Stress tests use a 6,000-line dense Markdown document and a 6,000-line
+Arabic/English directionality fixture, plus repeated viewport moves across a
+1,200-line document. The Markdown test compares decoration counts for the
+same visible slices in a compact document and a 6,000-line document. The
+assertion is structural rather than a wall-clock threshold, avoiding flaky
+runner-dependent timing while proving decoration storage remains proportional
+to the rendered ranges.
+
+No Flutter TextPainter virtualization, parallel viewport layout index,
+duplicate text tree, or custom scrolling container is introduced. CodeMirror
+continues to own the editor viewport and its rendering lifecycle.

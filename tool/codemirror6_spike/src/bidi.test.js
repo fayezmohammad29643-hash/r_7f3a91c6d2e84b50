@@ -131,6 +131,51 @@ test('rebuilds decorations when the viewport changes', () => {
   );
 });
 
+
+test('treats visible ranges as half-open at line boundaries', () => {
+  const lines = ['first', 'second', 'third'];
+  const document = Text.of(lines);
+  const view = createView(lines, [{
+    from: document.line(1).from,
+    to: document.line(2).from,
+  }]);
+  const plugin = new AutomaticLineDirectionPlugin(view);
+
+  assert.deepEqual(
+    collectDirections(plugin, document.length).map(({ from, dir }) => ({ from, dir })),
+    [{ from: document.line(1).from, dir: 'auto' }],
+  );
+});
+
+test('decorates only requested visible lines in a long document with disjoint ranges', () => {
+  const lines = Array.from({ length: 6000 }, (_, index) =>
+    index % 2 === 0 ? `السطر العربي ${index}` : `English paragraph ${index}`,
+  );
+  const document = Text.of(lines);
+  const groups = [[101, 120], [3001, 3020], [5981, 6000]];
+  const visibleRanges = groups.map(([first, last]) => ({
+    from: document.line(first).from,
+    to: document.line(last).to,
+  }));
+  const view = createView(lines, visibleRanges);
+  const plugin = new AutomaticLineDirectionPlugin(view);
+  const actual = collectDirections(plugin, document.length);
+
+  assert.equal(actual.length, 60);
+  assert.deepEqual(
+    actual.map(({ from, dir }) => ({ from, dir })),
+    groups.flatMap(([first, last]) =>
+      Array.from({ length: last - first + 1 }, (_, offset) => ({
+        from: document.line(first + offset).from,
+        dir: 'auto',
+      })),
+    ),
+  );
+  assert.ok(actual.every(item =>
+    visibleRanges.some(range => item.from >= range.from && item.from < range.to),
+  ));
+});
+
 test('keeps the existing decoration set when neither document nor viewport changed', () => {
   const document = Text.of(['unchanged']);
   const view = createView(['unchanged'], [{ from: 0, to: document.length }]);

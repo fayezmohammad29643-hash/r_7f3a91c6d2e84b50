@@ -13,8 +13,11 @@ function buildVisibleLineDecorations(view) {
   const document = view.state.doc;
 
   for (const range of view.visibleRanges) {
+    // visibleRanges are half-open. An empty range contributes no rendered
+    // text, and a range ending at the next line's start must not decorate it.
+    if (range.to <= range.from) continue;
     let position = range.from;
-    while (position <= range.to) {
+    while (position < range.to) {
       const line = document.lineAt(position);
       if (line.from !== previousLineFrom) {
         decorations.push(automaticDirection.range(line.from));
