@@ -119,7 +119,7 @@ test('keeps fenced code as literal selectable source with no inline Markdown dec
     'const html = "<script>not executable</script>";',
     'final markdown = "**not bold** and [not a link](https://example.invalid)";',
     '~~~',
-  ].join('\\n');
+  ].join('\n');
   const state = createState(source);
   const names = new Set();
   syntaxTree(state).iterate({
@@ -159,8 +159,8 @@ test('clips source-hiding decorations to a partially visible syntax marker', () 
 test('keeps decoration work bounded on a long dense Markdown document', () => {
   const denseLine = '**bold** *italic* `code` [link](https://example.test/path)';
   const visibleLineGroups = [[3, 8], [15, 20], [27, 32]];
-  const compactSource = Array.from({ length: 40 }, () => denseLine).join('\\n');
-  const longSource = Array.from({ length: 6000 }, () => denseLine).join('\\n');
+  const compactSource = Array.from({ length: 40 }, () => denseLine).join('\n');
+  const longSource = Array.from({ length: 6000 }, () => denseLine).join('\n');
   const compactState = createState(compactSource, compactSource.length);
   const longState = createState(longSource, longSource.length);
 

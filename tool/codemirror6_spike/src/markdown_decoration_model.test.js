@@ -141,7 +141,7 @@ test('viewport transactions remove prior viewport decorations and add only the n
 
 test('keeps decoration storage bounded while scrolling through a long dense document', () => {
   const line = '**row** *cell* `code` [link](https://example.test)';
-  const source = Array.from({ length: 1200 }, () => line).join('\\n');
+  const source = Array.from({ length: 1200 }, () => line).join('\n');
   let state = createState(source, source.length);
   const groups = [[2, 12], [22, 32], [42, 52], [62, 72], [82, 92]];
   const rangeFor = ([first, last]) => ({
