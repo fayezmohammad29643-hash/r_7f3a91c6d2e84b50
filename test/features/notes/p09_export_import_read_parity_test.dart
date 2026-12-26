@@ -193,6 +193,7 @@ void main() {
         var embedBuilds = 0;
         var mermaidBuilds = 0;
         var mathBuilds = 0;
+        debugPrint('P09.5_RENDER_START blocks=${importedDocument.blocks.length} refs=${importedDocument.references.length}');
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
@@ -201,18 +202,22 @@ void main() {
                   document: importedDocument,
                   currentNoteId: imported.page.id,
                   attachmentBuilder: (context, reference) {
+                    debugPrint('P09.5_ATTACHMENT_BUILDER ${reference.targetId}');
                     attachmentBuilds++;
                     return Text('attachment:${reference.targetId}');
                   },
                   embedBuilder: (context, reference, stack, depth) {
+                    debugPrint('P09.5_EMBED_BUILDER ${reference.targetId}');
                     embedBuilds++;
                     return Text('embed:${reference.targetId}');
                   },
                   mermaidBuilder: (context, source) {
+                    debugPrint('P09.5_MERMAID_BUILDER');
                     mermaidBuilds++;
                     return Text('mermaid:${source.trim()}');
                   },
                   mathBuilder: (context, source) {
+                    debugPrint('P09.5_MATH_BUILDER');
                     mathBuilds++;
                     return Text('math:${source.trim()}');
                   },
@@ -222,6 +227,7 @@ void main() {
           ),
         );
 
+        debugPrint('P09.5_RENDER_DONE');
         expect(attachmentBuilds, 2);
         expect(embedBuilds, 1);
         expect(mermaidBuilds, 1);
