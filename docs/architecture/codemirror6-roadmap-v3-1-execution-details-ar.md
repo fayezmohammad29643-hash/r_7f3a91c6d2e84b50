@@ -961,7 +961,7 @@ CodeMirror وLezer يعالجان النص وتراكيبه، لكنهما لا 
 - تربط المصفوفة كل خدمة بمصدر البيانات الدائم ومالكها ومستهلكي الإنتاج وحد CodeMirror/Host واختباراتها.
 - تغطي Parser/AST، References/Backlinks، Search/FTS، Attachments، Markdown/Bundle transfer، Read View، Revision/Restore، Clipboard Import وAttachment Cleanup.
 - توثق UTF-16 Source Ranges و`sourceContentVersion`، وتؤكد أن Lezer لا ينشئ ST موازية ولا يحل محل خدمات Observant الدلالية.
-- تم التحقق على SHA `92a5d16ceebac8fb254421f1ff3f0abc78902875`: Notes validation run **51958677272** — **788 اختباراً ناجحاً**؛ CodeMirror validation run **51958677258** — **246 اختباراً ناجحاً**؛ Android build run **51958677280** — **Success** مع ARM32 Release وQA artifacts.
+- تم التحقق على SHA `e5acfd74b5d43f50c2ad58371caf85d09d2403d3`: Notes validation run **51960490367** — **788 اختباراً ناجحاً**؛ CodeMirror validation run **51960490423** — **246 اختباراً ناجحاً**؛ Android build run **51960490358** — **Success** مع ARM32 Release وQA artifacts.
 - لا حذف لـQuill أو NoteMarkdownEngine أو AST أو NoteMarkdownView أو NoteReadingView؛ TextField يظل مسار الرجوع.
 
 ## كيف يصبح المحرر بعد P09؟

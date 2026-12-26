@@ -2,7 +2,7 @@
 
 **الحالة:** مكتملة على مستوى التنفيذ الإنتاجي والاختبارات الآلية.  
 **الفرع:** `research/codemirror6-integration-architecture-20261219` — **PR #13**  
-**SHA المصدر الذي اجتاز CI:** `92a5d16ceebac8fb254421f1ff3f0abc78902875`
+**SHA المصدر الذي اجتاز CI:** `e5acfd74b5d43f50c2ad58371caf85d09d2403d3`
 
 ## قرار الملكية
 
@@ -34,10 +34,10 @@
 
 ## التحقق
 
-على SHA `92a5d16ceebac8fb254421f1ff3f0abc78902875`:
-- Notes consolidated validation — run **51958677272**: تحليل Flutter ناجح و**788 اختباراً ناجحاً**.
-- CodeMirror 6 validation — run **51958677258**: **246 اختباراً ناجحاً**، بما فيها Host/Bridge/Revision/Lifecycle وRTL/LTR.
-- Android build — run **51958677280**: نجاح بوابة Flutter وبناء 32-bit ARM وإصدارات QA المرتبطة.
+على SHA `e5acfd74b5d43f50c2ad58371caf85d09d2403d3`:
+- Notes consolidated validation — run **51960490367**: تحليل Flutter ناجح و**788 اختباراً ناجحاً**.
+- CodeMirror 6 validation — run **51960490423**: **246 اختباراً ناجحاً**، بما فيها Host/Bridge/Revision/Lifecycle وRTL/LTR.
+- Android build — run **51960490358**: نجاح بوابة Flutter وبناء 32-bit ARM وإصدارات QA المرتبطة.
 
 ## حدود الإغلاق
 

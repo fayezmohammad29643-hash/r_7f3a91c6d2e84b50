@@ -2,8 +2,8 @@
 
 **الفرع:** `research/codemirror6-integration-architecture-20261219`  
 **PR:** [#13](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/pull/13)  
-**SHA التنفيذ الذي اجتاز CI:** `92a5d16ceebac8fb254421f1ff3f0abc78902875`  
-**الحالة:** COMPLETE — المصفوفة موثقة ومربوطة بمستهلكي الإنتاج واختباراتها، والتحقق النهائي على SHA `92a5d16ceebac8fb254421f1ff3f0abc78902875` ناجح.
+**SHA التنفيذ الذي اجتاز CI:** `e5acfd74b5d43f50c2ad58371caf85d09d2403d3`  
+**الحالة:** COMPLETE — المصفوفة موثقة ومربوطة بمستهلكي الإنتاج واختباراتها، والتحقق النهائي على SHA `e5acfd74b5d43f50c2ad58371caf85d09d2403d3` ناجح.
 
 ## 1. حدود الملكية
 
@@ -51,7 +51,7 @@
 - [x] توثيق نطاقات المصدر وإصدارات المحتوى حيث تنطبق.
 - [x] توثيق حد المرفقات وغياب مسارات الملفات من Bridge.
 - [x] توثيق Read View وRevision وImport/Export وBackup وClipboard.
-- [x] التحقق من نجاح CI على SHA التنفيذ: Notes run 51958677272 (788 tests)، CodeMirror run 51958677258 (246 tests)، Android build run 51958677280 (Success).
+- [x] التحقق من نجاح CI على SHA التنفيذ: Notes run 51960490367 (788 tests)، CodeMirror run 51960490423 (246 tests)، Android build run 51960490358 (Success).
 - [x] تحديث تقرير التنفيذ بحالة الإغلاق النهائية وSHA/أرقام Actions الفعلية.
 - [x] إرفاق تقريري P09.4 وP09.5: [Attachments/Resolver](codemirror6-p09-4-attachments-resolver-ar.md)، [Transfer/Read View](codemirror6-p09-5-transfer-read-view-parity-ar.md).
 

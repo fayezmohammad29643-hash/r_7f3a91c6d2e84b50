@@ -2,7 +2,7 @@
 
 **الحالة:** مكتملة على مستوى خدمات النقل والقراءة والمراجعات والاختبارات الآلية.  
 **الفرع:** `research/codemirror6-integration-architecture-20261219` — **PR #13**  
-**SHA المصدر الذي اجتاز CI:** `92a5d16ceebac8fb254421f1ff3f0abc78902875`
+**SHA المصدر الذي اجتاز CI:** `e5acfd74b5d43f50c2ad58371caf85d09d2403d3`
 
 ## الثوابت
 
@@ -55,10 +55,10 @@
 
 ## التحقق
 
-على SHA `92a5d16ceebac8fb254421f1ff3f0abc78902875`:
-- Notes consolidated validation — run **51958677272**: **788 اختباراً ناجحاً** مع نجاح Flutter analysis.
-- CodeMirror 6 validation — run **51958677258**: **246 اختباراً ناجحاً**.
-- Android build — run **51958677280**: **Success**؛ بوابة Flutter، ARM32 Release، TextField baseline، Renderer lifecycle QA، Feature-Flag QA وP07 SQLite/autosave QA artifacts اكتملت ورفعت.
+على SHA `e5acfd74b5d43f50c2ad58371caf85d09d2403d3`:
+- Notes consolidated validation — run **51960490367**: **788 اختباراً ناجحاً** مع نجاح Flutter analysis.
+- CodeMirror 6 validation — run **51960490423**: **246 اختباراً ناجحاً**.
+- Android build — run **51960490358**: **Success**؛ بوابة Flutter، ARM32 Release، TextField baseline، Renderer lifecycle QA، Feature-Flag QA وP07 SQLite/autosave QA artifacts اكتملت ورفعت.
 
 ## حدود الإغلاق
 
