@@ -1116,6 +1116,7 @@ class NotesRepository {
   Future<void> restorePageRevision({
     required String pageId,
     required String revisionId,
+    required int expectedContentVersion,
   }) async {
     await initialize();
     final db = await _database;
@@ -1131,6 +1132,12 @@ class NotesRepository {
           throw StateError('الملاحظة المطلوب استعادتها غير موجودة.');
         }
         final page = NotePage.fromMap(pageRows.single);
+        if (page.contentVersion != expectedContentVersion) {
+          throw NoteContentConflictException(
+            expectedVersion: expectedContentVersion,
+            actualVersion: page.contentVersion,
+          );
+        }
         final revisionRows = await txn.query(
           'note_revisions',
           where: 'id = ? AND page_id = ?',
@@ -1156,13 +1163,24 @@ class NotesRepository {
             revision.contentMd,
             DateTime.now().toIso8601String(),
             pageId,
-            page.contentVersion,
+            expectedContentVersion,
           ],
         );
         if (changed != 1) {
+          final latestRows = await txn.query(
+            'note_pages',
+            columns: ['content_version'],
+            where: 'id = ?',
+            whereArgs: [pageId],
+            limit: 1,
+          );
+          final actualVersion = latestRows.isEmpty
+              ? expectedContentVersion
+              : (latestRows.single['content_version'] as num?)?.toInt() ??
+                    expectedContentVersion;
           throw NoteContentConflictException(
-            expectedVersion: page.contentVersion,
-            actualVersion: page.contentVersion + 1,
+            expectedVersion: expectedContentVersion,
+            actualVersion: actualVersion,
           );
         }
       });
@@ -1175,8 +1193,6 @@ class NotesRepository {
     NotePage page, {
     bool force = false,
   }) async {
-    if (page.contentMd.trim().isEmpty) return;
-
     final latestRows = await txn.query(
       'note_revisions',
       where: 'page_id = ?',
