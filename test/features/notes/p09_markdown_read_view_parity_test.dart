@@ -35,11 +35,11 @@ void main() {
       );
 
       // Keep this widget contract focused on the static reading surface.
-      // Link, embed, attachment, Math and Mermaid callbacks have dedicated
-      // renderer tests; the shared fixture's full AST is asserted above.
+      // Table, link, embed, attachment, Math and Mermaid renderer paths have
+      // dedicated contracts; the full shared fixture AST is asserted above.
       final readingSource = source.substring(
         0,
-        source.indexOf('## Internal references'),
+        source.indexOf('## GFM table'),
       );
       final readingDocument = engine.parse(readingSource);
       await tester.pumpWidget(
