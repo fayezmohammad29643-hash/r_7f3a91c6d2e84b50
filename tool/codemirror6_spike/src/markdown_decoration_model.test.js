@@ -172,6 +172,50 @@ test('keeps decoration storage bounded while scrolling through a long dense docu
   }
 });
 
+
+test('keeps a local edit in a long document bounded to the current viewport', () => {
+  const line = '**row** *cell* `code` [link](https://example.test)';
+  const source = Array.from({ length: 1200 }, () => line).join('\\n');
+  const state = createState(source, 0);
+  const viewportFor = document => ({
+    from: document.line(601).from,
+    to: document.line(610).to,
+  });
+  const buildCalls = [];
+  const buildDecorations = (nextState, visibleRanges) => {
+    buildCalls.push(visibleRanges.map(range => ({ ...range })));
+    return buildLivePreviewDecorations(nextState, visibleRanges);
+  };
+  const initialRange = viewportFor(state.doc);
+  const model = new MarkdownDecorationModel({
+    state,
+    visibleRanges: [initialRange],
+    buildDecorations,
+  });
+  const initialCount = collectDecorations(state, model.decorations).length;
+  const editLine = state.doc.line(605);
+  const insertion = ' local edit';
+  const transaction = state.update({
+    changes: { from: editLine.to, insert: insertion },
+  });
+  const nextRange = viewportFor(transaction.state.doc);
+  model.update(transaction, [nextRange]);
+
+  const current = collectDecorations(transaction.state, model.decorations);
+  const expectedSource = source.slice(0, editLine.to) +
+    insertion +
+    source.slice(editLine.to);
+
+  assert.equal(transaction.state.doc.toString(), expectedSource);
+  assert.equal(current.length, initialCount);
+  assert.ok(current.every(item =>
+    item.from >= nextRange.from && item.to <= nextRange.to,
+  ));
+  assert.deepEqual(buildCalls.at(-1), [nextRange]);
+  assert.ok(nextRange.to - nextRange.from < transaction.state.doc.length / 100);
+  assert.equal(buildCalls.length, 2);
+});
+
 test('does not create one DOM widget per syntax token', () => {
   const source = '**bold** *italic* `code` [link](https://example.test)';
   const state = createState(source);

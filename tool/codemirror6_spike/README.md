@@ -169,11 +169,14 @@ the end offset does not accidentally include the next line.
 
 Stress tests use a 6,000-line dense Markdown document and a 6,000-line
 Arabic/English directionality fixture, plus repeated viewport moves across a
-1,200-line document. The Markdown test compares decoration counts for the
-same visible slices in a compact document and a 6,000-line document. The
-assertion is structural rather than a wall-clock threshold, avoiding flaky
-runner-dependent timing while proving decoration storage remains proportional
-to the rendered ranges.
+1,200-line document. A local text insertion in the middle of that long
+document additionally proves the rebuild callback receives only the current
+visible range and that the number of decorations remains bounded after the
+transaction. The Markdown test compares decoration counts for the same visible
+slices in a compact document and a 6,000-line dense document. The assertion is
+structural rather than a wall-clock threshold, avoiding flaky runner-dependent
+timing while proving decoration storage remains proportional to the rendered
+ranges.
 
 No Flutter TextPainter virtualization, parallel viewport layout index,
 duplicate text tree, or custom scrolling container is introduced. CodeMirror
