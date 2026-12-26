@@ -2,8 +2,8 @@
 
 **الفرع:** `research/codemirror6-integration-architecture-20261219`  
 **PR:** [#13](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/pull/13)  
-**SHA التنفيذ الذي اجتاز CI:** `${baseSha}`  
-**الحالة:** COMPLETE — المصفوفة موثقة ومربوطة بمستهلكي الإنتاج واختباراتها، والتحقق النهائي على SHA `${baseSha}` ناجح.
+**SHA التنفيذ الذي اجتاز CI:** `92a5d16ceebac8fb254421f1ff3f0abc78902875`  
+**الحالة:** COMPLETE — المصفوفة موثقة ومربوطة بمستهلكي الإنتاج واختباراتها، والتحقق النهائي على SHA `92a5d16ceebac8fb254421f1ff3f0abc78902875` ناجح.
 
 ## 1. حدود الملكية
 
