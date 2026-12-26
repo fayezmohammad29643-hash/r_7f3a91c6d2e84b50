@@ -69,7 +69,7 @@
 
 - Notes consolidated validation — run [51916672520](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51916672520): formatting gates المحددة، تحليل Flutter الكامل، P02.3 fixtures، ثم **776 اختبار Flutter ناجحاً**.
 - CodeMirror validation — run [51916672521](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51916672521): بناء الحزمة والتحقق منها، اختبارات RTL/LTR والبروتوكول، تحليل Dart واختبارات Host/Bridge/Lifecycle ناجحة.
-- Android APK — run [51916672896](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51916672896): بدأ على SHA نفسه؛ نتيجة البناء النهائية تُسجل بعد اكتمال الـworkflow.
+- Android APK — run [51916672896](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51916672896) على SHA التنفيذ، وrun [51917028533](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51917028533) على HEAD الوثائقي النهائي: **Success** لكليهما. اكتمل ARM32 Release وبناء QA APKs لـP02.3 وP03.3 وP05.4 وP07، ورُفعت الـArtifacts إلى GitHub.
 
 ## التغييرات وحدودها
 
