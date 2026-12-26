@@ -152,29 +152,6 @@ export function buildLivePreviewDecorations(state, visibleRanges) {
   const decorations = [];
 
   for (const range of scanRanges) {
-    // A range may begin inside a syntax node whose opening token is above
-    // the viewport. Lezer's bounded iterator can start at the intersecting
-    // child, so explicitly visit only the ancestor chain crossing the left
-    // boundary before walking nodes that begin inside this visible range.
-    const visited = new Set();
-    const visit = node => {
-      if (node.name !== LINK_NODE && !MARKED_NODES.has(node.name)) return;
-      const identity = `${node.name}:${node.from}:${node.to}`;
-      if (visited.has(identity)) return;
-      visited.add(identity);
-      collectInlineDecorations(node, selection, decorations, range);
-    };
-
-    for (
-      let ancestor = tree.resolveInner(range.from, 1);
-      ancestor;
-      ancestor = ancestor.parent
-    ) {
-      if (ancestor.from < range.from && ancestor.to > range.from) {
-        visit(ancestor);
-      }
-    }
-
     tree.iterate({
       from: range.from,
       to: range.to,
@@ -184,7 +161,16 @@ export function buildLivePreviewDecorations(state, visibleRanges) {
         if (nodeRef.to <= range.from || nodeRef.from >= range.to) {
           return false;
         }
-        visit(nodeRef.node);
+        if (nodeRef.name !== LINK_NODE && !MARKED_NODES.has(nodeRef.name)) {
+          return;
+        }
+
+        collectInlineDecorations(
+          nodeRef.node,
+          selection,
+          decorations,
+          range,
+        );
       },
     });
   }

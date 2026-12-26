@@ -137,7 +137,7 @@ test('keeps fenced code as literal selectable source with no inline Markdown dec
 
 
 test('clips source-hiding decorations to a partially visible syntax marker', () => {
-  const source = '**bold** and [label](https://example.test/path)';
+  const source = '**bold** and [label](https://example.test/path) after';
   const state = createState(source, source.length);
   const openingDelimiter = { from: 1, to: 2 };
   const urlStart = source.indexOf('https://example.test/path');
