@@ -2477,3 +2477,73 @@ CI on code HEAD `61d8e8962ff0954d13f03a9c8299f42112f3cefd` completed successfull
 التحقق أعلاه يثبت نجاح الاختبارات الآلية وبناء APKs ورفعها؛ لا يثبت تنفيذ اختبار بصري يدوي على جهاز Android فعلي. كما لا يغير قرار P10.2 أن CodeMirror يبقى ضمن محرر الـspike/مسار الاختبار، ولا يحول المعاينة إلى محرر إنتاج افتراضي. لم تتغير SQLite أو `content_md` أو `NoteMarkdownEngine` أو AST أو خدمات Dart أو TextField fallback.
 
 **P10.1 وP10.2 مغلقتان ضمن حدود التنفيذ والتحقق المسجلة. لم يبدأ P10.3 في هذا التغيير.** PR #13 ما زال Draft ومفتوحاً وغير مدمج.
+
+
+---
+
+## P10.3 — Decoration Model (26 ديسمبر 2026)
+
+**الحالة: CLOSED — IMPLEMENTATION AND CI VERIFIED.**
+
+تم فصل ملكية نموذج الزخارف عن منطق استخراج الزخارف من Lezer. أصبحت المعاينة تعتمد نموذجاً واحداً داخل CodeMirror يرحّل مواضع DecorationSet عبر تغييرات المستند، ويبطل النطاقات المرئية القديمة والجديدة ثم يعيد احتساب الزخارف المطلوبة فقط.
+
+### القرارات المعمارية
+
+1. **Mark للنصوص البسيطة:** يستخدم Decoration.mark لتنسيق المحتوى النصي مثل Strong/Emphasis/Inline Code/Link. لا تتحول عقدة Lezer أو كل Token إلى Widget.
+2. **Replace لإخفاء المصدر فقط:** يستمر Decoration.replace({}) بلا Widget لإخفاء محددات Markdown التي سبق أن غطاها P10.2. هذا ليس مكون عرض مستقلاً ولا يزيل أحرف المصدر من المستند.
+3. **Widgets ليست افتراضية:** لم يُضف Widget أو Replace-with-widget في هذه الوحدة؛ لا يوجد عنصر بصري مستقل ضمن نطاق P10.3 يبرر إنشاءه. يجب أن يكون لكل Widget مستقبلي مطلب عرض مستقل واختبارات تفاعل/دورة حياة خاصة به.
+4. **ترحيل المعاينات عبر Transactions:** يستعمل MarkdownDecorationModel مجموعة الزخارف الحالية وChangeSet الخاص بـCodeMirror لنقل إحداثياتها، ثم يحذف الزخارف القديمة ضمن اتحاد نطاق العرض السابق بعد ترحيله والنطاق الجديد، ويضيف الزخارف التي أعاد المحلل بناءها للنطاق المرئي الحالي.
+5. **إبطال محدود:** يحصر filterFrom/filterTo/filter إزالة الزخارف في النطاقات المتأثرة؛ لا يُعاد بناء مجموعة الزخارف على كامل المستند لكل حركة مؤشر أو تعديل.
+6. **Lezer ضمن Viewport فعلي:** يستعمل syntaxTree(state).iterate({from, to}) لكل visibleRange، ويتعامل مع SyntaxNodeRef ثم nodeRef.node عند الحاجة إلى عقدة أبناء. لا يبدأ الاجتياز من topNode لمسح المستند كله.
+7. **الحد الفاصل بين الطبقات ثابت:** يظل النموذج وإضافات العرض داخل CodeMirror؛ لا Flutter TextPainter ولا شجرة دلالية ولا Viewport Layout Index موازية.
+
+### الملفات
+
+- tool/codemirror6_spike/src/markdown_decoration_model.js — ملف جديد: نموذج مستقل يتحقق من النطاقات، ويرحّل RangeSet، ويُبطل القديم/الجديد، ويضيف الزخارف المعاد حسابها.
+- tool/codemirror6_spike/src/markdown_live_preview.js — نقل استخراج زخارف المعاينة إلى اجتياز Lezer المقيد بـvisibleRanges، وربط ViewPlugin بالنموذج transaction-driven.
+- tool/codemirror6_spike/src/markdown_decoration_model.test.js — ملف جديد بستة اختبارات للنطاقات المترحّلة، وتغير نوع Syntax، وتحديث Selection، وتغير Viewport، وعدم إنشاء Widgets لكل Token، ورفض المدخلات غير الصالحة.
+
+لم تتغير package.json أو package-lock.json، ولم تضاف dependencies.
+
+### مصفوفة اختبارات الوحدة
+
+| السلوك | الإثبات |
+|---|---|
+| إدراج نص قبل نطاق مرئي | تنتقل إحداثيات الزخارف مع ChangeSet وتبقى مرتبطة بالمحتوى الصحيح |
+| تغيير Strong إلى Emphasis | تزال زخارف Strong القديمة ويعاد بناء Mark/Replace المطابقين للنحو الجديد |
+| تغيير Selection فقط | تظهر محددات المصدر للمقطع النشط دون تغيير المصدر |
+| الانتقال إلى Viewport مختلف | تختفي زخارف النطاق السابق وتُبنى زخارف النطاق الجديد فقط |
+| كثافة الرموز النحوية | Mark/Replace فقط؛ لا Widgets لكل Token |
+| حدود الإدخال | رفض النطاقات خارج المستند ورفض التحديث الذي لا يحمل Transaction/ChangeSet |
+
+### التحقق على HEAD البرمجي
+
+HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
+
+- CodeMirror validation: [run 51988093885](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51988093885) — Success؛ 216/216 اختبار Node، 0 failures، بناء حزمة CodeMirror والتحقق من الأصول ناجحان، تنسيق Dart ناجح، تحليل 29 ملفاً دون مشكلات، واختبارات Bridge/Revision/Lifecycle/Host ناجحة (246 اختباراً).
+- Notes consolidated: [run 51988093826](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51988093826) — Success؛ تحليل التطبيق الكامل دون مشكلات، اختبارات P02.3 المرجعية ناجحة، و788/788 اختبار Flutter ناجح.
+- Android APK: [run 51988093866](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/51988093866) — Success؛ تحليل دون مشكلات و788/788 اختبار Flutter، وبناء ARM32 Release وTextField Baseline وRenderer QA وFeature-Flag QA وP07 QA، ورفع artifacts الخمسة بنجاح.
+
+### Artifacts على HEAD البرمجي
+
+عند التحقق كانت جميع الملفات الخمسة غير منتهية الصلاحية، وموعد انتهاء الصلاحية 2 يناير 2027:
+
+| Artifact | ID |
+|---|---:|
+| Observant-Release-32bit | 17928415452 |
+| Observant-TextField-Baseline-Profile | 17927582730 |
+| Observant-CodeMirror-Renderer-QA-32bit | 17927787166 |
+| Observant-CodeMirror-Feature-Flag-QA-32bit | 17927912080 |
+| Observant-P07-QA-32bit | 17928255923 |
+
+تخطّي إرسال Telegram كان مطابقاً لشرط الـworkflow، وليس فشلاً في البناء أو رفع artifacts.
+
+### حدود الإثبات والـscope
+
+- CI يثبت الاختبارات الآلية وبناء/رفع ملفات APK؛ لم يُنفذ اختبار بصري يدوي على جهاز Android فعلي في هذا التغيير.
+- P10.3 لا يفعّل CodeMirror كمحرر إنتاج افتراضي ولا يغير مسار TextField fallback.
+- لم تتغير SQLite أو content_md أو مخطط التخزين أو NoteMarkdownEngine أو AST أو خدمات Dart.
+- لا توجد Widgets جديدة ولا HTML rendering.
+- لم يبدأ P10.4 في هذا التغيير.
+
+**P10.3 مغلقة ضمن حدود التنفيذ والتحقق الآلي المسجلة.** PR #13 ما زال Draft ومفتوحاً وغير مدمج.
