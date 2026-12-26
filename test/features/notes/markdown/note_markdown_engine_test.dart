@@ -307,6 +307,19 @@ void main() {
       },
     );
 
+    test('maps standalone image attachment destinations to exact source ranges', () {
+      const source = '![Image](observant-attachment://asset_image)';
+      final document = engine.parse(source);
+      final reference = document.references.single;
+
+      expect(reference.type, NoteMarkdownReferenceType.attachment);
+      expect(reference.targetId, 'asset_image');
+      expect(
+        source.substring(reference.range.start, reference.range.end),
+        reference.uri,
+      );
+    });
+
     test('decodes explicit block anchors in note URI fragments', () {
       const source =
           '[Section](observant://note/page_42#^valid-anchor)\n\n'
