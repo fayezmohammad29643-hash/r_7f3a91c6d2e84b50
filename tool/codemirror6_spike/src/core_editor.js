@@ -104,7 +104,7 @@ export function createCoreEditorExtensions({
     // No indentOnInput or closeBrackets extension is installed: the browser
     // and CodeMirror retain native control of an active IME pre-edit range.
     observantMarkdownSupport,
-    calloutExtensions,
+    ...calloutExtensions,
     CODE_SYNTAX_HIGHLIGHTING,
     previewExtension,
     EditorView.lineWrapping,

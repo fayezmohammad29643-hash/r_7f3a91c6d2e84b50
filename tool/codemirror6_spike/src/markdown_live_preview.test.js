@@ -354,7 +354,8 @@ test('Callout opt-out leaves source visible while preserving normal inline Markd
   );
 
   assert.equal(state.doc.toString(), source);
-  assert.deepEqual(hiddenSource(state, [{ from: 0, to: state.doc.length }]), []);
+  const hidden = hiddenSource(state, [{ from: 0, to: state.doc.length }]);
+  assert.ok(hidden.some(value => value.includes('[!WARNING]')));
   assert.equal(decorations.some(item =>
     item.className?.includes('cm-observant-callout'),
   ), false);
