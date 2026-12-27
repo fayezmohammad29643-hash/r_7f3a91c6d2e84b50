@@ -174,72 +174,44 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
-/// Serializes fixture I/O that must leave the widget test's FakeAsync zone.
-/// The first operation starts immediately. Any overlapping operation waits in
-/// this explicit queue and starts only after the previous runAsync has finished.
-/// Each fixture operation is bounded so a stuck file/SQLite call fails directly
-/// instead of leaving tearDownAll waiting for the widget-test timeout.
+/// Runs one fixture I/O operation outside the widget test's FakeAsync zone.
+///
+/// Call sites await operations sequentially. The autosave path is observed by
+/// pumping until its completion signal is set before any SQLite readback starts.
+/// Do not queue runAsync calls or attach Future.then callbacks here: those
+/// continuations can be captured by FakeAsync and prevent the real I/O result
+/// from reaching the widget test.
 class _WidgetTestAsyncRunner {
   _WidgetTestAsyncRunner(this._tester);
 
   final WidgetTester _tester;
-  final List<void Function()> _pending = <void Function()>[];
   bool _running = false;
 
   Future<T?> run<T>(
     String label,
     Future<T> Function() operation,
   ) {
-    if (!_running) {
-      _running = true;
-      try {
-        return _start(label, operation);
-      } catch (_) {
-        _running = false;
-        rethrow;
-      }
+    if (_running) {
+      throw StateError(
+        'Overlapping WidgetTester.runAsync operation: $label',
+      );
     }
-
-    final completer = Completer<T?>();
-    _pending.add(() {
-      try {
-        final result = _start(label, operation);
-        result.then<void>(
-          completer.complete,
-          onError: (Object error, StackTrace stackTrace) {
-            completer.completeError(error, stackTrace);
-          },
-        );
-      } catch (error, stackTrace) {
-        completer.completeError(error, stackTrace);
-        _startNext();
-      }
-    });
-    return completer.future;
-  }
-
-  Future<T?> _start<T>(
-    String label,
-    Future<T> Function() operation,
-  ) {
-    // runAsync must not be re-entered. The next queued operation is started
-    // synchronously from _startNext only after this Future has completed.
+    _running = true;
     debugPrint('Widget-test real async I/O started: $label');
-    final result = _tester.runAsync(operation);
-    result.then<void>(
-      (_) => _startNext(),
-      onError: (Object _, StackTrace __) => _startNext(),
-    );
-    return result;
-  }
-
-  void _startNext() {
-    if (_pending.isEmpty) {
+    try {
+      // Return runAsync directly. Reset the guard inside its real async zone;
+      // never wrap its Future in a FakeAsync-zone queue/then chain.
+      return _tester.runAsync(() async {
+        try {
+          return await operation();
+        } finally {
+          _running = false;
+        }
+      });
+    } catch (_) {
       _running = false;
-      return;
+      rethrow;
     }
-    final next = _pending.removeAt(0);
-    next();
   }
 }
 

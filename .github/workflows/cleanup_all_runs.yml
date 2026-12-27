@@ -117,21 +117,15 @@ jobs:
             fi
           done
 
-          # Wait for the cancellation requests to settle, then remove only
-          # completed superseded runs. Never delete a run while it is active.
+          # Wait for superseded runs to settle. Keep their cancelled records and logs
+          # so a later investigation can distinguish cancellation from failure.
           for attempt in {1..60}; do
             remaining_ids=()
             for run_id in "${!stale_active_runs[@]}"; do
               status="$(gh run view "$run_id" --json status --jq '.status' 2>/dev/null || true)"
               if [[ "$status" == "completed" ]]; then
-                echo "Deleting cancelled superseded run: $run_id"
-                if gh run delete "$run_id"; then
-                  deleted_active_total=$((deleted_active_total + 1))
-                  unset "stale_active_runs[$run_id]"
-                else
-                  echo "::error::GitHub did not delete completed superseded run $run_id."
-                  exit 1
-                fi
+                echo "Superseded run $run_id has stopped; preserving its run record and logs."
+                unset "stale_active_runs[$run_id]"
               elif [[ -z "$status" ]]; then
                 # A concurrent cleanup may already have removed this run.
                 echo "::notice::Superseded run $run_id is no longer available."
@@ -151,8 +145,8 @@ jobs:
             exit 1
           fi
 
-          # Remove completed superseded runs in bounded parallel batches.
-          # The newest successful run per workflow is kept with its artifacts.
+          # Remove only older successful runs in bounded parallel batches.
+          # Failed, cancelled, timed-out, and skipped runs are retained for diagnosis.
           while true; do
             deleted_this_pass=0
 
@@ -170,17 +164,14 @@ jobs:
                   map(
                     select((.databaseId | tostring) != $current_run_id)
                     | select(.status == "completed")
+                    | select(.conclusion == "success")
                   )
                   | sort_by(.createdAt)
                   | reverse
-                  | (map(select(.conclusion == "success"))[0].databaseId // "") as $latest_success
+                  | (.[0].databaseId // "") as $latest_success
                   | .[]
-                  | select(
-                      .conclusion != "success"
-                      or ((.databaseId | tostring) != ($latest_success | tostring))
-                    )
-                  | .databaseId
-                ' <<< "$runs_json"
+                  | select((.databaseId | tostring) != ($latest_success | tostring))
+                  | .databaseId' <<< "$runs_json"
               )
 
               if (( ${#run_ids[@]} > 0 )); then
@@ -196,6 +187,6 @@ jobs:
             fi
           done
 
-          echo "Pruning complete. Deleted $deleted_total completed superseded run(s) on $target_branch."
+          echo "Pruning complete. Deleted $deleted_total older successful run(s) on $target_branch."
           echo "The latest successful run per workflow was retained, including its associated artifacts."
-          echo "Active runs were not cancelled or deleted."
+          echo "Failed, cancelled, timed-out, and skipped run records were retained for diagnosis."
