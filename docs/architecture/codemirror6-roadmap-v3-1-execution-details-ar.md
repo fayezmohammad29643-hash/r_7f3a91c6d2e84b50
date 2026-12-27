@@ -2775,3 +2775,71 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - PR #13 ما زال Open وDraft وغير مدموج.
 
 **P10.5 مغلقة ضمن حدود التنفيذ والتحقق الآلي أعلاه، دون بدء P10.6.**
+
+
+---
+
+## P11.3 — تفاعل Callout وتحرير المصدر (27 ديسمبر 2026)
+
+<badge>IMPLEMENTED · CI VERIFIED</badge>
+
+**النطاق:** تفعيل التفاعل على CodeMirror spike الحالي فقط. بقي TextField مسار الرجوع الحالي، ولم يُفعّل CodeMirror كمحرر إنتاج افتراضي.
+
+### التنفيذ حسب ترتيب الخطة
+
+1. **شارة النوع ومنتقي الأنواع**
+   - تحولت شارة النوع إلى زر داخل Widget Lezer غير قابل للتحرير، ويفتح قائمة أنواع معروفة محلياً.
+   - كل اختيار يستبدل رمز النوع وحده في معاملة مستند واحدة. لا يتغير العنوان أو الجسم أو علامة `+/-`.
+   - النوع الحالي يعاد اكتشافه من شجرة Lezer قبل التعديل لمنع استخدام offsets قديمة بعد اختيار سابق.
+
+2. **تحرير العنوان والجسم من داخل البطاقة**
+   - نص العنوان والجسم يظلان النص الحقيقي داخل `EditorState.doc`; لا يوجد محرر فرعي أو نص منفصل.
+   - النقر على عنوان موجود يحدد موضع المصدر الأصلي داخل CodeMirror.
+   - العنوان الفارغ يعرض Placeholder DOM فقط. عند الدخول إليه، يضاف فاصل Markdown واحد للمصدر عند الحاجة، ثم يوضع المؤشر بعده؛ لا يتم تخزين نص Placeholder.
+   - الجسم يبقى قابلاً للتحرير مباشرة داخل المحرر، مع بقاء source markers مخفية عبر Decorations.
+
+3. **Enter داخل Callout**
+   - أضيف أمر Enter مخصص يكتشف Callout عبر Lezer ثم يكرر بادئة Blockquote في السطر الجديد.
+   - يحافظ على بادئات الاقتباس المتداخلة وبادئة عناصر القوائم غير الفارغة؛ وفي السطر الفارغ ينهي استمرار القائمة مع البقاء داخل Blockquote.
+   - لا تُكتب أي عناصر UI أو حالة البطاقة في Markdown.
+
+4. **الطي والفتح**
+   - يستخدم `codeFolding()` و`foldEffect/unfoldEffect` من CodeMirror.
+   - `-` يبدأ مطوياً، و`+` يبدأ مفتوحاً، مطابقاً لعقد `NoteMarkdownEngine._convertBlockquote()` الحالي.
+   - يمكن طي/فتح النوعين يدوياً؛ الطي يغير حالة العرض فقط ولا يعيد كتابة علامة المصدر أو حذف الجسم.
+   - يعاد بناء Decoration البطاقة عند تغيّر حالة الطي حتى تتحدث أيقونة الحالة.
+
+5. **Undo/Redo وSource round-trip**
+   - تغييرات النوع والعنوان والجسم معاملات مستند CodeMirror عادية وتدخل في History الحالي.
+   - اختبارات Undo/Redo تستعيد النص الأصلي ثم تعيد النص المعدل بدقة.
+   - اختبار round-trip يقرأ مصدر Markdown النهائي بوصفه قيمة الحفظ، ثم ينشئ `EditorState` جديداً من النص نفسه ويتحقق من تطابق المصدر وإعادة اكتشاف نوع Callout وعلامة الطي.
+
+### الملفات المعدلة
+
+- `src/callout_decorations.js`: استخراج بيانات مواضع النوع والعنوان والجسم من Lezer، أزرار النوع والطي وPlaceholder العنوان، ومشاركة اكتشاف Callout ضمن visibleRanges.
+- `src/callout_interactions.js`: منتقي النوع، تحرير العنوان، أمر Enter، وطي/فتح مع احترام +/-.
+- `src/core_editor.js` و`src/core_editor.test.js`: تركيب امتداد التفاعل وتقديم Enter المخصص قبل Markdown keymap مع إبقاء Backspace وسائر مفاتيح Markdown القياسية.
+- `src/markdown_live_preview.js` و`src/markdown_live_preview.test.js`: إعادة بناء الزخارف بعد fold/unfold.
+- `src/style.css`: حالات الأزرار والتركيز المرئي والقائمة المنبثقة وPlaceholder.
+- `src/callout_interactions.test.js`: اختبارات التفاعل على المصدر، offsets العربية/Unicode، Enter، +/-، Undo/Redo وفتح المستند من المصدر.
+- `README.md`: تحديث وصف spike.
+
+### نتائج CI على commit التنفيذ النهائي
+
+| Workflow | Run | النتيجة |
+|---|---:|---|
+| CodeMirror 6 spike validation | `52096580854` | Success — 243/243 Node tests و246/246 Flutter targeted tests |
+| Observant Notes consolidated validation | `52096580840` | Success — 788 Flutter tests |
+| Build Observant APK | `52096580837` | Success — ARM 32-bit release وملفات QA |
+
+تضم artifacts المرفوعة `Observant-CodeMirror-Feature-Flag-QA-32bit` و`Observant-CodeMirror-Renderer-QA-32bit` و`Observant-P07-QA-32bit` ونسخة release وTextField baseline. نجاح build لا يعادل اختبار تفاعل على جهاز فعلي.
+
+### حدود الإثبات وما لم يتغير
+
+- اختبار round-trip هنا على مستوى مصدر Markdown و`EditorState` جديد. لم يُنفذ في P11.3 ربط حفظ فعلي إلى `NotesRepository` أو SQLite ولا اختبار إعادة فتح ملاحظة من قاعدة البيانات؛ ذلك يبقى ضمن تكامل P11.5/بوابة P11.6.
+- لم يُجر اختبار Browser DOM E2E أو اختبار لمس/لوحة Gboard/IME عربية على جهاز Android فعلي. يجب أن يثبت هذا لاحقاً أن أزرار النوع والطي تعمل فعلاً عبر WebView، لا أن منطق معاملاتها فقط صحيح.
+- لا تشمل P11.3 حذف البطاقة بالضغط المطوّل أو Backspace على مرحلتين؛ هذه P11.4.
+- لا يتم ترقية Nested Callout إلى بطاقة مستقلة؛ الاقتباس المتداخل العادي يظل محتوى الجسم.
+- لم تتغير `content_md` أو SQLite schema أو `NotesRepository` أو Bridge protocol أو `NoteMarkdownEngine` أو AST أو Flutter renderer. لم يُحذف Quill أو أي مسار قديم.
+
+**الحالة:** تنفيذ تفاعلات P11.3 واختباراتها الآلية مكتمل. لا تُعد ميزة Callout مقبولة إنتاجياً قبل إنهاء تحقق WebView/Android وP11.5–P11.6.

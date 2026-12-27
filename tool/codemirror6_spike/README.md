@@ -181,3 +181,12 @@ ranges.
 No Flutter TextPainter virtualization, parallel viewport layout index,
 duplicate text tree, or custom scrolling container is introduced. CodeMirror
 continues to own the editor viewport and its rendering lifecycle.
+
+
+## P11.3 Callout interaction and editing
+
+The CodeMirror spike now renders an interactive type chip and a local type picker, direct source-backed title/body editing, quoted Enter continuation, and CodeMirror fold controls. The `-` marker initializes collapsed; `+` initializes expanded. Manual folding changes editor view state only and does not rewrite the Markdown marker.
+
+Type, title, and body edits stay in the same CodeMirror document and history. Tests cover type-token-only replacement, empty title source separator handling, quoted Enter, +/- fold state, undo/redo and reconstruction of a fresh EditorState from the exact resulting Markdown source.
+
+The spike is still behind its existing feature-flag/host path; TextField remains the production fallback. The source reconstruction test is not a SQLite persistence test. Actual NotesRepository/SQLite save-and-reopen integration and Android WebView touch/IME E2E remain explicit acceptance work. P11.4 deletion gestures are not part of this change.
