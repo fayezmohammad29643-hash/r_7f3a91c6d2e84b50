@@ -29,6 +29,16 @@ DATABASE_CONTRACTS: dict[str, dict[str, set[str]]] = {
         "texts": {"id", "text"},
     },
 }
+RELATIONSHIP_CHECKS: dict[str, list[dict[str, str]]] = {
+    "assets/data/ar.saddi.sqlite": [
+        {
+            "table": "ayah",
+            "column": "text_id",
+            "referenced_table": "texts",
+            "referenced_column": "id",
+        }
+    ],
+}
 ASSET_SUFFIXES = {
     ".sqlite", ".sqlite3", ".json", ".ttf", ".otf", ".ttc", ".woff", ".woff2",
     ".txt", ".pdf", ".db", ".zip", ".gz", ".mp3", ".m4a", ".aac",
@@ -149,8 +159,16 @@ def inspect_sqlite(path: Path, relative_path: str) -> dict[str, Any]:
             indexes = connection.execute(
                 f"PRAGMA index_list({quote_identifier(table_name)})"
             ).fetchall()
+            null_counts = {
+                column["name"]: connection.execute(
+                    "SELECT COUNT(*) - COUNT(" + quote_identifier(column["name"]) + ") "
+                    "FROM " + quote_identifier(table_name)
+                ).fetchone()[0]
+                for column in columns
+            }
             tables[table_name] = {
                 "row_count": row_count,
+                "null_counts": null_counts,
                 "columns": [
                     {
                         "name": column["name"],
@@ -186,6 +204,40 @@ def inspect_sqlite(path: Path, relative_path: str) -> dict[str, Any]:
                 )
 
         ayat_summary = summarize_ayat(connection) if "ayat" in tables else None
+        relationships: list[dict[str, Any]] = []
+        for relationship in RELATIONSHIP_CHECKS.get(relative_path, []):
+            source_table = relationship["table"]
+            source_column = relationship["column"]
+            target_table = relationship["referenced_table"]
+            target_column = relationship["referenced_column"]
+            source_exists = source_table in tables and source_column in {
+                column["name"] for column in tables[source_table]["columns"]
+            }
+            target_exists = target_table in tables and target_column in {
+                column["name"] for column in tables[target_table]["columns"]
+            }
+            orphan_count: int | None = None
+            if source_exists and target_exists:
+                orphan_count = connection.execute(
+                    "SELECT COUNT(*) FROM " + quote_identifier(source_table)
+                    + " AS source LEFT JOIN " + quote_identifier(target_table)
+                    + " AS target ON source." + quote_identifier(source_column)
+                    + " = target." + quote_identifier(target_column)
+                    + " WHERE source." + quote_identifier(source_column)
+                    + " IS NOT NULL AND target." + quote_identifier(target_column)
+                    + " IS NULL"
+                ).fetchone()[0]
+            relationships.append(
+                {
+                    "table": source_table,
+                    "column": source_column,
+                    "referenced_table": target_table,
+                    "referenced_column": target_column,
+                    "orphan_count": orphan_count,
+                    "checked": source_exists and target_exists,
+                }
+            )
+
         errors: list[str] = []
         if integrity != ["ok"]:
             errors.append("PRAGMA integrity_check did not return exactly ['ok']")
@@ -194,6 +246,19 @@ def inspect_sqlite(path: Path, relative_path: str) -> dict[str, Any]:
                 f"PRAGMA foreign_key_check found {len(foreign_key_violations)} violation(s)"
             )
         errors.extend(missing_contract_items)
+        for relationship in relationships:
+            if relationship["checked"] and relationship["orphan_count"]:
+                errors.append(
+                    "orphan references found for "
+                    f"{relationship['table']}.{relationship['column']}: "
+                    f"{relationship['orphan_count']}"
+                )
+            elif not relationship["checked"]:
+                errors.append(
+                    "relationship columns unavailable for "
+                    f"{relationship['table']}.{relationship['column']} -> "
+                    f"{relationship['referenced_table']}.{relationship['referenced_column']}"
+                )
 
         return {
             "path": relative_path,
@@ -210,6 +275,7 @@ def inspect_sqlite(path: Path, relative_path: str) -> dict[str, Any]:
                 for obj in objects
             ],
             "tables": tables,
+            "relationships": relationships,
             "ayat_summary": ayat_summary,
             "contract": {
                 "required_tables_and_columns": {

@@ -44,6 +44,7 @@ class QuranDataAuditTests(unittest.TestCase):
             self.assertEqual(report["ayat_summary"]["row_count"], 3)
             self.assertEqual(report["ayat_summary"]["surah_count"], 2)
             self.assertEqual(report["ayat_summary"]["duplicate_surah_ayah_groups"], 0)
+            self.assertEqual(report["tables"]["ayat"]["null_counts"]["page"], 0)
 
     def test_reports_missing_columns_without_treating_them_as_valid(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -103,7 +104,9 @@ class QuranDataAuditTests(unittest.TestCase):
             tafsir_db.execute(
                 "CREATE TABLE ayah (surah INTEGER, ayah INTEGER, text_id INTEGER)"
             )
-            tafsir_db.execute("CREATE TABLE texts (id INTEGER, text BLOB)")
+            tafsir_db.execute("CREATE TABLE texts (id INTEGER PRIMARY KEY, text BLOB)")
+            tafsir_db.execute("INSERT INTO ayah VALUES (1, 1, 1)")
+            tafsir_db.execute("INSERT INTO texts VALUES (1, X'01')")
             tafsir_db.commit()
             tafsir_db.close()
 
@@ -121,6 +124,11 @@ class QuranDataAuditTests(unittest.TestCase):
 
             self.assertEqual(report["status"], "pass")
             self.assertEqual(len(report["databases"]), 2)
+            tafsir_report = next(
+                database for database in report["databases"]
+                if database["path"] == "assets/data/ar.saddi.sqlite"
+            )
+            self.assertEqual(tafsir_report["relationships"][0]["orphan_count"], 0)
             self.assertFalse(report["external_resource_presence"]["mapping_database_asset_present"])
             self.assertFalse(report["external_resource_presence"]["layout_assets_directory_present"])
             assets_by_path = {asset["path"]: asset for asset in report["assets"]}
@@ -141,6 +149,24 @@ class QuranDataAuditTests(unittest.TestCase):
             self.assertTrue(
                 any("assets/data/ar.saddi.sqlite" in error for error in report["errors"])
             )
+
+    def test_detects_orphan_tafsir_text_references_without_sqlite_foreign_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = Path(directory) / "ar.saddi.sqlite"
+            connection = sqlite3.connect(database_path)
+            connection.execute(
+                "CREATE TABLE ayah (surah INTEGER, ayah INTEGER, text_id INTEGER)"
+            )
+            connection.execute("CREATE TABLE texts (id INTEGER PRIMARY KEY, text BLOB)")
+            connection.execute("INSERT INTO ayah VALUES (1, 1, 404)")
+            connection.commit()
+            connection.close()
+
+            report = inspect_sqlite(database_path, "assets/data/ar.saddi.sqlite")
+
+            self.assertEqual(report["relationships"][0]["orphan_count"], 1)
+            self.assertEqual(report["status"], "fail")
+            self.assertTrue(any("orphan references found" in error for error in report["errors"]))
 
 
 if __name__ == "__main__":
