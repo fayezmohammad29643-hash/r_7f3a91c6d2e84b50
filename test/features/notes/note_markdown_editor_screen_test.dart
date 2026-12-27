@@ -308,7 +308,7 @@ void main() {
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
           await tester.pump();
-          final firstHost = host!;
+          final firstHost = host;
           await firstHost.dispose();
 
           final reopened = await realRepository.getPageById(page.id);
