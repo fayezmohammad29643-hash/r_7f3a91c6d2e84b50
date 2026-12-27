@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { EditorState } from '@codemirror/state';
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { codeFolding, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 
 import { observantMarkdownSupport } from './markdown_language.js';
 import {
@@ -14,7 +14,7 @@ function createState(source, cursor = 0) {
   return EditorState.create({
     doc: source,
     selection: { anchor: cursor },
-    extensions: [observantMarkdownSupport],
+    extensions: [observantMarkdownSupport, codeFolding()],
   });
 }
 

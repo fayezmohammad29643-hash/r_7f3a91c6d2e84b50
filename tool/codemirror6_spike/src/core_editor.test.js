@@ -13,6 +13,7 @@ import { EditorView } from '@codemirror/view';
 
 import { automaticLineDirection } from './bidi.js';
 import {
+  CALLOUT_KEYMAP,
   CORE_EDITOR_KEYMAP,
   createCoreEditorExtensions,
   createReadOnlyExtensions,
@@ -20,6 +21,7 @@ import {
   CODE_SYNTAX_HIGHLIGHTING,
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
+import { calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 import { observantMarkdownSupport } from './markdown_language.js';
 import { livePreviewExtension } from './markdown_live_preview.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
@@ -68,16 +70,13 @@ test('provides standard Enter, deletion, cursor, selection, undo and redo key bi
     assert.ok(keys.has(key), `missing default editor key binding: ${key}`);
   }
 
-  assert.deepEqual(
-    CORE_EDITOR_KEYMAP.slice(0, markdownKeymap.length),
-    markdownKeymap,
+  assert.strictEqual(CALLOUT_KEYMAP[0].run, calloutEnterCommand);
+  assert.deepEqual(CORE_EDITOR_KEYMAP.slice(1, markdownKeymap.length + 1), markdownKeymap);
+  assert.strictEqual(CORE_EDITOR_KEYMAP[0].run, calloutEnterCommand);
+  assert.strictEqual(
+    CORE_EDITOR_KEYMAP.find(binding => binding.key === 'Backspace'),
+    markdownKeymap.find(binding => binding.key === 'Backspace'),
   );
-  for (const key of ['Enter', 'Backspace']) {
-    assert.strictEqual(
-      CORE_EDITOR_KEYMAP.find(binding => binding.key === key),
-      markdownKeymap.find(binding => binding.key === key),
-    );
-  }
   for (const key of ['Delete', 'ArrowLeft', 'ArrowRight']) {
     assert.strictEqual(
       CORE_EDITOR_KEYMAP.find(binding => binding.key === key),
@@ -197,6 +196,7 @@ test('installs the Observant Markdown language support in the core editor', () =
   });
 
   assert.ok(extensions.includes(observantMarkdownSupport));
+  assert.ok(extensions.includes(calloutInteractionExtension));
   assert.ok(extensions.includes(CODE_SYNTAX_HIGHLIGHTING));
   assert.ok(extensions.includes(livePreviewExtension));
 });

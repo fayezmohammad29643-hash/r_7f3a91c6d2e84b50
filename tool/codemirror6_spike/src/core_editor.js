@@ -16,6 +16,7 @@ import { createPresentationExtensions } from './presentation.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
 import { observantMarkdownSupport } from './markdown_language.js';
 import { livePreviewExtension } from './markdown_live_preview.js';
+import { calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 
 export const readOnlyCompartment = new Compartment();
 
@@ -26,7 +27,12 @@ export const CODE_SYNTAX_HIGHLIGHTING = syntaxHighlighting(
   { fallback: true },
 );
 
+export const CALLOUT_KEYMAP = Object.freeze([
+  { key: 'Enter', run: calloutEnterCommand },
+]);
+
 export const CORE_EDITOR_KEYMAP = Object.freeze([
+  ...CALLOUT_KEYMAP,
   ...markdownKeymap,
   ...defaultKeymap,
   ...historyKeymap,
@@ -85,6 +91,7 @@ export function createCoreEditorExtensions({
     // No indentOnInput or closeBrackets extension is installed: the browser
     // and CodeMirror retain native control of an active IME pre-edit range.
     observantMarkdownSupport,
+    calloutInteractionExtension,
     CODE_SYNTAX_HIGHLIGHTING,
     livePreviewExtension,
     EditorView.lineWrapping,

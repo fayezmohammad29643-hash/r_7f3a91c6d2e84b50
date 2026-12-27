@@ -147,9 +147,9 @@ body,
 .cm-observant-callout-icon {
   display: inline-flex;
   align-items: center;
-  gap: 0.35em;
-  margin-inline-end: 0.55em;
-  padding: 0.12em 0.48em;
+  gap: 0.18em;
+  margin-inline-end: 0.5em;
+  padding: 0.08em 0.25em;
   border: 1px solid var(--cm-border);
   border-radius: 999px;
   color: var(--cm-callout-accent, var(--cm-muted));
@@ -161,7 +161,79 @@ body,
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
-  pointer-events: none;
+}
+
+.cm-observant-callout-type-trigger,
+.cm-observant-callout-fold-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  min-height: 1.8em;
+  padding: 0.1em 0.35em;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cm-observant-callout-type-trigger:focus-visible,
+.cm-observant-callout-fold-trigger:focus-visible,
+.cm-observant-callout-title-placeholder:focus-visible,
+.cm-observant-callout-type-option:focus-visible {
+  outline: 2px solid var(--cm-accent);
+  outline-offset: 2px;
+}
+
+.cm-observant-callout-type-trigger:hover,
+.cm-observant-callout-fold-trigger:hover,
+.cm-observant-callout-type-option:hover {
+  background: var(--cm-active-line);
+}
+
+.cm-observant-callout-title-placeholder {
+  color: var(--cm-muted);
+  font-style: italic;
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cm-editor {
+  position: relative;
+}
+
+.cm-observant-callout-type-picker {
+  position: absolute;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(6em, 1fr));
+  gap: 0.2em;
+  min-width: 13em;
+  max-width: min(22em, calc(100% - 1em));
+  max-height: 15em;
+  overflow: auto;
+  padding: 0.4em;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.65em;
+  color: var(--cm-foreground);
+  background: var(--cm-surface);
+  box-shadow: 0 0.35em 1.2em rgb(0 0 0 / 22%);
+  font-family: system-ui, sans-serif;
+}
+
+.cm-observant-callout-type-option {
+  min-height: 2.2em;
+  padding: 0.35em 0.55em;
+  border: 0;
+  border-radius: 0.4em;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
 .cm-observant-callout-icon-glyph {

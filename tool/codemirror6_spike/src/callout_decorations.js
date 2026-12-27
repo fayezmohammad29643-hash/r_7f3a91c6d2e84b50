@@ -1,4 +1,4 @@
-import { syntaxTree } from '@codemirror/language';
+import { foldedRanges, syntaxTree } from '@codemirror/language';
 import { Decoration, WidgetType } from '@codemirror/view';
 
 const TYPE_PRESENTATIONS = Object.freeze({
@@ -53,44 +53,103 @@ export function resolveCalloutPresentation(type) {
 }
 
 class CalloutIconWidget extends WidgetType {
-  constructor(calloutType) {
+  constructor(callout, collapsed) {
     super();
-    this.calloutType = calloutType;
-    this.presentation = resolveCalloutPresentation(calloutType);
+    Object.assign(this, {
+      calloutType: callout.type,
+      from: callout.from,
+      to: callout.to,
+      typeFrom: callout.typeFrom,
+      typeTo: callout.typeTo,
+      bodyFrom: callout.bodyFrom,
+      fold: callout.fold,
+      collapsed,
+      presentation: resolveCalloutPresentation(callout.type),
+    });
     Object.freeze(this);
   }
 
   eq(other) {
     return other instanceof CalloutIconWidget &&
-      other.calloutType === this.calloutType;
+      other.calloutType === this.calloutType &&
+      other.from === this.from &&
+      other.to === this.to &&
+      other.typeFrom === this.typeFrom &&
+      other.typeTo === this.typeTo &&
+      other.bodyFrom === this.bodyFrom &&
+      other.fold === this.fold &&
+      other.collapsed === this.collapsed;
   }
 
   toDOM() {
     const root = document.createElement('span');
     root.className = 'cm-observant-callout-icon ' + this.presentation.styleClass;
-    root.setAttribute('role', 'img');
+    root.setAttribute('role', 'group');
     root.setAttribute('aria-label', this.presentation.accessibleLabel);
     root.setAttribute('contenteditable', 'false');
     root.setAttribute('dir', 'ltr');
-
+    const typeButton = document.createElement('button');
+    typeButton.type = 'button';
+    typeButton.className = 'cm-observant-callout-type-trigger';
+    typeButton.dataset.calloutAction = 'type';
+    typeButton.dataset.calloutTypeFrom = String(this.typeFrom);
+    typeButton.dataset.calloutTypeTo = String(this.typeTo);
+    typeButton.setAttribute('aria-haspopup', 'menu');
+    typeButton.setAttribute('aria-label', 'Change callout type: ' + this.presentation.label);
     const glyph = document.createElement('span');
     glyph.className = 'cm-observant-callout-icon-glyph';
     glyph.setAttribute('aria-hidden', 'true');
     glyph.textContent = this.presentation.glyph;
-
     const label = document.createElement('span');
     label.className = 'cm-observant-callout-icon-label';
     label.textContent = this.presentation.label;
+    typeButton.append(glyph, label);
+    root.append(typeButton);
 
-    root.append(glyph, label);
+    if ((this.fold === '+' || this.fold === '-') && this.bodyFrom < this.to) {
+      const foldButton = document.createElement('button');
+      foldButton.type = 'button';
+      foldButton.className = 'cm-observant-callout-fold-trigger';
+      foldButton.dataset.calloutAction = 'fold';
+      foldButton.dataset.calloutFrom = String(this.from);
+      foldButton.dataset.calloutBodyFrom = String(this.bodyFrom);
+      foldButton.setAttribute('aria-expanded', String(!this.collapsed));
+      foldButton.setAttribute('aria-label', this.collapsed ? 'Expand callout' : 'Collapse callout');
+      foldButton.textContent = this.collapsed ? '▸' : '▾';
+      root.append(foldButton);
+    }
     return root;
-  }
-
-  ignoreEvent() {
-    return true;
   }
 }
 
+class CalloutTitlePlaceholderWidget extends WidgetType {
+  constructor(position, needsSeparator) {
+    super();
+    this.position = position;
+    this.needsSeparator = needsSeparator;
+    Object.freeze(this);
+  }
+
+  eq(other) {
+    return other instanceof CalloutTitlePlaceholderWidget &&
+      other.position === this.position &&
+      other.needsSeparator === this.needsSeparator;
+  }
+
+  toDOM() {
+    const placeholder = document.createElement('span');
+    placeholder.className = 'cm-observant-callout-title-placeholder';
+    placeholder.textContent = 'Add title…';
+    placeholder.setAttribute('role', 'button');
+    placeholder.setAttribute('tabindex', '0');
+    placeholder.setAttribute('aria-label', 'Add callout title');
+    placeholder.setAttribute('contenteditable', 'false');
+    placeholder.dataset.calloutAction = 'title';
+    placeholder.dataset.calloutTitlePosition = String(this.position);
+    placeholder.dataset.calloutNeedsSeparator = String(this.needsSeparator);
+    return placeholder;
+  }
+}
 function firstDirectQuoteMark(blockquote) {
   for (let child = blockquote.firstChild; child; child = child.nextSibling) {
     if (child.name === 'QuoteMark') return child;
@@ -98,46 +157,43 @@ function firstDirectQuoteMark(blockquote) {
   return null;
 }
 
-function parseCalloutHeader(state, blockquote) {
+export function parseCalloutHeader(state, blockquote) {
   if (!blockquote || blockquote.name !== 'Blockquote' ||
       !Number.isSafeInteger(blockquote.from) ||
       !Number.isSafeInteger(blockquote.to) ||
       blockquote.to <= blockquote.from) {
     return null;
   }
-
   const quoteMark = firstDirectQuoteMark(blockquote);
   if (!quoteMark) return null;
-
   const line = state.doc.lineAt(quoteMark.from);
   if (quoteMark.to > line.to) return null;
-
-  // Lezer's QuoteMark token is the actual '>' source character. Its block
-  // parser consumes at most one following space, so the remaining source is
-  // parsed against the same header contract as NoteMarkdownEngine.
   const headerText = state.doc.sliceString(quoteMark.to, line.to);
-  const match = /^([ \t]*)\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-])?(?:([ \t]+)(.*))?$/.exec(
-    headerText,
-  );
+  const match = /^([ \t]*)\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-])?(?:([ \t]+)(.*))?$/.exec(headerText);
   if (!match) return null;
-
   const title = match[5] || '';
   const titleFrom = line.to - title.length;
+  const typeFrom = quoteMark.to + match[1].length + 2;
+  const firstLine = state.doc.lineAt(blockquote.from);
   return {
     from: blockquote.from,
     to: blockquote.to,
     type: match[2].toLowerCase(),
+    typeFrom,
+    typeTo: typeFrom + match[2].length,
     fold: match[3] || '',
+    title,
+    titleFrom,
+    titleTo: line.to,
+    titleHasSeparator: Boolean(match[4]),
     quoteMark,
-    firstLine: state.doc.lineAt(blockquote.from),
+    firstLine,
     lastLine: state.doc.lineAt(Math.max(blockquote.from, blockquote.to - 1)),
     markerFrom: quoteMark.to,
     markerTo: titleFrom,
-    titleFrom,
-    titleTo: line.to,
+    bodyFrom: firstLine.to + 1,
   };
 }
-
 function addReplace(decorations, from, to, visibleRange) {
   const clippedFrom = Math.max(from, visibleRange.from);
   const clippedTo = Math.min(to, visibleRange.to);
@@ -169,6 +225,82 @@ function intersects(from, to, range) {
  * to EditorView.visibleRanges. No document text, selection, history or
  * persistent representation is changed.
  */
+function calloutBodyIsFolded(state, callout) {
+  if (callout.bodyFrom >= callout.to) return false;
+  try {
+    let folded = false;
+    foldedRanges(state).between(callout.bodyFrom, callout.to, (from, to) => {
+      if (from <= callout.bodyFrom && to >= callout.to) folded = true;
+    });
+    return folded;
+  } catch {
+    return callout.fold === '-';
+  }
+}
+
+export function collectCalloutsInRanges(state, visibleRanges, tree = syntaxTree(state)) {
+  if (!state?.doc || !Array.isArray(visibleRanges)) {
+    throw new TypeError('invalid_callout_collection_input');
+  }
+  if (!tree || typeof tree.iterate !== 'function' || typeof tree.resolveInner !== 'function') {
+    throw new TypeError('invalid_callout_syntax_tree');
+  }
+  const candidates = new Map();
+  const visibleQuoteMarks = new Map();
+  const addCandidate = node => {
+    if (node?.name === 'Blockquote' && Number.isSafeInteger(node.from) &&
+        Number.isSafeInteger(node.to) && node.to > node.from) {
+      candidates.set(node.from + ':' + node.to, node);
+    }
+  };
+  for (const range of visibleRanges) {
+    if (!range || !Number.isSafeInteger(range.from) || !Number.isSafeInteger(range.to) ||
+        range.from < 0 || range.to < range.from || range.to > state.doc.length) {
+      throw new RangeError('invalid_callout_visible_range');
+    }
+    if (range.to <= range.from) continue;
+    for (let ancestor = tree.resolveInner(range.from, 1); ancestor; ancestor = ancestor.parent) {
+      if (ancestor.name === 'Blockquote' && intersects(ancestor.from, ancestor.to, range)) {
+        addCandidate(ancestor);
+      }
+    }
+    tree.iterate({
+      from: range.from,
+      to: range.to,
+      enter(nodeRef) {
+        if (nodeRef.to <= range.from || nodeRef.from >= range.to) return false;
+        const node = nodeRef.node;
+        if (node.name === 'Blockquote') addCandidate(node);
+        if (node.name === 'QuoteMark') visibleQuoteMarks.set(node.from + ':' + node.to, node);
+      },
+    });
+  }
+  const parsed = [...candidates.values()].map(node => parseCalloutHeader(state, node))
+    .filter(Boolean).sort((a, b) => a.from - b.from || b.to - a.to);
+  const callouts = parsed.filter((candidate, index) => !parsed.some((parent, parentIndex) =>
+    parentIndex !== index && parent.from <= candidate.from && parent.to >= candidate.to &&
+    (parent.from < candidate.from || parent.to > candidate.to),
+  ));
+  return { callouts, visibleQuoteMarks };
+}
+
+export function findCalloutAtPosition(state, position, tree = syntaxTree(state)) {
+  if (!state?.doc || !Number.isSafeInteger(position) || position < 0 ||
+      position > state.doc.length || !tree || typeof tree.resolveInner !== 'function') {
+    return null;
+  }
+  for (const probe of (position > 0 ? [position, position - 1] : [position])) {
+    let found = null;
+    for (let node = tree.resolveInner(probe, 1); node; node = node.parent) {
+      if (node.name !== 'Blockquote') continue;
+      const parsed = parseCalloutHeader(state, node);
+      if (parsed && (!found || parsed.to - parsed.from > found.to - found.from)) found = parsed;
+    }
+    if (found) return found;
+  }
+  return null;
+}
+
 export function appendCalloutDecorations(
   state,
   visibleRanges,
@@ -185,80 +317,7 @@ export function appendCalloutDecorations(
     throw new TypeError('invalid_callout_syntax_tree');
   }
 
-  const candidates = new Map();
-  const visibleQuoteMarks = new Map();
-
-  const addCandidate = node => {
-    if (node?.name !== 'Blockquote' ||
-        !Number.isSafeInteger(node.from) ||
-        !Number.isSafeInteger(node.to) ||
-        node.to <= node.from) {
-      return;
-    }
-    candidates.set(String(node.from) + ':' + String(node.to), node);
-  };
-
-  for (const range of visibleRanges) {
-    if (!range ||
-        !Number.isSafeInteger(range.from) ||
-        !Number.isSafeInteger(range.to) ||
-        range.from < 0 ||
-        range.to < range.from ||
-        range.to > state.doc.length) {
-      throw new RangeError('invalid_callout_visible_range');
-    }
-    if (range.to <= range.from) continue;
-
-    // Recover a Blockquote that began above the visible range without
-    // traversing the off-screen prefix of the document.
-    for (
-      let ancestor = tree.resolveInner(range.from, 1);
-      ancestor;
-      ancestor = ancestor.parent
-    ) {
-      if (ancestor.name === 'Blockquote' &&
-          intersects(ancestor.from, ancestor.to, range)) {
-        addCandidate(ancestor);
-      }
-    }
-
-    tree.iterate({
-      from: range.from,
-      to: range.to,
-      enter(nodeRef) {
-        if (nodeRef.to <= range.from || nodeRef.from >= range.to) {
-          return false;
-        }
-        const node = nodeRef.node;
-        if (node.name === 'Blockquote') addCandidate(node);
-        if (node.name === 'QuoteMark') {
-          visibleQuoteMarks.set(
-            String(node.from) + ':' + String(node.to),
-            node,
-          );
-        }
-      },
-    });
-  }
-
-  const parsed = [...candidates.values()]
-    .map(node => parseCalloutHeader(state, node))
-    .filter(Boolean)
-    .sort((left, right) =>
-      left.from - right.from || right.to - left.to,
-    );
-
-  // A nested Blockquote remains ordinary body content inside its outer
-  // Callout. Avoid overlapping card containers until nested-card editing has
-  // an explicit interaction contract.
-  const callouts = parsed.filter((candidate, index) =>
-    !parsed.some((parent, parentIndex) =>
-      parentIndex !== index &&
-      parent.from <= candidate.from &&
-      parent.to >= candidate.to &&
-      (parent.from < candidate.from || parent.to > candidate.to),
-    ),
-  );
+  const { callouts, visibleQuoteMarks } = collectCalloutsInRanges(state, visibleRanges, tree);
 
   if (callouts.length === 0) return;
 
@@ -315,7 +374,7 @@ export function appendCalloutDecorations(
         if (!widgets.has(key)) {
           widgets.add(key);
           decorations.push(Decoration.widget({
-            widget: new CalloutIconWidget(callout.type),
+            widget: new CalloutIconWidget(callout, calloutBodyIsFolded(state, callout)),
             side: -1,
           }).range(callout.titleFrom));
         }
@@ -329,6 +388,20 @@ export function appendCalloutDecorations(
         'cm-observant-callout-title',
         range,
       );
+      if (callout.titleFrom === callout.titleTo &&
+          callout.titleFrom >= range.from && callout.titleFrom <= range.to) {
+        const key = callout.titleFrom + ':title-placeholder';
+        if (!widgets.has(key)) {
+          widgets.add(key);
+          decorations.push(Decoration.widget({
+            widget: new CalloutTitlePlaceholderWidget(
+              callout.titleFrom,
+              !callout.titleHasSeparator,
+            ),
+            side: 1,
+          }).range(callout.titleFrom));
+        }
+      }
     }
   }
 

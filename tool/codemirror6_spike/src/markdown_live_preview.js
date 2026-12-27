@@ -1,4 +1,4 @@
-import { syntaxTree } from '@codemirror/language';
+import { foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { Decoration, ViewPlugin } from '@codemirror/view';
 
 import { MarkdownDecorationModel } from './markdown_decoration_model.js';
@@ -214,7 +214,10 @@ class LivePreviewView {
   }
 
   update(update) {
-    if (update.docChanged || update.selectionSet || update.viewportChanged) {
+    const foldingChanged = update.transactions.some(transaction =>
+      transaction.effects.some(effect => foldEffect.is(effect) || unfoldEffect.is(effect)),
+    );
+    if (update.docChanged || update.selectionSet || update.viewportChanged || foldingChanged) {
       this.model.update(update, update.view.visibleRanges);
     }
   }
