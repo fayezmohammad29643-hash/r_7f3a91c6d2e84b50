@@ -244,41 +244,55 @@ void main() {
     testWidgets(
       'persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source',
       (tester) async {
-        final temporaryDirectory = await Directory.systemTemp.createTemp(
-          'observant-callout-round-trip-',
-        );
-        final documentsDirectory = Directory(
-          '${temporaryDirectory.path}/documents',
-        );
-        await documentsDirectory.create(recursive: true);
+        Directory? temporaryDirectory;
         Database? database;
         _DisposalTrackingNoteEditorHost? host;
         var screenMounted = false;
+        late final NotesRepository realRepository;
+        late final NotePage page;
+        late final bool searchIndexReady;
 
         try {
-          database = await databaseFactoryFfi.openDatabase(
-            '${temporaryDirectory.path}/notes.db',
-          );
-          await database.execute('PRAGMA foreign_keys = ON');
-          await NotesSchema.create(database);
-          expect(await NotesSearchIndex.ensure(database), isTrue);
-          final realRepository = NotesRepository(
-            database: database,
-            autosaveJournalStore: NoteAutosaveJournalStore(
-              rootDirectoryProvider: () async => temporaryDirectory,
-            ),
-            noteFileStore: NoteFileStore(
-              documentsDirectory: () async => documentsDirectory,
-            ),
-          );
-          await realRepository.initialize();
-          final page = await realRepository.createPage(
-            categoryId: category.id,
-            title: 'Callout persistence',
-            contentMd: 'Initial source',
-          );
-          host = _DisposalTrackingNoteEditorHost();
+          // File-system and SQLite FFI work must run outside the widget test's
+          // FakeAsync zone. This mirrors the established runAsync pattern used
+          // by the attachment lifecycle tests in this same file.
+          await tester.runAsync(() async {
+            final tempDirectory = await Directory.systemTemp.createTemp(
+              'observant-callout-round-trip-',
+            );
+            temporaryDirectory = tempDirectory;
+            final documentsDirectory = Directory(
+              '${tempDirectory.path}/documents',
+            );
+            await documentsDirectory.create(recursive: true);
 
+            final openedDatabase = await databaseFactoryFfi.openDatabase(
+              '${tempDirectory.path}/notes.db',
+            );
+            database = openedDatabase;
+            await openedDatabase.execute('PRAGMA foreign_keys = ON');
+            await NotesSchema.create(openedDatabase);
+            searchIndexReady = await NotesSearchIndex.ensure(openedDatabase);
+
+            realRepository = NotesRepository(
+              database: openedDatabase,
+              autosaveJournalStore: NoteAutosaveJournalStore(
+                rootDirectoryProvider: () async => tempDirectory,
+              ),
+              noteFileStore: NoteFileStore(
+                documentsDirectory: () async => documentsDirectory,
+              ),
+            );
+            await realRepository.initialize();
+            page = await realRepository.createPage(
+              categoryId: category.id,
+              title: 'Callout persistence',
+              contentMd: 'Initial source',
+            );
+          });
+          expect(searchIndexReady, isTrue);
+
+          host = _DisposalTrackingNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -299,18 +313,20 @@ void main() {
           expect(find.text('Fake editor ready'), findsOneWidget);
 
           const calloutMarkdown =
-              '> [!WARNING]- مراجعة محفوظة 🙂\n'
-              '> نص الجسم **عربي**\n'
-              '> سطر ثان\n';
+              '> [!WARNING]- مراجعة محفوظة 🙂\\n'
+              '> نص الجسم **عربي**\\n'
+              '> سطر ثان\\n';
           host.emitDocumentChange(calloutMarkdown);
 
+          NotePage? persisted;
           for (var attempt = 0; attempt < 30; attempt++) {
             await tester.pump(const Duration(milliseconds: 100));
-            final saved = await realRepository.getPageById(page.id);
-            if (saved?.contentMd == calloutMarkdown) break;
+            persisted = await tester.runAsync(
+              () => realRepository.getPageById(page.id),
+            );
+            if (persisted?.contentMd == calloutMarkdown) break;
           }
 
-          final persisted = await realRepository.getPageById(page.id);
           expect(persisted?.contentMd, calloutMarkdown);
           expect(persisted?.contentVersion, page.contentVersion + 1);
 
@@ -318,9 +334,15 @@ void main() {
           screenMounted = false;
           await tester.pump();
           final firstHost = host;
-          await firstHost.disposed.future.timeout(const Duration(seconds: 5));
+          await tester.runAsync(
+            () => firstHost.disposed.future.timeout(
+              const Duration(seconds: 5),
+            ),
+          );
 
-          final reopened = await realRepository.getPageById(page.id);
+          final reopened = await tester.runAsync(
+            () => realRepository.getPageById(page.id),
+          );
           expect(reopened?.contentMd, calloutMarkdown);
           expect(reopened?.contentVersion, persisted?.contentVersion);
 
@@ -349,15 +371,34 @@ void main() {
             await tester.pumpWidget(const SizedBox.shrink());
             screenMounted = false;
             await tester.pump();
-            await host?.disposed.future.timeout(const Duration(seconds: 5));
+            final activeHost = host;
+            if (activeHost != null) {
+              await tester.runAsync(
+                () => activeHost.disposed.future.timeout(
+                  const Duration(seconds: 5),
+                ),
+              );
+            }
           } else {
             // If mounting failed, the screen never took ownership of the Host.
-            await host?.dispose();
+            final unmountedHost = host;
+            if (unmountedHost != null) {
+              await tester.runAsync(() => unmountedHost.dispose());
+            }
           }
-          if (database?.isOpen == true) await database!.close();
-          if (await temporaryDirectory.exists()) {
-            await temporaryDirectory.delete(recursive: true);
-          }
+
+          // Closing SQLite and deleting the fixture directory are also real
+          // asynchronous I/O and must not be awaited inside FakeAsync.
+          await tester.runAsync(() async {
+            final openedDatabase = database;
+            if (openedDatabase?.isOpen == true) {
+              await openedDatabase!.close();
+            }
+            final tempDirectory = temporaryDirectory;
+            if (tempDirectory != null && await tempDirectory.exists()) {
+              await tempDirectory.delete(recursive: true);
+            }
+          });
         }
       },
     );
