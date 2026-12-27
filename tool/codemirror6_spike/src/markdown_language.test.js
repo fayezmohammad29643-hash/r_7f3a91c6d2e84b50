@@ -215,3 +215,69 @@ test('recovers a syntax tree for incomplete Markdown without rewriting source', 
   assert.equal(tree.length, source.length);
   assert.equal(tree.topNode.name, 'Document');
 });
+
+
+test('covers the source-level Callout contract, Lezer markers and UTF-16 ranges', () => {
+  const fixtures = [
+    '> [!NOTE] Detail\n> Body line.',
+    '> [!WARNING]- Review\n> First line\n> Second line',
+    '> [!TIP]+ Hint\n>\n> A paragraph with **bold** text.',
+    '> [!FUTURE] Future type\n> Generic content',
+    '> [!NOTE] عربي 🙂\n> نص مختلط English',
+    '> [!NOTE] Parent\n> Body\n> > nested quote',
+  ];
+
+  for (const source of fixtures) {
+    const { tree, names } = parseNames(source);
+    const blockquotes = [];
+    const quoteMarks = [];
+    tree.iterate({
+      enter(node) {
+        if (node.name === 'Blockquote') blockquotes.push(node);
+        if (node.name === 'QuoteMark') quoteMarks.push(node);
+      },
+    });
+
+    assert.equal(tree.length, source.length);
+    assert.ok(names.has('Blockquote'));
+    assert.ok(names.has('QuoteMark'));
+    assert.ok(quoteMarks.length >= 2);
+
+    const recognizedHeaders = blockquotes.filter(blockquote => {
+      let firstQuoteMark = null;
+      for (let child = blockquote.firstChild; child; child = child.nextSibling) {
+        if (child.name === 'QuoteMark') {
+          firstQuoteMark = child;
+          break;
+        }
+      }
+      if (!firstQuoteMark) return false;
+      const lineEnd = source.indexOf('\n', firstQuoteMark.to);
+      const headerText = source.slice(
+        firstQuoteMark.to,
+        lineEnd < 0 ? source.length : lineEnd,
+      );
+      return /^[ \t]*\[![A-Za-z][A-Za-z0-9_-]*\][+-]?(?:[ \t]+.*)?$/.test(
+        headerText,
+      );
+    });
+
+    assert.ok(
+      recognizedHeaders.length > 0,
+      'Lezer Blockquote must expose a direct QuoteMark for: ' + source,
+    );
+  }
+});
+
+test('keeps malformed and incomplete Callout headers as ordinary Blockquote source', () => {
+  for (const source of [
+    '> [!NOTE',
+    '> [!1BAD] Invalid type',
+    '> [!NOTE_?] Invalid type',
+  ]) {
+    const { tree, names } = parseNames(source);
+    assert.ok(names.has('Blockquote'));
+    assert.ok(names.has('QuoteMark'));
+    assert.equal(tree.length, source.length);
+  }
+});

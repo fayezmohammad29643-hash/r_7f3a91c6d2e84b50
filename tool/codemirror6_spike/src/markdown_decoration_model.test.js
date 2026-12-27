@@ -23,6 +23,7 @@ function collectDecorations(state, decorationSet) {
       to,
       text: state.sliceDoc(from, to),
       widget: value.spec.widget,
+      widgetType: value.spec.widget?.calloutType,
       className: value.spec.class,
     });
   });
@@ -246,4 +247,92 @@ test('rejects invalid visible ranges and updates without a CodeMirror transactio
     () => model.update({ state }, [{ from: 0, to: state.doc.length }]),
     /markdown_decoration_update_requires_transaction/,
   );
+});
+
+
+test('rebuilds Callout card decorations when a header type changes', () => {
+  const source = '> [!NOTE] Title\n> Body';
+  const state = createState(source);
+  const model = createModel(state, [{ from: 0, to: state.doc.length }]);
+
+  assert.ok(collectDecorations(state, model.decorations).some(item =>
+    item.widgetType === 'note',
+  ));
+
+  const transaction = state.update({
+    changes: {
+      from: source.indexOf('NOTE'),
+      to: source.indexOf('NOTE') + 'NOTE'.length,
+      insert: 'WARNING',
+    },
+  });
+  model.update(transaction, [{
+    from: 0,
+    to: transaction.state.doc.length,
+  }]);
+
+  const updated = collectDecorations(transaction.state, model.decorations);
+  assert.ok(updated.some(item => item.widgetType === 'warning'));
+  assert.equal(updated.some(item => item.widgetType === 'note'), false);
+  assert.equal(
+    transaction.state.doc.toString(),
+    '> [!WARNING] Title\n> Body',
+  );
+});
+
+test('removes Callout card decorations when the source header becomes malformed', () => {
+  const source = '> [!NOTE] Title\n> Body';
+  const state = createState(source);
+  const model = createModel(state, [{ from: 0, to: state.doc.length }]);
+  const marker = source.indexOf('!NOTE');
+  const transaction = state.update({
+    changes: { from: marker, to: marker + 5, insert: '!1BAD' },
+  });
+  model.update(transaction, [{
+    from: 0,
+    to: transaction.state.doc.length,
+  }]);
+
+  const updated = collectDecorations(transaction.state, model.decorations);
+  assert.equal(updated.some(item => item.widgetType !== undefined), false);
+  assert.equal(updated.some(item =>
+    item.className?.includes('cm-observant-callout-line'),
+  ), false);
+  assert.equal(
+    transaction.state.doc.toString(),
+    '> [!1BAD] Title\n> Body',
+  );
+});
+
+test('keeps Callout decorations viewport-bounded when scrolling a long note', () => {
+  const callout = '> [!SUCCESS] Saved\n> Persistent content';
+  const source = 'before\n'.repeat(600) + callout + '\nafter\n'.repeat(600);
+  let state = createState(source);
+  const rangeFor = document => {
+    const from = document.toString().indexOf('> [!SUCCESS]');
+    return { from, to: from + callout.length };
+  };
+  const initialRange = rangeFor(state.doc);
+  const model = createModel(state, [initialRange]);
+  const initial = collectDecorations(state, model.decorations);
+
+  assert.ok(initial.some(item => item.widgetType === 'success'));
+  assert.ok(initial.every(item =>
+    item.from >= initialRange.from && item.to <= initialRange.to,
+  ));
+
+  const transaction = state.update({ selection: { anchor: 0 } });
+  state = transaction.state;
+  const nextRange = {
+    from: 0,
+    to: state.doc.line(8).to,
+  };
+  model.update(transaction, [nextRange]);
+
+  const visible = collectDecorations(state, model.decorations);
+  assert.equal(visible.some(item => item.widgetType !== undefined), false);
+  assert.ok(visible.every(item =>
+    item.from >= nextRange.from && item.to <= nextRange.to,
+  ));
+  assert.equal(state.doc.toString(), source);
 });

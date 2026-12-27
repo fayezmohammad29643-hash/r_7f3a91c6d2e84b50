@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language';
 import { Decoration, ViewPlugin } from '@codemirror/view';
 
 import { MarkdownDecorationModel } from './markdown_decoration_model.js';
+import { appendCalloutDecorations } from './callout_decorations.js';
 
 const MARKED_NODES = new Set(['Emphasis', 'StrongEmphasis', 'InlineCode']);
 const LINK_NODE = 'Link';
@@ -150,6 +151,7 @@ export function buildLivePreviewDecorations(state, visibleRanges) {
   const selection = state.selection.main;
   const tree = syntaxTree(state);
   const decorations = [];
+  appendCalloutDecorations(state, scanRanges, decorations);
 
   for (const range of scanRanges) {
     // When a visible range starts in the middle of an inline construct,

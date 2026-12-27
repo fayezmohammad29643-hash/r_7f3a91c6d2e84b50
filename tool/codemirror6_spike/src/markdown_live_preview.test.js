@@ -30,6 +30,8 @@ function collectDecorations(
       to,
       text: state.sliceDoc(from, to),
       widget: value.spec.widget,
+      widgetType: value.spec.widget?.calloutType,
+      widgetLabel: value.spec.widget?.presentation?.label,
       className: value.spec.class,
     });
   });
@@ -224,4 +226,112 @@ test('never creates DOM widgets for inline Markdown preview', () => {
 test('exports a CodeMirror ViewPlugin for viewport and selection-driven updates', () => {
   assert.equal(typeof livePreviewExtension, 'object');
   assert.ok(livePreviewExtension);
+});
+
+
+test('renders a source-backed Callout card and keeps its syntax hidden while the caret is inside', () => {
+  const source = '> [!WARNING]- مراجعة 🙂\n> Body **bold**\n> Second line';
+  const cursor = source.indexOf('Body') + 2;
+  const state = createState(source, cursor);
+  const decorations = collectDecorations(state);
+  const hidden = hiddenSource(state);
+
+  assert.equal(state.doc.toString(), source);
+  assert.equal(hidden.filter(text => text === '>').length, 3);
+  assert.ok(hidden.some(text => text.includes('[!WARNING]-')));
+  assert.ok(decorations.some(item =>
+    item.className?.includes('cm-observant-callout-type-warning'),
+  ));
+  assert.ok(decorations.some(item =>
+    item.className === 'cm-observant-callout-title' &&
+    item.text === 'مراجعة 🙂',
+  ));
+  assert.deepEqual(
+    decorations.filter(item => item.widgetType === 'warning')
+      .map(item => item.widgetLabel),
+    ['WARNING'],
+  );
+  assert.equal(
+    decorations.filter(item =>
+      item.className?.includes('cm-observant-callout-line'),
+    ).length,
+    3,
+  );
+});
+
+test('keeps known and unknown Callout types safe and visibly distinguishable', () => {
+  const known = createState('> [!TIP]+ Hint\n> Body');
+  const unknown = createState('> [!FUTURE] Future type\n> Body');
+  const knownDecorations = collectDecorations(known);
+  const unknownDecorations = collectDecorations(unknown);
+
+  assert.ok(knownDecorations.some(item =>
+    item.widgetType === 'tip' && item.widgetLabel === 'TIP',
+  ));
+  assert.ok(unknownDecorations.some(item =>
+    item.widgetType === 'future' && item.widgetLabel === 'FUTURE',
+  ));
+  assert.ok(unknownDecorations.some(item =>
+    item.className?.includes('cm-observant-callout-type-neutral'),
+  ));
+  assert.equal(known.doc.toString(), '> [!TIP]+ Hint\n> Body');
+  assert.equal(unknown.doc.toString(), '> [!FUTURE] Future type\n> Body');
+});
+
+test('does not promote incomplete or malformed Blockquotes into Callout cards', () => {
+  for (const source of [
+    '> [!NOTE\n> Body',
+    '> [!1BAD] Title\n> Body',
+    '> [!NOTE_?] Title\n> Body',
+    '> ordinary quote\n> [!NOTE] not a first-line header',
+  ]) {
+    const state = createState(source);
+    const decorations = collectDecorations(state);
+    assert.equal(
+      decorations.some(item => item.widgetType !== undefined),
+      false,
+      'unexpected Callout widget for ' + source,
+    );
+    assert.equal(
+      decorations.some(item =>
+        item.className?.includes('cm-observant-callout-line'),
+      ),
+      false,
+    );
+    assert.equal(state.doc.toString(), source);
+  }
+});
+
+test('keeps Callout decorations within visible ranges in a long document', () => {
+  const prefix = Array.from(
+    { length: 300 },
+    (_, index) => 'paragraph ' + index,
+  ).join('\n');
+  const callout = '> [!NOTE] Visible\n> Callout body';
+  const suffix = Array.from({ length: 300 }, () => 'tail').join('\n');
+  const source = prefix + '\n\n' + callout + '\n\n' + suffix;
+  const state = createState(source, 0);
+  const from = source.indexOf('> [!NOTE]');
+  const to = from + callout.length;
+  const visibleRanges = [{ from, to }];
+  const decorations = collectDecorations(state, visibleRanges);
+
+  assert.ok(decorations.length > 0);
+  assert.ok(decorations.every(item =>
+    item.from >= from && item.to <= to,
+  ));
+  assert.ok(decorations.some(item => item.widgetType === 'note'));
+  assert.equal(state.doc.toString(), source);
+});
+
+test('preserves nested Blockquote body content inside one outer Callout card', () => {
+  const source = '> [!NOTE] Parent\n> Body\n> > nested quote';
+  const state = createState(source);
+  const decorations = collectDecorations(state);
+  const widgets = decorations.filter(item => item.widgetType !== undefined);
+
+  assert.equal(widgets.length, 1);
+  assert.equal(widgets[0].widgetType, 'note');
+  assert.equal(hiddenSource(state).filter(text => text === '>').length, 4);
+  assert.equal(state.doc.toString(), source);
 });

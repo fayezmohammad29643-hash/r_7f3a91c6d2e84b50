@@ -117,3 +117,129 @@ body,
   text-decoration-thickness: 1px;
   text-underline-offset: 0.15em;
 }
+
+
+/* Source-backed Observant Callout cards. Only Lezer-backed decorations are
+   styled; the Markdown source remains the sole editable document. */
+.cm-editor .cm-line.cm-observant-callout-line {
+  box-sizing: border-box;
+  padding-inline: 0.7em;
+  border-inline-start: 3px solid var(--cm-callout-accent, var(--cm-muted));
+  background: var(--cm-active-line);
+}
+
+.cm-editor .cm-line.cm-observant-callout-line-start {
+  padding-block-start: 0.3em;
+  border-start-start-radius: 0.55em;
+  border-start-end-radius: 0.55em;
+}
+
+.cm-editor .cm-line.cm-observant-callout-line-end {
+  padding-block-end: 0.3em;
+  border-end-start-radius: 0.55em;
+  border-end-end-radius: 0.55em;
+}
+
+.cm-observant-callout-title {
+  font-weight: 650;
+}
+
+.cm-observant-callout-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-inline-end: 0.55em;
+  padding: 0.12em 0.48em;
+  border: 1px solid var(--cm-border);
+  border-radius: 999px;
+  color: var(--cm-callout-accent, var(--cm-muted));
+  background: var(--cm-surface);
+  font-family: system-ui, sans-serif;
+  font-size: 0.72em;
+  line-height: 1.35;
+  vertical-align: 0.08em;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+.cm-observant-callout-icon-glyph {
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.cm-observant-callout-icon-label {
+  font-size: 0.9em;
+  font-weight: 750;
+  letter-spacing: 0.035em;
+}
+
+.cm-observant-callout-type-note,
+.cm-observant-callout-type-neutral {
+  --cm-callout-accent: var(--cm-accent);
+}
+
+.cm-observant-callout-type-warning {
+  --cm-callout-accent: #B45309;
+}
+
+.cm-observant-callout-type-danger {
+  --cm-callout-accent: #B42318;
+}
+
+.cm-observant-callout-type-tip {
+  --cm-callout-accent: #0F766E;
+}
+
+.cm-observant-callout-type-success {
+  --cm-callout-accent: #15803D;
+}
+
+.cm-observant-callout-type-question {
+  --cm-callout-accent: #1D4ED8;
+}
+
+.cm-observant-callout-type-important {
+  --cm-callout-accent: #6D28D9;
+}
+
+.cm-observant-callout-type-summary {
+  --cm-callout-accent: #475569;
+}
+
+.cm-observant-callout-type-example {
+  --cm-callout-accent: #0E7490;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-warning {
+  --cm-callout-accent: #FBBF24;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-danger {
+  --cm-callout-accent: #F87171;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-tip {
+  --cm-callout-accent: #5EEAD4;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-success {
+  --cm-callout-accent: #4ADE80;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-question {
+  --cm-callout-accent: #93C5FD;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-important {
+  --cm-callout-accent: #C4B5FD;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-summary {
+  --cm-callout-accent: #CBD5E1;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-example {
+  --cm-callout-accent: #67E8F9;
+}
