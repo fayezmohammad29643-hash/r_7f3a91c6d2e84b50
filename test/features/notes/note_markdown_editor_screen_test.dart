@@ -187,14 +187,9 @@ class _WidgetTestAsyncRunner {
   final WidgetTester _tester;
   bool _running = false;
 
-  Future<T?> run<T>(
-    String label,
-    Future<T> Function() operation,
-  ) {
+  Future<T?> run<T>(String label, Future<T> Function() operation) {
     if (_running) {
-      throw StateError(
-        'Overlapping WidgetTester.runAsync operation: $label',
-      );
+      throw StateError('Overlapping WidgetTester.runAsync operation: $label');
     }
     _running = true;
     debugPrint('Widget-test real async I/O started: $label');
@@ -532,7 +527,10 @@ void main() {
           // This test asserts persistence and exact reopen, not the screen's
           // fire-and-forget Host retirement scheduling. Explicitly close the
           // injected Fake Host before creating the next screen session.
-          await asyncRunner.run('first-host-dispose', () => firstHost.dispose());
+          await asyncRunner.run(
+            'first-host-dispose',
+            () => firstHost.dispose(),
+          );
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
@@ -576,12 +574,18 @@ void main() {
           // persistence assertion does not depend on native/WebView retirement.
           final activeHost = host;
           if (activeHost != null) {
-            await asyncRunner.run('final-host-dispose', () => activeHost.dispose());
+            await asyncRunner.run(
+              'final-host-dispose',
+              () => activeHost.dispose(),
+            );
           }
 
           // Drain diagnostics while its test support-directory channel is
           // still available. This also cancels the normal persistence timer.
-          await asyncRunner.run('note-log-flush', () => NoteLogService.instance.flush());
+          await asyncRunner.run(
+            'note-log-flush',
+            () => NoteLogService.instance.flush(),
+          );
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMethodCallHandler(pathProviderChannel, null);
 
