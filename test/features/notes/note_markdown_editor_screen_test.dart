@@ -321,9 +321,9 @@ void main() {
           NotePage? persisted;
           for (var attempt = 0; attempt < 30; attempt++) {
             await tester.pump(const Duration(milliseconds: 100));
-            persisted = await tester.runAsync(
-              () => realRepository.getPageById(page.id),
-            );
+            await tester.runAsync(() async {
+              persisted = await realRepository.getPageById(page.id);
+            });
             if (persisted?.contentMd == calloutMarkdown) break;
           }
 
@@ -335,14 +335,13 @@ void main() {
           await tester.pump();
           final firstHost = host;
           await tester.runAsync(
-            () => firstHost.disposed.future.timeout(
-              const Duration(seconds: 5),
-            ),
+            () => firstHost.disposed.future.timeout(const Duration(seconds: 5)),
           );
 
-          final reopened = await tester.runAsync(
-            () => realRepository.getPageById(page.id),
-          );
+          NotePage? reopened;
+          await tester.runAsync(() async {
+            reopened = await realRepository.getPageById(page.id);
+          });
           expect(reopened?.contentMd, calloutMarkdown);
           expect(reopened?.contentVersion, persisted?.contentVersion);
 
