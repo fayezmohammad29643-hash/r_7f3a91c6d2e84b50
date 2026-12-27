@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { EditorState } from '@codemirror/state';
+import { ensureSyntaxTree } from '@codemirror/language';
 
 import { observantMarkdownSupport } from './markdown_language.js';
 import { buildLivePreviewDecorations } from './markdown_live_preview.js';
@@ -313,6 +314,7 @@ test('keeps Callout decorations viewport-bounded when scrolling a long note', ()
     return { from, to: from + callout.length };
   };
   const initialRange = rangeFor(state.doc);
+  assert.ok(ensureSyntaxTree(state, initialRange.to, 1000));
   const model = createModel(state, [initialRange]);
   const initial = collectDecorations(state, model.decorations);
 

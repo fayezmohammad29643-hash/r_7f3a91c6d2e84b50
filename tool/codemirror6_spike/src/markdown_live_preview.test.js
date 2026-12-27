@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { EditorState } from '@codemirror/state';
-import { syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 
 import { observantMarkdownSupport } from './markdown_language.js';
 import {
@@ -314,6 +314,7 @@ test('keeps Callout decorations within visible ranges in a long document', () =>
   const state = createState(source, 0);
   const from = source.indexOf('> [!NOTE]');
   const to = from + callout.length;
+  assert.ok(ensureSyntaxTree(state, to, 1000), 'visible Callout syntax must be parsed');
   const visibleRanges = [{ from, to }];
   const decorations = collectDecorations(state, visibleRanges);
 

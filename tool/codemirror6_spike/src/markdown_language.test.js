@@ -233,7 +233,7 @@ test('covers the source-level Callout contract, Lezer markers and UTF-16 ranges'
     const quoteMarks = [];
     tree.iterate({
       enter(node) {
-        if (node.name === 'Blockquote') blockquotes.push(node);
+        if (node.name === 'Blockquote') blockquotes.push(node.node);
         if (node.name === 'QuoteMark') quoteMarks.push(node);
       },
     });
