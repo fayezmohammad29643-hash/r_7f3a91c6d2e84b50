@@ -429,7 +429,9 @@ void main() {
           );
           // Restore the framework's legal lifecycle transition sequence:
           // paused -> hidden -> inactive -> resumed.
-          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
           tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.inactive,
           );
