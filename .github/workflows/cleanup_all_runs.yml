@@ -29,13 +29,13 @@ permissions:
 
 concurrency:
   group: prune-workflow-runs-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   cleanup:
     name: Prune completed superseded runs and preserve latest successes
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -99,12 +99,11 @@ jobs:
                 ' <<< "$runs_json"
               )
 
-              for run_id in "${run_ids[@]}"; do
-                [[ -n "$run_id" ]] || continue
-                echo "Deleting superseded completed run $run_id (workflow $workflow_id)"
-                gh run delete "$run_id"
-                deleted_this_pass=$((deleted_this_pass + 1))
-              done
+              if (( ${#run_ids[@]} > 0 )); then
+                printf '%s\n' "${run_ids[@]}" |
+                  xargs -r -P 6 -I '{}' gh run delete '{}'
+                deleted_this_pass=$((deleted_this_pass + ${#run_ids[@]}))
+              fi
             done <<< "$workflow_ids"
 
             deleted_total=$((deleted_total + deleted_this_pass))
