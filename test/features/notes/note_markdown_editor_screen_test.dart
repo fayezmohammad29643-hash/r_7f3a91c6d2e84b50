@@ -389,6 +389,11 @@ void main() {
                 );
               });
 
+          // Initialize diagnostics while still inside the real async zone. All
+          // later screen logs are then buffered in memory until the explicit
+          // async flush in finally; no path_provider/file I/O starts in FakeAsync.
+          await asyncRunner.run(() => NoteLogService.instance.initialize());
+
           // The screen receives the prepared page through a test-only cache;
           // its autosave still invokes the real NotesRepository SQLite write.
           final screenRepository = _WidgetTestSqliteNotesRepository(
