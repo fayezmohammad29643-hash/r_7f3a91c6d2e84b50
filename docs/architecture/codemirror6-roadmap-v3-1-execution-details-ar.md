@@ -1090,14 +1090,16 @@ Callout ليس Decoration لونية فقط ولا وضعاً يكشف Source ع
 
 ## الأدلة الحالية وعقد المصدر
 
-تم التحقق من الشيفرة والاختبارات على HEAD السابق لبدء P11:
+تم التحقق من الشيفرة والاختبارات على HEAD الحالي \`70d6d38bf1530fe2f19af3829e5e4de9492f7623\`:
 
 1. NoteMarkdownEngine._convertBlockquote() يتعرف على رأس Callout باستخدام النمط [!TYPE] مع علامة اختيارية + أو - ثم عنوان اختياري.
 2. AST Dart يحتوي calloutType وtitle وisCollapsible وinitiallyExpanded وrange وrawSource وchildren.
 3. - تعني أن البطاقة قابلة للطي وتبدأ مغلقة؛ + تعني أنها قابلة للطي وتبدأ مفتوحة؛ غياب العلامة لا يطلب الطي.
-4. محرك Dart يقبل اسماً يبدأ بحرف ثم أحرف/أرقام/شرطة/شرطة سفلية. الأنواع ذات المعالجة البصرية الصريحة في Renderer هي: warning وcaution وdanger وerror وtip وsuccess وquestion وimportant وabstract وsummary وexample. توجد Fixtures لـNOTE وFUTURE؛ وأي نوع غير معروف يجب أن يبقى مقروءاً ومحايداً.
-5. Lezer الحالي يملك عقد CommonMark Blockquote وParagraph؛ رأس Callout نفسه نص داخل الفقرة وليس عقدة Callout مستقلة. امتداد Live Preview الحالي يعالج Emphasis وStrong وInlineCode وLink فقط.
-6. لا يوجد حالياً مبرر لإنشاء Grammar جديدة أو AST أخرى. سنبني على Blockquote في Lezer ونضيف منطق التعرف/العرض والتحرير حول نطاقاته.
+4. محرك Dart يقبل اسماً يبدأ بحرف ثم أحرف/أرقام/شرطة/شرطة سفلية. الأنواع ذات المعالجة البصرية الصريحة في Renderer هي: warning وcaution وdanger وerror وtip وsuccess وquestion وimportant وabstract وsummary وexample. Fixtures واختبارات المصدر تثبت NOTE وWARNING وTIP وFUTURE؛ وأي نوع غير معروف يجب أن يبقى مقروءاً ومحايداً.
+5. Lezer يوفّر Blockquote وQuoteMark وParagraph؛ رأس Callout نص داخل أول سطر من Blockquote وليس عقدة Callout مستقلة. لا توجد حاجة إلى Grammar جديدة أو AST موازية.
+6. تم توسيع Live Preview عبر callout_decorations.js ليتعرف على Blockquote من شجرة Lezer، ويخفي QuoteMark ورأس النوع/علامة الطي بصرياً ضمن النطاق المرئي، مع إبقاء العنوان والجسم نصاً أصلياً.
+7. اختبارات العقد تغطي NOTE وWARNING- وTIP+ وFUTURE، العنوان الفارغ/النصي، الأسطر المتعددة والفارغة، الاقتباس المتداخل، الصيغ الناقصة وغير المطابقة، Unicode ونطاقات UTF-16. شجرة Lezer في الاختبار تغطي المصدر المطلوب دون Parser إضافي.
+8. نتائج CI على HEAD الحالي: 237 اختبار Node/Lezer ناجحاً، 246 اختبار Flutter مستهدفاً ناجحاً، و788 اختبار Flutter كاملاً ناجحاً. اكتملت كذلك CodeMirror validation وNotes validation وبناء Android/Artifacts بنجاح.
 
 ## الوحدات
 
@@ -1124,6 +1126,22 @@ Callout ليس Decoration لونية فقط ولا وضعاً يكشف Source ع
 - الحفاظ على التفاف الأسطر واتجاه RTL/LTR والثيم وتحديد النص.
 
 **القبول:** البطاقة تظهر كوحدة بصرية متماسكة؛ لا تظهر علامات المصدر عند تحريك المؤشر داخلها؛ لا يتغير state.doc بسبب العرض؛ العمل محصور في VisibleRanges.
+
+**الحالة الحالية: IN PROGRESS — Decorations منفذة، والقبول المرئي/التفاعلي غير مكتمل.**
+
+**ما نُفّذ على HEAD الحالي:**
+- إضافة \`src/callout_decorations.js\` وربطه بـ\`buildLivePreviewDecorations\` ونموذج \`MarkdownDecorationModel\` الحالي.
+- اكتشاف Callout من Lezer Blockquote وQuoteMark فقط، مع فحص المسار الأبوي عند بدء VisibleRange داخل كتلة بدأت أعلى الشاشة.
+- إخفاء علامات الاقتباس ورأس \`[!TYPE]\` وعلامة \`+/-\` بصرياً؛ العنوان والجسم يظلان نصاً حقيقياً في \`state.doc\`.
+- تزيين أسطر البداية والوسط والنهاية، وشريط جانبي منطقي RTL/LTR، وأيقونة/شارة نوع ثابتة عبر WidgetType صغيرة آمنة، دون HTML أو Widget لكل Token.
+- ربط الأنواع المعروفة بخيارات presentation ثابتة، والأنواع المجهولة بمسار neutral fallback.
+- تغطية تغير النوع والصيغة malformed والنطاق المرئي والمستند الطويل وUnicode والاقتباس المتداخل باختبارات آلية.
+
+**حدود صريحة قبل إغلاق P11.2:**
+- الـWidget الحالي للنوع غير تفاعلي؛ منتقي النوع وتغيير Header مؤجلان إلى P11.3.
+- علامة الطي تُخفى ويُلتقط رمزها في عقد المصدر، لكن طي/فتح جسم البطاقة واحترام initiallyExpanded لم يُنفذا بعد؛ لا تفعّل التجربة للإنتاج قبل P11.3.
+- الاقتباس العادي المتداخل يبقى داخل جسم البطاقة؛ Callout متداخل لا ينشئ بطاقة مستقلة في هذه المرحلة.
+- اختبارات Node تتحقق من Decoration model، لكن لا يوجد بعد اختبار DOM/E2E على Android أو جهاز فعلي لتأكيد القياس البصري واللمس وRTL.
 
 ### P11.3 — تحرير العنوان والجسم وتغيير النوع
 
@@ -1182,11 +1200,12 @@ Callout ليس Decoration لونية فقط ولا وضعاً يكشف Source ع
 - TextField يظل مسار الرجوع الحالي، ولا يُستبدل بـQuill.
 - لا تتغير سلامة Bridge/Revision/Mirror أو عقود التزامن.
 
-## الحالة عند بدء التنفيذ
+## الحالة الحالية
 
-- **P11.1 — IN PROGRESS:** بدأ تثبيت جرد الصيغة واختبار أساس Lezer Blockquote الموجود.
-- **P11.2–P11.6 — NOT STARTED:** لا تعتبر أي بطاقة أو سلوك تحرير تفاعلي منفذاً حتى تمر اختبارات الوحدة وCI.
-- لا يُغلق P11 إلا بعد اجتياز اختبارات E2E وRound-trip وFallback، مع تمييز قبول CI عن قبول الجهاز الفعلي.
+- **P11.1 — CLOSED — SOURCE CONTRACT AND CI VERIFIED:** جرد عقد المصدر مثبت بالـDart/AST/Fixtures؛ Lezer Blockquote/QuoteMark يطابق الصيغ المدعومة دون Grammar أو AST موازية؛ اختبارات المصدر وUnicode/UTF-16 ناجحة على HEAD الحالي.
+- **P11.2 — IN PROGRESS — VISUAL DECORATIONS IMPLEMENTED:** طبقة البطاقة وإخفاء العلامات موجودة ومغطاة باختبارات Node/Lezer، لكن لم تُغلق بعد بسبب عدم تنفيذ تفاعل الطي/الفتح أو قبول DOM/E2E على جهاز فعلي.
+- **P11.3–P11.6 — NOT STARTED:** منتقي النوع، تحرير/إنشاء Callout، Enter، التحديد والحذف، Feature Flag/Fallback التكاملية، وRound-trip E2E ما زالت خارج التنفيذ الحالي.
+- **P11 كحزمة كاملة ما زالت OPEN.** نجاح CI لا يعني قبول تجربة اللمس أو القبول البصري على جهاز فعلي.
 
 ## المخرجات النهائية
 
