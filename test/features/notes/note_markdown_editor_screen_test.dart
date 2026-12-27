@@ -174,18 +174,79 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
-/// Runs fixture I/O outside the widget test's FakeAsync zone. Call sites in
-/// this round-trip test are deliberately sequential: the SQLite readback only
-/// starts after the autosave completer confirms its write has finished. Avoid
-/// wrapping runAsync in a Future.then chain, which creates another Future in
-/// FakeAsync and can prevent the real async result from reaching the test.
+/// Serializes fixture I/O that must leave the widget test's FakeAsync zone.
+/// The first operation starts immediately. Any overlapping operation waits in
+/// this explicit queue and starts only after the previous runAsync has finished.
+/// Each fixture operation is bounded so a stuck file/SQLite call fails directly
+/// instead of leaving tearDownAll waiting for the widget-test timeout.
 class _WidgetTestAsyncRunner {
   _WidgetTestAsyncRunner(this._tester);
 
   final WidgetTester _tester;
+  final List<void Function()> _pending = <void Function()>[];
+  bool _running = false;
+  String? _activeLabel;
 
-  Future<T?> run<T>(Future<T> Function() operation) =>
-      _tester.runAsync(operation);
+  Future<T?> run<T>(
+    String label,
+    Future<T> Function() operation,
+  ) {
+    if (!_running) {
+      _running = true;
+      _activeLabel = label;
+      try {
+        return _start(label, operation);
+      } catch (_) {
+        _running = false;
+        _activeLabel = null;
+        rethrow;
+      }
+    }
+
+    final completer = Completer<T?>();
+    _pending.add(() {
+      _activeLabel = label;
+      try {
+        final result = _start(label, operation);
+        result.then<void>(
+          completer.complete,
+          onError: (Object error, StackTrace stackTrace) {
+            completer.completeError(error, stackTrace);
+          },
+        );
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+        _startNext();
+      }
+    });
+    return completer.future;
+  }
+
+  Future<T?> _start<T>(
+    String label,
+    Future<T> Function() operation,
+  ) {
+    // runAsync must not be re-entered. The next queued operation is started
+    // synchronously from _startNext only after this Future has completed.
+    final result = _tester.runAsync(
+      () => operation().timeout(const Duration(seconds: 60)),
+    );
+    result.then<void>(
+      (_) => _startNext(),
+      onError: (Object _, StackTrace __) => _startNext(),
+    );
+    return result;
+  }
+
+  void _startNext() {
+    if (_pending.isEmpty) {
+      _running = false;
+      _activeLabel = null;
+      return;
+    }
+    final next = _pending.removeAt(0);
+    next();
+  }
 }
 
 /// Keeps widget-lifecycle reads deterministic while sending actual Markdown
@@ -243,7 +304,7 @@ class _WidgetTestSqliteNotesRepository extends NotesRepository {
     saveCalls++;
     if (!saveStarted.isCompleted) saveStarted.complete();
     late final NotePage saved;
-    await _asyncRunner.run(() async {
+    await _asyncRunner.run('sqlite-save', () async {
       saved = await super.saveMarkdownContent(
         pageId: pageId,
         contentMd: contentMd,
@@ -352,7 +413,7 @@ void main() {
         try {
           // File-system and SQLite FFI fixture creation must run outside the
           // widget test's FakeAsync zone.
-          await asyncRunner.run(() async {
+          await asyncRunner.run('sqlite-fixture', () async {
             final tempDirectory = await Directory.systemTemp.createTemp(
               'observant-callout-round-trip-',
             );
@@ -407,7 +468,7 @@ void main() {
           // Initialize diagnostics while still inside the real async zone. All
           // later screen logs are then buffered in memory until the explicit
           // async flush in finally; no path_provider/file I/O starts in FakeAsync.
-          await asyncRunner.run(() => NoteLogService.instance.initialize());
+          await asyncRunner.run('note-log-initialize', () => NoteLogService.instance.initialize());
 
           // The screen receives the prepared page through a test-only cache;
           // its autosave still invokes the real NotesRepository SQLite write.
@@ -486,7 +547,7 @@ void main() {
           await tester.pump();
 
           late final NotePage persisted;
-          await asyncRunner.run(() async {
+          await asyncRunner.run('sqlite-readback', () async {
             final row = await sqliteRepository.getPageById(page.id);
             if (row == null)
               throw StateError('Callout SQLite row disappeared.');
@@ -502,10 +563,10 @@ void main() {
           // This test asserts persistence and exact reopen, not the screen's
           // fire-and-forget Host retirement scheduling. Explicitly close the
           // injected Fake Host before creating the next screen session.
-          await asyncRunner.run(() => firstHost.dispose());
+          await asyncRunner.run('first-host-dispose', () => firstHost.dispose());
 
           late final NotePage reopened;
-          await asyncRunner.run(() async {
+          await asyncRunner.run('sqlite-reopen-readback', () async {
             final row = await sqliteRepository.getPageById(page.id);
             if (row == null)
               throw StateError('Callout SQLite row disappeared on reopen.');
@@ -546,18 +607,18 @@ void main() {
           // persistence assertion does not depend on native/WebView retirement.
           final activeHost = host;
           if (activeHost != null) {
-            await asyncRunner.run(() => activeHost.dispose());
+            await asyncRunner.run('final-host-dispose', () => activeHost.dispose());
           }
 
           // Drain diagnostics while its test support-directory channel is
           // still available. This also cancels the normal persistence timer.
-          await asyncRunner.run(() => NoteLogService.instance.flush());
+          await asyncRunner.run('note-log-flush', () => NoteLogService.instance.flush());
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMethodCallHandler(pathProviderChannel, null);
 
           // Closing SQLite and deleting the fixture directory are also real
           // asynchronous I/O and must not be awaited inside FakeAsync.
-          await asyncRunner.run(() async {
+          await asyncRunner.run('sqlite-fixture-cleanup', () async {
             final openedDatabase = database;
             if (openedDatabase?.isOpen == true) {
               await openedDatabase!.close();
