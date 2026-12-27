@@ -457,9 +457,16 @@ void main() {
             await tester.pump(const Duration(milliseconds: 50));
           }
           expect(screenRepository.saveStarted.isCompleted, isTrue);
-          final savedPage = await asyncRunner.run(
-            () => screenRepository.firstSavedPage.future,
-          );
+          // The SQLite write runs through the shared real-async runner, but its
+          // wrapper completes this signal back in the widget-test zone. Pump
+          // frames while it completes; do not await that signal from inside a
+          // second runAsync callback (which would freeze its FakeAsync producer).
+          for (var attempt = 0; attempt < 12; attempt++) {
+            if (screenRepository.firstSavedPage.isCompleted) break;
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          expect(screenRepository.firstSavedPage.isCompleted, isTrue);
+          final savedPage = await screenRepository.firstSavedPage.future;
           expect(savedPage?.contentMd, calloutMarkdown);
           expect(screenRepository.saveCalls, 1);
           expect(screenRepository.cachedPage.contentMd, calloutMarkdown);
