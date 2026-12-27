@@ -174,20 +174,18 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
-/// Serializes all real async work that must leave the widget test's FakeAsync
-/// zone. Autosave can start a SQLite write while the test is doing a readback;
-/// WidgetTester.runAsync rejects overlapping calls, so both paths share this FIFO.
+/// Runs fixture I/O outside the widget test's FakeAsync zone. Call sites in
+/// this round-trip test are deliberately sequential: the SQLite readback only
+/// starts after the autosave completer confirms its write has finished. Avoid
+/// wrapping runAsync in a Future.then chain, which creates another Future in
+/// FakeAsync and can prevent the real async result from reaching the test.
 class _WidgetTestAsyncRunner {
   _WidgetTestAsyncRunner(this._tester);
 
   final WidgetTester _tester;
-  Future<void> _tail = Future<void>.value();
 
-  Future<T?> run<T>(Future<T> Function() operation) {
-    final result = _tail.then((_) => _tester.runAsync(operation));
-    _tail = result.then<void>((_) {}).catchError((Object _) {});
-    return result;
-  }
+  Future<T?> run<T>(Future<T> Function() operation) =>
+      _tester.runAsync(operation);
 }
 
 /// Keeps widget-lifecycle reads deterministic while sending actual Markdown
