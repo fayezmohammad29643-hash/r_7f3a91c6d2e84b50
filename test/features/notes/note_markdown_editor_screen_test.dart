@@ -409,7 +409,9 @@ void main() {
           // Exercise the same final-flush boundary used when Android backgrounds
           // the app. This cancels debounce uncertainty and requires the accepted
           // Host snapshot to finish its real SQLite write before assertions.
-          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
           for (var attempt = 0; attempt < 12; attempt++) {
             if (screenRepository.saveStarted.isCompleted) break;
             await tester.pump(const Duration(milliseconds: 50));
@@ -425,7 +427,9 @@ void main() {
             screenRepository.cachedPage.contentVersion,
             page.contentVersion + 1,
           );
-          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
           await tester.pump();
 
           late final NotePage persisted;
