@@ -42,6 +42,7 @@ jobs:
   spike:
     name: Bundle CodeMirror and test RTL/LTR, lifecycle and Dart bridge
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4

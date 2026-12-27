@@ -36,10 +36,15 @@ on:
   # Keep manual runs available for ad-hoc builds and verification.
   workflow_dispatch:
 
+concurrency:
+  group: observant-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build Android 32-bit Release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     permissions:
       actions: write

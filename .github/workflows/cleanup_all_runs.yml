@@ -12,8 +12,6 @@ on:
   push:
     branches:
       - research/codemirror6-integration-architecture-20261219
-    paths:
-      - '.github/workflows/cleanup_all_runs.yml'
 
   workflow_dispatch:
     inputs:
