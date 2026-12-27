@@ -314,8 +314,13 @@ test('keeps Callout decorations viewport-bounded when scrolling a long note', ()
     return { from, to: from + callout.length };
   };
   const initialRange = rangeFor(state.doc);
-  assert.ok(ensureSyntaxTree(state, initialRange.to, 1000));
-  const model = createModel(state, [initialRange]);
+  const tree = ensureSyntaxTree(state, initialRange.to, 1000);
+  assert.ok(tree);
+  const model = createModel(
+    state,
+    [initialRange],
+    (nextState, ranges) => buildLivePreviewDecorations(nextState, ranges, tree),
+  );
   const initial = collectDecorations(state, model.decorations);
 
   assert.ok(initial.some(item => item.widgetType === 'success'));

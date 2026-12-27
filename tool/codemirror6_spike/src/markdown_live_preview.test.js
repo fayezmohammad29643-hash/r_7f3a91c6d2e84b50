@@ -21,9 +21,10 @@ function createState(source, cursor = 0) {
 function collectDecorations(
   state,
   visibleRanges = [{ from: 0, to: state.doc.length }],
+  tree,
 ) {
   const found = [];
-  buildLivePreviewDecorations(state, visibleRanges)
+  buildLivePreviewDecorations(state, visibleRanges, tree)
     .between(0, state.doc.length, (from, to, value) => {
     found.push({
       from,
@@ -316,7 +317,9 @@ test('keeps Callout decorations within visible ranges in a long document', () =>
   const to = from + callout.length;
   assert.ok(ensureSyntaxTree(state, to, 1000), 'visible Callout syntax must be parsed');
   const visibleRanges = [{ from, to }];
-  const decorations = collectDecorations(state, visibleRanges);
+  const tree = ensureSyntaxTree(state, to, 1000);
+  assert.ok(tree, 'Lezer must parse through the visible Callout range');
+  const decorations = collectDecorations(state, visibleRanges, tree);
 
   assert.ok(decorations.length > 0);
   assert.ok(decorations.every(item =>

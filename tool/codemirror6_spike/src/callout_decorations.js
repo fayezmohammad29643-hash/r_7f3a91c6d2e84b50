@@ -169,13 +169,22 @@ function intersects(from, to, range) {
  * to EditorView.visibleRanges. No document text, selection, history or
  * persistent representation is changed.
  */
-export function appendCalloutDecorations(state, visibleRanges, decorations) {
+export function appendCalloutDecorations(
+  state,
+  visibleRanges,
+  decorations,
+  tree = syntaxTree(state),
+) {
   if (!state || !state.doc || !Array.isArray(visibleRanges) ||
       !Array.isArray(decorations)) {
     throw new TypeError('invalid_callout_decoration_input');
   }
 
-  const tree = syntaxTree(state);
+  if (!tree || typeof tree.iterate !== 'function' ||
+      typeof tree.resolveInner !== 'function') {
+    throw new TypeError('invalid_callout_syntax_tree');
+  }
+
   const candidates = new Map();
   const visibleQuoteMarks = new Map();
 

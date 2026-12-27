@@ -140,7 +140,11 @@ function mergeRanges(ranges, documentLength) {
  * The Lezer iterator is range-bounded; it exposes SyntaxNodeRef, whose
  * node accessor provides the child-linked SyntaxNode used by this mapper.
  */
-export function buildLivePreviewDecorations(state, visibleRanges) {
+export function buildLivePreviewDecorations(
+  state,
+  visibleRanges,
+  tree = syntaxTree(state),
+) {
   if (!state || !state.doc) {
     throw new TypeError('invalid_live_preview_input');
   }
@@ -148,10 +152,14 @@ export function buildLivePreviewDecorations(state, visibleRanges) {
   const scanRanges = mergeRanges(visibleRanges, state.doc.length);
   if (scanRanges.length === 0) return Decoration.none;
 
+  if (!tree || typeof tree.iterate !== 'function' ||
+      typeof tree.resolveInner !== 'function') {
+    throw new TypeError('invalid_live_preview_syntax_tree');
+  }
+
   const selection = state.selection.main;
-  const tree = syntaxTree(state);
   const decorations = [];
-  appendCalloutDecorations(state, scanRanges, decorations);
+  appendCalloutDecorations(state, scanRanges, decorations, tree);
 
   for (const range of scanRanges) {
     // When a visible range starts in the middle of an inline construct,
