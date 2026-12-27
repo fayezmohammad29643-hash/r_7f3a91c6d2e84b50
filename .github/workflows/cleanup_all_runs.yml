@@ -38,9 +38,13 @@ jobs:
     timeout-minutes: 15
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Delete completed superseded runs for the selected branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
         shell: bash
         run: |
@@ -54,6 +58,12 @@ jobs:
           fi
 
           deleted_total=0
+          workflow_ids="$(gh workflow list --all --json id --jq '.[].id')"
+          if [[ -z "$workflow_ids" ]]; then
+            echo "::error::GitHub did not return any workflow IDs."
+            exit 1
+          fi
+
           echo "Pruning completed workflow runs for branch: $target_branch"
           echo "The current cleanup run, active runs, and newest successful run per workflow will be retained."
 
@@ -95,7 +105,7 @@ jobs:
                 gh run delete "$run_id"
                 deleted_this_pass=$((deleted_this_pass + 1))
               done
-            done < <(gh workflow list --all --json id --jq '.[].id')
+            done <<< "$workflow_ids"
 
             deleted_total=$((deleted_total + deleted_this_pass))
             if (( deleted_this_pass == 0 )); then
