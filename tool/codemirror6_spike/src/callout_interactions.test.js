@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closeHistory, history, redo, undo } from '@codemirror/commands';
+import { history, redo, undo } from '@codemirror/commands';
 import { codeFolding, foldedRanges } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { observantMarkdownSupport } from './markdown_language.js';
@@ -18,7 +18,7 @@ function createState(source, cursor = 0) {
   return EditorState.create({
     doc: source,
     selection: { anchor: cursor },
-    extensions: [history(), observantMarkdownSupport, codeFolding()],
+    extensions: [history({ newGroupDelay: 0 }), observantMarkdownSupport, codeFolding()],
   });
 }
 
@@ -114,11 +114,9 @@ test('type, title and body edits undo/redo exactly and reopen from saved source'
   let callout = findCalloutAtPosition(view.state, view.state.selection.main.head);
   assert.ok(callout);
   assert.equal(setCalloutType(view, callout, 'warning'), true);
-  closeHistory(view);
 
   callout = findCalloutAtPosition(view.state, view.state.selection.main.head);
   view.dispatch({ changes: { from: callout.titleTo, insert: ' — reviewed' } });
-  closeHistory(view);
   view.dispatch({ changes: { from: view.state.doc.length, insert: '\n> Added line 🙂' } });
   const savedSource = view.state.doc.toString();
   assert.equal(savedSource, '> [!warning]+ Original 🙂 — reviewed\n> Body text\n> Added line 🙂');
