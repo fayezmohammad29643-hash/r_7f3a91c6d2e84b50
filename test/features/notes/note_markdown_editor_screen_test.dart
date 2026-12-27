@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
@@ -21,6 +22,7 @@ import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/models/note_revision.dart';
+import 'package:observant/features/notes/services/note_log_service.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
 
@@ -371,6 +373,26 @@ void main() {
           });
           expect(searchIndexReady, isTrue);
 
+          // NoteLogService persists through path_provider. Widget tests do not
+          // register the platform plugin by default; point its support directory
+          // at this fixture so diagnostics initialization succeeds instead of
+          // leaving a delayed persistence-retry Timer in FakeAsync.
+          const pathProviderChannel = MethodChannel(
+            'plugins.flutter.io/path_provider',
+          );
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(
+                pathProviderChannel,
+                (call) async {
+                  if (call.method == 'getApplicationSupportDirectory') {
+                    return temporaryDirectory!.path;
+                  }
+                  throw MissingPluginException(
+                    'Unsupported path_provider method: ${call.method}',
+                  );
+                },
+              );
+
           // The screen receives the prepared page through a test-only cache;
           // its autosave still invokes the real NotesRepository SQLite write.
           final screenRepository = _WidgetTestSqliteNotesRepository(
@@ -503,6 +525,12 @@ void main() {
           if (activeHost != null) {
             await asyncRunner.run(() => activeHost.dispose());
           }
+
+          // Drain diagnostics while its test support-directory channel is
+          // still available. This also cancels the normal persistence timer.
+          await asyncRunner.run(() => NoteLogService.instance.flush());
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(pathProviderChannel, null);
 
           // Closing SQLite and deleting the fixture directory are also real
           // asynchronous I/O and must not be awaited inside FakeAsync.
