@@ -173,6 +173,22 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
+/// Serializes all real async work that must leave the widget test's FakeAsync
+/// zone. Autosave can start a SQLite write while the test is doing a readback;
+/// WidgetTester.runAsync rejects overlapping calls, so both paths share this FIFO.
+class _WidgetTestAsyncRunner {
+  _WidgetTestAsyncRunner(this._tester);
+
+  final WidgetTester _tester;
+  Future<void> _tail = Future<void>.value();
+
+  Future<T?> run<T>(Future<T> Function() operation) {
+    final result = _tail.then((_) => _tester.runAsync(operation));
+    _tail = result.then<void>((_) {}).catchError((Object _) {});
+    return result;
+  }
+}
+
 /// Keeps widget-lifecycle reads deterministic while sending actual Markdown
 /// writes through the same SQLite Repository implementation used in production.
 /// The fixture DB is prepared before mounting; the screen starts from that
@@ -180,12 +196,12 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
 /// WidgetTest's FakeAsync zone.
 class _WidgetTestSqliteNotesRepository extends NotesRepository {
   _WidgetTestSqliteNotesRepository({
-    required WidgetTester tester,
+    required _WidgetTestAsyncRunner asyncRunner,
     required Database database,
     required NoteAutosaveJournalStore autosaveJournalStore,
     required NoteFileStore noteFileStore,
     required NotePage initialPage,
-  }) : _tester = tester,
+  }) : _asyncRunner = asyncRunner,
        _cachedPage = initialPage,
        super(
          database: database,
@@ -193,7 +209,7 @@ class _WidgetTestSqliteNotesRepository extends NotesRepository {
          noteFileStore: noteFileStore,
        );
 
-  final WidgetTester _tester;
+  final _WidgetTestAsyncRunner _asyncRunner;
   NotePage _cachedPage;
 
   NotePage get cachedPage => _cachedPage;
@@ -223,7 +239,7 @@ class _WidgetTestSqliteNotesRepository extends NotesRepository {
     List<NoteAttachment> attachments = const [],
   }) async {
     late final NotePage saved;
-    await _tester.runAsync(() async {
+    await _asyncRunner.run(() async {
       saved = await super.saveMarkdownContent(
         pageId: pageId,
         contentMd: contentMd,
@@ -297,6 +313,7 @@ void main() {
     testWidgets(
       'persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source',
       (tester) async {
+        final asyncRunner = _WidgetTestAsyncRunner(tester);
         Directory? temporaryDirectory;
         Database? database;
         FakeNoteEditorHost? host;
@@ -310,7 +327,7 @@ void main() {
         try {
           // File-system and SQLite FFI fixture creation must run outside the
           // widget test's FakeAsync zone.
-          await tester.runAsync(() async {
+          await asyncRunner.run(() async {
             final tempDirectory = await Directory.systemTemp.createTemp(
               'observant-callout-round-trip-',
             );
@@ -351,7 +368,7 @@ void main() {
           // The screen receives the prepared page through a test-only cache;
           // its autosave still invokes the real NotesRepository SQLite write.
           final screenRepository = _WidgetTestSqliteNotesRepository(
-            tester: tester,
+            asyncRunner: asyncRunner,
             database: database!,
             autosaveJournalStore: autosaveJournalStore,
             noteFileStore: noteFileStore,
@@ -396,7 +413,7 @@ void main() {
           );
 
           late final NotePage persisted;
-          await tester.runAsync(() async {
+          await asyncRunner.run(() async {
             final row = await sqliteRepository.getPageById(page.id);
             if (row == null)
               throw StateError('Callout SQLite row disappeared.');
@@ -412,10 +429,10 @@ void main() {
           // This test asserts persistence and exact reopen, not the screen's
           // fire-and-forget Host retirement scheduling. Explicitly close the
           // injected Fake Host before creating the next screen session.
-          await tester.runAsync(() => firstHost.dispose());
+          await asyncRunner.run(() => firstHost.dispose());
 
           late final NotePage reopened;
-          await tester.runAsync(() async {
+          await asyncRunner.run(() async {
             final row = await sqliteRepository.getPageById(page.id);
             if (row == null)
               throw StateError('Callout SQLite row disappeared on reopen.');
@@ -456,12 +473,12 @@ void main() {
           // persistence assertion does not depend on native/WebView retirement.
           final activeHost = host;
           if (activeHost != null) {
-            await tester.runAsync(() => activeHost.dispose());
+            await asyncRunner.run(() => activeHost.dispose());
           }
 
           // Closing SQLite and deleting the fixture directory are also real
           // asynchronous I/O and must not be awaited inside FakeAsync.
-          await tester.runAsync(() async {
+          await asyncRunner.run(() async {
             final openedDatabase = database;
             if (openedDatabase?.isOpen == true) {
               await openedDatabase!.close();
