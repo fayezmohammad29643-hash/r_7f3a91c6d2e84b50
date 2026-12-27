@@ -381,17 +381,14 @@ void main() {
           // at this fixture so diagnostics initialization succeeds instead of
           // leaving a delayed persistence-retry Timer in FakeAsync.
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(
-                pathProviderChannel,
-                (call) async {
-                  if (call.method == 'getApplicationSupportDirectory') {
-                    return temporaryDirectory!.path;
-                  }
-                  throw MissingPluginException(
-                    'Unsupported path_provider method: ${call.method}',
-                  );
-                },
-              );
+              .setMockMethodCallHandler(pathProviderChannel, (call) async {
+                if (call.method == 'getApplicationSupportDirectory') {
+                  return temporaryDirectory!.path;
+                }
+                throw MissingPluginException(
+                  'Unsupported path_provider method: ${call.method}',
+                );
+              });
 
           // The screen receives the prepared page through a test-only cache;
           // its autosave still invokes the real NotesRepository SQLite write.
