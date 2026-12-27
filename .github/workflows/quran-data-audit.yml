@@ -1,0 +1,63 @@
+name: Quran data inventory and SQLite audit
+
+on:
+  push:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+      - work/quran-three-package-implementation-20261227
+    paths:
+      - assets/data/**
+      - assets/fonts/**
+      - lib/core/database/**
+      - lib/core/services/quran_ayah_timing.dart
+      - lib/features/quran/models/**
+      - tool/quran_data_audit.py
+      - tool/tests/quran_data_audit_test.py
+      - .github/workflows/quran-data-audit.yml
+  pull_request:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+    paths:
+      - assets/data/**
+      - assets/fonts/**
+      - lib/core/database/**
+      - lib/core/services/quran_ayah_timing.dart
+      - lib/features/quran/models/**
+      - tool/quran_data_audit.py
+      - tool/tests/quran_data_audit_test.py
+      - .github/workflows/quran-data-audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Inspect bundled Quran data contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test audit tooling
+        run: python -m unittest discover -s tool/tests -p 'quran_data_audit_test.py' -v
+
+      - name: Audit bundled data and SQLite schemas
+        run: python tool/quran_data_audit.py --output "$RUNNER_TEMP/quran-data-audit.json"
+
+      - name: Publish audit report in job log
+        run: cat "$RUNNER_TEMP/quran-data-audit.json"
+
+      - name: Upload machine-readable audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: quran-data-audit-${{ github.sha }}
+          path: ${{ runner.temp }}/quran-data-audit.json
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,219 @@
+# جرد بيانات القرآن وعقودها — P01.1
+
+**الحالة:** قيد التحقق؛ ليست وحدة مغلقة.  
+**تاريخ الفحص:** 27 ديسمبر 2026  
+**المستودع:** `fayezmohammad29643-hash/r_7f3a91c6d2e84b50`  
+**فرع الأساس:** `research/codemirror6-integration-architecture-20261219`  
+**HEAD الذي فُحصت عليه الشجرة والمصادر:** `aeb578afa0e2a9affd0b9c200803a7c81d61b039`  
+**فرع التنفيذ:** `work/quran-three-package-implementation-20261227`  
+**الدليل المعتمد:** `docs/architecture/quran-development-roadmap-v1-execution-details-ar.md`، الإصدار 1.0.
+
+> يثبت هذا التقرير ما أمكن من Git Tree وكود المستهلكين فقط. وجود الملف لا يثبت صحة النص أو الرواية أو الترخيص. لم تُنزّل موارد خارجية ولم يُتصل بـSupabase أو Quranpedia أو MP3Quran أو مستودع التخطيطات. لذلك لا تُسجل هنا نتيجة `PRAGMA integrity_check` قبل تنفيذ تدقيق CI على الملفات الثنائية الفعلية.
+
+## 1. النطاق والمنهج
+
+تم فحص مسارات قواعد القرآن والمطابقة والتفسير والإعراب وأسباب النزول والتخطيط والقراء والتوقيتات، إضافة إلى `pubspec.yaml` وشجرة `assets/` وملف ترخيص خط حفص.
+
+تم الفصل بين: (1) وجود الملف وحجمه في Git، (2) عقد الاستدعاءات الظاهر في الكود، (3) نتيجة التدقيق البنيوي الآلي، و(4) إثبات المصدر/الإصدار/الترخيص الخارجي. الأولان موثقان هنا؛ الثالث ينتظر GitHub Actions؛ والرابع لا يمكن استنتاجه من رابط عام.
+
+## 2. الأصول الموجودة في Git
+
+الأحجام التالية من Git Tree على HEAD أعلاه، وليست قياساً من المصدر الأصلي.
+
+| المسار | الحجم | الاستعمال/الملاحظة |
+|---|---:|---|
+| `assets/data/quran.sqlite` | 1,581,056 bytes | قاعدة حفص الافتراضية التي ينسخها `QuranDbService` |
+| `assets/data/ar.saddi.sqlite` | 2,535,424 bytes | قاعدة تفسير السعدي التي يفتحها `TafsirDbService` |
+| `assets/data/uthmanic-hafs-v22.ttf` | 297,688 bytes | خط حفص الافتراضي |
+| `assets/data/uthmanic-hafs-v22-LICENSE.txt` | 1,267 bytes | ترخيص خط KFGQPC المرفق |
+| `assets/data/reciters-index.json` | 231,877 bytes | فهرس قراء مع بيانات مصدر وترخيص داخل JSON |
+| `assets/fonts/PlaypenSansArabic.ttf` | 758,132 bytes | خط واجهة عام، وليس خط مصحف |
+| `assets/fonts/OFL.txt` | 4,492 bytes | ملف ترخيص الخط العام |
+| `assets/audio/.gitkeep` | 81 bytes | لا توجد ملفات صوتية مضمّنة في الشجرة |
+
+يوجد أيضاً `assets/data/muslim_life.json` بحجم 337,774 bytes؛ لم يثبت من مسارات خدمات القرآن التي فُحصت أنه أصل نص قرآني أو أحد عقود P01. `pubspec.yaml` يضم `assets/data/` و`assets/audio/`، ويعرّف خط Hafs من المسار المذكور. هذا يثبت تسجيل الأصول لا سلامتها أو صحة محتواها.
+
+### 2.1 موارد غير مضمّنة
+
+لا تظهر في Git Tree: `assets/data/ayah_mapping.sqlite`، أو `assets/data/layouts/` وملفات `page_NNN.json`، أو قواعد وخطوط Warsh/Qaloun/Douri، أو قواعد E3rab/Asbab، أو ملفات MP3 وتوقيتات JSON. بعضها يُنزّل أثناء تشغيل التطبيق؛ الغياب من Git لا يثبت عدم توافره حياً.
+
+## 3. عقود قواعد البيانات المستنتجة من المستهلكين
+
+هذه متطلبات الاستعلامات الحالية وليست إقراراً بأن القواعد قد اجتازت الفحص.
+
+### 3.1 نص القرآن — `assets/data/quran.sqlite`
+
+المستهلك: `QuranDbService` في `lib/core/database/quran_db_service.dart`.
+
+- الجدول: `ayat`؛ الأعمدة المستخدمة: `surah`, `ayah`, `page`, `juz`, `text`.
+- الاستعلامات تستخرج `MAX(page)` وإحصاءات السور، وتقرأ آيات السورة/الصفحة/الجزء بترتيب السورة والآية.
+- القاعدة الافتراضية تُنسخ إلى مجلد قواعد التطبيق وتفتح بوضع `readOnly: true`.
+- `loadDynamicIndex` يضع 604 كقيمة fallback إذا غاب `MAX(page)`؛ هذا ليس إثباتاً لقيمة القاعدة.
+
+أداة التدقيق المضافة تفحص وجود الجدول والأعمدة، `integrity_check`, `foreign_key_check`, عدد الصفوف والمدى العددي، تكرار `(surah, ayah)` والفجوات الداخلية لكل سورة. سلامة SQLite لا تثبت أصالة النص أو صحة الرواية.
+
+### 3.2 تفسير السعدي — `assets/data/ar.saddi.sqlite`
+
+المستهلك: `TafsirDbService` في `lib/core/database/tafsir_db_service.dart`.
+
+- `ayah`: `surah`, `ayah`, `text_id`.
+- `texts`: `id`, `text`.
+- الربط `texts.id = ayah.text_id` مع مطابقة السورة والآية.
+- يتعامل المستهلك مع النص المضغوط ويستخدم `AyahMappingService` للروايات غير حفص.
+
+هذا عقد استعلام، ولا يثبت سلامة فك ضغط كل سجل أو مصدر التفسير وترخيصه.
+
+### 3.3 مطابقة الآيات — `ayah_mapping.sqlite`
+
+المستهلك: `AyahMappingService` في `lib/core/database/ayah_mapping_service.dart`.
+
+- الاسم المحلي: `ayah_mapping.sqlite`؛ Bucket التخزين عبر `SupabaseOtherStorageService`: `other`، والمسار `ayah_mapping.sqlite`.
+- الجدول المطلوب: `ayah_hafs_map`؛ الأعمدة المستهلكة: `edition_id`, `surah`, `ayah`, `hafs_ayah`.
+- معرفات editions في `_resolveEditionId`: Hafs=1، Warsh=2، Qaloun=3، Douri=4.
+- ترتيب نتائج المطابقة `ORDER BY hafs_ayah ASC`.
+- `_validateMappingDatabase` يتحقق حالياً من وجود اسم الجدول فقط؛ لا يفحص الأعمدة أو القيود أو التكرار أو النطاقات أو تغطية كل الروايات.
+
+**خطر P01.2 المثبت في HEAD:** إذا كان معرف الرواية غير مدعوم، أو لم توجد صفوف، أو وقع استثناء، ترجع `getHafsAyahs` رقم الآية الخام. هذا السلوك لم يُعدّل في P01.1 ويمنع اعتبار Mapping آمناً قبل معالجة الوحدة التالية.
+
+### 3.4 قواعد التفسير المنزلة — Quranpedia
+
+المستهلك: `QuranpediaTafsirService` في `lib/core/database/quranpedia_tafsir_service.dart`.
+
+- مصدر التنزيل البرمجي: `https://api.quranpedia.net/dumps/tafsir-book-{bookId}.json.gz`.
+- ينشئ التطبيق قاعدة محلية بجداول `tafsir_entries` و`tafsir_entry_ayahs`؛ ويستخدم الأخير `surah`, `ayah`, `entry_id` للربط.
+- يوجد مسار توافق لجدول legacy `ayat_tafsir`؛ لا يعني ذلك أن جميع قواعد الكتب الخارجية تشترك في Schema موحد.
+- يعتمد الربط على `AyahMappingService`.
+
+لم يُنزّل dump في هذه الوحدة، وبنية الاستيراد المحلية ليست دليلاً على بنية كل مصدر خارجي.
+
+### 3.5 قواعد الإعراب
+
+المستهلك: `QuranpediaE3rabService` في `lib/core/database/quranpedia_e3rab_service.dart`.
+
+الملفات المعرفة في الكود: `e3rab_al_daass.sqlite`, `e3rab_al_mujtaba.sqlite`, `e3rab_al_nahhas.sqlite`, `e3rab_al_tibyan.sqlite`. روابطها كائنات عامة في مشروع Supabase `vqtgwxpcynsqgnxltdid` ضمن مسار `E3rab`.
+
+التحقق البرمجي يتوقع الجداول `book`, `entries`, `texts`, `ayah_entries`, `ayahs`. الاستعلام يربط `ayah_entries` بـ`entries` ثم `texts` ويطلب السورة والآية، بعد المرور عبر Mapping. لم يتم جلب الملفات أو تدقيق Schema الفعلي أو النصوص المضغوطة.
+
+### 3.6 قواعد أسباب النزول
+
+المستهلك: `AsbabDbService` في `lib/core/database/asbab_db_service.dart`.
+
+الملفات المحلية: `asbab_al_wahidi.sqlite` و`sahih_asbab_al_nuzul.sqlite`. التحقق يتوقع الجداول `ayah_links`, `asbab`, `texts`، ويربط `ayah_links.asbab_id` مع `asbab.id` ثم `asbab.text_id` مع `texts.id`، ويطابق السورة والآية. الملفات غير مضمنة، وتستخدم خدمة التخزين `other`.
+
+لم يتم جلب القواعد أو التحقق من مصدرها وإصدارها وترخيصها أو سلامة كل نص مضغوط.
+
+## 4. الروايات والخطوط
+
+يعرف `QuranRiwayah` في `lib/features/quran/models/quran_riwayah_model.dart` أربع روايات:
+
+| المعرّف | قاعدة النص | الخط | مصدر الملف وفق الكود |
+|---|---|---|---|
+| `hafs` | `quran.sqlite` | `uthmanic-hafs-v22.ttf` | أصول مضمّنة |
+| `warsh` | `quran_warsh.sqlite` | `uthmanic-warsh-v21.ttf` | Supabase public storage / `mushafs` |
+| `qaloun` | `quran_Qaloun.sqlite` | `uthmanic-qaloun-v21.ttf` | Supabase public storage / `mushafs` |
+| `douri` | `quran_Al-Douri.sqlite` | `uthmanic-douri-v20.ttf` | Supabase public storage / `mushafs` |
+
+`QuranDbService.isRiwayahDownloaded` يكتفي بوجود الملفين واجتياز حد أدنى للحجم. و`downloadRiwayah` يكتب قاعدة النص ثم الخط كلّاً إلى المسار النهائي دون manifest يثبت الإصدار أو Hash أو توافق الزوج. هذه فجوة P01.3؛ لم يتغير منطق التنزيل في P01.1.
+
+ملف `assets/data/uthmanic-hafs-v22-LICENSE.txt` ينسب الخط إلى مجمع الملك فهد لطباعة المصحف الشريف (KFGQPC)، ويمنح إذناً مجانياً للاستخدام والنسخ والتوزيع بشروط، منها منع بيع برنامج الخط أو تعديله أو ترجمته أو عكس هندسته، ويقدم الخط كما هو دون ضمان. يجب إبقاء الترخيص مع الخط. لا يمتد هذا الترخيص تلقائياً إلى قاعدة `quran.sqlite` أو الخطوط الأخرى. لم يظهر ملف ترخيص مستقل لقاعدتي القرآن والسعدي أو لخطوط الروايات المنزلة.
+
+## 5. تخطيطات الصفحات
+
+المستهلك: `QuranLayoutService` في `lib/features/quran/models/quran_page_layout_model.dart`.
+
+- المصدر البعيد في الكود: `https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/main/output`.
+- الملف البعيد: `<riwayah>/pages/page_NNN.json`؛ مسار asset الاحتياطي المتوقع: `assets/data/layouts/<riwayah>/page_NNN.json`.
+- التخزين المحلي الدائم: `mushaf_layouts/<riwayah>` داخل مجلد التطبيق.
+- JSON يقبل object يحوي `lines` أو list مباشرة. حقول الحدود: `first_word` أو `start` و`end_word` أو `end`؛ ومحتوى الحدود `type`, `surah`, `ayah`, `number` أو `wordIndex`. الحقول الهندسية: `line`, `y_top`, `y_bottom`, `x_start`, `x_end`.
+- المزامنة الخلفية تمر على الصفحات 1–604، إضافة إلى الجلب عند الحاجة.
+
+لم تظهر أصول `assets/data/layouts/`. ولا يوجد في العقد الحالي manifest يثبت إصدار النص والخط أو Hash الصفحة أو اكتمال الصفحات أو توافق الرواية. عدّ الملفات لا يثبت صحة محتواها. هذه فجوات P01.4.
+
+## 6. القراء والصوت والتوقيتات
+
+### فهرس القراء
+
+`assets/data/reciters-index.json` يحتوي `schema: /v1/reciters`, المصدر `https://quranpedia.net`, النسخة `2026-08-25`، 253 مجموعة و359 سجل قارئ بعد تسطيح المجموعات. الحقول تشمل `id`, `name`, `surahs_list`, `timing_url`, `server`, `rawi`, `recitation_type`, `classification`. فحص JSON المباشر وجد 359 معرفاً فريداً، ولا توجد سجلات تفتقد الحقول الأساسية المذكورة.
+
+بيانات الترخيص داخل JSON تصف استخدام الفهرس داخل التطبيقات والمواقع وأدوات البحث بأنه مجاني دون اشتراط Attribution، بينما إعادة نشر مجموعة البيانات القابلة للتنزيل تتطلب نسبة Quranpedia ورابطها وذكر الإصدار. ويحتوي الملف أيضاً إسنادات إلى Quranic Arabic Corpus (GPL) وQuranic Treebank (MIT) لمجالات محددة؛ لا يجوز تعميم هذه البنود على ملفات أخرى دون إثبات الاشتقاق.
+
+لم يثبت أن `QuranRecitersService` يقرأ هذا JSON؛ إذ يعرض `QuranReciter` قوائم ثابتة ضمن `quran_reciter_model.dart`. يلزم Consumer Audit قبل توحيد المصدرين أو حذف أحدهما.
+
+### الصوت والتوقيت
+
+لا توجد ملفات MP3 أو توقيتات JSON في Assets؛ `assets/audio/` يحتوي `.gitkeep` فقط. يحفظ `QuranRecitersService` التنزيلات في `quran_audio/reciter_<id>/` بأسماء `<NNN>.mp3` و`<NNN>_timing.json`، ويشتق URL الصوت من `serverUrl` ويستعلم `https://www.mp3quran.net/api/v3/ayat_timing?surah=<surah>&read=<readId>`.
+
+عقد `QuranAyahTiming` في `lib/core/services/quran_ayah_timing.dart` يستخدم `ayah`, `start_time`, `end_time` كأعداد صحيحة، ويرفض الفواصل غير الصحيحة والتكرار والتداخل. يوجد تحويل خاص لـ`readId == 118` في الفاتحة بين ترقيم API وترقيم المصحف. الاختبار المرتبط حالياً هو `test/core/services/quran_ayah_timing_test.dart`؛ لا توجد ملفات اختبار بأسماء Quran/Ayah/Riwayah/Tafsir/Asbab/E3rab أخرى في شجرة `test/` على HEAD المرجعي، دون الجزم بعدم وجود تغطية غير مباشرة.
+
+توافر الخوادم وصحة التوقيتات وحقوق إعادة توزيع الصوت لم تتحقق. نجاح تنزيل MP3 لا يثبت تنزيل توقيت صالح معه.
+
+## 7. سجل المصادر والحقوق
+
+| المورد | الدليل المتاح | الإثبات المفتوح |
+|---|---|---|
+| نص حفص | قاعدة محلية وجدول مستهلك `ayat` | المصدر الأصلي، الإصدار، Hash موثوق من الناشر، الترخيص، والتدقيق النصي |
+| تفسير السعدي | قاعدة محلية وعقد `ayah`/`texts` | مصدر النسخة، الإصدار، الترخيص، ونتيجة SQLite |
+| خط حفص | ملف TTF وترخيص KFGQPC | توافق إصدار الخط مع النص والتخطيط |
+| قواعد/خطوط Warsh/Qaloun/Douri | روابط Supabase وأسماء ملفات ثابتة بالكود | التوافر والـHash والـSchema والترخيص والتوافق الزوجي |
+| Mapping | Bucket `other` ومسار القاعدة وعقد الاستعلام | قاعدة حية، إصدارها، تغطية الروايات، صحة الصفوف، والتعدد والترخيص |
+| كتب التفسير | Quranpedia dump endpoint وعقد الاستيراد | نسخة وترخيص كل كتاب وسلامة البيانات والربط |
+| كتب الإعراب | روابط Supabase وعقد الجداول | كل ملف حي ومصدره وإصداره وترخيصه وسلامة محتواه |
+| أسباب النزول | اسما قاعدتين وعقد الجداول | الملفات الحية والمصادر والإصدارات والتراخيص |
+| التخطيطات | GitHub Raw URL وعقد JSON وصفحات 604 | المصدر المثبت والـHash والترخيص وتوافق كل رواية |
+| فهرس القراء | Quranpedia metadata version 2026-08-25 | حداثة البيانات ومصدر كل سجل والمستهلك الفعلي |
+| الصوت والتوقيت | MP3Quran URLs وعقد JSON | توافر API وصحة البيانات وشروط إعادة التوزيع |
+
+الرابط العام ليس إثباتاً لحق إعادة التوزيع. كما أن ترخيص فهرس القراء لا يرخص تلقائياً قواعد النص أو الكتب الأخرى.
+
+## 8. أداة التدقيق والاختبارات المضافة
+
+`tool/quran_data_audit.py` أداة Python بمكتبات قياسية فقط؛ تفتح قواعد SQLite للقراءة فقط ولا تنزل أو تعدل أصول التطبيق. تنتج تقرير JSON بحجم الأصول وSHA-256، وبنية JSON، وملخص فهرس القراء والتكرارات، وكائنات `sqlite_master` والجداول والحقول وأنواعها وnullability والمفاتيح الأساسية والفهارس وعدد الصفوف، ونتائج `integrity_check` و`foreign_key_check`، وعقود الأعمدة المطلوبة، ومدى الآيات/السور/الصفحات/الأجزاء، والتكرار والفجوات، وغياب Mapping/Layout assets.
+
+`.github/workflows/quran-data-audit.yml` يشغل اختبارات الأداة ثم يفحص الملفات الموجودة فعلياً في Checkout، ويطبع JSON ويرفعه كـArtifact لمدة 14 يوماً. يعمل عند Push على فرع البحث وفرع التنفيذ، وPull Request المتجه إلى فرع البحث، مع `contents: read` فقط.
+
+اختبارات الأداة الخمسة:
+
+- فحص Schema وجدول `ayat` ومؤشرات المدى.
+- رفض الأعمدة المطلوبة الناقصة.
+- تلخيص مجموعات فهرس القراء وكشف المعرفات المكررة.
+- جرد الأصول والإبلاغ عن فجوات Mapping/Layout في بيئة اختبارية.
+- فشل التدقيق عندما تغيب قاعدة بيانات مضمّنة مطلوبة.
+
+حدود الأداة: لا تتحقق من صحة النص الديني أو أصالة الرواية أو الترخيص، ولا تتصل بالمصادر الخارجية، ولا تفحص قواعد وخطوط الروايات غير المضمّنة، ولا تثبت سلامة كل نص مضغوط. نجاح CI البنيوي ليس إغلاقاً لكل متطلبات P01.1.
+
+## 9. الحالة وبوابات الانتقال
+
+| بند P01.1 | الحالة |
+|---|---|
+| جرد الأصول وأحجامها من Git | تم |
+| تحديد مستهلكي الأصول وعقود SQL/JSON الظاهرة | تم للمسارات المذكورة |
+| توثيق الموارد غير المضمّنة | تم؛ تحقق المصادر الخارجية مفتوح |
+| أتمتة SQLite integrity/schema/row inventory | أضيفت الأداة والـWorkflow؛ تنتظر نتيجة CI على الملفات الحقيقية |
+| إثبات مصدر وإصدار وترخيص نص القرآن وتفسير السعدي | مفتوح |
+| فحص قاعدة Mapping الفعلية والتغطية والتعدد | مفتوح؛ المورد غير مضمّن |
+| فحص قواعد وخطوط الروايات الثلاث | مفتوح؛ لا تنزيل دون مصدر وترخيص مثبتين |
+| التحقق من مصدر وحقوق التخطيطات | مفتوح |
+| إثبات المستهلك الفعلي لفهرس القراء | يحتاج Consumer Audit إضافياً |
+| Fixtures موثقة المصدر لكل رواية | مفتوح إلى حين تثبيت المصادر |
+
+**قرار الانتقال:** لا يبدأ P01.2 أو P01.3 قبل التحقق البنيوي من قاعدتي SQLite المضمّنتين وتثبيت مصادر وعقود Mapping والروايات. ويظل P01.4 معتمداً على إثبات توافق التخطيط والنص والخط. لا يُغلق P01.1 لمجرد نجاح Workflow.
+
+## 10. سجل ملفات المصدر وأدلتها
+
+قيم SHA أدناه هي Git Blob IDs للنسخ التي فُحصت، وليست SHA-256 لمحتوى الملف.
+
+| المسار | الصنف/الدوال | Git Blob SHA |
+|---|---|---|
+| `lib/core/database/quran_db_service.dart` | `QuranDbService`, `_getOrOpenDatabase`, `loadDynamicIndex`, `getAyahsBySurah/Page/Juz` | `a611745b9f87293f846a1e466341c154f60b3a98` |
+| `lib/features/quran/models/quran_riwayah_model.dart` | `QuranRiwayah`, `allRiwayahs` | `699fa9a689e5f3a2659b7e6b7453796432f77607` |
+| `lib/core/database/ayah_mapping_service.dart` | `_resolveEditionId`, `_validateMappingDatabase`, `getHafsAyahs` | `ba423423f9fe56a1142212bb963950467ab8bc4d` |
+| `lib/core/database/supabase_other_storage_service.dart` | `bucketName`, `ensureLocalFile` | `5707bc9371af3c4ed14fa4e867a58630e22cbe2e` |
+| `lib/features/quran/models/quran_page_layout_model.dart` | `QuranLayoutService`, `_loadPageSpecsUncached`, `_parsePageJson` | `f7ab5b36a72f2f5e20486c4504506d5ddf2ba25a` |
+| `lib/features/quran/models/quran_reciter_model.dart` | `QuranReciter`, `QuranRecitersService.downloadSurah` | `2afaf363c2ebdf2778718a98eb57dc3916263570` |
+| `lib/core/services/quran_ayah_timing.dart` | `AyahTimingItem`, `QuranAyahTiming` | `9e43417bb0a714b03aa4cd508de34eb1b31871d7` |
+| `lib/core/database/tafsir_db_service.dart` | `TafsirDbService` | `95168eebd77af7ab39c9b2e889bfa0fe92c504fa` |
+| `lib/core/database/quranpedia_tafsir_service.dart` | `QuranpediaTafsirService` | `7e9087221912a9d9852f4de2ef767e77dfb9f16d` |
+| `lib/core/database/quranpedia_e3rab_service.dart` | `QuranpediaE3rabService` | `2704bb81adae24c2707a0be99f93dd1bee6ef3ea` |
+| `lib/core/database/asbab_db_service.dart` | `AsbabDbService` | `6ff3536218ff4a94f3181b8916a55438dd6e6ad5` |
+| `assets/data/reciters-index.json` | `/v1/reciters` and embedded license | `45f996fd5139a9dd212ab31cce3413035cd4b869` |
+| `assets/data/uthmanic-hafs-v22-LICENSE.txt` | KFGQPC font license | `f6e9058b93cb4c142f3e9c4eae97438a778132d8` |
