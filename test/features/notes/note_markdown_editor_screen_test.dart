@@ -186,6 +186,7 @@ class _WidgetTestAsyncRunner {
 
   final WidgetTester _tester;
   bool _running = false;
+  Future<dynamic>? _activeOperation;
 
   Future<T?> run<T>(String label, Future<T> Function() operation) {
     if (_running) {
@@ -196,17 +197,29 @@ class _WidgetTestAsyncRunner {
     try {
       // Return runAsync directly. Reset the guard inside its real async zone;
       // never wrap its Future in a FakeAsync-zone queue/then chain.
-      return _tester.runAsync(() async {
+      final active = _tester.runAsync(() async {
         try {
           return await operation();
         } finally {
           _running = false;
+          debugPrint('Widget-test real async I/O finished: $label');
         }
       });
+      // Keep the exact Future so the test body can join background autosave
+      // I/O without starting a second, nested WidgetTester.runAsync callback.
+      _activeOperation = active;
+      return active;
     } catch (_) {
       _running = false;
       rethrow;
     }
+  }
+
+  /// Joins the current real-I/O callback, including autosaves started by the
+  /// widget from a lifecycle event. This must not start another runAsync call.
+  Future<void> waitForActiveOperation() async {
+    final active = _activeOperation;
+    if (active != null) await active;
   }
 }
 
@@ -480,14 +493,11 @@ void main() {
             await tester.pump(const Duration(milliseconds: 50));
           }
           expect(screenRepository.saveStarted.isCompleted, isTrue);
-          // The SQLite write runs through the shared real-async runner, but its
-          // wrapper completes this signal back in the widget-test zone. Pump
-          // frames while it completes; do not await that signal from inside a
-          // second runAsync callback (which would freeze its FakeAsync producer).
-          for (var attempt = 0; attempt < 12; attempt++) {
-            if (screenRepository.firstSavedPage.isCompleted) break;
-            await tester.pump(const Duration(milliseconds: 50));
-          }
+          // Autosave starts SQLite I/O from the widget's lifecycle callback.
+          // Join that exact active runAsync Future; pumping a fixed number of
+          // frames can race a slower SQLite/index transaction, while starting
+          // another runAsync callback would overlap the active operation.
+          await asyncRunner.waitForActiveOperation();
           expect(screenRepository.firstSavedPage.isCompleted, isTrue);
           final savedPage = await screenRepository.firstSavedPage.future;
           expect(savedPage.contentMd, calloutMarkdown);
