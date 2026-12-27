@@ -427,6 +427,12 @@ void main() {
             screenRepository.cachedPage.contentVersion,
             page.contentVersion + 1,
           );
+          // Restore the framework's legal lifecycle transition sequence:
+          // paused -> hidden -> inactive -> resumed.
+          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
           tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.resumed,
           );
