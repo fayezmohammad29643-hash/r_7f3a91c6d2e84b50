@@ -231,7 +231,6 @@ void main() {
       fail('Markdown editor did not finish loading.');
     }
 
-
     testWidgets(
       'persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source',
       (tester) async {
