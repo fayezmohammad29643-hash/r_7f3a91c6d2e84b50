@@ -1,72 +1,108 @@
 # ============================================================================
 # FILE: .github/workflows/cleanup_all_runs.yml
-# Description: سير عمل مخصص ومستقل لمسح وتطهير جميع الـ Workflow Runs والـ Artifacts السابقة
+# Purpose: Prune superseded workflow runs without destroying the latest
+# successful evidence or interrupting active validation.
 # ============================================================================
 
-name: Purge All Workflow Runs
+name: Prune Superseded Workflow Runs
 
 on:
+  # Push-triggered once when this policy is updated on the active development
+  # branch, so the repository can perform its first safe cleanup automatically.
+  push:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+    paths:
+      - '.github/workflows/cleanup_all_runs.yml'
+
   workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Branch whose completed workflow history should be pruned
+        required: true
+        default: research/codemirror6-integration-architecture-20261219
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: prune-workflow-runs-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   cleanup:
-    name: Delete All Historical Runs and Artifacts
+    name: Prune completed superseded runs and preserve latest successes
     runs-on: ubuntu-latest
-
-    permissions:
-      actions: write
-      contents: read
+    timeout-minutes: 15
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # -----------------------------------------------------------------------
-      # 1. حذف جميع الـ Artifacts المتراكمة في الحساب لتصفير مساحة الـ 500MB
-      # -----------------------------------------------------------------------
-      - name: Delete All Artifacts
+      - name: Delete completed superseded runs for the selected branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
+        shell: bash
         run: |
-          echo "Starting purge of all artifacts..."
-          gh api -H "Accept: application/vnd.github+json" \
-            "/repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
-            --jq ".artifacts[].id" | while read -r artifact_id; do
-              if [ -n "$artifact_id" ]; then
-                echo "Deleting artifact: $artifact_id"
-                gh api -X DELETE "/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id" || true
-              fi
-          done
-          echo "Artifacts purge completed."
+          set -euo pipefail
 
-      # -----------------------------------------------------------------------
-      # 2. حذف جميع الـ Runs السابقة في المستودع (لتنظيف الـ 357 تشغيل بالكامل)
-      # -----------------------------------------------------------------------
-      - name: Delete All Previous Runs
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "Starting purge of all workflow runs..."
           current_run_id="$GITHUB_RUN_ID"
+          target_branch="$TARGET_BRANCH"
+          if [[ -z "$target_branch" ]]; then
+            echo "::error::A target branch is required."
+            exit 1
+          fi
 
-          # تكرار الحذف حتى تنتهي جميع الصفحات
+          deleted_total=0
+          echo "Pruning completed workflow runs for branch: $target_branch"
+          echo "The current cleanup run, active runs, and newest successful run per workflow will be retained."
+
+          # Delete in batches. As completed runs are removed, older runs move
+          # into the first 100 results and are handled on the next pass.
           while true; do
-            run_ids=$(gh run list --limit 100 --json databaseId -q '.[].databaseId')
-            
-            # إن لم يعد هناك تشغيلات متبقية سوى هذا التشغيل، نتوقف
-            has_other_runs=false
-            for r_id in $run_ids; do
-              if [ -n "$r_id" ] && [ "$r_id" != "$current_run_id" ]; then
-                has_other_runs=true
-                echo "Deleting workflow run: $r_id"
-                gh run delete "$r_id" || true
-              fi
-            done
+            deleted_this_pass=0
 
-            if [ "$has_other_runs" = false ]; then
-              echo "No more older runs found."
+            while IFS= read -r workflow_id; do
+              [[ -n "$workflow_id" ]] || continue
+
+              runs_json="$(gh run list \
+                --workflow "$workflow_id" \
+                --branch "$target_branch" \
+                --limit 100 \
+                --json databaseId,status,conclusion,createdAt)"
+
+              mapfile -t run_ids < <(
+                jq -r --arg current_run_id "$current_run_id" '
+                  map(
+                    select((.databaseId | tostring) != $current_run_id)
+                    | select(.status == "completed")
+                  )
+                  | sort_by(.createdAt)
+                  | reverse
+                  | (map(select(.conclusion == "success"))[0].databaseId // "") as $latest_success
+                  | .[]
+                  | select(
+                      .conclusion != "success"
+                      or ((.databaseId | tostring) != ($latest_success | tostring))
+                    )
+                  | .databaseId
+                ' <<< "$runs_json"
+              )
+
+              for run_id in "${run_ids[@]}"; do
+                [[ -n "$run_id" ]] || continue
+                echo "Deleting superseded completed run $run_id (workflow $workflow_id)"
+                gh run delete "$run_id"
+                deleted_this_pass=$((deleted_this_pass + 1))
+              done
+            done < <(gh workflow list --all --json id --jq '.[].id')
+
+            deleted_total=$((deleted_total + deleted_this_pass))
+            if (( deleted_this_pass == 0 )); then
               break
             fi
-            sleep 1
           done
-          echo "All previous runs have been successfully cleared!"
+
+          echo "Pruning complete. Deleted $deleted_total completed superseded run(s) on $target_branch."
+          echo "The latest successful run per workflow was retained, including its associated artifacts."
+          echo "Active runs were not cancelled or deleted."
