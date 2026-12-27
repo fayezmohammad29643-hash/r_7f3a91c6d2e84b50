@@ -111,6 +111,35 @@ test('parses the CommonMark structures used by Observant notes', () => {
   assert.equal(tree.length, source.length);
 });
 
+test('keeps Observant callout headers inside the existing Blockquote syntax', () => {
+  const sources = [
+    '> [!NOTE] Detail\n> Body text.',
+    '> [!WARNING]- Review\n> First line\n> Second line',
+    '> [!TIP]+ Hint\n>\n> A paragraph with **bold** text.',
+  ];
+
+  for (const source of sources) {
+    const { tree, names } = parseNames(source);
+    const blockquotes = [];
+    tree.iterate({
+      enter(node) {
+        if (node.name === 'Blockquote') {
+          blockquotes.push({ from: node.from, to: node.to });
+        }
+      },
+    });
+
+    assert.equal(tree.length, source.length);
+    assert.ok(names.has('Blockquote'), 'Callout must use the existing Blockquote node');
+    assert.ok(names.has('Paragraph'), 'Callout header/body must remain Markdown paragraphs');
+    assert.ok(
+      blockquotes.some(({ from, to }) => from === 0 && to === source.length),
+      'the outer Blockquote must cover the complete Callout source range',
+    );
+  }
+});
+
+
 test('enables the GFM syntax contract without adding table presentation', () => {
   const source = [
     '| Feature | State |',
