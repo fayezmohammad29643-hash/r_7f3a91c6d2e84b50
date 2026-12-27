@@ -1,6 +1,34 @@
 name: CodeMirror 6 spike validation
 
 on:
+  push:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+    paths:
+      - 'tool/codemirror6_spike/**'
+      - 'assets/codemirror6_spike/**'
+      - 'assets/notes_editor/codemirror6/**'
+      - 'lib/features/notes/dev/codemirror6_*.dart'
+      - 'lib/features/notes/editor/host/**'
+      - 'lib/features/notes/editor/bridge/**'
+      - 'lib/features/notes/data/note_markdown_autosave_*.dart'
+      - 'lib/features/notes/dev/codemirror6_renderer_lifecycle_qa.dart'
+      - 'android/app/src/main/kotlin/**'
+      - 'tool/codemirror6_spike/renderer_lifecycle_qa_main.dart'
+      - 'lib/features/notes/screens/note_markdown_editor_screen.dart'
+      - 'test/features/notes/note_markdown_editor_screen_test.dart'
+      - 'test/features/notes/note_markdown_autosave_*.dart'
+      - 'test/features/notes/editor/note_editor_host_test.dart'
+      - 'test/features/notes/editor/webview_note_editor_host_test.dart'
+      - 'test/features/notes/editor/note_editor_presentation_test.dart'
+      - 'test/features/notes/editor/codemirror6_*.dart'
+      - 'integration_test/**'
+      - 'test_driver/**'
+      - 'test/performance/**'
+      - 'tool/notes_editor_benchmark/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/codemirror6-spike-validation.yml'
   pull_request:
     branches:
       - main
@@ -35,7 +63,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: codemirror6-spike-${{ github.ref }}
+  group: codemirror6-spike-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

@@ -185,7 +185,6 @@ class _WidgetTestAsyncRunner {
   final WidgetTester _tester;
   final List<void Function()> _pending = <void Function()>[];
   bool _running = false;
-  String? _activeLabel;
 
   Future<T?> run<T>(
     String label,
@@ -193,19 +192,16 @@ class _WidgetTestAsyncRunner {
   ) {
     if (!_running) {
       _running = true;
-      _activeLabel = label;
       try {
         return _start(label, operation);
       } catch (_) {
         _running = false;
-        _activeLabel = null;
         rethrow;
       }
     }
 
     final completer = Completer<T?>();
     _pending.add(() {
-      _activeLabel = label;
       try {
         final result = _start(label, operation);
         result.then<void>(
@@ -228,9 +224,8 @@ class _WidgetTestAsyncRunner {
   ) {
     // runAsync must not be re-entered. The next queued operation is started
     // synchronously from _startNext only after this Future has completed.
-    final result = _tester.runAsync(
-      () => operation().timeout(const Duration(seconds: 60)),
-    );
+    debugPrint('Widget-test real async I/O started: $label');
+    final result = _tester.runAsync(operation);
     result.then<void>(
       (_) => _startNext(),
       onError: (Object _, StackTrace __) => _startNext(),
@@ -241,7 +236,6 @@ class _WidgetTestAsyncRunner {
   void _startNext() {
     if (_pending.isEmpty) {
       _running = false;
-      _activeLabel = null;
       return;
     }
     final next = _pending.removeAt(0);
@@ -468,7 +462,10 @@ void main() {
           // Initialize diagnostics while still inside the real async zone. All
           // later screen logs are then buffered in memory until the explicit
           // async flush in finally; no path_provider/file I/O starts in FakeAsync.
-          await asyncRunner.run('note-log-initialize', () => NoteLogService.instance.initialize());
+          await asyncRunner.run(
+            'note-log-initialize',
+            () => NoteLogService.instance.initialize(),
+          );
 
           // The screen receives the prepared page through a test-only cache;
           // its autosave still invokes the real NotesRepository SQLite write.

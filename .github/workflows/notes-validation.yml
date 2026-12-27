@@ -1,6 +1,27 @@
 name: Observant Notes - consolidated validation
 
 on:
+  push:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+    paths:
+      - 'lib/core/database/**'
+      - 'lib/features/notes/**'
+      - 'test/core/database/**'
+      - 'test/features/notes/**'
+      - 'integration_test/**'
+      - 'test_driver/**'
+      - 'test/performance/**'
+      - 'tool/notes_editor_benchmark/**'
+      - 'docs/architecture/codemirror6-p02-3-*.md'
+      - 'docs/notes-*.md'
+      - 'docs/phase-7-qa-matrix.md'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'tool/codemirror6_spike/**'
+      - 'assets/codemirror6_spike/**'
+      - 'assets/notes_editor/codemirror6/**'
+      - '.github/workflows/notes-validation.yml'
   pull_request:
     branches:
       - main
@@ -28,7 +49,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: observant-notes-validation-${{ github.ref }}
+  group: observant-notes-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
