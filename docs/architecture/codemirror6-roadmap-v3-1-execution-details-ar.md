@@ -1090,7 +1090,7 @@ Callout ليس Decoration لونية فقط ولا وضعاً يكشف Source ع
 
 ## الأدلة الحالية وعقد المصدر
 
-تم التحقق من الشيفرة والاختبارات على HEAD الحالي \`70d6d38bf1530fe2f19af3829e5e4de9492f7623\`:
+تم التحقق من الشيفرة والاختبارات على HEAD الحالي `70d6d38bf1530fe2f19af3829e5e4de9492f7623`:
 
 1. NoteMarkdownEngine._convertBlockquote() يتعرف على رأس Callout باستخدام النمط [!TYPE] مع علامة اختيارية + أو - ثم عنوان اختياري.
 2. AST Dart يحتوي calloutType وtitle وisCollapsible وinitiallyExpanded وrange وrawSource وchildren.
@@ -1130,9 +1130,9 @@ Callout ليس Decoration لونية فقط ولا وضعاً يكشف Source ع
 **الحالة الحالية: IN PROGRESS — Decorations منفذة، والقبول المرئي/التفاعلي غير مكتمل.**
 
 **ما نُفّذ على HEAD الحالي:**
-- إضافة \`src/callout_decorations.js\` وربطه بـ\`buildLivePreviewDecorations\` ونموذج \`MarkdownDecorationModel\` الحالي.
+- إضافة `src/callout_decorations.js` وربطه بـ`buildLivePreviewDecorations` ونموذج `MarkdownDecorationModel` الحالي.
 - اكتشاف Callout من Lezer Blockquote وQuoteMark فقط، مع فحص المسار الأبوي عند بدء VisibleRange داخل كتلة بدأت أعلى الشاشة.
-- إخفاء علامات الاقتباس ورأس \`[!TYPE]\` وعلامة \`+/-\` بصرياً؛ العنوان والجسم يظلان نصاً حقيقياً في \`state.doc\`.
+- إخفاء علامات الاقتباس ورأس `[!TYPE]` وعلامة `+/-` بصرياً؛ العنوان والجسم يظلان نصاً حقيقياً في `state.doc`.
 - تزيين أسطر البداية والوسط والنهاية، وشريط جانبي منطقي RTL/LTR، وأيقونة/شارة نوع ثابتة عبر WidgetType صغيرة آمنة، دون HTML أو Widget لكل Token.
 - ربط الأنواع المعروفة بخيارات presentation ثابتة، والأنواع المجهولة بمسار neutral fallback.
 - تغطية تغير النوع والصيغة malformed والنطاق المرئي والمستند الطويل وUnicode والاقتباس المتداخل باختبارات آلية.
