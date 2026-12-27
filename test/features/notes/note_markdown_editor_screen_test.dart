@@ -174,10 +174,19 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
 }
 
 class _DisposalTrackingNoteEditorHost extends FakeNoteEditorHost {
+  final closeDocumentStarted = Completer<void>();
+  final disposeStarted = Completer<void>();
   final disposed = Completer<void>();
 
   @override
+  Future<void> closeDocument() async {
+    if (!closeDocumentStarted.isCompleted) closeDocumentStarted.complete();
+    await super.closeDocument();
+  }
+
+  @override
   Future<void> dispose() async {
+    if (!disposeStarted.isCompleted) disposeStarted.complete();
     await super.dispose();
     if (!disposed.isCompleted) disposed.complete();
   }
@@ -251,10 +260,22 @@ Future<void> _pumpUntilHostDisposed(
   _DisposalTrackingNoteEditorHost host,
 ) async {
   for (var attempt = 0; attempt < 12; attempt++) {
-    if (host.disposed.isCompleted) return;
+    if (host.disposeStarted.isCompleted) break;
     await tester.pump();
   }
-  expect(host.disposed.isCompleted, isTrue);
+  expect(
+    host.closeDocumentStarted.isCompleted,
+    isTrue,
+    reason: 'The screen did not begin closing its Host document.',
+  );
+  expect(
+    host.disposeStarted.isCompleted,
+    isTrue,
+    reason: 'The screen did not begin disposing its Host.',
+  );
+  await tester.runAsync(
+    () => host.disposed.future.timeout(const Duration(seconds: 5)),
+  );
 }
 
 void main() {
