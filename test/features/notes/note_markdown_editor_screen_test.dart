@@ -183,6 +183,80 @@ class _DisposalTrackingNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
+/// Keeps widget-lifecycle reads deterministic while sending actual Markdown
+/// writes through the same SQLite Repository implementation used in production.
+/// The fixture DB is prepared before mounting; the screen starts from that
+/// accepted page, and the save override runs its real transaction outside
+/// WidgetTest's FakeAsync zone.
+class _WidgetTestSqliteNotesRepository extends NotesRepository {
+  _WidgetTestSqliteNotesRepository({
+    required WidgetTester tester,
+    required Database database,
+    required NoteAutosaveJournalStore autosaveJournalStore,
+    required NoteFileStore noteFileStore,
+    required NotePage initialPage,
+  }) : _tester = tester,
+       _cachedPage = initialPage,
+       super(
+         database: database,
+         autosaveJournalStore: autosaveJournalStore,
+         noteFileStore: noteFileStore,
+       );
+
+  final WidgetTester _tester;
+  NotePage _cachedPage;
+
+  NotePage get cachedPage => _cachedPage;
+
+  void updateCachedPage(NotePage page) {
+    if (page.id != _cachedPage.id) {
+      throw ArgumentError.value(page.id, 'page.id', 'Unexpected fixture page.');
+    }
+    _cachedPage = page;
+  }
+
+  @override
+  Future<void> initialize() async {
+    // The real SQLite Repository initialized this shared Database before the
+    // widget was mounted. Avoid starting another FFI operation in FakeAsync.
+  }
+
+  @override
+  Future<NotePage?> getPageById(String pageId) async =>
+      pageId == _cachedPage.id ? _cachedPage : null;
+
+  @override
+  Future<NotePage> saveMarkdownContent({
+    required String pageId,
+    required String contentMd,
+    required int expectedContentVersion,
+    List<NoteAttachment> attachments = const [],
+  }) async {
+    late final NotePage saved;
+    await _tester.runAsync(() async {
+      saved = await super.saveMarkdownContent(
+        pageId: pageId,
+        contentMd: contentMd,
+        expectedContentVersion: expectedContentVersion,
+        attachments: attachments,
+      );
+    });
+    _cachedPage = saved;
+    return saved;
+  }
+}
+
+Future<void> _pumpUntilHostDisposed(
+  WidgetTester tester,
+  _DisposalTrackingNoteEditorHost host,
+) async {
+  for (var attempt = 0; attempt < 12; attempt++) {
+    if (host.disposed.isCompleted) return;
+    await tester.pump();
+  }
+  expect(host.disposed.isCompleted, isTrue);
+}
+
 void main() {
   setUpAll(sqfliteFfiInit);
 
@@ -248,14 +322,15 @@ void main() {
         Database? database;
         _DisposalTrackingNoteEditorHost? host;
         var screenMounted = false;
-        late final NotesRepository realRepository;
+        late final NotesRepository sqliteRepository;
         late final NotePage page;
+        late final NoteAutosaveJournalStore autosaveJournalStore;
+        late final NoteFileStore noteFileStore;
         late final bool searchIndexReady;
 
         try {
-          // File-system and SQLite FFI work must run outside the widget test's
-          // FakeAsync zone. This mirrors the established runAsync pattern used
-          // by the attachment lifecycle tests in this same file.
+          // File-system and SQLite FFI fixture creation must run outside the
+          // widget test's FakeAsync zone.
           await tester.runAsync(() async {
             final tempDirectory = await Directory.systemTemp.createTemp(
               'observant-callout-round-trip-',
@@ -274,17 +349,19 @@ void main() {
             await NotesSchema.create(openedDatabase);
             searchIndexReady = await NotesSearchIndex.ensure(openedDatabase);
 
-            realRepository = NotesRepository(
-              database: openedDatabase,
-              autosaveJournalStore: NoteAutosaveJournalStore(
-                rootDirectoryProvider: () async => tempDirectory,
-              ),
-              noteFileStore: NoteFileStore(
-                documentsDirectory: () async => documentsDirectory,
-              ),
+            autosaveJournalStore = NoteAutosaveJournalStore(
+              rootDirectoryProvider: () async => tempDirectory,
             );
-            await realRepository.initialize();
-            page = await realRepository.createPage(
+            noteFileStore = NoteFileStore(
+              documentsDirectory: () async => documentsDirectory,
+            );
+            sqliteRepository = NotesRepository(
+              database: openedDatabase,
+              autosaveJournalStore: autosaveJournalStore,
+              noteFileStore: noteFileStore,
+            );
+            await sqliteRepository.initialize();
+            page = await sqliteRepository.createPage(
               categoryId: category.id,
               title: 'Callout persistence',
               contentMd: 'Initial source',
@@ -292,6 +369,15 @@ void main() {
           });
           expect(searchIndexReady, isTrue);
 
+          // The screen receives the prepared page through a test-only cache;
+          // its autosave still invokes the real NotesRepository SQLite write.
+          final screenRepository = _WidgetTestSqliteNotesRepository(
+            tester: tester,
+            database: database!,
+            autosaveJournalStore: autosaveJournalStore,
+            noteFileStore: noteFileStore,
+            initialPage: page,
+          );
           host = _DisposalTrackingNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
@@ -299,7 +385,7 @@ void main() {
               home: NoteMarkdownEditorScreen(
                 category: category,
                 page: page,
-                repository: realRepository,
+                repository: screenRepository,
                 editorHost: host,
               ),
             ),
@@ -313,39 +399,49 @@ void main() {
           expect(find.text('Fake editor ready'), findsOneWidget);
 
           const calloutMarkdown =
-              '> [!WARNING]- مراجعة محفوظة 🙂\n'
-              '> نص الجسم **عربي**\n'
-              '> سطر ثان\n';
+              '> [!WARNING]- مراجعة محفوظة 🙂\\n'
+              '> نص الجسم **عربي**\\n'
+              '> سطر ثان\\n';
           host.emitDocumentChange(calloutMarkdown);
 
-          NotePage? persisted;
           for (var attempt = 0; attempt < 30; attempt++) {
             await tester.pump(const Duration(milliseconds: 100));
-            await tester.runAsync(() async {
-              persisted = await realRepository.getPageById(page.id);
-            });
-            if (persisted?.contentMd == calloutMarkdown) break;
+            if (screenRepository.cachedPage.contentMd == calloutMarkdown) {
+              break;
+            }
           }
+          expect(screenRepository.cachedPage.contentMd, calloutMarkdown);
+          expect(
+            screenRepository.cachedPage.contentVersion,
+            page.contentVersion + 1,
+          );
 
-          expect(persisted?.contentMd, calloutMarkdown);
-          expect(persisted?.contentVersion, page.contentVersion + 1);
+          late final NotePage persisted;
+          await tester.runAsync(() async {
+            final row = await sqliteRepository.getPageById(page.id);
+            if (row == null) throw StateError('Callout SQLite row disappeared.');
+            persisted = row;
+          });
+          expect(persisted.contentMd, calloutMarkdown);
+          expect(persisted.contentVersion, page.contentVersion + 1);
 
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
           await tester.pump();
           final firstHost = host;
-          await tester.runAsync(
-            () => firstHost.disposed.future.timeout(const Duration(seconds: 5)),
-          );
+          await _pumpUntilHostDisposed(tester, firstHost);
 
-          NotePage? reopened;
+          late final NotePage reopened;
           await tester.runAsync(() async {
-            reopened = await realRepository.getPageById(page.id);
+            final row = await sqliteRepository.getPageById(page.id);
+            if (row == null) throw StateError('Callout SQLite row disappeared on reopen.');
+            reopened = row;
           });
-          expect(reopened?.contentMd, calloutMarkdown);
-          expect(reopened?.contentVersion, persisted?.contentVersion);
+          expect(reopened.contentMd, calloutMarkdown);
+          expect(reopened.contentVersion, persisted.contentVersion);
+          screenRepository.updateCachedPage(reopened);
 
-          // Re-open the persisted row through a fresh screen and Host session.
+          // Re-open the exact SQLite row through a fresh screen and Host session.
           host = _DisposalTrackingNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
@@ -353,7 +449,7 @@ void main() {
               home: NoteMarkdownEditorScreen(
                 category: category,
                 page: reopened,
-                repository: realRepository,
+                repository: screenRepository,
                 editorHost: host,
               ),
             ),
@@ -372,18 +468,12 @@ void main() {
             await tester.pump();
             final activeHost = host;
             if (activeHost != null) {
-              await tester.runAsync(
-                () => activeHost.disposed.future.timeout(
-                  const Duration(seconds: 5),
-                ),
-              );
+              await _pumpUntilHostDisposed(tester, activeHost);
             }
           } else {
             // If mounting failed, the screen never took ownership of the Host.
             final unmountedHost = host;
-            if (unmountedHost != null) {
-              await tester.runAsync(() => unmountedHost.dispose());
-            }
+            if (unmountedHost != null) await unmountedHost.dispose();
           }
 
           // Closing SQLite and deleting the fixture directory are also real
