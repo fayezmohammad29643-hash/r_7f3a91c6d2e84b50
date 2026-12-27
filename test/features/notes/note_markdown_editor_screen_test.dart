@@ -211,6 +211,9 @@ class _WidgetTestSqliteNotesRepository extends NotesRepository {
 
   final _WidgetTestAsyncRunner _asyncRunner;
   NotePage _cachedPage;
+  final saveStarted = Completer<void>();
+  final firstSavedPage = Completer<NotePage>();
+  int saveCalls = 0;
 
   NotePage get cachedPage => _cachedPage;
 
@@ -238,6 +241,8 @@ class _WidgetTestSqliteNotesRepository extends NotesRepository {
     required int expectedContentVersion,
     List<NoteAttachment> attachments = const [],
   }) async {
+    saveCalls++;
+    if (!saveStarted.isCompleted) saveStarted.complete();
     late final NotePage saved;
     await _asyncRunner.run(() async {
       saved = await super.saveMarkdownContent(
@@ -248,6 +253,7 @@ class _WidgetTestSqliteNotesRepository extends NotesRepository {
       );
     });
     _cachedPage = saved;
+    if (!firstSavedPage.isCompleted) firstSavedPage.complete(saved);
     return saved;
   }
 }
@@ -400,17 +406,27 @@ void main() {
               '> سطر ثان\n';
           host.emitDocumentChange(calloutMarkdown);
 
-          for (var attempt = 0; attempt < 30; attempt++) {
-            await tester.pump(const Duration(milliseconds: 100));
-            if (screenRepository.cachedPage.contentMd == calloutMarkdown) {
-              break;
-            }
+          // Exercise the same final-flush boundary used when Android backgrounds
+          // the app. This cancels debounce uncertainty and requires the accepted
+          // Host snapshot to finish its real SQLite write before assertions.
+          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+          for (var attempt = 0; attempt < 12; attempt++) {
+            if (screenRepository.saveStarted.isCompleted) break;
+            await tester.pump(const Duration(milliseconds: 50));
           }
+          expect(screenRepository.saveStarted.isCompleted, isTrue);
+          final savedPage = await asyncRunner.run(
+            () => screenRepository.firstSavedPage.future,
+          );
+          expect(savedPage?.contentMd, calloutMarkdown);
+          expect(screenRepository.saveCalls, 1);
           expect(screenRepository.cachedPage.contentMd, calloutMarkdown);
           expect(
             screenRepository.cachedPage.contentVersion,
             page.contentVersion + 1,
           );
+          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+          await tester.pump();
 
           late final NotePage persisted;
           await asyncRunner.run(() async {
