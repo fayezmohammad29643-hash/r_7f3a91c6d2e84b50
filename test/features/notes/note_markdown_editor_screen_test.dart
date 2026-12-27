@@ -173,6 +173,16 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
+class _DisposalTrackingNoteEditorHost extends FakeNoteEditorHost {
+  final disposed = Completer<void>();
+
+  @override
+  Future<void> dispose() async {
+    await super.dispose();
+    if (!disposed.isCompleted) disposed.complete();
+  }
+}
+
 void main() {
   setUpAll(sqfliteFfiInit);
 
@@ -242,7 +252,7 @@ void main() {
         );
         await documentsDirectory.create(recursive: true);
         Database? database;
-        FakeNoteEditorHost? host;
+        _DisposalTrackingNoteEditorHost? host;
         var screenMounted = false;
 
         try {
@@ -267,7 +277,7 @@ void main() {
             title: 'Callout persistence',
             contentMd: 'Initial source',
           );
-          host = FakeNoteEditorHost();
+          host = _DisposalTrackingNoteEditorHost();
 
           await tester.pumpWidget(
             MaterialApp(
@@ -308,14 +318,14 @@ void main() {
           screenMounted = false;
           await tester.pump();
           final firstHost = host;
-          await firstHost.dispose();
+          await firstHost.disposed.future.timeout(const Duration(seconds: 5));
 
           final reopened = await realRepository.getPageById(page.id);
           expect(reopened?.contentMd, calloutMarkdown);
           expect(reopened?.contentVersion, persisted?.contentVersion);
 
           // Re-open the persisted row through a fresh screen and Host session.
-          host = FakeNoteEditorHost();
+          host = _DisposalTrackingNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -337,9 +347,13 @@ void main() {
         } finally {
           if (screenMounted) {
             await tester.pumpWidget(const SizedBox.shrink());
+            screenMounted = false;
             await tester.pump();
+            await host?.disposed.future.timeout(const Duration(seconds: 5));
+          } else {
+            // If mounting failed, the screen never took ownership of the Host.
+            await host?.dispose();
           }
-          await host?.dispose();
           if (database?.isOpen == true) await database!.close();
           if (await temporaryDirectory.exists()) {
             await temporaryDirectory.delete(recursive: true);
