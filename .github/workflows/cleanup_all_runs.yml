@@ -76,7 +76,7 @@ jobs:
             runs_json="$(gh run list \
               --workflow "$workflow_id" \
               --branch "$target_branch" \
-              --limit 100 \
+              --limit 1000 \
               --json databaseId,status,conclusion,createdAt)"
 
             mapfile -t stale_ids < <(
@@ -103,7 +103,7 @@ jobs:
             status="$(gh run view "$run_id" --json status --jq '.status' 2>/dev/null || true)"
             if [[ "$status" == "completed" ]]; then
               echo "Run $run_id completed before cancellation; it will be handled by the completed-run retention rule."
-              unset 'stale_active_runs[$run_id]'
+              unset "stale_active_runs[$run_id]"
               continue
             fi
             echo "Cancelling superseded active run: $run_id"
@@ -113,7 +113,7 @@ jobs:
                 echo "::error::Could not cancel superseded run $run_id (status: ${status:-unknown})."
                 exit 1
               fi
-              unset 'stale_active_runs[$run_id]'
+              unset "stale_active_runs[$run_id]"
             fi
           done
 
@@ -127,7 +127,7 @@ jobs:
                 echo "Deleting cancelled superseded run: $run_id"
                 if gh run delete "$run_id"; then
                   deleted_active_total=$((deleted_active_total + 1))
-                  unset 'stale_active_runs[$run_id]'
+                  unset "stale_active_runs[$run_id]"
                 else
                   echo "::error::GitHub did not delete completed superseded run $run_id."
                   exit 1
@@ -135,7 +135,7 @@ jobs:
               elif [[ -z "$status" ]]; then
                 # A concurrent cleanup may already have removed this run.
                 echo "::notice::Superseded run $run_id is no longer available."
-                unset 'stale_active_runs[$run_id]'
+                unset "stale_active_runs[$run_id]"
               else
                 remaining_ids+=("$run_id")
               fi
@@ -162,7 +162,7 @@ jobs:
               runs_json="$(gh run list \
                 --workflow "$workflow_id" \
                 --branch "$target_branch" \
-                --limit 100 \
+                --limit 1000 \
                 --json databaseId,status,conclusion,createdAt)"
 
               mapfile -t run_ids < <(
@@ -184,7 +184,7 @@ jobs:
               )
 
               if (( ${#run_ids[@]} > 0 )); then
-                printf '%s\\n' "${run_ids[@]}" |
+                printf '%s\n' "${run_ids[@]}" |
                   xargs -r -P 6 -I '{}' gh run delete '{}'
                 deleted_this_pass=$((deleted_this_pass + ${#run_ids[@]}))
               fi
