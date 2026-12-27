@@ -260,7 +260,24 @@ class _WidgetTestSqliteNotesRepository extends NotesRepository {
 }
 
 void main() {
-  setUpAll(sqfliteFfiInit);
+  late Directory noteLogTestDirectory;
+
+  setUpAll(() async {
+    await sqfliteFfiInit();
+    // NoteLogService is a process-wide singleton used by later tests in this
+    // file. Keep its support directory alive until tearDownAll.
+    noteLogTestDirectory = await Directory.systemTemp.createTemp(
+      'observant-note-log-widget-tests-',
+    );
+  });
+
+  tearDownAll(() async {
+    await NoteLogService.instance.flush();
+    NoteLogService.instance.dispose();
+    if (await noteLogTestDirectory.exists()) {
+      await noteLogTestDirectory.delete(recursive: true);
+    }
+  });
 
   group('NoteMarkdownEditorScreen', () {
     late _MemoryNotesRepository repository;
@@ -382,7 +399,7 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMethodCallHandler(pathProviderChannel, (call) async {
                 if (call.method == 'getApplicationSupportDirectory') {
-                  return temporaryDirectory!.path;
+                  return noteLogTestDirectory.path;
                 }
                 throw MissingPluginException(
                   'Unsupported path_provider method: ${call.method}',
