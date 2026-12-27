@@ -263,7 +263,7 @@ void main() {
   late Directory noteLogTestDirectory;
 
   setUpAll(() async {
-    await sqfliteFfiInit();
+    sqfliteFfiInit();
     // NoteLogService is a process-wide singleton used by later tests in this
     // file. Keep its support directory alive until tearDownAll.
     noteLogTestDirectory = await Directory.systemTemp.createTemp(
