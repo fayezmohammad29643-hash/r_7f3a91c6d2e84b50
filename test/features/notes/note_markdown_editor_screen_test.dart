@@ -467,7 +467,7 @@ void main() {
           }
           expect(screenRepository.firstSavedPage.isCompleted, isTrue);
           final savedPage = await screenRepository.firstSavedPage.future;
-          expect(savedPage?.contentMd, calloutMarkdown);
+          expect(savedPage.contentMd, calloutMarkdown);
           expect(screenRepository.saveCalls, 1);
           expect(screenRepository.cachedPage.contentMd, calloutMarkdown);
           expect(
