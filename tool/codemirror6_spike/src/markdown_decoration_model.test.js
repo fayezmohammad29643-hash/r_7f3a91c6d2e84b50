@@ -37,11 +37,15 @@ function hiddenSource(state, decorationSet) {
     .map(item => item.text);
 }
 
-function createModel(state, visibleRanges) {
+function createModel(
+  state,
+  visibleRanges,
+  buildDecorations = buildLivePreviewDecorations,
+) {
   return new MarkdownDecorationModel({
     state,
     visibleRanges,
-    buildDecorations: buildLivePreviewDecorations,
+    buildDecorations,
   });
 }
 
