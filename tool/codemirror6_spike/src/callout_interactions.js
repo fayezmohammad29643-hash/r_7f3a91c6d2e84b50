@@ -42,9 +42,13 @@ function readPosition(dataset, key, max) {
 
 export function setCalloutType(view, callout, nextType) {
   if (!view || !callout || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(String(nextType))) return false;
+  const current = findCalloutAtPosition(view.state, callout.typeFrom);
+  if (!current || current.from !== callout.from) return false;
   const normalized = String(nextType).toLowerCase();
-  if (normalized === callout.type) return false;
-  view.dispatch({ changes: { from: callout.typeFrom, to: callout.typeTo, insert: normalized } });
+  if (normalized === current.type) return false;
+  view.dispatch({
+    changes: { from: current.typeFrom, to: current.typeTo, insert: normalized },
+  });
   return true;
 }
 
@@ -65,7 +69,7 @@ export function focusCalloutTitle(view, callout) {
 export function initialCalloutFoldEffect(callout, previousFold = null) {
   if (!callout || callout.bodyFrom >= callout.to) return null;
   if (callout.fold === '-') return foldEffect.of({ from: callout.bodyFrom, to: callout.to });
-  if (callout.fold === '+' || previousFold === '-') {
+  if (previousFold === '-') {
     return unfoldEffect.of({ from: callout.bodyFrom, to: callout.to });
   }
   return null;
