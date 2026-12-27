@@ -313,9 +313,9 @@ void main() {
           expect(find.text('Fake editor ready'), findsOneWidget);
 
           const calloutMarkdown =
-              '> [!WARNING]- مراجعة محفوظة 🙂\\n'
-              '> نص الجسم **عربي**\\n'
-              '> سطر ثان\\n';
+              '> [!WARNING]- مراجعة محفوظة 🙂\n'
+              '> نص الجسم **عربي**\n'
+              '> سطر ثان\n';
           host.emitDocumentChange(calloutMarkdown);
 
           NotePage? persisted;
