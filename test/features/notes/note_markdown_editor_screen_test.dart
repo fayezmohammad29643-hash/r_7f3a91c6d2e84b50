@@ -399,9 +399,9 @@ void main() {
           expect(find.text('Fake editor ready'), findsOneWidget);
 
           const calloutMarkdown =
-              '> [!WARNING]- مراجعة محفوظة 🙂\\n'
-              '> نص الجسم **عربي**\\n'
-              '> سطر ثان\\n';
+              '> [!WARNING]- مراجعة محفوظة 🙂\n'
+              '> نص الجسم **عربي**\n'
+              '> سطر ثان\n';
           host.emitDocumentChange(calloutMarkdown);
 
           for (var attempt = 0; attempt < 30; attempt++) {
