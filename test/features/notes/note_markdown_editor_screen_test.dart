@@ -331,6 +331,9 @@ void main() {
         late final NoteAutosaveJournalStore autosaveJournalStore;
         late final NoteFileStore noteFileStore;
         late final bool searchIndexReady;
+        const pathProviderChannel = MethodChannel(
+          'plugins.flutter.io/path_provider',
+        );
 
         try {
           // File-system and SQLite FFI fixture creation must run outside the
@@ -377,9 +380,6 @@ void main() {
           // register the platform plugin by default; point its support directory
           // at this fixture so diagnostics initialization succeeds instead of
           // leaving a delayed persistence-retry Timer in FakeAsync.
-          const pathProviderChannel = MethodChannel(
-            'plugins.flutter.io/path_provider',
-          );
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMethodCallHandler(
                 pathProviderChannel,
