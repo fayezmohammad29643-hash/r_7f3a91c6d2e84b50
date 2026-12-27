@@ -15,8 +15,8 @@ import { markdownKeymap } from '@codemirror/lang-markdown';
 import { createPresentationExtensions } from './presentation.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
 import { observantMarkdownSupport } from './markdown_language.js';
-import { livePreviewExtension } from './markdown_live_preview.js';
-import { calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
+import { createLivePreviewExtension, livePreviewExtension } from './markdown_live_preview.js';
+import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 
 export const readOnlyCompartment = new Compartment();
 
@@ -29,6 +29,7 @@ export const CODE_SYNTAX_HIGHLIGHTING = syntaxHighlighting(
 
 export const CALLOUT_KEYMAP = Object.freeze([
   { key: 'Enter', run: calloutEnterCommand },
+  { key: 'Backspace', run: calloutBackspaceCommand },
 ]);
 
 export const CORE_EDITOR_KEYMAP = Object.freeze([
@@ -68,6 +69,7 @@ export function createCoreEditorExtensions({
   presentation,
   automaticLineDirection,
   readOnly = false,
+  calloutsEnabled = true,
 }) {
   if (!presentationCompartment ||
       typeof presentationCompartment.of !== 'function') {
@@ -79,10 +81,21 @@ export function createCoreEditorExtensions({
   if (!automaticLineDirection) {
     throw new TypeError('editor_line_direction_extension_required');
   }
+  if (typeof calloutsEnabled !== 'boolean') {
+    throw new TypeError('editor_callouts_enabled_must_be_boolean');
+  }
+
+  const activeKeymap = calloutsEnabled
+    ? CORE_EDITOR_KEYMAP
+    : Object.freeze([...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
+  const calloutExtensions = calloutsEnabled ? [calloutInteractionExtension] : [];
+  const previewExtension = calloutsEnabled
+    ? livePreviewExtension
+    : createLivePreviewExtension({ calloutsEnabled: false });
 
   return [
     history({ minDepth: 100, newGroupDelay: 500 }),
-    keymap.of(CORE_EDITOR_KEYMAP),
+    keymap.of(activeKeymap),
     highlightSpecialChars(),
     highlightActiveLine(),
     // Install the Markdown-specific Enter/Backspace bindings above, rather
@@ -91,9 +104,9 @@ export function createCoreEditorExtensions({
     // No indentOnInput or closeBrackets extension is installed: the browser
     // and CodeMirror retain native control of an active IME pre-edit range.
     observantMarkdownSupport,
-    calloutInteractionExtension,
+    calloutExtensions,
     CODE_SYNTAX_HIGHLIGHTING,
-    livePreviewExtension,
+    previewExtension,
     EditorView.lineWrapping,
     EditorState.allowMultipleSelections.of(false),
     EditorView.contentAttributes.of({ spellcheck: 'true' }),

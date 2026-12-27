@@ -40,6 +40,90 @@ function readPosition(dataset, key, max) {
   return Number.isSafeInteger(value) && value >= 0 && value <= max ? value : null;
 }
 
+
+export function getCalloutDeletionRange(state, callout) {
+  if (!state?.doc || !callout ||
+      !Number.isSafeInteger(callout.from) ||
+      !Number.isSafeInteger(callout.to)) return null;
+  const current = findCalloutAtPosition(state, callout.from);
+  if (!current || current.from !== callout.from || current.to !== callout.to) return null;
+
+  // Consume one line terminator following the blockquote, but preserve an
+  // additional blank line that separates the next Markdown block.
+  const following = state.doc.sliceString(
+    current.to,
+    Math.min(state.doc.length, current.to + 2),
+  );
+  const lineBreakLength = following.startsWith('\r\n')
+    ? 2
+    : following.startsWith('\n')
+      ? 1
+      : 0;
+  return { from: current.from, to: current.to + lineBreakLength };
+}
+
+export function deleteSelectedCallout(view, expectedCallout) {
+  if (!view?.state || view.state.readOnly || view.composing) return false;
+  const selection = view.state.selection.main;
+  if (selection.empty ||
+      selection.from !== expectedCallout?.from ||
+      selection.to !== expectedCallout?.to) return false;
+
+  const range = getCalloutDeletionRange(view.state, expectedCallout);
+  if (!range) return false;
+  view.dispatch({
+    changes: { from: range.from, to: range.to, insert: '' },
+    selection: { anchor: range.from },
+    userEvent: 'delete',
+    scrollIntoView: true,
+  });
+  view.focus?.();
+  return true;
+}
+
+export function calloutBackspaceCommand(view) {
+  if (!view?.state || view.state.readOnly || view.composing) return false;
+  const selection = view.state.selection.main;
+
+  if (!selection.empty) {
+    const callout = findCalloutAtPosition(view.state, selection.from);
+    if (!callout ||
+        selection.from !== callout.from ||
+        selection.to !== callout.to) return false;
+    return deleteSelectedCallout(view, callout);
+  }
+
+  const callout = findCalloutAtPosition(view.state, selection.head);
+  if (!callout || selection.head !== callout.from) return false;
+
+  // First Backspace only selects the exact Callout range.
+  // A second Backspace deletes only while that same source range remains selected.
+  view.dispatch({
+    selection: { anchor: callout.from, head: callout.to },
+    scrollIntoView: true,
+  });
+  return true;
+}
+
+export function shouldAcceptCalloutLongPress(candidate, {
+  clientX,
+  clientY,
+  now,
+  selection,
+}) {
+  if (!candidate ||
+      !Number.isFinite(clientX) ||
+      !Number.isFinite(clientY) ||
+      !Number.isFinite(now) ||
+      now < candidate.startedAt ||
+      now - candidate.startedAt < 500 ||
+      now - candidate.startedAt > 5000 ||
+      Math.hypot(clientX - candidate.x, clientY - candidate.y) > 8 ||
+      selection?.anchor !== candidate.selectionAnchor ||
+      selection?.head !== candidate.selectionHead) return false;
+  return true;
+}
+
 export function setCalloutType(view, callout, nextType) {
   if (!view || !callout || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(String(nextType))) return false;
   const current = findCalloutAtPosition(view.state, callout.typeFrom);
@@ -110,57 +194,115 @@ class CalloutInteractionView {
   constructor(view) {
     this.initializedCallouts = new Map();
     this.typePicker = null;
+    this.deleteAction = null;
+    this.selectedCallout = null;
+    this.pendingTouch = null;
+    this.longPressTimer = null;
+    this.handledContextMenu = null;
+    this.disabled = false;
     this.destroyed = false;
+    this.dom = view.dom;
+    this.scrollDOM = view.scrollDOM;
+    this.scrollHandler = () => {
+      this.cancelLongPress();
+      this.closeDeleteAction();
+    };
+    this.scrollDOM?.addEventListener('scroll', this.scrollHandler, { passive: true });
     this.initializeVisibleCallouts(view);
   }
 
   update(update) {
-    if (update.docChanged) {
-      const mapped = new Map();
-      for (const previous of this.initializedCallouts.values()) {
-        const from = update.changes.mapPos(previous.from, -1);
-        const to = update.changes.mapPos(previous.to, 1);
-        if (to > from) mapped.set(from + ':' + to, { ...previous, from, to });
+    if (this.disabled) return;
+    try {
+      if (update.docChanged) {
+        const mapped = new Map();
+        for (const previous of this.initializedCallouts.values()) {
+          const from = update.changes.mapPos(previous.from, -1);
+          const to = update.changes.mapPos(previous.to, 1);
+          if (to > from) mapped.set(from + ':' + to, { ...previous, from, to });
+        }
+        this.initializedCallouts = mapped;
+        this.cancelLongPress();
+        this.closeTypePicker();
+        this.closeDeleteAction();
+      } else if (update.selectionSet || update.viewportChanged) {
+        this.cancelLongPress();
+        this.closeTypePicker();
+        this.closeDeleteAction();
       }
-      this.initializedCallouts = mapped;
-      this.closeTypePicker();
+      if (update.docChanged || update.viewportChanged) {
+        this.initializeVisibleCallouts(update.view);
+      }
+    } catch {
+      this.disable();
     }
-    if (update.docChanged || update.viewportChanged) this.initializeVisibleCallouts(update.view);
+  }
+
+  disable() {
+    this.disabled = true;
+    this.cancelLongPress();
+    this.closeTypePicker();
+    this.closeDeleteAction();
   }
 
   initializeVisibleCallouts(view) {
-    const { callouts } = collectCalloutsInRanges(view.state, view.visibleRanges, syntaxTree(view.state));
-    const effects = [];
-    for (const callout of callouts) {
-      const key = callout.from + ':' + callout.to;
-      const previous = this.initializedCallouts.get(key);
-      if (!previous || previous.fold !== callout.fold) {
-        const effect = initialCalloutFoldEffect(callout, previous?.fold ?? null);
-        if (effect) effects.push(effect);
+    if (this.disabled) return;
+    try {
+      const { callouts } = collectCalloutsInRanges(
+        view.state,
+        view.visibleRanges,
+        syntaxTree(view.state),
+      );
+      const effects = [];
+      for (const callout of callouts) {
+        const key = callout.from + ':' + callout.to;
+        const previous = this.initializedCallouts.get(key);
+        if (!previous || previous.fold !== callout.fold) {
+          const effect = initialCalloutFoldEffect(callout, previous?.fold ?? null);
+          if (effect) effects.push(effect);
+        }
+        this.initializedCallouts.set(key, {
+          from: callout.from,
+          to: callout.to,
+          fold: callout.fold,
+        });
       }
-      this.initializedCallouts.set(key, {
-        from: callout.from,
-        to: callout.to,
-        fold: callout.fold,
-      });
-    }
-    if (effects.length) {
-      const expectedDoc = view.state.doc;
-      Promise.resolve().then(() => {
-        if (!this.destroyed && view.state.doc === expectedDoc) view.dispatch({ effects });
-      });
+      if (effects.length) {
+        const expectedDoc = view.state.doc;
+        Promise.resolve().then(() => {
+          if (!this.destroyed && !this.disabled && view.state.doc === expectedDoc) {
+            view.dispatch({ effects });
+          }
+        });
+      }
+    } catch {
+      // Keep the source visible when the optional Callout extension fails.
+      this.disable();
     }
   }
 
   handleClick(event, view) {
+    if (this.disabled) return false;
+    try { return this.handleClickSafely(event, view); } catch { this.disable(); return false; }
+  }
+
+  handleClickSafely(event, view) {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     if (!target) return false;
     if (this.typePicker?.contains(target)) return false;
-    if (this.typePicker) this.closeTypePicker();
+    const isDeleteAction = this.deleteAction?.contains(target) ?? false;
+    if (!isDeleteAction && this.typePicker) this.closeTypePicker();
+    if (!isDeleteAction && this.deleteAction) this.closeDeleteAction();
 
     const action = target.closest('[data-callout-action]');
     if (action && view.dom.contains(action)) {
       event.preventDefault();
+      if (action.dataset.calloutAction === 'delete') {
+        const selected = this.selectedCallout;
+        this.closeDeleteAction();
+        if (selected) deleteSelectedCallout(view, selected);
+        return true;
+      }
       if (action.dataset.calloutAction === 'type') {
         this.openTypePicker(view, action);
         return true;
@@ -194,9 +336,15 @@ class CalloutInteractionView {
   }
 
   handleKeyDown(event, view) {
-    if (event.key === 'Escape' && this.typePicker) {
+    if (this.disabled) return false;
+    try { return this.handleKeyDownSafely(event, view); } catch { this.disable(); return false; }
+  }
+
+  handleKeyDownSafely(event, view) {
+    if (event.key === 'Escape' && (this.typePicker || this.deleteAction)) {
       event.preventDefault();
       this.closeTypePicker();
+      this.closeDeleteAction();
       view.focus();
       return true;
     }
@@ -210,6 +358,168 @@ class CalloutInteractionView {
       return true;
     }
     return false;
+  }
+
+
+  handlePointerDown(event, view) {
+    this.cancelLongPress();
+    this.handledContextMenu = null;
+    if (this.disabled || event.pointerType !== 'touch' || event.button !== 0) return false;
+    const target = event.target instanceof Element
+      ? event.target
+      : event.target?.parentElement;
+    if (!target?.closest('.cm-observant-callout-line') ||
+        target.closest('[data-callout-action]')) return false;
+    const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+    const callout = position === null ? null : findCalloutAtPosition(view.state, position);
+    if (!callout) return false;
+    const selection = view.state.selection.main;
+    const candidate = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      startedAt: Date.now(),
+      selectionAnchor: selection.anchor,
+      selectionHead: selection.head,
+      calloutFrom: callout.from,
+      calloutTo: callout.to,
+    };
+    this.pendingTouch = candidate;
+    this.longPressTimer = window.setTimeout(() => {
+      this.longPressTimer = null;
+      if (this.pendingTouch !== candidate || this.destroyed || this.disabled) return;
+      if (!shouldAcceptCalloutLongPress(candidate, {
+        clientX: candidate.x,
+        clientY: candidate.y,
+        now: Date.now(),
+        selection: view.state.selection.main,
+      })) {
+        this.pendingTouch = null;
+        return;
+      }
+      const current = findCalloutAtPosition(view.state, candidate.calloutFrom);
+      if (!current ||
+          current.from !== candidate.calloutFrom ||
+          current.to !== candidate.calloutTo) {
+        this.pendingTouch = null;
+        return;
+      }
+      this.handledContextMenu = {
+        pointerId: candidate.pointerId,
+        x: candidate.x,
+        y: candidate.y,
+        expiresAt: Date.now() + 1200,
+      };
+      this.openDeleteAction(view, current, candidate.x, candidate.y);
+    }, 550);
+    return false;
+  }
+
+  handlePointerMove(event) {
+    const candidate = this.pendingTouch;
+    if (!candidate) return false;
+    if (candidate.pointerId !== event.pointerId ||
+        Math.hypot(event.clientX - candidate.x, event.clientY - candidate.y) > 8) {
+      this.cancelLongPress();
+      this.closeDeleteAction();
+    }
+    return false;
+  }
+
+  handlePointerUp(event) {
+    const candidate = this.pendingTouch;
+    if (!candidate || candidate.pointerId !== event.pointerId) return false;
+    if (this.longPressTimer !== null) {
+      window.clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+      this.pendingTouch = null;
+    }
+    return false;
+  }
+
+  handleContextMenu(event, view) {
+    if (this.disabled) return false;
+    const handled = this.handledContextMenu;
+    if (handled && Date.now() <= handled.expiresAt &&
+        Math.hypot(event.clientX - handled.x, event.clientY - handled.y) <= 16) {
+      event.preventDefault();
+      this.handledContextMenu = null;
+      return true;
+    }
+    const candidate = this.pendingTouch;
+    if (!candidate) return false;
+    if (!shouldAcceptCalloutLongPress(candidate, {
+      clientX: event.clientX,
+      clientY: event.clientY,
+      now: Date.now(),
+      selection: view.state.selection.main,
+    })) {
+      this.cancelLongPress();
+      return false;
+    }
+    const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+    const callout = position === null ? null : findCalloutAtPosition(view.state, position);
+    if (!callout ||
+        callout.from !== candidate.calloutFrom ||
+        callout.to !== candidate.calloutTo) {
+      this.cancelLongPress();
+      return false;
+    }
+    this.cancelLongPress();
+    this.handledContextMenu = {
+      pointerId: candidate.pointerId,
+      x: candidate.x,
+      y: candidate.y,
+      expiresAt: Date.now() + 1200,
+    };
+    event.preventDefault();
+    this.openDeleteAction(view, callout, event.clientX, event.clientY);
+    return true;
+  }
+
+  openDeleteAction(view, callout, clientX, clientY) {
+    this.closeDeleteAction();
+    const current = findCalloutAtPosition(view.state, callout.from);
+    if (!current || current.from !== callout.from || current.to !== callout.to) return false;
+
+    // Select the whole source range before showing the explicit delete action.
+    view.dispatch({
+      selection: { anchor: current.from, head: current.to },
+      scrollIntoView: true,
+    });
+    this.selectedCallout = { from: current.from, to: current.to };
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cm-observant-callout-delete-action';
+    button.dataset.calloutAction = 'delete';
+    button.textContent = 'Delete callout';
+    button.setAttribute('aria-label', 'Delete selected callout');
+    button.setAttribute('title', 'Delete callout');
+    button.setAttribute('contenteditable', 'false');
+
+    const editorRect = view.dom.getBoundingClientRect();
+    const x = Math.max(4, Math.min(clientX - editorRect.left, editorRect.width - 148));
+    const y = Math.max(4, clientY - editorRect.top - 44);
+    button.style.left = x + 'px';
+    button.style.top = y + 'px';
+    view.dom.append(button);
+    this.deleteAction = button;
+    return true;
+  }
+
+  cancelLongPress() {
+    this.pendingTouch = null;
+    if (this.longPressTimer !== null) {
+      window.clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+    }
+  }
+
+  closeDeleteAction() {
+    this.deleteAction?.remove();
+    this.deleteAction = null;
+    this.selectedCallout = null;
   }
 
   openTypePicker(view, trigger) {
@@ -253,7 +563,10 @@ class CalloutInteractionView {
 
   destroy() {
     this.destroyed = true;
+    this.cancelLongPress();
+    this.scrollDOM?.removeEventListener('scroll', this.scrollHandler);
     this.closeTypePicker();
+    this.closeDeleteAction();
   }
 }
 
@@ -267,6 +580,30 @@ export const calloutInteractionExtension = [
     },
     keydown(event, view) {
       return view.plugin(calloutInteractionPlugin)?.handleKeyDown(event, view) ?? false;
+    },
+    pointerdown(event, view) {
+      return view.plugin(calloutInteractionPlugin)?.handlePointerDown(event, view) ?? false;
+    },
+    pointermove(event, view) {
+      return view.plugin(calloutInteractionPlugin)?.handlePointerMove(event, view) ?? false;
+    },
+    pointerup(event, view) {
+      return view.plugin(calloutInteractionPlugin)?.handlePointerUp(event, view) ?? false;
+    },
+    pointercancel(event, view) {
+      view.plugin(calloutInteractionPlugin)?.cancelLongPress();
+      return false;
+    },
+    contextmenu(event, view) {
+      return view.plugin(calloutInteractionPlugin)?.handleContextMenu(event, view) ?? false;
+    },
+    wheel(event, view) {
+      const plugin = view.plugin(calloutInteractionPlugin);
+      if (plugin) {
+        plugin.cancelLongPress();
+        plugin.closeDeleteAction();
+      }
+      return false;
     },
   }),
 ];

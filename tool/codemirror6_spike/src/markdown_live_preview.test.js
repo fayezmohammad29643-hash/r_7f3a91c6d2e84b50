@@ -22,9 +22,10 @@ function collectDecorations(
   state,
   visibleRanges = [{ from: 0, to: state.doc.length }],
   tree,
+  options,
 ) {
   const found = [];
-  buildLivePreviewDecorations(state, visibleRanges, tree)
+  buildLivePreviewDecorations(state, visibleRanges, tree, options)
     .between(0, state.doc.length, (from, to, value) => {
     found.push({
       from,
@@ -339,4 +340,25 @@ test('preserves nested Blockquote body content inside one outer Callout card', (
   assert.equal(widgets[0].widgetType, 'note');
   assert.equal(hiddenSource(state).filter(text => text.startsWith('>')).length, 4);
   assert.equal(state.doc.toString(), source);
+});
+
+
+test('Callout opt-out leaves source visible while preserving normal inline Markdown preview', () => {
+  const source = '> [!WARNING] Title\n> **Body**';
+  const state = createState(source, source.indexOf('Body'));
+  const decorations = collectDecorations(
+    state,
+    [{ from: 0, to: state.doc.length }],
+    undefined,
+    { calloutsEnabled: false },
+  );
+
+  assert.equal(state.doc.toString(), source);
+  assert.deepEqual(hiddenSource(state, [{ from: 0, to: state.doc.length }]), []);
+  assert.equal(decorations.some(item =>
+    item.className?.includes('cm-observant-callout'),
+  ), false);
+  assert.ok(decorations.some(item =>
+    item.className === 'cm-observant-markdown-strong' && item.text === 'Body',
+  ));
 });

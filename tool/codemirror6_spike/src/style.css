@@ -315,3 +315,29 @@ body,
 :root[data-theme='dark'] .cm-observant-callout-type-example {
   --cm-callout-accent: #67E8F9;
 }
+
+
+/* Long-press deletion is an explicit action after selecting the card source. */
+.cm-editor {
+  position: relative;
+}
+
+.cm-observant-callout-delete-action {
+  position: absolute;
+  z-index: 20;
+  min-height: 36px;
+  max-width: calc(100% - 8px);
+  padding: 0.4em 0.8em;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.55em;
+  color: var(--cm-surface);
+  background: var(--cm-foreground);
+  font: inherit;
+  font-size: 0.82em;
+  font-weight: 650;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 22%);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}

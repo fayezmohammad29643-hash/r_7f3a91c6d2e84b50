@@ -4,9 +4,14 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:observant/core/database/notes_schema.dart';
+import 'package:observant/core/database/notes_search_index.dart';
+import 'package:observant/features/notes/data/note_autosave_coordinator.dart';
 
 import 'package:observant/features/notes/data/note_file_store.dart';
 import 'package:observant/features/notes/editor/host/note_editor_host.dart';
@@ -169,6 +174,8 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
 }
 
 void main() {
+  setUpAll(sqfliteFfiInit);
+
   group('NoteMarkdownEditorScreen', () {
     late _MemoryNotesRepository repository;
     late NoteCategory category;
@@ -223,6 +230,124 @@ void main() {
       }
       fail('Markdown editor did not finish loading.');
     }
+
+
+    testWidgets(
+      'persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source',
+      (tester) async {
+        final temporaryDirectory = await Directory.systemTemp.createTemp(
+          'observant-callout-round-trip-',
+        );
+        final documentsDirectory = Directory(
+          '${temporaryDirectory.path}/documents',
+        );
+        await documentsDirectory.create(recursive: true);
+        Database? database;
+        FakeNoteEditorHost? host;
+        var screenMounted = false;
+
+        try {
+          database = await databaseFactoryFfi.openDatabase(
+            '${temporaryDirectory.path}/notes.db',
+          );
+          await database.execute('PRAGMA foreign_keys = ON');
+          await NotesSchema.create(database);
+          expect(await NotesSearchIndex.ensure(database), isTrue);
+          final realRepository = NotesRepository(
+            database: database,
+            autosaveJournalStore: NoteAutosaveJournalStore(
+              rootDirectoryProvider: () async => temporaryDirectory,
+            ),
+            noteFileStore: NoteFileStore(
+              documentsDirectory: () async => documentsDirectory,
+            ),
+          );
+          await realRepository.initialize();
+          final page = await realRepository.createPage(
+            categoryId: category.id,
+            title: 'Callout persistence',
+            contentMd: 'Initial source',
+          );
+          host = FakeNoteEditorHost();
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(useMaterial3: true),
+              home: NoteMarkdownEditorScreen(
+                category: category,
+                page: page,
+                repository: realRepository,
+                editorHost: host,
+              ),
+            ),
+          );
+          screenMounted = true;
+          for (var attempt = 0; attempt < 12; attempt++) {
+            await tester.pump(const Duration(milliseconds: 50));
+            if (host.isReady) break;
+          }
+          expect(host.isReady, isTrue);
+          expect(find.text('Fake editor ready'), findsOneWidget);
+
+          const calloutMarkdown =
+              '> [!WARNING]- مراجعة محفوظة 🙂\n'
+              '> نص الجسم **عربي**\n'
+              '> سطر ثان\n';
+          host.emitDocumentChange(calloutMarkdown);
+
+          for (var attempt = 0; attempt < 30; attempt++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            final saved = await realRepository.getPageById(page.id);
+            if (saved?.contentMd == calloutMarkdown) break;
+          }
+
+          final persisted = await realRepository.getPageById(page.id);
+          expect(persisted?.contentMd, calloutMarkdown);
+          expect(persisted?.contentVersion, page.contentVersion + 1);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          screenMounted = false;
+          await tester.pump();
+          final firstHost = host!;
+          await firstHost.dispose();
+
+          final reopened = await realRepository.getPageById(page.id);
+          expect(reopened?.contentMd, calloutMarkdown);
+          expect(reopened?.contentVersion, persisted?.contentVersion);
+
+          // Re-open the persisted row through a fresh screen and Host session.
+          host = FakeNoteEditorHost();
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(useMaterial3: true),
+              home: NoteMarkdownEditorScreen(
+                category: category,
+                page: reopened,
+                repository: realRepository,
+                editorHost: host,
+              ),
+            ),
+          );
+          screenMounted = true;
+          for (var attempt = 0; attempt < 12; attempt++) {
+            await tester.pump(const Duration(milliseconds: 50));
+            if (host.isReady) break;
+          }
+          expect(host.isReady, isTrue);
+          expect(host.acceptedSnapshot?.document, calloutMarkdown);
+        } finally {
+          if (screenMounted) {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump();
+          }
+          await host?.dispose();
+          if (database?.isOpen == true) await database!.close();
+          if (await temporaryDirectory.exists()) {
+            await temporaryDirectory.delete(recursive: true);
+          }
+        }
+      },
+    );
 
     testWidgets(
       'mounts the host surface before initialization can load the WebView page',

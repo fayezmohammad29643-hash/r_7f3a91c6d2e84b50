@@ -21,7 +21,7 @@ import {
   CODE_SYNTAX_HIGHLIGHTING,
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
-import { calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
+import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 import { observantMarkdownSupport } from './markdown_language.js';
 import { livePreviewExtension } from './markdown_live_preview.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
@@ -71,11 +71,15 @@ test('provides standard Enter, deletion, cursor, selection, undo and redo key bi
   }
 
   assert.strictEqual(CALLOUT_KEYMAP[0].run, calloutEnterCommand);
-  assert.deepEqual(CORE_EDITOR_KEYMAP.slice(1, markdownKeymap.length + 1), markdownKeymap);
+  assert.strictEqual(CALLOUT_KEYMAP[1].run, calloutBackspaceCommand);
+  assert.deepEqual(
+    CORE_EDITOR_KEYMAP.slice(CALLOUT_KEYMAP.length, CALLOUT_KEYMAP.length + markdownKeymap.length),
+    markdownKeymap,
+  );
   assert.strictEqual(CORE_EDITOR_KEYMAP[0].run, calloutEnterCommand);
   assert.strictEqual(
-    CORE_EDITOR_KEYMAP.find(binding => binding.key === 'Backspace'),
-    markdownKeymap.find(binding => binding.key === 'Backspace'),
+    CORE_EDITOR_KEYMAP.find(binding => binding.key === 'Backspace').run,
+    calloutBackspaceCommand,
   );
   for (const key of ['Delete', 'ArrowLeft', 'ArrowRight']) {
     assert.strictEqual(
@@ -314,4 +318,32 @@ test('exposes read-only state to assistive technology without disabling selectio
   assert.equal(state.facet(EditorView.editable), true);
   assert.ok(state.facet(EditorView.contentAttributes).some(attributes => attributes['aria-readonly'] === 'true'));
   assert.ok(state.facet(EditorView.contentAttributes).some(attributes => attributes.role === 'textbox'));
+});
+
+
+test('Callout opt-out preserves Core Editor and leaves its Markdown source unchanged', () => {
+  const extensions = createCoreEditorExtensions({
+    presentationCompartment: new Compartment(),
+    presentation: DEFAULT_PRESENTATION,
+    automaticLineDirection,
+    calloutsEnabled: false,
+  });
+  assert.ok(!extensions.includes(calloutInteractionExtension));
+  assert.ok(extensions.includes(observantMarkdownSupport));
+  assert.ok(extensions.includes(CODE_SYNTAX_HIGHLIGHTING));
+  const source = '> [!NOTE] Title\n> Body';
+  const state = EditorState.create({ doc: source, extensions });
+  assert.equal(state.doc.toString(), source);
+});
+
+test('rejects invalid independent Callout feature settings', () => {
+  assert.throws(
+    () => createCoreEditorExtensions({
+      presentationCompartment: new Compartment(),
+      presentation: DEFAULT_PRESENTATION,
+      automaticLineDirection,
+      calloutsEnabled: 'false',
+    }),
+    /editor_callouts_enabled_must_be_boolean/,
+  );
 });

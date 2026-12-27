@@ -38,6 +38,8 @@ import {
 } from './presentation.js';
 
 const protocolVersion = packageMetadata.observantProtocolVersion;
+// Independent Callout switch; does not control whether CodeMirror is mounted.
+const CALLOUTS_ENABLED = __OBSERVANT_CALLOUTS_ENABLED__;
 window.ObservantCodeMirrorProtocolVersion = protocolVersion;
 let editorId = null;
 let documentId = null;
@@ -298,6 +300,7 @@ function createEditorState(documentText) {
         presentation: activePresentation,
         automaticLineDirection,
         readOnly: editorReadOnly,
+        calloutsEnabled: CALLOUTS_ENABLED,
       }),
       createImeCompositionExtension(compositionFence),
       createDocumentChangeFilter({

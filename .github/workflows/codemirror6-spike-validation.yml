@@ -195,3 +195,11 @@ jobs:
             test/features/notes/editor/note_editor_asset_manifest_test.dart \
             test/features/notes/note_markdown_autosave_snapshot_adapter_test.dart \
             test/features/notes/note_markdown_editor_screen_test.dart
+
+      - name: Verify the independent Callout-disabled asset build
+        working-directory: tool/codemirror6_spike
+        run: |
+          OBSERVANT_ENABLE_CALLOUTS=false npm run build
+          npm run verify:assets
+          npm run build
+          npm run verify:assets

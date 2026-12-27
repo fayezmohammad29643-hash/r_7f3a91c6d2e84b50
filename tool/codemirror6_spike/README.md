@@ -183,10 +183,27 @@ duplicate text tree, or custom scrolling container is introduced. CodeMirror
 continues to own the editor viewport and its rendering lifecycle.
 
 
-## P11.3 Callout interaction and editing
+## P11 — Callout (P11.1–P11.4)
 
-The CodeMirror spike now renders an interactive type chip and a local type picker, direct source-backed title/body editing, quoted Enter continuation, and CodeMirror fold controls. The `-` marker initializes collapsed; `+` initializes expanded. Manual folding changes editor view state only and does not rewrite the Markdown marker.
+The four P11 units cover Lezer-backed Callout source recognition, source-only card Decorations, title/body/type editing, Enter continuation, fold controls, two-stage Backspace deletion, explicit long-press delete action, safe fallback, independent feature flag, and SQLite round-trip coverage.
 
-Type, title, and body edits stay in the same CodeMirror document and history. Tests cover type-token-only replacement, empty title source separator handling, quoted Enter, +/- fold state, undo/redo and reconstruction of a fresh EditorState from the exact resulting Markdown source.
+### Deletion behavior
 
-The spike is still behind its existing feature-flag/host path; TextField remains the production fallback. The source reconstruction test is not a SQLite persistence test. Actual NotesRepository/SQLite save-and-reopen integration and Android WebView touch/IME E2E remain explicit acceptance work. P11.4 deletion gestures are not part of this change.
+- Backspace at the Callout source start selects the exact card range; a second Backspace deletes it only while that range remains selected.
+- Touch-and-hold on a Callout uses a stationary pointer gesture. Scrolling, moving the pointer, moving the caret, or changing the Callout cancels the gesture.
+- The floating action is explicit; long-press never deletes directly. Undo/Redo operate on the single CodeMirror document transaction.
+- Outside Callout, default CodeMirror Backspace and browser context-menu behavior remain available.
+
+### Independent Callout feature flag
+
+OBSERVANT_ENABLE_CALLOUTS is a Vite build-time switch, separate from Flutter's OBSERVANT_ENABLE_CODEMIRROR_EDITOR.
+
+- Default bundle: OBSERVANT_ENABLE_CALLOUTS=true.
+- Source-only fallback bundle: OBSERVANT_ENABLE_CALLOUTS=false npm run build.
+- With Callouts disabled, CodeMirror and ordinary Markdown editing remain active; Callout markers remain visible and the source is unchanged.
+
+### Persistence and QA boundary
+
+The Flutter screen persists only the Host's accepted Markdown mirror through the existing autosave snapshot adapter and NotesRepository. A widget integration test sends a complete Callout source through the Host event stream, verifies a real SQLite write, disposes the screen, and reads the exact source back from SQLite.
+
+This verifies the Host-to-SQLite persistence boundary, not the physical Android WebView touch path. Device QA must still verify long-press/contextmenu, movement/scroll cancellation, two-stage Backspace, Gboard/Arabic IME, clipboard, RTL, and close/reopen on a real Android device. The build flag remains opt-in; TextField is still the default fallback.

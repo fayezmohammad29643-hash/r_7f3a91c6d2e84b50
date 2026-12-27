@@ -1168,7 +1168,7 @@ Callout ليس Decoration لونية فقط ولا وضعاً يكشف Source ع
 
 **القبول:** لا يحدث حذف مفاجئ؛ الحذف عبر اللمس أو Backspace يزيل البطاقة كاملة فقط؛ Undo يعيد نفس المصدر؛ السلوك الافتراضي خارجها لا يتغير.
 
-### P11.5 — الأنواع وFallback وFeature Flag والتكامل الدائم
+### متطلبات الأنواع وFallback وFeature Flag والتكامل ضمن P11.4
 
 **الهدف:** العزل الآمن للتوسعة دون تغيير نموذج البيانات.
 
@@ -1181,7 +1181,7 @@ Callout ليس Decoration لونية فقط ولا وضعاً يكشف Source ع
 
 **القبول:** Flag ON/OFF لا يغير محتوى المستند؛ Unknown/Malformed آمنان؛ حفظ/إعادة فتح يعيدان Markdown نفسه؛ لا تغير في Bridge أو Repository إلا إذا أثبت اختبار تكاملي ضرورة ذلك.
 
-### P11.6 — اختبارات القبول وE2E
+### مصفوفة اختبارات القبول وRound-trip ضمن P11.4
 
 - اختبارات Lezer وعقد المصدر لكل Fixture مع التحقق من نطاقات UTF-16 وعدم تلف Unicode.
 - Decorations: إخفاء > وHeader أثناء التحرير، حدود VisibleRanges، التداخل، عدم تكرار/تجاوز Decorations.
@@ -1202,10 +1202,12 @@ Callout ليس Decoration لونية فقط ولا وضعاً يكشف Source ع
 
 ## الحالة الحالية
 
-- **P11.1 — CLOSED — SOURCE CONTRACT AND CI VERIFIED:** جرد عقد المصدر مثبت بالـDart/AST/Fixtures؛ Lezer Blockquote/QuoteMark يطابق الصيغ المدعومة دون Grammar أو AST موازية؛ اختبارات المصدر وUnicode/UTF-16 ناجحة على HEAD الحالي.
-- **P11.2 — IN PROGRESS — VISUAL DECORATIONS IMPLEMENTED:** طبقة البطاقة وإخفاء العلامات موجودة ومغطاة باختبارات Node/Lezer، لكن لم تُغلق بعد بسبب عدم تنفيذ تفاعل الطي/الفتح أو قبول DOM/E2E على جهاز فعلي.
-- **P11.3–P11.6 — NOT STARTED:** منتقي النوع، تحرير/إنشاء Callout، Enter، التحديد والحذف، Feature Flag/Fallback التكاملية، وRound-trip E2E ما زالت خارج التنفيذ الحالي.
-- **P11 كحزمة كاملة ما زالت OPEN.** نجاح CI لا يعني قبول تجربة اللمس أو القبول البصري على جهاز فعلي.
+- **P11.1 — CLOSED:** عقد المصدر وFixtures موثقان، مع اعتماد Lezer Blockquote/QuoteMark دون Grammar أو AST موازية.
+- **P11.2 — CLOSED:** البطاقة البصرية وإخفاء العلامات والطي/الفتح موجودة في CodeMirror Decorations.
+- **P11.3 — CLOSED:** منتقي النوع وتحرير العنوان والجسم وEnter داخل البطاقة وUndo/Redo منفذة ومختبرة آلياً.
+- **P11.4 — FINAL UNIT:** تشمل الحذف الآمن، Fallback/Feature Flag المستقل، فشل الامتداد الآمن، الحفظ الدائم، واختبارات القبول وRound-trip.
+- لا يُعد Linux CI أو بناء APK إثباتاً لتجربة لمس/IME على جهاز فعلي؛ تلك بوابة QA يدوية لا تسجل كمجتازة دون نتائج جهاز.
+- **لا تُعلن P11 مغلقة نهائياً إلا بعد نجاح جميع اختبارات P11.4 الآلية؛ ويظل اختبار الجهاز الفعلي شرط قبول WebView قبل تفعيل CodeMirror افتراضياً.**
 
 ## المخرجات النهائية
 
@@ -2836,10 +2838,49 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 
 ### حدود الإثبات وما لم يتغير
 
-- اختبار round-trip هنا على مستوى مصدر Markdown و`EditorState` جديد. لم يُنفذ في P11.3 ربط حفظ فعلي إلى `NotesRepository` أو SQLite ولا اختبار إعادة فتح ملاحظة من قاعدة البيانات؛ ذلك يبقى ضمن تكامل P11.5/بوابة P11.6.
+- اختبار round-trip هنا على مستوى مصدر Markdown و`EditorState` جديد. لم يُنفذ في P11.3 ربط حفظ فعلي إلى `NotesRepository` أو SQLite ولا اختبار إعادة فتح ملاحظة من قاعدة البيانات؛ تلك المتطلبات مدمجة في نطاق الإغلاق النهائي P11.4، وليست وحدات مرقمة إضافية.
 - لم يُجر اختبار Browser DOM E2E أو اختبار لمس/لوحة Gboard/IME عربية على جهاز Android فعلي. يجب أن يثبت هذا لاحقاً أن أزرار النوع والطي تعمل فعلاً عبر WebView، لا أن منطق معاملاتها فقط صحيح.
 - لا تشمل P11.3 حذف البطاقة بالضغط المطوّل أو Backspace على مرحلتين؛ هذه P11.4.
 - لا يتم ترقية Nested Callout إلى بطاقة مستقلة؛ الاقتباس المتداخل العادي يظل محتوى الجسم.
 - لم تتغير `content_md` أو SQLite schema أو `NotesRepository` أو Bridge protocol أو `NoteMarkdownEngine` أو AST أو Flutter renderer. لم يُحذف Quill أو أي مسار قديم.
 
-**الحالة:** تنفيذ تفاعلات P11.3 واختباراتها الآلية مكتمل. لا تُعد ميزة Callout مقبولة إنتاجياً قبل إنهاء تحقق WebView/Android وP11.5–P11.6.
+**الحالة:** تنفيذ تفاعلات P11.3 واختباراتها الآلية مكتمل. يُقاس التكامل الدائم باختبار Host/Repository/SQLite المضاف في P11.4؛ ويبقى اختبار WebView/Android على جهاز فعلي بوابة QA لا تثبتها اختبارات Linux.
+
+---
+
+## P11.4 — الإغلاق النهائي: الحذف، العزل، الحفظ والقبول (27 ديسمبر 2026)
+
+**نطاق الوحدة:** هذه هي الوحدة الرابعة والأخيرة من P11. متطلبات Fallback والتكامل والحفظ ومصفوفة القبول جزء من هذه الوحدة.
+
+### الحذف والتحديد
+- Backspace عند callout.from يحدد Source Range للبطاقة فقط؛ ضغطة ثانية تحذف فقط عندما يبقى التحديد مطابقاً تماماً لنطاق البطاقة.
+- الحذف يمر عبر Transaction واحدة ضمن History؛ Undo/Redo يعيدان المصدر بدقة.
+- يستهلك الحذف فاصل سطر واحد بعد Blockquote عند وجوده، ولا يبتلع سطر الفصل الفارغ قبل الكتلة التالية.
+- long-press يعتمد على pointerdown/pointermove/pointerup مع مؤقت للإيماءة، ثم يعالج contextmenu الأصلي إن أطلقه WebView. يتحقق من ثبات موضع الإصبع، عدم تغير المؤشر، وتطابق البطاقة نفسها. الحركة أو التمرير أو التغيير تلغي الإيماءة. لا يُمنع context menu في النص العادي.
+- تعرض الإيماءة زر حذف صريحاً بعد تحديد البطاقة؛ لا يحدث حذف مباشر بمجرد الضغط المطوّل.
+
+### Flag وFallback
+- أضيف متغير بناء مستقل OBSERVANT_ENABLE_CALLOUTS إلى Vite؛ القيمة الافتراضية true لحزمة QA، والقيمة false تبقي Markdown Callout خاماً دون تفعيل تفاعلاته أو إخفاء علاماته.
+- يظل هذا المفتاح مستقلاً عن OBSERVANT_ENABLE_CODEMIRROR_EDITOR في Flutter؛ لا يغيّر أيٌّ منهما الآخر.
+- أخطاء Callout decorations تُسقط طبقة Callout الجزئية وتُبقي المصدر ظاهراً، وأخطاء تفاعل الإضافة تعطل تفاعلات Callout فقط؛ لا تُنشأ شجرة أو نسخة نصية ثانية.
+- الأنواع غير المعروفة تبقى بأسمائها الأصلية وتظهر محايدة؛ Header غير المكتمل أو غير المطابق لا يدخل مسار البطاقة.
+
+### الحفظ وإعادة الفتح
+- بقي NoteEditorHost وBridge protocol وNoteMarkdownAutosaveSnapshotAdapter وAutosave Coordinator وNotesRepository وSQLite schema كما هي.
+- أضيف اختبار شاشة يستخدم FakeNoteEditorHost لإرسال Markdown Callout عبر حدث documentChanged المقبول؛ يقرأ Autosave Snapshot من Host Mirror، يحفظ المصدر إلى ملف SQLite حقيقي، يغلق الشاشة، ثم يعيد قراءة content_md وcontent_version من قاعدة البيانات ويتحقق من التطابق.
+- لا يثبت هذا الاختبار إدخال اللمس داخل WebView؛ إنه يثبت مسار المصدر المقبول من Host عبر الشاشة والتخزين الدائم إلى إعادة القراءة.
+
+### الاختبارات
+- Node: تحديد/حذف على مرحلتين، خارج Callout، حدود المصدر، فاصل السطر، History، منع الحذف في ReadOnly/IME، صلاحية/إلغاء مرشح اللمس، وFlag OFF مع بقاء Markdown inline.
+- CI يبني حزمة Callout الافتراضية ON ثم يعيد بناء الحزمة OFF ويتحقق من Manifest/Hashes، ثم يعيد بناء الحزمة ON لضمان أن Flutter tests تستخدم الأصول الافتراضية.
+- Flutter: شاشة Host وAutosave وSQLite round-trip بالإضافة إلى اختبارات Repository الحالية.
+- يبقى اختبار Android WebView على جهاز فعلي مطلوباً لسلوك contextmenu/long-press وGboard/IME وClipboard وRTL؛ لا تدّعي اختبارات Node/Linux أو APK build أنها نفذت هذا الاختبار.
+
+### حدود الإنتاج وما لم يتغير
+- CodeMirror لا يزال خلف OBSERVANT_ENABLE_CODEMIRROR_EDITOR؛ القيمة الافتراضية للمحرر ما زالت false، وTextField هو fallback.
+- لا تغيير في Bridge protocol أو content_md أو SQLite schema، ولا ترحيل/حفظ HTML.
+- لم تُحذف Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView أو أي مسار قديم.
+- نجاح هذه الوحدة لا يجيز التفعيل الافتراضي للمحرر أو إزالة القديم؛ ذلك يخضع لبوابات P15.
+
+**حالة التنفيذ:** يكتمل تنفيذ P11.4 في المستودع بعد نجاح CI على commit الإغلاق. بوابة الجهاز الفعلي مسجلة كشرط QA منفصل؛ لم تُنفذ عن بعد ولا يجوز اعتبارها ناجحة دون نتائج جهاز فعلية.
+

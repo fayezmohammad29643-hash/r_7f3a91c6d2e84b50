@@ -144,6 +144,7 @@ export function buildLivePreviewDecorations(
   state,
   visibleRanges,
   tree = syntaxTree(state),
+  options = {},
 ) {
   if (!state || !state.doc) {
     throw new TypeError('invalid_live_preview_input');
@@ -159,7 +160,15 @@ export function buildLivePreviewDecorations(
 
   const selection = state.selection.main;
   const decorations = [];
-  appendCalloutDecorations(state, scanRanges, decorations, tree);
+  if (options.calloutsEnabled !== false) {
+    const calloutDecorations = [];
+    try {
+      appendCalloutDecorations(state, scanRanges, calloutDecorations, tree);
+      decorations.push(...calloutDecorations);
+    } catch {
+      // Fail open to raw Callout source without disabling regular Markdown preview.
+    }
+  }
 
   for (const range of scanRanges) {
     // When a visible range starts in the middle of an inline construct,
@@ -205,11 +214,12 @@ export function buildLivePreviewDecorations(
 }
 
 class LivePreviewView {
-  constructor(view) {
+  constructor(view, calloutsEnabled = true) {
     this.model = new MarkdownDecorationModel({
       state: view.state,
       visibleRanges: view.visibleRanges,
-      buildDecorations: buildLivePreviewDecorations,
+      buildDecorations: (state, ranges, tree) =>
+        buildLivePreviewDecorations(state, ranges, tree, { calloutsEnabled }),
     });
   }
 
@@ -224,6 +234,17 @@ class LivePreviewView {
 }
 
 /** A transaction-driven, visible-range Markdown decoration model. */
-export const livePreviewExtension = ViewPlugin.fromClass(LivePreviewView, {
-  decorations: plugin => plugin.model.decorations,
-});
+export function createLivePreviewExtension({ calloutsEnabled = true } = {}) {
+  if (typeof calloutsEnabled !== 'boolean') {
+    throw new TypeError('editor_callouts_enabled_must_be_boolean');
+  }
+  return ViewPlugin.fromClass(class extends LivePreviewView {
+    constructor(view) {
+      super(view, calloutsEnabled);
+    }
+  }, {
+    decorations: plugin => plugin.model.decorations,
+  });
+}
+
+export const livePreviewExtension = createLivePreviewExtension();
