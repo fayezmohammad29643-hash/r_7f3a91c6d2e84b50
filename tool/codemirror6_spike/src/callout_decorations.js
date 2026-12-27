@@ -116,12 +116,12 @@ function parseCalloutHeader(state, blockquote) {
   // parser consumes at most one following space, so the remaining source is
   // parsed against the same header contract as NoteMarkdownEngine.
   const headerText = state.doc.sliceString(quoteMark.to, line.to);
-  const match = /^([ \t]*)\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-])?([ \t]*)(.*)$/.exec(
+  const match = /^([ \t]*)\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-])?(?:([ \t]+)(.*))?$/.exec(
     headerText,
   );
   if (!match) return null;
 
-  const title = match[5];
+  const title = match[5] || '';
   const titleFrom = line.to - title.length;
   return {
     from: blockquote.from,
@@ -335,8 +335,12 @@ export function appendCalloutDecorations(state, visibleRanges, decorations) {
     const key = String(quoteMark.from) + ':' + String(quoteMark.to);
     if (hiddenQuoteMarks.has(key)) continue;
     hiddenQuoteMarks.add(key);
+    const following = state.doc.sliceString(quoteMark.to, quoteMark.to + 1);
+    const sourceEnd = following === ' ' || following === '\t'
+      ? quoteMark.to + 1
+      : quoteMark.to;
     for (const range of visibleRanges) {
-      addReplace(decorations, quoteMark.from, quoteMark.to, range);
+      addReplace(decorations, quoteMark.from, sourceEnd, range);
     }
   }
 }

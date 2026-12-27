@@ -237,7 +237,7 @@ test('renders a source-backed Callout card and keeps its syntax hidden while the
   const hidden = hiddenSource(state);
 
   assert.equal(state.doc.toString(), source);
-  assert.equal(hidden.filter(text => text === '>').length, 3);
+  assert.equal(hidden.filter(text => text.startsWith('>')).length, 3);
   assert.ok(hidden.some(text => text.includes('[!WARNING]-')));
   assert.ok(decorations.some(item =>
     item.className?.includes('cm-observant-callout-type-warning'),
@@ -283,6 +283,7 @@ test('does not promote incomplete or malformed Blockquotes into Callout cards', 
     '> [!NOTE\n> Body',
     '> [!1BAD] Title\n> Body',
     '> [!NOTE_?] Title\n> Body',
+    '> [!NOTE]NoSeparator\n> Body',
     '> ordinary quote\n> [!NOTE] not a first-line header',
   ]) {
     const state = createState(source);
@@ -332,6 +333,6 @@ test('preserves nested Blockquote body content inside one outer Callout card', (
 
   assert.equal(widgets.length, 1);
   assert.equal(widgets[0].widgetType, 'note');
-  assert.equal(hiddenSource(state).filter(text => text === '>').length, 4);
+  assert.equal(hiddenSource(state).filter(text => text.startsWith('>')).length, 4);
   assert.equal(state.doc.toString(), source);
 });

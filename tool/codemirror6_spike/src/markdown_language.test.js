@@ -274,6 +274,7 @@ test('keeps malformed and incomplete Callout headers as ordinary Blockquote sour
     '> [!NOTE',
     '> [!1BAD] Invalid type',
     '> [!NOTE_?] Invalid type',
+    '> [!NOTE]NoSeparator',
   ]) {
     const { tree, names } = parseNames(source);
     assert.ok(names.has('Blockquote'));
