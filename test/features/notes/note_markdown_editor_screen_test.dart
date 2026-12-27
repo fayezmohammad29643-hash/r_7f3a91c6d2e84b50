@@ -419,7 +419,8 @@ void main() {
           late final NotePage persisted;
           await tester.runAsync(() async {
             final row = await sqliteRepository.getPageById(page.id);
-            if (row == null) throw StateError('Callout SQLite row disappeared.');
+            if (row == null)
+              throw StateError('Callout SQLite row disappeared.');
             persisted = row;
           });
           expect(persisted.contentMd, calloutMarkdown);
@@ -434,7 +435,8 @@ void main() {
           late final NotePage reopened;
           await tester.runAsync(() async {
             final row = await sqliteRepository.getPageById(page.id);
-            if (row == null) throw StateError('Callout SQLite row disappeared on reopen.');
+            if (row == null)
+              throw StateError('Callout SQLite row disappeared on reopen.');
             reopened = row;
           });
           expect(reopened.contentMd, calloutMarkdown);
