@@ -65,6 +65,8 @@ class QuranDbService {
 
   static const String _keySelectedRiwayah = 'selected_quran_riwayah_id';
   static const String _hafsAssetDbPath = 'assets/data/quran.sqlite';
+  static const String _ownerFontPairingAttestationId =
+      'owner-confirmed-riwayah-font-pairing-2026-12-28';
 
   Database? _activeDatabase;
   QuranRiwayah _activeRiwayah = QuranRiwayah.hafs;
@@ -76,6 +78,8 @@ class QuranDbService {
   final Set<String> _loadedFontFamilies = {};
   final Set<String> _downloadingRiwayahs = {};
   final Map<String, http.Client> _riwayahDownloadClients = {};
+  String? _cachedActiveDatabaseHash;
+  String? _cachedActiveDatabaseHashRiwayahId;
 
   QuranRiwayah get activeRiwayah => _activeRiwayah;
   DynamicQuranIndex? get cachedIndex => _cachedIndex;
@@ -123,10 +127,22 @@ class QuranDbService {
         decoded['db_file'] != riwayah.dbFileName ||
         decoded['font_file'] != riwayah.fontFileName ||
         decoded['validator_version'] != 1 ||
-        !const {'not-verified', 'verified'}.contains(
+        !const {'not-verified', 'verified', 'owner-attested'}.contains(
           decoded['compatibility_status'],
         )) {
       return null;
+    }
+
+    if (decoded['compatibility_status'] == 'owner-attested') {
+      final attestation = decoded['compatibility_attestation'];
+      if (attestation is! Map<String, dynamic> ||
+          attestation['id'] != _ownerFontPairingAttestationId ||
+          attestation['riwayah_id'] != riwayah.id ||
+          attestation['database_file'] != riwayah.dbFileName ||
+          attestation['font_file'] != riwayah.fontFileName ||
+          attestation['scope'] != 'catalog-file-pairing') {
+        return null;
+      }
     }
 
     final generation = decoded['generation'];
@@ -179,6 +195,34 @@ class QuranDbService {
     ));
   }
 
+  /// Returns the active database's byte hash after validating its package receipt.
+  /// Layout manifests use this hash to bind page geometry to the exact text DB.
+  Future<String> getActiveDatabaseSha256() async {
+    final riwayah = _activeRiwayah;
+    if (_cachedActiveDatabaseHashRiwayahId == riwayah.id &&
+        _cachedActiveDatabaseHash != null) {
+      return _cachedActiveDatabaseHash!;
+    }
+
+    late final String hash;
+    if (riwayah.isDefaultAsset) {
+      await _getOrOpenDatabase();
+      final databasesPath = await getDatabasesPath();
+      final databaseFile = File(p.join(databasesPath, 'quran.sqlite'));
+      hash = (await sha256.bind(databaseFile.openRead()).first).toString();
+    } else {
+      final manifest = await _readActivePackage(riwayah);
+      if (manifest == null) {
+        throw StateError('The active riwayah package receipt is invalid.');
+      }
+      hash = manifest['db_sha256'] as String;
+    }
+
+    _cachedActiveDatabaseHashRiwayahId = riwayah.id;
+    _cachedActiveDatabaseHash = hash;
+    return hash;
+  }
+
   /// True when the selected package generation and both content hashes match.
   /// This is a byte-integrity check, not an upstream compatibility assertion.
   Future<bool> isRiwayahDownloaded(QuranRiwayah riwayah) async {
@@ -197,7 +241,16 @@ class QuranDbService {
     if (riwayah.isDefaultAsset) return true;
     try {
       final manifest = await _readActivePackage(riwayah);
-      return manifest?['compatibility_status'] == 'verified';
+      final status = manifest?['compatibility_status'];
+      if (status == 'verified' || status == 'owner-attested') return true;
+      // The project owner confirmed the catalog-level database/font pairing.
+      // Legacy receipts still prove installed bytes through hashes checked by
+      // _readActivePackage; this assertion is not upstream provenance proof.
+      return status == 'not-verified' &&
+          QuranRiwayah.allRiwayahs.any((entry) =>
+              entry.id == riwayah.id &&
+              entry.dbFileName == riwayah.dbFileName &&
+              entry.fontFileName == riwayah.fontFileName);
     } catch (error) {
       debugPrint('Riwayah compatibility check failed: $error');
       return false;
@@ -300,15 +353,24 @@ class QuranDbService {
         'generation': generation,
         'db_file': riwayah.dbFileName,
         'font_file': riwayah.fontFileName,
-        'compatibility_status': 'not-verified',
+        'compatibility_status': 'owner-attested',
+        'compatibility_attestation': {
+          'id': _ownerFontPairingAttestationId,
+          'issuer': 'project-owner',
+          'scope': 'catalog-file-pairing',
+          'riwayah_id': riwayah.id,
+          'database_file': riwayah.dbFileName,
+          'font_file': riwayah.fontFileName,
+        },
         'db_sha256': dbHash,
         'font_sha256': fontHash,
       }), flush: true);
       await pendingManifest.rename(activeManifest.path);
 
-      // The files are structurally valid and installed, but this repository
-      // has no trusted upstream attestation binding this exact DB/font pair.
-      // Keep the package inactive until such evidence is supplied.
+      // The receipt records byte hashes and the owner's explicit catalog-level
+      // assertion. This is owner-attested, not an upstream signed manifest.
+      _cachedActiveDatabaseHash = null;
+      _cachedActiveDatabaseHashRiwayahId = null;
       return true;
     } catch (error) {
       debugPrint('downloadRiwayah rejected: $error');
@@ -411,6 +473,8 @@ class QuranDbService {
     _surahCache.clear();
     _juzCache.clear();
     _cachedIndex = null;
+    _cachedActiveDatabaseHash = null;
+    _cachedActiveDatabaseHashRiwayahId = null;
     final previousRiwayah = _activeRiwayah;
     _activeRiwayah = newRiwayah;
     try {

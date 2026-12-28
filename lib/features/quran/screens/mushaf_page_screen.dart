@@ -252,7 +252,6 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   final Map<String, List<QuranPageCanvasItem>> _horizontalCanvasCache = {};
   // نخزن العمليات الجارية فقط؛ بعد اكتمالها تبقى البيانات في الكاش المحدود أعلاه.
   final Map<String, Future<List<QuranPageCanvasItem>>> _horizontalCanvasInFlight = {};
-  Timer? _layoutSyncDebounceTimer;
   // تحديث مؤشرات الشريط العلوي دون إعادة بناء شجرة نص السورة كاملة.
   final ValueNotifier<int> _readingPositionRevision = ValueNotifier<int>(0);
 
@@ -509,15 +508,6 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
       window: 2,
     );
 
-    // مزامنة بقية التخطيطات بعد توقف التقليب قليلاً، لا أثناء كل حركة صفحة.
-    _layoutSyncDebounceTimer?.cancel();
-    _layoutSyncDebounceTimer = Timer(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      unawaited(
-        QuranLayoutService.instance.syncRiwayahLayoutsInBackground(riwayahId),
-      );
-    });
-
     final Map<int, String> surahNamesMap = {
       for (final s in widget.dynamicIndex.surahs) s.number: s.nameAr
     };
@@ -676,7 +666,6 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   void dispose() {
     _longPressTimer?.cancel();
     _singleTapTimer?.cancel();
-    _layoutSyncDebounceTimer?.cancel();
     QuranAudioService.instance.activeAyahNotifier.removeListener(_onActiveAyahChanged);
     _disposeRecognizers();
     _horizontalPageController.dispose();

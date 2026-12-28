@@ -398,8 +398,8 @@ class _QuranIndexScreenState extends State<QuranIndexScreen>
                                         if (!riwayah.isDefaultAsset && isDownloaded)
                                           Text(
                                             isAr
-                                                ? 'سلامة الملفات مفحوصة؛ توافق الخط مع النص غير معتمد بعد'
-                                                : 'Files validated; text/font compatibility is not yet attested',
+                                                ? 'سلامة الملفات مفحوصة؛ توافق الخط مع الرواية مؤكد من مالك المشروع'
+                                                : 'Files validated; font pairing is owner-attested',
                                             style: const TextStyle(
                                               fontSize: 10.5,
                                               color: AppColors.textSecondary,
@@ -432,8 +432,8 @@ class _QuranIndexScreenState extends State<QuranIndexScreen>
                                             SnackBar(
                                               content: Text(
                                                 isAr
-                                                    ? 'تم تنزيل ملفات ${riwayah.nameAr} وفحص سلامتها البنيوية. لم يُثبت بعد توافق الخط مع قاعدة النص.'
-                                                    : '${riwayah.nameEn} files passed structural checks; text/font compatibility is not yet attested.',
+                                                    ? 'تم تنزيل ملفات ${riwayah.nameAr} وفحصها بنيوياً؛ اقتران الخط بالرواية معتمد بتأكيد مالك المشروع.'
+                                                    : '${riwayah.nameEn} files passed structural checks; font pairing is owner-attested.',
                                               ),
                                               duration: const Duration(seconds: 2),
                                             ),
