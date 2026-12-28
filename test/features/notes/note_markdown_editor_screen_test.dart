@@ -118,6 +118,28 @@ class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
+/// Advances the widget test's FakeAsync clock while the screen completes its
+/// asynchronous Host teardown. The lifecycle flush is intentionally joined by
+/// production code before Host disposal; awaiting that Future without pumping
+/// can otherwise freeze timers owned by the test binding.
+Future<void> _pumpUntilHostDisposed(
+  WidgetTester tester,
+  _TrackingFakeNoteEditorHost host,
+) async {
+  for (
+    var attempt = 0;
+    attempt < 100 && !host.disposalCompleted.isCompleted;
+    attempt++
+  ) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(
+    host.disposalCompleted.isCompleted,
+    isTrue,
+    reason: 'The editor Host did not finish disposal after lifecycle flush.',
+  );
+}
+
 class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
   final snapshotRequested = Completer<void>();
   final snapshotResult = Completer<NoteEditorSnapshot>();
@@ -555,7 +577,7 @@ void main() {
           // This test asserts persistence and exact reopen, not the screen's
           // fire-and-forget Host retirement scheduling. Explicitly close the
           // injected Fake Host before creating the next screen session.
-          await firstHost.disposalCompleted.future;
+          await _pumpUntilHostDisposed(tester, firstHost);
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
@@ -603,7 +625,7 @@ void main() {
           // persistence assertion does not depend on native/WebView retirement.
           final activeHost = host;
           if (activeHost != null) {
-            await activeHost.disposalCompleted.future;
+            await _pumpUntilHostDisposed(tester, activeHost);
           }
 
           // Drain diagnostics while its test support-directory channel is
