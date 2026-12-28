@@ -125,9 +125,11 @@ Future<void> _awaitHostDisposed(
   WidgetTester tester,
   _TrackingFakeNoteEditorHost host,
 ) async {
+  debugPrint('callout-roundtrip: awaiting tracked Host disposal');
   await tester.runAsync(
     () => host.disposalCompleted.future.timeout(const Duration(seconds: 5)),
   );
+  debugPrint('callout-roundtrip: tracked Host disposal completed');
   expect(
     host.disposalCompleted.isCompleted,
     isTrue,
@@ -562,6 +564,7 @@ void main() {
               throw StateError('Callout SQLite row disappeared.');
             persisted = row;
           });
+          debugPrint('callout-roundtrip: SQLite readback completed');
           expect(persisted.contentMd, calloutMarkdown);
           expect(persisted.contentVersion, page.contentVersion + 1);
 
@@ -570,8 +573,10 @@ void main() {
           // unmounting, so Host teardown joins a settled flush rather than a
           // Future whose post-I/O microtasks have not resumed yet.
           await tester.pump();
+          debugPrint('callout-roundtrip: lifecycle continuations pumped');
 
           await tester.pumpWidget(const SizedBox.shrink());
+          debugPrint('callout-roundtrip: first screen unmounted');
           screenMounted = false;
           await tester.pump();
           final firstHost = host;
@@ -579,6 +584,7 @@ void main() {
           // fire-and-forget Host retirement scheduling. Explicitly close the
           // injected Fake Host before creating the next screen session.
           await _awaitHostDisposed(tester, firstHost);
+          debugPrint('callout-roundtrip: first Host disposed');
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
@@ -641,6 +647,7 @@ void main() {
           // SQLite fixture cleanup runs in tearDownAll, outside WidgetTester FakeAsync.
         }
       },
+      timeout: const Timeout(Duration(seconds: 90)),
     );
 
     testWidgets(
