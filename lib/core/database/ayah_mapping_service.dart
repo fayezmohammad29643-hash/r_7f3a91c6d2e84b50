@@ -7,6 +7,12 @@ import 'package:sqflite/sqflite.dart';
 import 'ayah_mapping_result.dart';
 import 'supabase_other_storage_service.dart';
 
+class _MappingContractException implements Exception {
+  const _MappingContractException(this.status, this.message);
+  final AyahMappingStatus status;
+  final String message;
+}
+
 class AyahMappingService {
   AyahMappingService._();
   static final AyahMappingService instance = AyahMappingService._();
@@ -86,8 +92,9 @@ class AyahMappingService {
           .whereType<String>()
           .toSet();
       if (!tables.containsAll({'ayah_hafs_map', 'editions', 'metadata'})) {
-        throw const FormatException(
-          'Mapping database is missing ayah_hafs_map, editions, or metadata.',
+        throw const _MappingContractException(
+          AyahMappingStatus.invalidMappingData,
+          'Mapping database is missing a required table.',
         );
       }
       final mappingColumns = await database.rawQuery(
@@ -98,7 +105,10 @@ class AyahMappingService {
           .whereType<String>()
           .toSet();
       if (!columns.containsAll({'edition_id', 'surah', 'ayah', 'hafs_ayah'})) {
-        throw const FormatException('Mapping consumer columns are incomplete.');
+        throw const _MappingContractException(
+          AyahMappingStatus.invalidMappingData,
+          'Mapping consumer columns are incomplete.',
+        );
       }
       final metadataRows = await database.rawQuery('SELECT key, value FROM metadata');
       final metadata = <String, String>{
@@ -107,14 +117,20 @@ class AyahMappingService {
             row['key'].toString(): row['value'].toString(),
       };
       if (metadata['schema_version'] != '1') {
-        throw const FormatException('Unsupported mapping schema version.');
+        throw const _MappingContractException(
+          AyahMappingStatus.mappingVersionMismatch,
+          'Unsupported mapping schema version.',
+        );
       }
       final editionRows = await database.rawQuery(
         'SELECT edition_id, edition_key, rawi, ayah_count, reference '
         'FROM editions ORDER BY edition_id',
       );
       if (editionRows.length != _expectedEditions.length) {
-        throw const FormatException('Mapping edition catalog size mismatch.');
+        throw const _MappingContractException(
+          AyahMappingStatus.mappingVersionMismatch,
+          'Mapping edition catalog size mismatch.',
+        );
       }
       for (final row in editionRows) {
         final id = (row['edition_id'] as num?)?.toInt();
@@ -124,7 +140,10 @@ class AyahMappingService {
             row['rawi'] != expected.rawi ||
             (row['ayah_count'] as num?)?.toInt() != expected.ayahCount ||
             row['reference'] != 'hafs-kufi') {
-          throw FormatException('Mapping edition catalog mismatch for edition_id=$id.');
+          throw _MappingContractException(
+            AyahMappingStatus.mappingVersionMismatch,
+            'Mapping edition catalog mismatch for edition_id=$id.',
+          );
         }
       }
       _mappingContractVersion =
@@ -164,16 +183,35 @@ class AyahMappingService {
       );
     }
 
-    final versionToken = _mappingContractVersion ?? 'mapping-contract-v1';
-    final cacheKey = '$versionToken|$editionId|$surahNumber|$ayahNumber';
-    final cached = _mappingCache.remove(cacheKey);
-    if (cached != null) {
-      _mappingCache[cacheKey] = cached;
-      return cached;
-    }
-
     try {
       final db = await _getOrOpenDatabase();
+      final versionToken =
+          _mappingContractVersion ?? 'mapping-contract-v1';
+
+      // The mapping catalog is the source of the accepted source-number range.
+      // An absent row inside that range is NoMapping; a number above its bound
+      // is an invalid coordinate, not a missing scholarly-content record.
+      final sourceBounds = await db.rawQuery(
+        'SELECT MAX(ayah) AS max_ayah FROM ayah_hafs_map '
+        'WHERE edition_id = ? AND surah = ?',
+        [editionId, surahNumber],
+      );
+      final maxSourceAyah =
+          (sourceBounds.first['max_ayah'] as num?)?.toInt();
+      if (maxSourceAyah == null || ayahNumber > maxSourceAyah) {
+        return AyahMappingResult.failure(
+          AyahMappingStatus.invalidCoordinates,
+          details: 'Source coordinate $surahNumber:$ayahNumber is outside the edition range.',
+        );
+      }
+
+      final cacheKey = '$versionToken|$editionId|$surahNumber|$ayahNumber';
+      final cached = _mappingCache.remove(cacheKey);
+      if (cached != null) {
+        _mappingCache[cacheKey] = cached;
+        return cached;
+      }
+
       final rows = await db.rawQuery(
         '''
         SELECT hafs_ayah
@@ -211,9 +249,9 @@ class AyahMappingService {
       );
       _cacheResult(cacheKey, resolved);
       return resolved;
-    } on FormatException catch (error) {
+    } on _MappingContractException catch (error) {
       return AyahMappingResult.failure(
-        AyahMappingStatus.mappingVersionMismatch,
+        error.status,
         details: error.message,
       );
     } catch (error, stackTrace) {
