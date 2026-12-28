@@ -69,5 +69,23 @@ void main() {
   } on ArgumentError {
     // Expected.
   }
+  try {
+    AyahMappingResult.exactIdentity(hafsAyah: 0, cacheToken: 'v1');
+    throw StateError('Identity factory must reject non-positive targets.');
+  } on ArgumentError {
+    // Expected.
+  }
+  try {
+    AyahMappingResult.mapped(hafsAyahs: [], cacheToken: 'v1');
+    throw StateError('Mapped factory must reject an empty target list.');
+  } on ArgumentError {
+    // Expected.
+  }
+  try {
+    AyahMappingResult.mapped(hafsAyahs: [4, 4], cacheToken: 'v1');
+    throw StateError('Mapped factory must reject duplicate targets.');
+  } on ArgumentError {
+    // Expected.
+  }
   print('AyahMappingResult contract checks passed.');
 }

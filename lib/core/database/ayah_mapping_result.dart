@@ -30,20 +30,37 @@ class AyahMappingResult {
   factory AyahMappingResult.exactIdentity({
     required int hafsAyah,
     required String cacheToken,
-  }) => AyahMappingResult._(
-        status: AyahMappingStatus.exactIdentity,
-        hafsAyahs: [hafsAyah],
-        cacheToken: cacheToken,
-      );
+  }) {
+    if (hafsAyah < 1) {
+      throw ArgumentError.value(hafsAyah, 'hafsAyah', 'Must be positive.');
+    }
+    return AyahMappingResult._(
+      status: AyahMappingStatus.exactIdentity,
+      hafsAyahs: [hafsAyah],
+      cacheToken: cacheToken,
+    );
+  }
 
   factory AyahMappingResult.mapped({
     required Iterable<int> hafsAyahs,
     required String cacheToken,
-  }) => AyahMappingResult._(
-        status: AyahMappingStatus.mapped,
-        hafsAyahs: hafsAyahs.toList(growable: false),
-        cacheToken: cacheToken,
+  }) {
+    final targets = hafsAyahs.toList(growable: false);
+    if (targets.isEmpty ||
+        targets.any((target) => target < 1) ||
+        targets.toSet().length != targets.length) {
+      throw ArgumentError.value(
+        targets,
+        'hafsAyahs',
+        'Targets must be non-empty, positive, and unique.',
       );
+    }
+    return AyahMappingResult._(
+      status: AyahMappingStatus.mapped,
+      hafsAyahs: targets,
+      cacheToken: cacheToken,
+    );
+  }
 
   factory AyahMappingResult.noMapping({required String cacheToken}) =>
       AyahMappingResult._(

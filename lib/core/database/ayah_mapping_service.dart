@@ -110,6 +110,36 @@ class AyahMappingService {
           'Mapping consumer columns are incomplete.',
         );
       }
+      final editionColumnRows =
+          await database.rawQuery('PRAGMA table_info(editions)');
+      final editionColumns = editionColumnRows
+          .map((row) => row['name'] as String?)
+          .whereType<String>()
+          .toSet();
+      if (!editionColumns.containsAll({
+        'edition_id',
+        'edition_key',
+        'rawi',
+        'ayah_count',
+        'reference',
+      })) {
+        throw const _MappingContractException(
+          AyahMappingStatus.invalidMappingData,
+          'Edition catalog columns are incomplete.',
+        );
+      }
+      final metadataColumnRows =
+          await database.rawQuery('PRAGMA table_info(metadata)');
+      final metadataColumns = metadataColumnRows
+          .map((row) => row['name'] as String?)
+          .whereType<String>()
+          .toSet();
+      if (!metadataColumns.containsAll({'key', 'value'})) {
+        throw const _MappingContractException(
+          AyahMappingStatus.invalidMappingData,
+          'Metadata columns are incomplete.',
+        );
+      }
       final metadataRows = await database.rawQuery('SELECT key, value FROM metadata');
       final metadata = <String, String>{
         for (final row in metadataRows)
