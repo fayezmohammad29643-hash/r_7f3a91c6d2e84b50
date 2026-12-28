@@ -103,15 +103,39 @@ class _StableSurfaceNoteEditorHost extends _DelayedSurfaceNoteEditorHost {
   }
 }
 
-/// Explicitly releases a Fake Host injected by a persistence-only widget
-/// test. Lifecycle and screen-disposal behavior is covered by dedicated tests.
-Future<void> _disposeInjectedTestHost(FakeNoteEditorHost host) async {
-  try {
-    await host.closeDocument();
-  } catch (_) {
-    // The screen may already have closed the document during an earlier path.
+class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
+  final disposalCompleted = Completer<void>();
+
+  @override
+  Future<void> dispose() async {
+    try {
+      await super.dispose();
+    } finally {
+      if (!disposalCompleted.isCompleted) {
+        disposalCompleted.complete();
+      }
+    }
   }
-  await host.dispose();
+}
+
+/// Flushes the asynchronous State.dispose continuation in the widget test's
+/// FakeAsync zone without starting another frame or leaving it via runAsync.
+Future<void> _settleTrackedHostDisposal(
+  WidgetTester tester,
+  _TrackingFakeNoteEditorHost host,
+) async {
+  for (
+    var attempt = 0;
+    attempt < 8 && !host.disposalCompleted.isCompleted;
+    attempt++
+  ) {
+    await tester.idle();
+  }
+  expect(
+    host.disposalCompleted.isCompleted,
+    isTrue,
+    reason: 'Screen teardown did not dispose its injected Fake Host.',
+  );
 }
 
 class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
@@ -386,7 +410,7 @@ void main() {
       (tester) async {
         final asyncRunner = _WidgetTestAsyncRunner(tester);
         Database? database;
-        FakeNoteEditorHost? host;
+        _TrackingFakeNoteEditorHost? host;
         var screenMounted = false;
         late final NotesRepository sqliteRepository;
         late final NotePage page;
@@ -470,7 +494,7 @@ void main() {
             noteFileStore: noteFileStore,
             initialPage: page,
           );
-          host = FakeNoteEditorHost();
+          host = _TrackingFakeNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -538,13 +562,10 @@ void main() {
           // lifecycle retirement. Release the injected Fake Host explicitly
           // before replacing the first screen with the reopened SQLite row.
           final firstHost = host;
-          await _disposeInjectedTestHost(firstHost);
-          host = null;
-          // pumpWidget already performs the frame that unmounts the screen.
-          // Avoid a second explicit pump here: its outstanding frame guard can
-          // outlive the persistence-only test's FakeAsync teardown.
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
+          await _settleTrackedHostDisposal(tester, firstHost);
+          host = null;
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
@@ -559,17 +580,14 @@ void main() {
           // reopen assertion. Host/session recreation is covered by the
           // dedicated lifecycle and host-integration widget tests.
         } finally {
-          // The injected Fake Host belongs to this test fixture, not to the
-          // production screen lifecycle. Release it explicitly before unmount
-          // so its stream-close Future is not stranded in FakeAsync teardown.
           final activeHost = host;
-          if (activeHost != null) {
-            await _disposeInjectedTestHost(activeHost);
-          }
           if (screenMounted) {
             await tester.pumpWidget(const SizedBox.shrink());
             screenMounted = false;
-            await tester.pump();
+          }
+          if (activeHost != null &&
+              !activeHost.disposalCompleted.isCompleted) {
+            await _settleTrackedHostDisposal(tester, activeHost);
           }
           await asyncRunner.waitForActiveOperation();
 
@@ -644,7 +662,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
 
@@ -749,7 +767,7 @@ void main() {
     testWidgets(
       'warns when a recovered Host can only restore its last synchronized version',
       (tester) async {
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         await openEditor(tester, editorHost: host);
 
         host.simulateRecoveryStart();
@@ -770,7 +788,7 @@ void main() {
     testWidgets(
       'creates a new host-backed note and blurs an active IME before exit',
       (tester) async {
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         await openEditor(tester, editorHost: host);
 
         const markdown = '# Newly created\n\nمرحبا Observant 🙂';
@@ -806,7 +824,7 @@ void main() {
     testWidgets(
       'selects one host through the injected factory without mounting a body TextField',
       (tester) async {
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         var factoryCalls = 0;
 
         await openEditor(
@@ -902,7 +920,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         const latestMarkdown = '# Latest accepted mirror\n\nمرحبا 🙂';
@@ -971,7 +989,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
 
@@ -995,7 +1013,7 @@ void main() {
     testWidgets('checks the injected host when the app resumes', (
       tester,
     ) async {
-      final host = FakeNoteEditorHost();
+      final host = _TrackingFakeNoteEditorHost();
       await openEditor(tester, editorHost: host);
 
       expect(host.resumeChecks, 0);
@@ -1014,7 +1032,7 @@ void main() {
     testWidgets(
       'updates WebView theme and typography while the IME resizes only the editor area',
       (tester) async {
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         var theme = ThemeData.light();
         var locale = const Locale('en');
         var textScale = 1.0;
@@ -1115,7 +1133,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         await openEditor(tester, page: page, editorHost: host);
 
         await tester.tap(find.byTooltip('Find and replace'));
@@ -1190,7 +1208,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         await openEditor(tester, page: page, editorHost: host);
         expect(host.isReady, isTrue);
         host.emitSelectionChange(3, 8, hasFocus: true);
@@ -1224,7 +1242,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         await openEditor(tester, page: page, editorHost: host);
         expect(host.isReady, isTrue);
         host.emitSelectionChange(2, 6, hasFocus: false);
@@ -1259,7 +1277,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         var keyboardInset = 240.0;
         late StateSetter updateShell;
 
@@ -1373,7 +1391,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         const markdown = '# Saved from CodeMirror\n\nالمحتوى المقبول من Host.';
@@ -1411,7 +1429,7 @@ void main() {
         repository.delayNextMarkdownSave = true;
         repository.markdownSaveStarted = Completer<void>();
         repository.releaseMarkdownSave = Completer<void>();
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         host.emitDocumentChange('first accepted source');
@@ -1624,7 +1642,7 @@ void main() {
     testWidgets(
       'inactive lifecycle changes do not flush a live IME session; background pause blurs before snapshot',
       (tester) async {
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
         await openEditor(tester, editorHost: host);
         host.setCompositionActiveForTesting(true);
         final snapshotsBeforeInactive = host.snapshotRequests;
@@ -1703,7 +1721,7 @@ void main() {
     testWidgets('does not close when the final Host snapshot is unavailable', (
       tester,
     ) async {
-      final host = FakeNoteEditorHost();
+      final host = _TrackingFakeNoteEditorHost();
       await openEditor(tester, editorHost: host);
       host.setReadyForTesting(false);
 
@@ -1889,7 +1907,7 @@ void main() {
             createdAt: now.subtract(const Duration(minutes: 5)),
           ),
         ];
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         await tester.tap(find.byTooltip('Revision history'));
@@ -1934,7 +1952,7 @@ void main() {
             createdAt: now.subtract(const Duration(minutes: 5)),
           ),
         ];
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         await tester.tap(find.byTooltip('Revision history'));
@@ -1992,7 +2010,7 @@ void main() {
             createdAt: now.subtract(const Duration(minutes: 5)),
           ),
         ];
-        final host = FakeNoteEditorHost();
+        final host = _TrackingFakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         await tester.tap(find.byTooltip('Revision history'));
