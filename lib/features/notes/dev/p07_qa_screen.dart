@@ -295,7 +295,19 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
 
     final passed = _results.where((r) => r.status == 'PASS').length;
     final failed = _results.where((r) => r.status == 'FAIL').length;
-    final notRun = (8 - _results.length).clamp(0, 8);
+    const plannedStages = <String>{
+      'diagnostics_health_check',
+      'repository_initialize',
+      'create_or_reuse_qa_note',
+      'sqlite_repository_commit',
+      'autosave_flush_to_repository',
+      'database_close_reopen_recovery',
+      'sqlite_integrity_check',
+      'diagnostics_flush',
+    };
+    final notRun = plannedStages
+        .where((stage) => !_results.any((result) => result.name == stage))
+        .length;
     final diagnosticEntries = diagnostics.entries
         .where(
           (entry) =>
@@ -360,7 +372,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       flush: true,
     );
     await diagnosticsFile.writeAsString(
-      diagnosticEntries.map((entry) => jsonEncode(entry.toJson())).join('\\n'),
+      diagnosticEntries.map((entry) => jsonEncode(entry.toJson())).join('\n'),
       flush: true,
     );
     if (!mounted) return;
