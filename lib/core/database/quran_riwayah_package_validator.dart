@@ -127,20 +127,63 @@ class QuranRiwayahPackageValidator {
     }
 
     const required = {'cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name'};
+    final hasTrueTypeOutlines =
+        tables.containsKey('glyf') && tables.containsKey('loca');
+    final hasCffOutlines =
+        tables.containsKey('CFF ') || tables.containsKey('CFF2');
     if (!tables.keys.toSet().containsAll(required) ||
-        (!tables.containsKey('glyf') &&
-            !tables.containsKey('CFF ') &&
-            !tables.containsKey('CFF2'))) {
+        (!hasTrueTypeOutlines && !hasCffOutlines) ||
+        (tables.containsKey('glyf') != tables.containsKey('loca'))) {
       throw const FormatException('Font is missing required shaping tables.');
     }
-    final head = tables['head']!;
-    final maxp = tables['maxp']!;
-    if (head.$2 < 54 || maxp.$2 < 6) {
-      throw const FormatException('Font head/maxp table is truncated.');
+
+    for (final tag in required) {
+      if (tables[tag]!.$2 == 0) {
+        throw FormatException('Font table "$tag" is empty.');
+      }
     }
-    if (data.getUint16(head.$1 + 18, Endian.big) == 0 ||
-        data.getUint16(maxp.$1 + 4, Endian.big) == 0) {
+    final head = tables['head']!;
+    final hhea = tables['hhea']!;
+    final hmtx = tables['hmtx']!;
+    final maxp = tables['maxp']!;
+    if (head.$2 < 54 || hhea.$2 < 36 || hmtx.$2 < 4 || maxp.$2 < 6) {
+      throw const FormatException('Font metrics tables are truncated.');
+    }
+
+    const headMagic = 0x5F0F3CF5;
+    final magic = data.getUint32(head.$1 + 12, Endian.big);
+    final unitsPerEm = data.getUint16(head.$1 + 18, Endian.big);
+    final glyphCount = data.getUint16(maxp.$1 + 4, Endian.big);
+    final horizontalMetricCount = data.getUint16(hhea.$1 + 34, Endian.big);
+    if (magic != headMagic ||
+        unitsPerEm == 0 ||
+        glyphCount == 0 ||
+        horizontalMetricCount == 0 ||
+        horizontalMetricCount > glyphCount) {
       throw const FormatException('Font metrics are invalid.');
+    }
+
+    final requiredHmtxLength =
+        horizontalMetricCount * 4 + (glyphCount - horizontalMetricCount) * 2;
+    if (hmtx.$2 < requiredHmtxLength) {
+      throw const FormatException('Font hmtx table is shorter than its metrics.');
+    }
+
+    if (hasTrueTypeOutlines) {
+      final locaFormat = data.getInt16(head.$1 + 50, Endian.big);
+      if (locaFormat != 0 && locaFormat != 1) {
+        throw const FormatException('Font indexToLocFormat is invalid.');
+      }
+      final requiredLocaLength = (glyphCount + 1) * (locaFormat == 0 ? 2 : 4);
+      if (tables['loca']!.$2 < requiredLocaLength ||
+          tables['glyf']!.$2 == 0) {
+        throw const FormatException('Font glyf/loca tables are incomplete.');
+      }
+    } else {
+      final cffTag = tables.containsKey('CFF ') ? 'CFF ' : 'CFF2';
+      if (tables[cffTag]!.$2 == 0) {
+        throw const FormatException('Font CFF outline table is empty.');
+      }
     }
   }
 }

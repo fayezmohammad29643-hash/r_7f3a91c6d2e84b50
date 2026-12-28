@@ -9,7 +9,7 @@ void _expect(bool condition, String message) {
 }
 
 Uint8List _fontBytes({bool valid = true, bool duplicateTag = false}) {
-  const tags = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'glyf'];
+  const tags = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'glyf', 'loca'];
   final directoryEnd = 12 + tags.length * 16;
   const tableSize = 64;
   final bytes = Uint8List(directoryEnd + tableSize * tags.length);
@@ -23,7 +23,12 @@ Uint8List _fontBytes({bool valid = true, bool duplicateTag = false}) {
     bytes.setRange(entry, entry + 4, tag.codeUnits);
     data.setUint32(entry + 8, tableOffset, Endian.big);
     data.setUint32(entry + 12, tableSize, Endian.big);
-    if (tag == 'head') data.setUint16(tableOffset + 18, 1000, Endian.big);
+    if (tag == 'head') {
+      data.setUint32(tableOffset + 12, 0x5F0F3CF5, Endian.big);
+      data.setUint16(tableOffset + 18, 1000, Endian.big);
+      data.setInt16(tableOffset + 50, 0, Endian.big);
+    }
+    if (tag == 'hhea') data.setUint16(tableOffset + 34, 10, Endian.big);
     if (tag == 'maxp') data.setUint16(tableOffset + 4, 10, Endian.big);
     tableOffset += tableSize;
   }
