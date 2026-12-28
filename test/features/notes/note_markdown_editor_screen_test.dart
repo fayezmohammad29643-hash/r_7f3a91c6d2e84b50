@@ -103,6 +103,21 @@ class _StableSurfaceNoteEditorHost extends _DelayedSurfaceNoteEditorHost {
   }
 }
 
+class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
+  final disposalCompleted = Completer<void>();
+
+  @override
+  Future<void> dispose() async {
+    try {
+      await super.dispose();
+    } finally {
+      if (!disposalCompleted.isCompleted) {
+        disposalCompleted.complete();
+      }
+    }
+  }
+}
+
 class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
   final snapshotRequested = Completer<void>();
   final snapshotResult = Completer<NoteEditorSnapshot>();
@@ -375,7 +390,7 @@ void main() {
       (tester) async {
         final asyncRunner = _WidgetTestAsyncRunner(tester);
         Database? database;
-        FakeNoteEditorHost? host;
+        _TrackingFakeNoteEditorHost? host;
         var screenMounted = false;
         late final NotesRepository sqliteRepository;
         late final NotePage page;
@@ -459,7 +474,7 @@ void main() {
             noteFileStore: noteFileStore,
             initialPage: page,
           );
-          host = FakeNoteEditorHost();
+          host = _TrackingFakeNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -540,10 +555,7 @@ void main() {
           // This test asserts persistence and exact reopen, not the screen's
           // fire-and-forget Host retirement scheduling. Explicitly close the
           // injected Fake Host before creating the next screen session.
-          await asyncRunner.run(
-            'first-host-dispose',
-            () => firstHost.dispose(),
-          );
+          await firstHost.disposalCompleted.future;
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
@@ -557,7 +569,7 @@ void main() {
           screenRepository.updateCachedPage(reopened);
 
           // Re-open the exact SQLite row through a fresh screen and Host session.
-          host = FakeNoteEditorHost();
+          host = _TrackingFakeNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -591,10 +603,7 @@ void main() {
           // persistence assertion does not depend on native/WebView retirement.
           final activeHost = host;
           if (activeHost != null) {
-            await asyncRunner.run(
-              'final-host-dispose',
-              () => activeHost.dispose(),
-            );
+            await activeHost.disposalCompleted.future;
           }
 
           // Drain diagnostics while its test support-directory channel is
