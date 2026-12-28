@@ -540,9 +540,11 @@ void main() {
           final firstHost = host;
           await _disposeInjectedTestHost(firstHost);
           host = null;
+          // pumpWidget already performs the frame that unmounts the screen.
+          // Avoid a second explicit pump here: its outstanding frame guard can
+          // outlive the persistence-only test's FakeAsync teardown.
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
-          await tester.pump();
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
