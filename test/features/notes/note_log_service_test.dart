@@ -29,7 +29,7 @@ void main() {
       final fakeAsync = FakeAsync();
       late String sessionId;
 
-      fakeAsync.run(() {
+      fakeAsync.run((_) {
         sessionId = service.startSession(scope: 'note_editor');
         service.endSession(sessionId);
       });
