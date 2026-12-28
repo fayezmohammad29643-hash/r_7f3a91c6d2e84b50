@@ -1,0 +1,121 @@
+name: Inspect Ayah Mapping Binaries
+
+on:
+  push:
+    branches: [Other]
+    paths:
+      - ".github/workflows/inspect-ayah-mapping.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact branch revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect SQLite and ZIP without modifying inputs
+        shell: bash
+        run: |
+          mkdir -p inspection
+          cp ayah_mapping.sqlite inspection/ayah_mapping.sqlite
+          cp warsh_6214_rebuild.zip inspection/warsh_6214_rebuild.zip
+          python3 - <<'PY'
+          import hashlib, json, os, sqlite3, zipfile
+          from pathlib import Path
+
+          out = Path("inspection")
+          report = {
+              "commit": os.environ.get("GITHUB_SHA"),
+              "files": {},
+              "databases": [],
+              "zip_entries": [],
+              "notes": [],
+          }
+
+          def sha(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for block in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(block)
+              return h.hexdigest()
+
+          def inspect_db(path, label):
+              item = {"label": label, "path": str(path), "sha256": sha(path), "bytes": path.stat().st_size}
+              con = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
+              con.row_factory = sqlite3.Row
+              item["integrity_check"] = [r[0] for r in con.execute("PRAGMA integrity_check")]
+              item["foreign_key_violations"] = [dict(r) for r in con.execute("PRAGMA foreign_key_check")]
+              tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+              item["tables"] = {}
+              for table in tables:
+                  cols = [dict(r) for r in con.execute(f'PRAGMA table_info("{table}")')]
+                  count = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                  item["tables"][table] = {"row_count": count, "columns": cols}
+                  if table.lower() in ("edition", "editions", "ayah_hafs_map", "ayah_mapping", "metadata"):
+                      try:
+                          item["tables"][table]["sample_rows"] = [dict(r) for r in con.execute(f'SELECT * FROM "{table}" LIMIT 12')]
+                      except Exception as e:
+                          item["tables"][table]["sample_error"] = str(e)
+              # Capture Nahl rows from tables with likely surah/ayah columns.
+              item["nahl_candidates"] = []
+              for table in tables:
+                  cols = [r[1] for r in con.execute(f'PRAGMA table_info("{table}")')]
+                  lower = {c.lower(): c for c in cols}
+                  surah = next((lower[k] for k in ("surah", "sura", "surah_number", "sura_id") if k in lower), None)
+                  ayah = next((lower[k] for k in ("ayah", "aya", "ayah_number", "verse", "verse_number") if k in lower), None)
+                  if surah and ayah:
+                      try:
+                          rows = [dict(r) for r in con.execute(f'SELECT * FROM "{table}" WHERE "{surah}"=16 ORDER BY "{ayah}"')]
+                          item["nahl_candidates"].append({"table": table, "count": len(rows), "rows": rows})
+                      except Exception as e:
+                          item["nahl_candidates"].append({"table": table, "error": str(e)})
+              con.close()
+              return item
+
+          for name in ("ayah_mapping.sqlite",):
+              p = Path(name)
+              report["files"][name] = {"sha256": sha(p), "bytes": p.stat().st_size}
+              report["databases"].append(inspect_db(p, name))
+
+          zpath = Path("warsh_6214_rebuild.zip")
+          report["files"][zpath.name] = {"sha256": sha(zpath), "bytes": zpath.stat().st_size}
+          with zipfile.ZipFile(zpath) as z:
+              bad = z.testzip()
+              report["zip_test"] = {"testzip_bad_member": bad, "entry_count": len(z.infolist())}
+              for info in z.infolist():
+                  entry = {"name": info.filename, "bytes": info.file_size, "compressed_bytes": info.compress_size}
+                  report["zip_entries"].append(entry)
+              z.extractall(out / "extracted")
+          extracted = out / "extracted"
+          for p in sorted(extracted.rglob("*")):
+              if p.is_file() and (p.suffix.lower() in (".sqlite", ".db")):
+                  try:
+                      report["databases"].append(inspect_db(p, "zip:" + str(p.relative_to(extracted))))
+                  except Exception as e:
+                      report["notes"].append({"database": str(p), "error": repr(e)})
+          # Include names of build/check scripts and text sources for follow-up inspection.
+          report["script_files"] = [str(p.relative_to(extracted)) for p in extracted.rglob("*.py")]
+          (out / "inspection-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+          print(json.dumps({
+              "mapping_sha256": report["files"]["ayah_mapping.sqlite"]["sha256"],
+              "zip_sha256": report["files"][zpath.name]["sha256"],
+              "zip_test": report["zip_test"],
+              "databases": [{"label": d["label"], "integrity_check": d["integrity_check"], "table_names": list(d["tables"])} for d in report["databases"]],
+              "script_files": report["script_files"],
+          }, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload inspection bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ayah-mapping-binary-inspection
+          path: inspection/
+          if-no-files-found: error
+          retention-days: 7
