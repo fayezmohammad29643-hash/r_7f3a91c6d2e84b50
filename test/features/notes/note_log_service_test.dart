@@ -29,9 +29,14 @@ void main() {
       final fakeAsync = FakeAsync();
       late String sessionId;
 
-      fakeAsync.run((_) {
+      fakeAsync.run((clock) {
         sessionId = service.startSession(scope: 'note_editor');
         service.endSession(sessionId);
+        expect(
+          clock.pendingTimers,
+          isEmpty,
+          reason: 'diagnostics persistence timers must not be captured by FakeAsync',
+        );
       });
 
       await service.flush().timeout(const Duration(seconds: 5));
