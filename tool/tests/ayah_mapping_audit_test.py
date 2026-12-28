@@ -64,18 +64,19 @@ class AyahMappingAuditTests(unittest.TestCase):
             self.assertEqual(result["status"], "fail")
             self.assertEqual(result["summary"]["hafs_targets_missing_from_quran_database"], 1)
 
-    def test_duplicate_mapping_fails_but_multiple_distinct_targets_are_reported(self) -> None:
+    def test_primary_key_blocks_exact_duplicates_and_multiple_targets_are_reported(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self._fixture(root)
             db = sqlite3.connect(root / "assets/data/ayah_mapping.sqlite")
-            db.execute("INSERT INTO ayah_hafs_map VALUES (2, 1, 1, 1)")
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("INSERT INTO ayah_hafs_map VALUES (2, 1, 1, 1)")
             db.execute("INSERT INTO ayah_hafs_map VALUES (2, 1, 1, 2)")
             db.commit()
             db.close()
             result = audit(root)
-            self.assertEqual(result["status"], "fail")
-            self.assertEqual(result["summary"]["duplicate_exact_mapping_groups"], 1)
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual(result["summary"]["duplicate_exact_mapping_groups"], 0)
             self.assertEqual(result["summary"]["source_ayahs_with_multiple_hafs_targets"], 1)
 
     def test_missing_required_table_fails(self) -> None:
