@@ -585,8 +585,7 @@ void main() {
             await tester.pumpWidget(const SizedBox.shrink());
             screenMounted = false;
           }
-          if (activeHost != null &&
-              !activeHost.disposalCompleted.isCompleted) {
+          if (activeHost != null && !activeHost.disposalCompleted.isCompleted) {
             await _settleTrackedHostDisposal(tester, activeHost);
           }
           await asyncRunner.waitForActiveOperation();
