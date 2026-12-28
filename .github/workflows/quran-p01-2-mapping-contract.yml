@@ -64,4 +64,4 @@ jobs:
             lib/features/quran/widgets/ayah_attachments_dialog.dart \
             test/core/database/ayah_mapping_result_test.dart
       - name: Run mapping contract tests
-        run: flutter test test/core/database/ayah_mapping_result_test.dart
+        run: dart run test/core/database/ayah_mapping_result_test.dart

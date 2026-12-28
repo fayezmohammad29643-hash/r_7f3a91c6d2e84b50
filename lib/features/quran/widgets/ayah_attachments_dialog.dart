@@ -1030,6 +1030,10 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
           final text = _tafsirTexts[id];
           if (book != null && text != null && text.trim().isNotEmpty) {
             buffer.writeln('• ${book.name}:\n$text\n');
+          } else if (book != null && _e3rabErrors[id] != null) {
+            buffer.writeln('• ${book.name}:\n${_e3rabErrors[id]}\n');
+          } else if (book != null && _tafsirErrors[id] != null) {
+            buffer.writeln('• ${book.name}:\n${_tafsirErrors[id]}\n');
           }
         }
         final combined = buffer.toString().trim();
@@ -1050,9 +1054,13 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
         final buffer = StringBuffer();
         if (_sahihText != null && _sahihText!.trim().isNotEmpty) {
           buffer.writeln('• الصحيح المسند من أسباب النزول:\n$_sahihText\n');
+        } else if (_sahihLoadError != null) {
+          buffer.writeln('• الصحيح المسند من أسباب النزول:\n$_sahihLoadError\n');
         }
         if (_wahidiText != null && _wahidiText!.trim().isNotEmpty) {
           buffer.writeln('• أسباب النزول للواحدي:\n$_wahidiText');
+        } else if (_wahidiLoadError != null) {
+          buffer.writeln('• أسباب النزول للواحدي:\n$_wahidiLoadError');
         }
         final combined = buffer.toString().trim();
         return (

@@ -1,71 +1,73 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:observant/core/database/ayah_mapping_result.dart';
 
+void _expect(bool condition, String message) {
+  if (!condition) throw StateError(message);
+}
+
+void _expectMappingFailure(
+  AyahMappingResult result,
+  AyahMappingStatus expected,
+) {
+  try {
+    result.requireHafsAyahs();
+  } on AyahMappingException catch (error) {
+    _expect(
+      error.status == expected,
+      'Expected ' + expected.name + ', got ' + error.status.name + '.',
+    );
+    return;
+  }
+  throw StateError('Expected AyahMappingException(' + expected.name + ').');
+}
+
 void main() {
-  group('AyahMappingResult', () {
-    test('ExactIdentity carries one proven Hafs coordinate', () {
-      final result = AyahMappingResult.exactIdentity(
-        hafsAyah: 7,
-        cacheToken: 'v1|1',
-      );
-      expect(result.status, AyahMappingStatus.exactIdentity);
-      expect(result.isResolved, isTrue);
-      expect(result.requireHafsAyahs(), [7]);
-    });
+  final identity = AyahMappingResult.exactIdentity(
+    hafsAyah: 7,
+    cacheToken: 'v1|hafs',
+  );
+  _expect(identity.status == AyahMappingStatus.exactIdentity, 'Identity status.');
+  _expect(identity.isResolved, 'Identity must be resolved.');
+  _expect(identity.requireHafsAyahs().length == 1, 'Identity has one target.');
+  _expect(identity.requireHafsAyahs().single == 7, 'Identity target preserved.');
 
-    test('Mapped preserves every target and exposes an immutable list', () {
-      final result = AyahMappingResult.mapped(
-        hafsAyahs: [10, 11],
-        cacheToken: 'v1|2',
-      );
-      expect(result.status, AyahMappingStatus.mapped);
-      expect(result.requireHafsAyahs(), [10, 11]);
-      expect(() => result.hafsAyahs.add(12), throwsUnsupportedError);
-    });
+  final mapped = AyahMappingResult.mapped(
+    hafsAyahs: [10, 11],
+    cacheToken: 'v1|warsh',
+  );
+  _expect(mapped.status == AyahMappingStatus.mapped, 'Mapped status.');
+  _expect(mapped.requireHafsAyahs().join(',') == '10,11', 'All targets preserved.');
+  try {
+    mapped.hafsAyahs.add(12);
+    throw StateError('Resolved target list must be immutable.');
+  } on UnsupportedError {
+    // Expected: callers cannot mutate the mapping contract result.
+  }
 
-    test('NoMapping cannot be consumed as an identity mapping', () {
-      final result = AyahMappingResult.noMapping(cacheToken: 'v1|2');
-      expect(result.status, AyahMappingStatus.noMapping);
-      expect(result.isResolved, isFalse);
-      expect(result.hafsAyahs, isEmpty);
-      expect(
-        () => result.requireHafsAyahs(),
-        throwsA(isA<AyahMappingException>().having(
-          (error) => error.status,
-          'status',
-          AyahMappingStatus.noMapping,
-        )),
-      );
-    });
+  final noMapping = AyahMappingResult.noMapping(cacheToken: 'v1|warsh');
+  _expect(noMapping.status == AyahMappingStatus.noMapping, 'NoMapping status.');
+  _expect(!noMapping.isResolved, 'NoMapping must not resolve.');
+  _expect(noMapping.hafsAyahs.isEmpty, 'NoMapping has no guessed target.');
+  _expectMappingFailure(noMapping, AyahMappingStatus.noMapping);
 
-    test('all failure states remain distinct and fail closed', () {
-      const statuses = [
-        AyahMappingStatus.unsupportedRiwayah,
-        AyahMappingStatus.databaseUnavailable,
-        AyahMappingStatus.invalidMappingData,
-        AyahMappingStatus.mappingVersionMismatch,
-        AyahMappingStatus.invalidCoordinates,
-      ];
-      for (final status in statuses) {
-        final result = AyahMappingResult.failure(status);
-        expect(result.status, status);
-        expect(result.isResolved, isFalse);
-        expect(
-          () => result.requireHafsAyahs(),
-          throwsA(isA<AyahMappingException>().having(
-            (error) => error.status,
-            'status',
-            status,
-          )),
-        );
-      }
-    });
+  const failures = [
+    AyahMappingStatus.unsupportedRiwayah,
+    AyahMappingStatus.databaseUnavailable,
+    AyahMappingStatus.invalidMappingData,
+    AyahMappingStatus.mappingVersionMismatch,
+    AyahMappingStatus.invalidCoordinates,
+  ];
+  for (final status in failures) {
+    final result = AyahMappingResult.failure(status);
+    _expect(result.status == status, 'Failure status ' + status.name + ' preserved.');
+    _expect(!result.isResolved, 'Failure ' + status.name + ' must fail closed.');
+    _expectMappingFailure(result, status);
+  }
 
-    test('failure factory rejects success states', () {
-      expect(
-        () => AyahMappingResult.failure(AyahMappingStatus.mapped),
-        throwsArgumentError,
-      );
-    });
-  });
+  try {
+    AyahMappingResult.failure(AyahMappingStatus.mapped);
+    throw StateError('Failure factory must reject a success state.');
+  } on ArgumentError {
+    // Expected.
+  }
+  print('AyahMappingResult contract checks passed.');
 }
