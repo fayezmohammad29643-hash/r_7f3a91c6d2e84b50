@@ -19,38 +19,38 @@ class P07QaHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Observant P07 QA')),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text(
-              'اختبارات حفظ واستعادة الملاحظات على قاعدة بيانات مستقلة عن التطبيق الأصلي.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const P07RepositoryQaScreen(),
-                ),
-              ),
-              icon: const Icon(Icons.storage_outlined),
-              label: const Text('تشغيل اختبارات SQLite وAutosave'),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const CodeMirrorRendererLifecycleQaScreen(),
-                ),
-              ),
-              icon: const Icon(Icons.web_asset_outlined),
-              label: const Text('اختبار تعطل WebView Renderer'),
-            ),
-            const SizedBox(height: 12),
-          ],
+    appBar: AppBar(title: const Text('Observant P07 QA')),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text(
+          'اختبارات حفظ واستعادة الملاحظات على قاعدة بيانات مستقلة عن التطبيق الأصلي.',
+          textAlign: TextAlign.center,
         ),
-      );
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const P07RepositoryQaScreen(),
+            ),
+          ),
+          icon: const Icon(Icons.storage_outlined),
+          label: const Text('تشغيل اختبارات SQLite وAutosave'),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const CodeMirrorRendererLifecycleQaScreen(),
+            ),
+          ),
+          icon: const Icon(Icons.web_asset_outlined),
+          label: const Text('اختبار تعطل WebView Renderer'),
+        ),
+        const SizedBox(height: 12),
+      ],
+    ),
+  );
 }
 
 class _QaResult {
@@ -62,11 +62,11 @@ class _QaResult {
   final int elapsedMs;
 
   Map<String, Object?> toJson() => {
-        'name': name,
-        'status': status,
-        'details': details,
-        'elapsed_ms': elapsedMs,
-      };
+    'name': name,
+    'status': status,
+    'details': details,
+    'elapsed_ms': elapsedMs,
+  };
 }
 
 class P07RepositoryQaScreen extends StatefulWidget {
@@ -85,10 +85,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
   String? _diagnosticsPath;
   Map<String, Object?>? _report;
 
-  Future<void> _record(
-    String name,
-    Future<String> Function() action,
-  ) async {
+  Future<void> _record(String name, Future<String> Function() action) async {
     final watch = Stopwatch()..start();
     final diagnostics = NoteLogService.instance;
     final span = diagnostics.beginSpan(
@@ -194,8 +191,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       });
 
       await _record('autosave_flush_to_repository', () async {
-        expectedMarkdown =
-            '# P07 QA\n\nAutosave marker: AUTOSAVE-FLUSH-OK.\nالعربية + English + 🙂';
+        expectedMarkdown = '# P07 QA\n\nAutosave marker: AUTOSAVE-FLUSH-OK.\nالعربية + English + 🙂';
         final coordinator = NoteMarkdownAutosaveCoordinator<String>(
           debounce: const Duration(hours: 1),
           maxWait: const Duration(hours: 1),
@@ -213,7 +209,9 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
         coordinator.dispose();
         final reread = await repository.getPageById(page!.id);
         if (reread?.contentMd != expectedMarkdown) {
-          throw StateError('Autosave flush did not persist the latest snapshot.');
+          throw StateError(
+            'Autosave flush did not persist the latest snapshot.',
+          );
         }
         return 'Flush awaited repository commit; Unicode content matched exactly.';
       });
@@ -269,7 +267,8 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       },
     );
     await diagnostics.flush();
-    final diagnosticFlushHealthy = diagnostics.isStorageReady &&
+    final diagnosticFlushHealthy =
+        diagnostics.isStorageReady &&
         diagnostics.storageError == null &&
         diagnostics.pendingEntryCount == 0 &&
         diagnostics.persistenceFailureCount == 0;
@@ -322,9 +321,14 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       'platform': Platform.operatingSystem,
       'platform_version': Platform.operatingSystemVersion,
       'flutter_target': defaultTargetPlatform.name,
-      'build_mode': kReleaseMode ? 'release' : kProfileMode ? 'profile' : 'debug',
+      'build_mode': kReleaseMode
+          ? 'release'
+          : kProfileMode
+          ? 'profile'
+          : 'debug',
       'application_id': 'com.example.observant.p07qa',
-      'database_isolation': 'Android application sandbox; distinct applicationId',
+      'database_isolation':
+          'Android application sandbox; distinct applicationId',
       'results': _results.map((r) => r.toJson()).toList(),
       'diagnostics': {
         'storage_ready': diagnostics.isStorageReady,
@@ -340,7 +344,8 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
         'repository': 'NotesRepository',
         'database': 'SQLite',
         'reopen': 'Database connection close/reopen within the same process',
-        'content_verification': 'Exact Markdown string comparison; body is not exported.',
+        'content_verification':
+            'Exact Markdown string comparison; body is not exported.',
       },
       'summary': {
         'passed': passed,
@@ -392,10 +397,11 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
     final htmlPath = _htmlPath;
     final diagnosticsPath = _diagnosticsPath;
     if (jsonPath == null || htmlPath == null || diagnosticsPath == null) return;
-    await Share.shareXFiles(
-      [XFile(jsonPath), XFile(htmlPath), XFile(diagnosticsPath)],
-      text: 'Observant P07 QA report (JSON + HTML + diagnostics JSONL)',
-    );
+    await Share.shareXFiles([
+      XFile(jsonPath),
+      XFile(htmlPath),
+      XFile(diagnosticsPath),
+    ], text: 'Observant P07 QA report (JSON + HTML + diagnostics JSONL)');
   }
 
   @override
@@ -433,13 +439,13 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
                 result.status == 'PASS'
                     ? Icons.check_circle
                     : result.status == 'FAIL'
-                        ? Icons.error
-                        : Icons.pending,
+                    ? Icons.error
+                    : Icons.pending,
                 color: result.status == 'PASS'
                     ? Colors.green
                     : result.status == 'FAIL'
-                        ? Colors.red
-                        : null,
+                    ? Colors.red
+                    : null,
               ),
               title: Text(result.name),
               subtitle: Text(result.details),
