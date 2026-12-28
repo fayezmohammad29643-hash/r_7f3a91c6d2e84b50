@@ -476,7 +476,6 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                       child: InkWell(
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          if (_isDownloadingLayouts) _cancelOfflineLayoutDownload();
                           settings.setMushafDisplayMode('vertical');
                         },
                         borderRadius: BorderRadius.circular(10),
@@ -542,19 +541,20 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
               const SizedBox(height: 6),
             ],
 
-            if (isHorizontal) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
-                child: Text(
-                  isAr
-                      ? 'التخطيطات المتاحة دون اتصال: $_downloadedLayoutCount من 604'
-                      : 'Layouts available offline: $_downloadedLayoutCount of 604',
-                  style: const TextStyle(
-                    fontSize: 12.0,
-                    color: AppColors.textMuted,
+            if (isHorizontal || _isDownloadingLayouts) ...[
+              if (isHorizontal)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
+                  child: Text(
+                    isAr
+                        ? 'التخطيطات المتاحة دون اتصال: $_downloadedLayoutCount من 604'
+                        : 'Layouts available offline: $_downloadedLayoutCount of 604',
+                    style: const TextStyle(
+                      fontSize: 12.0,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ),
-              ),
               if (_isDownloadingLayouts) ...[
                 const SizedBox(height: 6),
                 LinearProgressIndicator(
