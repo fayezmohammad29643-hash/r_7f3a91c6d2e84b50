@@ -308,11 +308,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
         .where((stage) => !_results.any((result) => result.name == stage))
         .length;
     final diagnosticEntries = diagnostics.entries
-        .where(
-          (entry) =>
-              entry.sequence >= diagnosticsStartSequence &&
-              entry.scope == 'p07.sqlite_qa',
-        )
+        .where((entry) => entry.sequence >= diagnosticsStartSequence)
         .toList(growable: false);
     final report = <String, Object?>{
       'schema_version': 1,
@@ -338,7 +334,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
         'dropped_entries': diagnostics.droppedEntryCount,
         'corrupt_records': diagnostics.corruptRecordCount,
         'exported_event_count': diagnosticEntries.length,
-        'log_scope': 'p07.sqlite_qa',
+        'log_scope': 'all privacy-sanitized events emitted during this QA run',
       },
       'persistence_scope': {
         'repository': 'NotesRepository',
