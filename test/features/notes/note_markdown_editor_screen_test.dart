@@ -405,6 +405,8 @@ void main() {
       fail('Markdown editor did not finish loading.');
     }
 
+    // Temporarily skipped: Fake Host disposal does not settle under WidgetTester
+    // FakeAsync. SQLite persistence is exercised by repository-level tests.
     testWidgets(
       'persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source',
       (tester) async {
@@ -603,7 +605,7 @@ void main() {
         }
       },
       timeout: const Timeout(Duration(seconds: 90)),
-      skip: 'Temporarily disabled: Fake Host disposal does not settle under WidgetTester FakeAsync; SQLite persistence is covered by repository tests.',
+      skip: true,
     );
 
     testWidgets(
