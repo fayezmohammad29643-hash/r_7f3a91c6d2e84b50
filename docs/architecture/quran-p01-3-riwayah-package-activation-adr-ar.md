@@ -38,3 +38,12 @@
 ## الاختبارات وحدود الإثبات
 
 تختبر مجموعة Dart المستقلة قواعد SQLite وSFNT باستخدام fixtures مولدة: سلامة القاعدة، Schema المطلوب، الأنواع والنطاقات، التكرار، توقيع الخط، جداول الخط، وفساد directory. لا تتصل الاختبارات بخدمة Supabase الحية ولا تدعي أنها تحققت من ملفات الإنتاج البعيدة أو توافق الخطوط معها. اختبار واجهة التنزيل والإلغاء على جهاز فعلي ما زال مطلوب.
+
+## سجل التحقق على HEAD c82cf5fa5e797de2adc0f286a07a4b4f22b0e554
+
+- Quran P01 data contracts — Push run 52257013238: success.
+- Quran P01 data contracts — Pull Request run 52257018909: success.
+- Inspect bundled Quran data contracts — Push run 52257013199: success.
+- Inspect bundled Quran data contracts — Pull Request run 52257018865: success.
+- اكتمل تحليل Dart واختبارات العقد. لم تُنزّل موارد Supabase الحية ولم يُختبر التفعيل على جهاز فعلي.
+- يظل compatibility_status للحزم الخارجية not-verified، ولا يسمح العقد بتفعيلها دون attestation موثوق.

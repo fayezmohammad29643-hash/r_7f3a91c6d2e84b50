@@ -413,4 +413,14 @@ Artifact تشغيل Push: `quran-data-audit-1c8eb1ab03c0927550be7eef713149184031
 
 ### التحقق
 
-اختبارات المدقق المستقلة تستخدم SQLite fixtures وSFNT fixtures مصطنعة، ولا تنفذ تنزيلات حية من Supabase ولا تثبت التوافق الطباعي على جهاز. تضاف نتائج GitHub Actions الفعلية بعد اكتمال تشغيلها على HEAD النهائي.
+اختبارات المدقق المستقلة تستخدم SQLite fixtures وSFNT fixtures مصطنعة، ولا تنفذ تنزيلات حية من Supabase ولا تثبت التوافق الطباعي على جهاز.
+
+**نتائج CI على HEAD c82cf5fa5e797de2adc0f286a07a4b4f22b0e554:**
+- Quran P01 data contracts — Push run 52257013238: success؛ جميع الخطوات مكتملة.
+- Quran P01 data contracts — PR run 52257018909: success؛ جميع الخطوات مكتملة.
+- Inspect bundled Quran data contracts — Push run 52257013199: success.
+- Inspect bundled Quran data contracts — PR run 52257018865: success.
+- flutter analyze: لا توجد ملاحظات في الملفات المستهدفة.
+- اختبار AyahMappingResult واختبارات مدقق SQLite/SFNT المستقلة: ناجحة.
+
+لم يجر تنزيل قواعد/خطوط Supabase الحية في CI، ولم يجر اختبار التفعيل أو الإلغاء على جهاز فعلي. لا تدعي هذه النتائج إثبات التوافق بين الخط وقاعدة النص.
