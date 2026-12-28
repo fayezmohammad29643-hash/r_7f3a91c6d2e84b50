@@ -512,22 +512,19 @@ void main() {
               '> سطر ثان\n';
           host.emitDocumentChange(calloutMarkdown);
 
-          // Exercise the same final-flush boundary used when Android backgrounds
-          // the app. This cancels debounce uncertainty and requires the accepted
-          // Host snapshot to finish its real SQLite write before assertions.
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.paused,
-          );
-          for (var attempt = 0; attempt < 12; attempt++) {
+          // Exercise the normal debounced Markdown autosave path. Lifecycle
+          // final-flush behavior has dedicated Host tests; this round-trip test
+          // isolates the accepted Callout source -> repository -> SQLite path.
+          for (var attempt = 0; attempt < 16; attempt++) {
             if (screenRepository.saveStarted.isCompleted) break;
             await tester.pump(const Duration(milliseconds: 50));
           }
           expect(screenRepository.saveStarted.isCompleted, isTrue);
-          // Autosave starts SQLite I/O from the widget's lifecycle callback.
-          // Join that exact active runAsync Future; pumping a fixed number of
-          // frames can race a slower SQLite/index transaction, while starting
-          // another runAsync callback would overlap the active operation.
+
+          // Join the exact SQLite I/O Future started by autosave, then resume
+          // the widget-test FakeAsync continuations before checking its result.
           await asyncRunner.waitForActiveOperation();
+          await tester.pumpAndSettle();
           expect(screenRepository.firstSavedPage.isCompleted, isTrue);
           final savedPage = await screenRepository.firstSavedPage.future;
           expect(savedPage.contentMd, calloutMarkdown);
@@ -537,18 +534,6 @@ void main() {
             screenRepository.cachedPage.contentVersion,
             page.contentVersion + 1,
           );
-          // Restore the framework's legal lifecycle transition sequence:
-          // paused -> hidden -> inactive -> resumed.
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.hidden,
-          );
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.inactive,
-          );
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.resumed,
-          );
-          await tester.pump();
 
           late final NotePage persisted;
           await asyncRunner.run('sqlite-readback', () async {
