@@ -144,8 +144,8 @@ class QuranDbService {
     final fontFile = File(p.join(generationDirectory.path, riwayah.fontFileName));
     if (!await dbFile.exists() || !await fontFile.exists()) return null;
 
-    final actualDbHash = sha256.convert(await dbFile.readAsBytes()).toString();
-    final actualFontHash = sha256.convert(await fontFile.readAsBytes()).toString();
+    final actualDbHash = (await sha256.bind(dbFile.openRead()).first).toString();
+    final actualFontHash = (await sha256.bind(fontFile.openRead()).first).toString();
     if (actualDbHash != dbHash || actualFontHash != fontHash) return null;
     return decoded;
   }
@@ -188,6 +188,27 @@ class QuranDbService {
     }
   }
 
+  Future<void> _downloadToFile(
+    http.Client client,
+    String url,
+    File destination,
+  ) async {
+    final request = http.Request('GET', Uri.parse(url))
+      ..headers['User-Agent'] = 'Observant-App/1.0';
+    final response = await client.send(request).timeout(
+      const Duration(seconds: 90),
+    );
+    if (response.statusCode != 200) {
+      throw HttpException(
+        'Download returned HTTP ${response.statusCode}.',
+        uri: Uri.parse(url),
+      );
+    }
+    await response.stream
+        .timeout(const Duration(seconds: 90))
+        .pipe(destination.openWrite());
+  }
+
   /// Downloads and validates both files before atomically selecting an
   /// immutable generation. The receipt proves byte identity, not upstream
   /// typography compatibility; no authoritative compatibility manifest is
@@ -212,35 +233,20 @@ class QuranDbService {
       ));
       await stagingDirectory.create(recursive: true);
 
-      final dbResponse = await client.get(
-        Uri.parse(riwayah.dbDownloadUrl!),
-        headers: {'User-Agent': 'Observant-App/1.0'},
-      ).timeout(const Duration(seconds: 90));
-      if (dbResponse.statusCode != 200 || dbResponse.bodyBytes.isEmpty) {
-        throw const HttpException('Quran database download was not successful.');
-      }
-
-      final fontResponse = await client.get(
-        Uri.parse(riwayah.fontDownloadUrl!),
-        headers: {'User-Agent': 'Observant-App/1.0'},
-      ).timeout(const Duration(seconds: 90));
-      if (fontResponse.statusCode != 200 || fontResponse.bodyBytes.isEmpty) {
-        throw const HttpException('Quran font download was not successful.');
-      }
-
       final stagedDatabase = File(p.join(stagingDirectory.path, riwayah.dbFileName));
       final stagedFont = File(p.join(stagingDirectory.path, riwayah.fontFileName));
-      await stagedDatabase.writeAsBytes(dbResponse.bodyBytes, flush: true);
-      await stagedFont.writeAsBytes(fontResponse.bodyBytes, flush: true);
+      await _downloadToFile(client, riwayah.dbDownloadUrl!, stagedDatabase);
+      await _downloadToFile(client, riwayah.fontDownloadUrl!, stagedFont);
 
       await QuranRiwayahPackageValidator.validateDatabaseFile(
         stagedDatabase,
         databaseFactory: databaseFactory,
       );
-      QuranRiwayahPackageValidator.validateFontBytes(fontResponse.bodyBytes);
+      final fontBytes = await stagedFont.readAsBytes();
+      QuranRiwayahPackageValidator.validateFontBytes(fontBytes);
 
-      final dbHash = sha256.convert(dbResponse.bodyBytes).toString();
-      final fontHash = sha256.convert(fontResponse.bodyBytes).toString();
+      final dbHash = (await sha256.bind(stagedDatabase.openRead()).first).toString();
+      final fontHash = (await sha256.bind(stagedFont.openRead()).first).toString();
       final generation = '${dbHash}-${fontHash}';
       final generationDirectory = Directory(p.join(directory.path, generation));
       if (await generationDirectory.exists()) {

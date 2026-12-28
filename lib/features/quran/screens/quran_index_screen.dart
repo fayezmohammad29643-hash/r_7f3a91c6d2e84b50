@@ -109,12 +109,22 @@ class _QuranIndexScreenState extends State<QuranIndexScreen>
 
   Future<void> _changeRiwayah(QuranRiwayah riwayah) async {
     setState(() => _isLoading = true);
-    final newIndex = await QuranDbService.instance.switchRiwayah(riwayah);
-    if (mounted) {
+    try {
+      final newIndex = await QuranDbService.instance.switchRiwayah(riwayah);
+      if (!mounted) return;
       setState(() {
         _dynamicIndex = newIndex;
         _isLoading = false;
       });
+    } catch (error) {
+      debugPrint('Failed to switch Quran riwayah: $error');
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر تفعيل الرواية؛ بقي المصحف على حالته السابقة.'),
+        ),
+      );
     }
   }
 

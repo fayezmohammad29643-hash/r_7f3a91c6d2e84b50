@@ -13,6 +13,7 @@ on:
       - lib/core/database/quranpedia_e3rab_service.dart
       - lib/core/database/asbab_db_service.dart
       - lib/features/quran/models/quran_riwayah_model.dart
+      - lib/features/quran/screens/quran_index_screen.dart
       - lib/features/quran/widgets/ayah_attachments_dialog.dart
       - test/core/database/ayah_mapping_result_test.dart
       - test/core/database/quran_riwayah_package_validator_test.dart
@@ -29,6 +30,7 @@ on:
       - lib/core/database/quranpedia_e3rab_service.dart
       - lib/core/database/asbab_db_service.dart
       - lib/features/quran/models/quran_riwayah_model.dart
+      - lib/features/quran/screens/quran_index_screen.dart
       - lib/features/quran/widgets/ayah_attachments_dialog.dart
       - test/core/database/ayah_mapping_result_test.dart
       - test/core/database/quran_riwayah_package_validator_test.dart
@@ -61,6 +63,7 @@ jobs:
             lib/core/database/quran_db_service.dart \
             lib/core/database/quran_riwayah_package_validator.dart \
             lib/features/quran/models/quran_riwayah_model.dart \
+            lib/features/quran/screens/quran_index_screen.dart \
             lib/features/quran/widgets/ayah_attachments_dialog.dart \
             test/core/database/ayah_mapping_result_test.dart \
             test/core/database/quran_riwayah_package_validator_test.dart
@@ -76,6 +79,7 @@ jobs:
             lib/core/database/quran_db_service.dart \
             lib/core/database/quran_riwayah_package_validator.dart \
             lib/features/quran/models/quran_riwayah_model.dart \
+            lib/features/quran/screens/quran_index_screen.dart \
             lib/features/quran/widgets/ayah_attachments_dialog.dart \
             test/core/database/ayah_mapping_result_test.dart \
             test/core/database/quran_riwayah_package_validator_test.dart
