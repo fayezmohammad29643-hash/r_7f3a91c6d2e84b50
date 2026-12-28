@@ -19,6 +19,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'ayah_mapping_service.dart';
+import 'ayah_mapping_result.dart';
 
 class TafsirDbService {
   TafsirDbService._();
@@ -95,27 +96,20 @@ class TafsirDbService {
     String riwayahId = 'hafs',
   }) async {
     final cleanRiwayah = riwayahId.toLowerCase().trim();
-    final cacheKey = '${cleanRiwayah}_${surahNumber}_$ayahNumber';
-
-    // 1. التحقق من الكاش في الذاكرة أولاً
-    if (_lruCache.containsKey(cacheKey)) {
-      final cachedText = _lruCache.remove(cacheKey)!;
-      _lruCache[cacheKey] = cachedText;
-      return cachedText;
-    }
-
     try {
-      // 2. ترجمة آية الرواية الحالية إلى قائمة آيات حفص المناظرة
-      final List<int> hafsAyahs = await AyahMappingService.instance.getHafsAyahs(
+      final mapping = await AyahMappingService.instance.resolveHafsAyahs(
         riwayahId: cleanRiwayah,
         surahNumber: surahNumber,
         ayahNumber: ayahNumber,
       );
-
-      if (hafsAyahs.isEmpty) {
-        return null;
+      final hafsAyahs = mapping.requireHafsAyahs();
+      final cacheKey =
+          '${mapping.cacheToken}|$cleanRiwayah|$surahNumber|$ayahNumber';
+      if (_lruCache.containsKey(cacheKey)) {
+        final cachedText = _lruCache.remove(cacheKey)!;
+        _lruCache[cacheKey] = cachedText;
+        return cachedText;
       }
-
       final db = await _getOrOpenDatabase();
       final Set<int> seenTextIds = {};
       final List<String> paragraphs = [];
@@ -176,6 +170,8 @@ class TafsirDbService {
       _lruCache[cacheKey] = combinedTafsir;
 
       return combinedTafsir;
+     } on AyahMappingException {
+      rethrow;
     } catch (e, st) {
       debugPrint('TafsirDbService getTafsir error for $cleanRiwayah $surahNumber:$ayahNumber: $e\n$st');
       return null;
