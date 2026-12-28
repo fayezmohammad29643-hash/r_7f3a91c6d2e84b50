@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Read-only semantic audit for the checked-in ayah-to-Hafs mapping database."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sqlite3
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+MAPPING = "assets/data/ayah_mapping.sqlite"
+HAFS = "assets/data/quran.sqlite"
+REQUIRED = {"edition_id", "surah", "ayah", "hafs_ayah"}
+EXPECTED_EDITION_IDS = {1, 2, 3, 4}
+
+
+def digest(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def qi(value: str) -> str:
+    return '"' + value.replace('"', '""') + '"'
+
+
+def audit(root: Path = ROOT) -> dict[str, Any]:
+    root = root.resolve()
+    mapping_path = root / MAPPING
+    hafs_path = root / HAFS
+    errors: list[str] = []
+    result: dict[str, Any] = {
+        "mapping_path": MAPPING,
+        "expected_consumer_columns": sorted(REQUIRED),
+        "expected_consumer_edition_ids": sorted(EXPECTED_EDITION_IDS),
+    }
+    if not mapping_path.is_file():
+        return {"status": "fail", "errors": [f"missing {MAPPING}"]}
+    if not hafs_path.is_file():
+        return {"status": "fail", "errors": [f"missing {HAFS}"]}
+
+    result["file"] = {
+        "size_bytes": mapping_path.stat().st_size,
+        "sha256": digest(mapping_path),
+    }
+    uri = mapping_path.resolve().as_uri() + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True)
+    con.row_factory = sqlite3.Row
+    try:
+        integrity = [r[0] for r in con.execute("PRAGMA integrity_check")]
+        fk = [dict(r) for r in con.execute("PRAGMA foreign_key_check")]
+        objects = con.execute(
+            "SELECT type, name, sql FROM sqlite_master "
+            "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
+        ).fetchall()
+        tables = [r["name"] for r in objects if r["type"] == "table"]
+        result["integrity_check"] = integrity
+        result["foreign_key_violations"] = fk
+        result["schema"] = [
+            {"type": r["type"], "name": r["name"], "sql": r["sql"]}
+            for r in objects
+        ]
+        if integrity != ["ok"]:
+            errors.append("mapping PRAGMA integrity_check did not return ['ok']")
+        if fk:
+            errors.append(f"mapping foreign_key_check found {len(fk)} violation(s)")
+        if "ayah_hafs_map" not in tables:
+            errors.append("missing required table ayah_hafs_map")
+            result["status"] = "fail"
+            result["errors"] = errors
+            return result
+
+        columns = con.execute('PRAGMA table_info("ayah_hafs_map")').fetchall()
+        column_names = {r["name"] for r in columns}
+        result["mapping_columns"] = [
+            {"name": r["name"], "type": r["type"], "not_null": bool(r["notnull"]),
+             "primary_key_order": r["pk"]}
+            for r in columns
+        ]
+        missing = sorted(REQUIRED - column_names)
+        if missing:
+            errors.append("missing consumer columns: " + ", ".join(missing))
+            result["status"] = "fail"
+            result["errors"] = errors
+            return result
+
+        con.execute("ATTACH DATABASE ? AS hafs", (hafs_path.resolve().as_uri() + "?mode=ro",))
+        hafs_tables = {
+            r[0] for r in con.execute(
+                "SELECT name FROM hafs.sqlite_master WHERE type='table'"
+            )
+        }
+        if "ayat" not in hafs_tables:
+            errors.append("Hafs database is missing table ayat")
+            result["status"] = "fail"
+            result["errors"] = errors
+            return result
+
+        row_count = con.execute("SELECT COUNT(*) FROM ayah_hafs_map").fetchone()[0]
+        nulls = {
+            col: con.execute(
+                "SELECT COUNT(*) FROM ayah_hafs_map WHERE " + qi(col) + " IS NULL"
+            ).fetchone()[0]
+            for col in sorted(REQUIRED)
+        }
+        duplicate_rows = con.execute(
+            """
+            SELECT COUNT(*) FROM (
+              SELECT edition_id, surah, ayah, hafs_ayah
+              FROM ayah_hafs_map
+              GROUP BY edition_id, surah, ayah, hafs_ayah
+              HAVING COUNT(*) > 1
+            )
+            """
+        ).fetchone()[0]
+        multiple_targets = con.execute(
+            """
+            SELECT COUNT(*) FROM (
+              SELECT edition_id, surah, ayah
+              FROM ayah_hafs_map
+              GROUP BY edition_id, surah, ayah
+              HAVING COUNT(DISTINCT hafs_ayah) > 1
+            )
+            """
+        ).fetchone()[0]
+        invalid_coordinates = con.execute(
+            """
+            SELECT COUNT(*) FROM ayah_hafs_map
+            WHERE edition_id NOT BETWEEN 1 AND 4
+               OR surah NOT BETWEEN 1 AND 114
+               OR ayah < 1 OR hafs_ayah < 1
+            """
+        ).fetchone()[0]
+        missing_hafs_targets = con.execute(
+            """
+            SELECT COUNT(*) FROM ayah_hafs_map AS m
+            LEFT JOIN hafs.ayat AS h
+              ON h.surah = m.surah AND h.ayah = m.hafs_ayah
+            WHERE h.surah IS NULL
+            """
+        ).fetchone()[0]
+        edition_rows = [
+            dict(r) for r in con.execute(
+                """
+                SELECT edition_id, COUNT(*) AS mapping_rows,
+                       COUNT(DISTINCT surah || ':' || ayah) AS source_ayahs,
+                       COUNT(DISTINCT surah) AS surahs,
+                       MIN(surah) AS min_surah, MAX(surah) AS max_surah,
+                       MIN(ayah) AS min_source_ayah, MAX(ayah) AS max_source_ayah,
+                       MIN(hafs_ayah) AS min_hafs_ayah, MAX(hafs_ayah) AS max_hafs_ayah
+                FROM ayah_hafs_map
+                GROUP BY edition_id ORDER BY edition_id
+                """
+            )
+        ]
+        actual_ids = {int(r["edition_id"]) for r in edition_rows}
+        result["summary"] = {
+            "row_count": row_count,
+            "null_counts": nulls,
+            "duplicate_exact_mapping_groups": duplicate_rows,
+            "source_ayahs_with_multiple_hafs_targets": multiple_targets,
+            "invalid_coordinates_or_edition_ids": invalid_coordinates,
+            "hafs_targets_missing_from_quran_database": missing_hafs_targets,
+            "edition_ids": sorted(actual_ids),
+            "missing_expected_edition_ids": sorted(EXPECTED_EDITION_IDS - actual_ids),
+            "unexpected_edition_ids": sorted(actual_ids - EXPECTED_EDITION_IDS),
+            "per_edition": edition_rows,
+        }
+        if row_count == 0:
+            errors.append("ayah_hafs_map is empty")
+        if any(nulls.values()):
+            errors.append("ayah_hafs_map contains NULL values in consumer columns")
+        if duplicate_rows:
+            errors.append(f"found {duplicate_rows} duplicate exact mapping groups")
+        if invalid_coordinates:
+            errors.append(f"found {invalid_coordinates} invalid mapping coordinates or edition IDs")
+        if missing_hafs_targets:
+            errors.append(f"found {missing_hafs_targets} mappings to absent Hafs ayat")
+        if actual_ids - EXPECTED_EDITION_IDS:
+            errors.append("mapping contains edition IDs unsupported by current application code")
+        result["coverage_limitations"] = [
+            "The four source-riwayah SQLite databases were not included in this checkout; source-side missing ayahs and source-number bounds cannot be verified.",
+            "Multiple Hafs targets per source ayah are reported, not rejected, because the consumer explicitly supports multi-target mappings.",
+            "Edition IDs 1–4 are compared with the current Dart consumer constants; this does not independently establish the identity or provenance of each edition.",
+        ]
+    except sqlite3.Error as error:
+        errors.append(f"SQLite inspection failed: {error}")
+    finally:
+        con.close()
+
+    result["errors"] = errors
+    result["status"] = "pass" if not errors else "fail"
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    report = audit(args.root)
+    rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(rendered, encoding="utf-8")
+    print(rendered, end="")
+    return 0 if report["status"] == "pass" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
