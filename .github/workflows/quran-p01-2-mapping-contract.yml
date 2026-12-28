@@ -1,0 +1,67 @@
+name: Quran P01.2 mapping contract
+
+on:
+  push:
+    branches:
+      - work/quran-three-package-implementation-20261227
+    paths:
+      - lib/core/database/ayah_mapping_*.dart
+      - lib/core/database/tafsir_db_service.dart
+      - lib/core/database/quranpedia_tafsir_service.dart
+      - lib/core/database/quranpedia_e3rab_service.dart
+      - lib/core/database/asbab_db_service.dart
+      - lib/features/quran/widgets/ayah_attachments_dialog.dart
+      - test/core/database/ayah_mapping_result_test.dart
+      - .github/workflows/quran-p01-2-mapping-contract.yml
+  pull_request:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+    paths:
+      - lib/core/database/ayah_mapping_*.dart
+      - lib/core/database/tafsir_db_service.dart
+      - lib/core/database/quranpedia_tafsir_service.dart
+      - lib/core/database/quranpedia_e3rab_service.dart
+      - lib/core/database/asbab_db_service.dart
+      - lib/features/quran/widgets/ayah_attachments_dialog.dart
+      - test/core/database/ayah_mapping_result_test.dart
+      - .github/workflows/quran-p01-2-mapping-contract.yml
+
+permissions:
+  contents: read
+
+jobs:
+  mapping-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Verify formatting
+        run: |
+          dart format --output=none --set-exit-if-changed \
+            lib/core/database/ayah_mapping_result.dart \
+            lib/core/database/ayah_mapping_service.dart \
+            lib/core/database/tafsir_db_service.dart \
+            lib/core/database/quranpedia_tafsir_service.dart \
+            lib/core/database/quranpedia_e3rab_service.dart \
+            lib/core/database/asbab_db_service.dart \
+            lib/features/quran/widgets/ayah_attachments_dialog.dart \
+            test/core/database/ayah_mapping_result_test.dart
+      - name: Analyze mapping contract and consumers
+        run: |
+          flutter analyze \
+            lib/core/database/ayah_mapping_result.dart \
+            lib/core/database/ayah_mapping_service.dart \
+            lib/core/database/tafsir_db_service.dart \
+            lib/core/database/quranpedia_tafsir_service.dart \
+            lib/core/database/quranpedia_e3rab_service.dart \
+            lib/core/database/asbab_db_service.dart \
+            lib/features/quran/widgets/ayah_attachments_dialog.dart \
+            test/core/database/ayah_mapping_result_test.dart
+      - name: Run mapping contract tests
+        run: flutter test test/core/database/ayah_mapping_result_test.dart
