@@ -595,6 +595,10 @@ void main() {
           if (screenMounted) {
             await tester.pumpWidget(const SizedBox.shrink());
             screenMounted = false;
+            // Match the explicit first-session teardown above: one frame
+            // unmounts the surface, and the next drains Host-retirement
+            // microtasks before any real-I/O wait can leave FakeAsync.
+            await tester.pump();
             await tester.pump();
           }
           // Unmount starts asynchronous Host retirement and may complete a
