@@ -204,7 +204,6 @@ class _WidgetTestAsyncRunner {
           return await operation();
         } finally {
           _running = false;
-          if (!completed.isCompleted) completed.complete();
           debugPrint('Widget-test real async I/O finished: $label');
         }
       });
@@ -212,6 +211,19 @@ class _WidgetTestAsyncRunner {
       // I/O without starting a second, nested WidgetTester.runAsync callback.
       _activeOperation = active;
       _activeOperationCompleted = completed;
+      // Observe the outer runAsync Future from the root zone. Registering this
+      // continuation in FakeAsync can strand completion after the callback has
+      // finished, especially when cleanup is the final test operation.
+      Zone.root.run<void>(() {
+        active.then<void>(
+          (_) {
+            if (!completed.isCompleted) completed.complete();
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!completed.isCompleted) completed.complete();
+          },
+        );
+      });
       return active;
     } catch (_) {
       _running = false;
@@ -221,19 +233,16 @@ class _WidgetTestAsyncRunner {
   }
 
   /// Joins the current real-I/O callback, including autosaves started by the
-  /// widget from a lifecycle event. Pump frames while the real operation is
-  /// active so runAsync's completion is delivered back into the FakeAsync test
-  /// zone even when this is the final I/O operation before the test returns.
+  /// widget from a lifecycle event. Pump frames while waiting for the outer
+  /// runAsync Future so its completion is delivered back into the FakeAsync
+  /// test zone even when this is the final I/O operation before the test exits.
   Future<void> waitForActiveOperation() async {
     final active = _activeOperation;
     final completed = _activeOperationCompleted;
     if (active == null || completed == null) return;
     while (!completed.isCompleted) {
-      await _tester.pump();
+      await _tester.pump(const Duration(milliseconds: 1));
     }
-    // The callback's completion signal is set just before runAsync completes.
-    // One final pump drains that completion into the widget-test zone.
-    await _tester.pump();
     await active;
   }
 }
