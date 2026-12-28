@@ -2882,5 +2882,9 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - لم تُحذف Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView أو أي مسار قديم.
 - نجاح هذه الوحدة لا يجيز التفعيل الافتراضي للمحرر أو إزالة القديم؛ ذلك يخضع لبوابات P15.
 
-**حالة التنفيذ:** يكتمل تنفيذ P11.4 في المستودع بعد نجاح CI على commit الإغلاق. بوابة الجهاز الفعلي مسجلة كشرط QA منفصل؛ لم تُنفذ عن بعد ولا يجوز اعتبارها ناجحة دون نتائج جهاز فعلية.
+**حالة التنفيذ والتحقق — 28 ديسمبر 2026:**
+- تنفيذ P11.4 موجود في المستودع، ونجحت بوابات CI الثلاث على commit `bc554cff8daea51b6f0eb8ae5fae04123a906710`: Notes validation، CodeMirror validation، وبناء Android APK.
+- **لا تُعد P11 مغلقة نهائياً بعد:** اختبار الشاشة `persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source` معطّل مؤقتاً باستخدام `skip: true` بسبب عدم استقرار التخلص من Fake Host ضمن WidgetTester FakeAsync. نجاح CI الحالي لا يثبت هذا الاختبار؛ يجب إصلاح teardown وإعادة الاختبار إلى التشغيل واجتيازه قبل إغلاق P11.4.
+- بوابة Android WebView على جهاز فعلي (long-press/contextmenu وGboard/IME وClipboard وRTL) لم تُنفذ؛ بناء APK ليس بديلاً عنها.
+- يظل CodeMirror خلف `OBSERVANT_ENABLE_CODEMIRROR_EDITOR`، ولا يجيز هذا التحقق تفعيله افتراضياً أو إزالة المسارات القديمة.
 
