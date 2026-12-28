@@ -623,11 +623,11 @@ void main() {
           final cleanupOperation = asyncRunner.run(
             'sqlite-fixture-cleanup',
             () async {
-            final openedDatabase = database;
-            if (openedDatabase?.isOpen == true) {
-              await openedDatabase!.close();
-            }
-            final tempDirectory = temporaryDirectory;
+              final openedDatabase = database;
+              if (openedDatabase?.isOpen == true) {
+                await openedDatabase!.close();
+              }
+              final tempDirectory = temporaryDirectory;
               if (tempDirectory != null && await tempDirectory.exists()) {
                 await tempDirectory.delete(recursive: true);
               }
