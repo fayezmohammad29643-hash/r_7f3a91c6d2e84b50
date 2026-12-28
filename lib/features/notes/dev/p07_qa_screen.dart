@@ -10,6 +10,7 @@ import '../data/note_markdown_autosave_coordinator.dart';
 import '../data/notes_repository.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
+import '../services/note_log_service.dart';
 import '../../../core/database/local_user_db.dart';
 import 'codemirror6_renderer_lifecycle_qa.dart';
 
@@ -81,6 +82,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
   String _status = 'جاهز. قاعدة البيانات هنا تخص تطبيق QA فقط.';
   String? _jsonPath;
   String? _htmlPath;
+  String? _diagnosticsPath;
   Map<String, Object?>? _report;
 
   Future<void> _record(
@@ -88,14 +90,26 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
     Future<String> Function() action,
   ) async {
     final watch = Stopwatch()..start();
+    final diagnostics = NoteLogService.instance;
+    final span = diagnostics.beginSpan(
+      scope: 'p07.sqlite_qa',
+      operation: 'p07_$name',
+    );
     try {
       final details = await action();
       watch.stop();
+      span.succeed();
       _results.add(_QaResult(name, 'PASS', details, watch.elapsedMilliseconds));
-    } catch (error) {
+    } catch (error, stackTrace) {
       watch.stop();
+      span.fail(error, stackTrace);
       _results.add(
-        _QaResult(name, 'FAIL', error.toString(), watch.elapsedMilliseconds),
+        _QaResult(
+          name,
+          'FAIL',
+          'Operation failed (${error.runtimeType}). See the correlated diagnostics event.',
+          watch.elapsedMilliseconds,
+        ),
       );
       rethrow;
     }
@@ -107,14 +121,39 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       _running = true;
       _results.clear();
       _report = null;
+      _diagnosticsPath = null;
       _status = 'جارٍ تشغيل اختبارات الحفظ والاستعادة…';
     });
 
+    final diagnostics = NoteLogService.instance;
+    var diagnosticsStartSequence = 0;
     final repository = NotesRepository();
     NotePage? page;
     var expectedMarkdown = '# P07 QA\n\nSQLite commit marker: P07-COMMIT-OK.';
 
     try {
+      await diagnostics.initialize();
+      if (!diagnostics.isStorageReady || diagnostics.storageError != null) {
+        throw StateError('P07 diagnostics storage is unavailable.');
+      }
+      diagnosticsStartSequence = diagnostics.entries.isEmpty
+          ? 0
+          : diagnostics.entries.last.sequence + 1;
+      diagnostics.log(
+        level: 'info',
+        scope: 'p07.sqlite_qa',
+        event: 'p07_qa_started',
+      );
+      await _record('diagnostics_health_check', () async {
+        await diagnostics.runHealthCheck();
+        if (!diagnostics.isStorageReady ||
+            diagnostics.storageError != null ||
+            diagnostics.pendingEntryCount != 0) {
+          throw StateError('Diagnostics health check did not drain its log.');
+        }
+        return 'Diagnostics storage is writable and its queue is drained.';
+      });
+
       await _record('repository_initialize', () async {
         await repository.initialize();
         return 'NotesRepository initialized.';
@@ -198,13 +237,72 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
         }
         return 'PRAGMA integrity_check = ok.';
       });
-    } catch (_) {
-      // Individual failure is already captured. Continue to generate a report.
+    } catch (error, stackTrace) {
+      // Individual failure is already captured. Keep a safe summary and the
+      // diagnostics timeline even when a stage aborts the remaining suite.
+      if (_results.isEmpty || _results.last.status != 'FAIL') {
+        _results.add(
+          _QaResult(
+            'qa_suite',
+            'FAIL',
+            'Suite aborted (${error.runtimeType}).',
+            0,
+          ),
+        );
+      }
+      diagnostics.log(
+        level: 'error',
+        scope: 'p07.sqlite_qa',
+        event: 'p07_qa_suite_failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
 
+    diagnostics.log(
+      level: 'info',
+      scope: 'p07.sqlite_qa',
+      event: 'p07_qa_suite_finished',
+      metadata: {
+        'passed': _results.where((r) => r.status == 'PASS').length,
+        'failed': _results.where((r) => r.status == 'FAIL').length,
+      },
+    );
+    await diagnostics.flush();
+    final diagnosticFlushHealthy = diagnostics.isStorageReady &&
+        diagnostics.storageError == null &&
+        diagnostics.pendingEntryCount == 0 &&
+        diagnostics.persistenceFailureCount == 0;
+    if (!diagnosticFlushHealthy) {
+      _results.add(
+        const _QaResult(
+          'diagnostics_flush',
+          'FAIL',
+          'Diagnostics log could not be durably flushed.',
+          0,
+        ),
+      );
+    } else {
+      _results.add(
+        const _QaResult(
+          'diagnostics_flush',
+          'PASS',
+          'All QA diagnostics events were flushed to durable storage.',
+          0,
+        ),
+      );
+    }
 
     final passed = _results.where((r) => r.status == 'PASS').length;
     final failed = _results.where((r) => r.status == 'FAIL').length;
+    final notRun = (7 - _results.length).clamp(0, 7);
+    final diagnosticEntries = diagnostics.entries
+        .where(
+          (entry) =>
+              entry.sequence >= diagnosticsStartSequence &&
+              entry.scope == 'p07.sqlite_qa',
+        )
+        .toList(growable: false);
     final report = <String, Object?>{
       'schema_version': 1,
       'suite': 'Observant P07 Android QA',
@@ -215,10 +313,27 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       'application_id': 'com.example.observant.p07qa',
       'database_isolation': 'Android application sandbox; distinct applicationId',
       'results': _results.map((r) => r.toJson()).toList(),
+      'diagnostics': {
+        'storage_ready': diagnostics.isStorageReady,
+        'pending_entries': diagnostics.pendingEntryCount,
+        'persisted_entries_since_start': diagnostics.persistedEntryCount,
+        'persistence_failures': diagnostics.persistenceFailureCount,
+        'dropped_entries': diagnostics.droppedEntryCount,
+        'corrupt_records': diagnostics.corruptRecordCount,
+        'exported_event_count': diagnosticEntries.length,
+        'log_scope': 'p07.sqlite_qa',
+      },
+      'persistence_scope': {
+        'repository': 'NotesRepository',
+        'database': 'SQLite',
+        'reopen': 'Database connection close/reopen within the same process',
+        'content_verification': 'Exact Markdown string comparison; body is not exported.',
+      },
       'summary': {
         'passed': passed,
         'failed': failed,
-        'overall': failed > 0 ? 'FAIL' : 'PASS',
+        'not_run': notRun,
+        'overall': failed > 0 || notRun > 0 ? 'FAIL' : 'PASS',
       },
       'privacy': 'No note body, title, email, account data, or database path is exported.',
     };
@@ -227,6 +342,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       '${directory.path}/observant-p07-report-${DateTime.now().millisecondsSinceEpoch}.json',
     );
     final htmlFile = File(jsonFile.path.replaceFirst('.json', '.html'));
+    final diagnosticsFile = File(jsonFile.path.replaceFirst('.json', '.jsonl'));
     await jsonFile.writeAsString(
       const JsonEncoder.withIndent('  ').convert(report),
       flush: true,
@@ -239,8 +355,12 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
     }).join();
     await htmlFile.writeAsString(
       '<!doctype html><html lang="en"><meta charset="utf-8"><title>Observant P07 QA</title>'
-      '<h1>Observant P07 QA</h1><p>Passed: $passed · Failed: $failed</p>'
+      '<h1>Observant P07 QA</h1><p>Passed: $passed · Failed: $failed · Not run: $notRun</p>'
       '<table border="1" cellpadding="6"><thead><tr><th>Test</th><th>Status</th><th>Details</th><th>ms</th></tr></thead><tbody>$rows</tbody></table></html>',
+      flush: true,
+    );
+    await diagnosticsFile.writeAsString(
+      diagnosticEntries.map((entry) => jsonEncode(entry.toJson())).join('\\n'),
       flush: true,
     );
     if (!mounted) return;
@@ -248,7 +368,8 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       _report = report;
       _jsonPath = jsonFile.path;
       _htmlPath = htmlFile.path;
-      _status = 'اكتمل الاختبار: $passed ناجح، $failed فاشل.';
+      _diagnosticsPath = diagnosticsFile.path;
+      _status = 'اكتمل الاختبار: $passed ناجح، $failed فاشل، $notRun لم يُنفذ.';
       _running = false;
     });
   }
@@ -256,10 +377,11 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
   Future<void> _shareReport() async {
     final jsonPath = _jsonPath;
     final htmlPath = _htmlPath;
-    if (jsonPath == null || htmlPath == null) return;
+    final diagnosticsPath = _diagnosticsPath;
+    if (jsonPath == null || htmlPath == null || diagnosticsPath == null) return;
     await Share.shareXFiles(
-      [XFile(jsonPath), XFile(htmlPath)],
-      text: 'Observant P07 QA report (JSON + HTML)',
+      [XFile(jsonPath), XFile(htmlPath), XFile(diagnosticsPath)],
+      text: 'Observant P07 QA report (JSON + HTML + diagnostics JSONL)',
     );
   }
 
