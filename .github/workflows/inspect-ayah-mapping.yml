@@ -112,6 +112,13 @@ jobs:
           }, ensure_ascii=False, indent=2))
           PY
 
+      - name: Run project validator against the exact uploaded binaries
+        shell: bash
+        run: |
+          python3 inspection/extracted/scripts/check_ayah_mapping_sqlite.py \
+            --project-root inspection/extracted \
+            --db inspection/ayah_mapping.sqlite
+
       - name: Upload inspection bundle
         uses: actions/upload-artifact@v4
         with:
