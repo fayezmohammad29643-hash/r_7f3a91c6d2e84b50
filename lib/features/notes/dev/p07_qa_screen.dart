@@ -322,6 +322,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       'platform': Platform.operatingSystem,
       'platform_version': Platform.operatingSystemVersion,
       'flutter_target': defaultTargetPlatform.name,
+      'build_mode': kReleaseMode ? 'release' : kProfileMode ? 'profile' : 'debug',
       'application_id': 'com.example.observant.p07qa',
       'database_isolation': 'Android application sandbox; distinct applicationId',
       'results': _results.map((r) => r.toJson()).toList(),
