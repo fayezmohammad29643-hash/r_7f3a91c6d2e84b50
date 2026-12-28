@@ -233,7 +233,10 @@ class QuranDbService {
       await stagedDatabase.writeAsBytes(dbResponse.bodyBytes, flush: true);
       await stagedFont.writeAsBytes(fontResponse.bodyBytes, flush: true);
 
-      await QuranRiwayahPackageValidator.validateDatabaseFile(stagedDatabase);
+      await QuranRiwayahPackageValidator.validateDatabaseFile(
+        stagedDatabase,
+        databaseFactory: databaseFactory,
+      );
       QuranRiwayahPackageValidator.validateFontBytes(fontResponse.bodyBytes);
 
       final dbHash = sha256.convert(dbResponse.bodyBytes).toString();

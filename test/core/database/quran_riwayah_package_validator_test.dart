@@ -37,7 +37,7 @@ Future<File> _createDatabase(
   bool missingTextColumn = false,
 }) async {
   final file = File('${directory.path}/quran.sqlite');
-  final database = await databaseFactory.openDatabase(file.path);
+  final database = await databaseFactoryFfi.openDatabase(file.path);
   try {
     await database.execute(missingTextColumn
         ? 'CREATE TABLE ayat (surah INTEGER, ayah INTEGER, page INTEGER, juz INTEGER)'
@@ -59,17 +59,16 @@ Future<File> _createDatabase(
 
 Future<void> main() async {
   sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
   final temp = await Directory.systemTemp.createTemp('riwayah-validator-');
   try {
     final validDb = await _createDatabase(temp);
-    await QuranRiwayahPackageValidator.validateDatabaseFile(validDb);
+    await QuranRiwayahPackageValidator.validateDatabaseFile(validDb, databaseFactory: databaseFactoryFfi);
 
     final missingDir = await Directory('${temp.path}/missing').create();
     final missing = await _createDatabase(missingDir, missingTextColumn: true);
     var rejected = false;
     try {
-      await QuranRiwayahPackageValidator.validateDatabaseFile(missing);
+      await QuranRiwayahPackageValidator.validateDatabaseFile(missing, databaseFactory: databaseFactoryFfi);
     } on FormatException {
       rejected = true;
     }
@@ -79,7 +78,7 @@ Future<void> main() async {
     final duplicate = await _createDatabase(duplicateDir, duplicateAyah: true);
     rejected = false;
     try {
-      await QuranRiwayahPackageValidator.validateDatabaseFile(duplicate);
+      await QuranRiwayahPackageValidator.validateDatabaseFile(duplicate, databaseFactory: databaseFactoryFfi);
     } on FormatException {
       rejected = true;
     }
@@ -89,7 +88,7 @@ Future<void> main() async {
     final invalidJuz = await _createDatabase(invalidJuzDir, invalidJuz: true);
     rejected = false;
     try {
-      await QuranRiwayahPackageValidator.validateDatabaseFile(invalidJuz);
+      await QuranRiwayahPackageValidator.validateDatabaseFile(invalidJuz, databaseFactory: databaseFactoryFfi);
     } on FormatException {
       rejected = true;
     }

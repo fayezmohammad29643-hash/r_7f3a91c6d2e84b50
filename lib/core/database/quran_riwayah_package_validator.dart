@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common/sqlite_api.dart';
 
 /// Structural validation for downloaded riwayah text and font files.
 ///
@@ -14,17 +14,22 @@ class QuranRiwayahPackageValidator {
     'surah', 'ayah', 'page', 'juz', 'text',
   };
 
-  static Future<void> validateDatabaseFile(File file) async {
+  static Future<void> validateDatabaseFile(
+    File file, {
+    required DatabaseFactory databaseFactory,
+  }) async {
     if (!await file.exists() || await file.length() == 0) {
       throw const FormatException('Quran SQLite file is missing or empty.');
     }
 
     Database? database;
     try {
-      database = await openDatabase(
+      database = await databaseFactory.openDatabase(
         file.path,
-        readOnly: true,
-        singleInstance: false,
+        options: OpenDatabaseOptions(
+          readOnly: true,
+          singleInstance: false,
+        ),
       );
       final integrityRows = await database.rawQuery('PRAGMA integrity_check');
       if (integrityRows.length != 1 ||
