@@ -15,7 +15,7 @@ class QuranRiwayahPackageValidator {
   };
 
   static Future<void> validateDatabaseFile(File file) async {
-    if (!await file.exists() || await file.length() < 100) {
+    if (!await file.exists() || await file.length() == 0) {
       throw const FormatException('Quran SQLite file is missing or empty.');
     }
 
@@ -58,11 +58,11 @@ class QuranRiwayahPackageValidator {
       final aggregateRows = await database.rawQuery('''
         SELECT COUNT(*) AS total,
           SUM(CASE
-            WHEN surah IS NULL OR CAST(surah AS INTEGER) NOT BETWEEN 1 AND 114
-              OR ayah IS NULL OR CAST(ayah AS INTEGER) < 1
-              OR page IS NULL OR CAST(page AS INTEGER) < 1
-              OR juz IS NULL OR CAST(juz AS INTEGER) NOT BETWEEN 1 AND 30
-              OR text IS NULL OR length(trim(text)) = 0
+            WHEN typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114
+              OR typeof(ayah) != 'integer' OR ayah < 1
+              OR typeof(page) != 'integer' OR page < 1
+              OR typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
+              OR typeof(text) != 'text' OR length(trim(text)) = 0
             THEN 1 ELSE 0 END) AS invalid
         FROM ayat
       ''');

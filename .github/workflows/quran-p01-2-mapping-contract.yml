@@ -1,4 +1,4 @@
-name: Quran P01.2-P01.3 data contracts
+name: Quran P01 data contracts
 
 on:
   push:
@@ -8,12 +8,11 @@ on:
       - lib/core/database/ayah_mapping_*.dart
       - lib/core/database/quran_db_service.dart
       - lib/core/database/quran_riwayah_package_validator.dart
-      - lib/features/quran/models/quran_riwayah_model.dart
-      - test/core/database/quran_riwayah_package_validator_test.dart
       - lib/core/database/tafsir_db_service.dart
       - lib/core/database/quranpedia_tafsir_service.dart
       - lib/core/database/quranpedia_e3rab_service.dart
       - lib/core/database/asbab_db_service.dart
+      - lib/features/quran/models/quran_riwayah_model.dart
       - lib/features/quran/widgets/ayah_attachments_dialog.dart
       - test/core/database/ayah_mapping_result_test.dart
       - test/core/database/quran_riwayah_package_validator_test.dart
@@ -25,12 +24,11 @@ on:
       - lib/core/database/ayah_mapping_*.dart
       - lib/core/database/quran_db_service.dart
       - lib/core/database/quran_riwayah_package_validator.dart
-      - lib/features/quran/models/quran_riwayah_model.dart
-      - test/core/database/quran_riwayah_package_validator_test.dart
       - lib/core/database/tafsir_db_service.dart
       - lib/core/database/quranpedia_tafsir_service.dart
       - lib/core/database/quranpedia_e3rab_service.dart
       - lib/core/database/asbab_db_service.dart
+      - lib/features/quran/models/quran_riwayah_model.dart
       - lib/features/quran/widgets/ayah_attachments_dialog.dart
       - test/core/database/ayah_mapping_result_test.dart
       - test/core/database/quran_riwayah_package_validator_test.dart
@@ -40,7 +38,7 @@ permissions:
   contents: read
 
 jobs:
-  mapping-contract:
+  data-contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -60,15 +58,13 @@ jobs:
             lib/core/database/quranpedia_tafsir_service.dart \
             lib/core/database/quranpedia_e3rab_service.dart \
             lib/core/database/asbab_db_service.dart \
+            lib/core/database/quran_db_service.dart \
+            lib/core/database/quran_riwayah_package_validator.dart \
+            lib/features/quran/models/quran_riwayah_model.dart \
             lib/features/quran/widgets/ayah_attachments_dialog.dart \
             test/core/database/ayah_mapping_result_test.dart \
-            lib/core/database/quran_riwayah_package_validator.dart \
-            lib/core/database/quran_db_service.dart \
-            test/core/database/quran_riwayah_package_validator_test.dart \
-            lib/core/database/quran_riwayah_package_validator.dart \
-            lib/core/database/quran_db_service.dart \
             test/core/database/quran_riwayah_package_validator_test.dart
-      - name: Analyze mapping contract and consumers
+      - name: Analyze Quran data contracts
         run: |
           flutter analyze \
             lib/core/database/ayah_mapping_result.dart \
@@ -77,12 +73,13 @@ jobs:
             lib/core/database/quranpedia_tafsir_service.dart \
             lib/core/database/quranpedia_e3rab_service.dart \
             lib/core/database/asbab_db_service.dart \
+            lib/core/database/quran_db_service.dart \
+            lib/core/database/quran_riwayah_package_validator.dart \
+            lib/features/quran/models/quran_riwayah_model.dart \
             lib/features/quran/widgets/ayah_attachments_dialog.dart \
             test/core/database/ayah_mapping_result_test.dart \
-            lib/core/database/quran_riwayah_package_validator.dart \
-            lib/core/database/quran_db_service.dart \
             test/core/database/quran_riwayah_package_validator_test.dart
-      - name: Run mapping contract tests
+      - name: Run Quran data contract tests
         run: |
           dart run test/core/database/ayah_mapping_result_test.dart
           dart run test/core/database/quran_riwayah_package_validator_test.dart

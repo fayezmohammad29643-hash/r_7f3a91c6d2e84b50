@@ -10,7 +10,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -112,7 +111,8 @@ class QuranDbService {
         decoded['schema_version'] != 1 ||
         decoded['riwayah_id'] != riwayah.id ||
         decoded['db_file'] != riwayah.dbFileName ||
-        decoded['font_file'] != riwayah.fontFileName) {
+        decoded['font_file'] != riwayah.fontFileName ||
+        decoded['compatibility_status'] != 'not-verified') {
       return null;
     }
 
@@ -121,7 +121,7 @@ class QuranDbService {
     final fontHash = decoded['font_sha256'];
     final hashPattern = RegExp(r'^[a-f0-9]{64}$');
     if (generation is! String ||
-        !RegExp(r'^[a-f0-9]{16}-[a-f0-9]{16}$').hasMatch(generation) ||
+        !RegExp(r'^[a-f0-9]{64}-[a-f0-9]{64}$').hasMatch(generation) ||
         dbHash is! String ||
         !hashPattern.hasMatch(dbHash) ||
         fontHash is! String ||
@@ -228,7 +228,7 @@ class QuranDbService {
 
       final dbHash = sha256.convert(dbResponse.bodyBytes).toString();
       final fontHash = sha256.convert(fontResponse.bodyBytes).toString();
-      final generation = '${dbHash.substring(0, 16)}-${fontHash.substring(0, 16)}';
+      final generation = '${dbHash}-${fontHash}';
       final generationDirectory = Directory(p.join(directory.path, generation));
       if (await generationDirectory.exists()) {
         await stagingDirectory.delete(recursive: true);
@@ -249,6 +249,7 @@ class QuranDbService {
         'generation': generation,
         'db_file': riwayah.dbFileName,
         'font_file': riwayah.fontFileName,
+        'compatibility_status': 'not-verified',
         'db_sha256': dbHash,
         'font_sha256': fontHash,
       }), flush: true);
