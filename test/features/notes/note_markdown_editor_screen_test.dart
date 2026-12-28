@@ -103,31 +103,15 @@ class _StableSurfaceNoteEditorHost extends _DelayedSurfaceNoteEditorHost {
   }
 }
 
-class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
-  final disposalCompleted = Completer<void>();
-
-  @override
-  Future<void> dispose() async {
-    try {
-      await super.dispose();
-    } finally {
-      if (!disposalCompleted.isCompleted) {
-        disposalCompleted.complete();
-      }
-    }
+/// Explicitly releases a Fake Host injected by a persistence-only widget
+/// test. Lifecycle and screen-disposal behavior is covered by dedicated tests.
+Future<void> _disposeInjectedTestHost(FakeNoteEditorHost host) async {
+  try {
+    await host.closeDocument();
+  } catch (_) {
+    // The screen may already have closed the document during an earlier path.
   }
-}
-
-/// Joins asynchronous Host teardown outside the widget test's FakeAsync zone.
-/// A completed Host needs no second runAsync round-trip during finally cleanup.
-Future<void> _awaitHostDisposed(
-  WidgetTester tester,
-  _TrackingFakeNoteEditorHost host,
-) async {
-  if (host.disposalCompleted.isCompleted) return;
-  await tester.runAsync(
-    () => host.disposalCompleted.future.timeout(const Duration(seconds: 5)),
-  );
+  await host.dispose();
 }
 
 class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
@@ -402,7 +386,7 @@ void main() {
       (tester) async {
         final asyncRunner = _WidgetTestAsyncRunner(tester);
         Database? database;
-        _TrackingFakeNoteEditorHost? host;
+        FakeNoteEditorHost? host;
         var screenMounted = false;
         late final NotesRepository sqliteRepository;
         late final NotePage page;
@@ -486,7 +470,7 @@ void main() {
             noteFileStore: noteFileStore,
             initialPage: page,
           );
-          host = _TrackingFakeNoteEditorHost();
+          host = FakeNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -550,15 +534,14 @@ void main() {
           // completion before unmounting and joining Host teardown.
           await tester.pumpAndSettle();
 
+          // This test asserts persistence and exact reopen, not screen
+          // lifecycle retirement. Release the injected Fake Host explicitly
+          // before replacing the first screen with the reopened SQLite row.
+          final firstHost = host;
+          await _disposeInjectedTestHost(firstHost);
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
           await tester.pump();
-          await tester.pump();
-          final firstHost = host;
-          // This test asserts persistence and exact reopen, not the screen's
-          // fire-and-forget Host retirement scheduling. Explicitly close the
-          // injected Fake Host before creating the next screen session.
-          await _awaitHostDisposed(tester, firstHost);
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
@@ -572,7 +555,7 @@ void main() {
           screenRepository.updateCachedPage(reopened);
 
           // Re-open the exact SQLite row through a fresh screen and Host session.
-          host = _TrackingFakeNoteEditorHost();
+          host = FakeNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -592,26 +575,19 @@ void main() {
           expect(host.isReady, isTrue);
           expect(host.acceptedSnapshot?.document, calloutMarkdown);
         } finally {
+          // The injected Fake Host belongs to this test fixture, not to the
+          // production screen lifecycle. Release it explicitly before unmount
+          // so its stream-close Future is not stranded in FakeAsync teardown.
+          final activeHost = host;
+          if (activeHost != null) {
+            await _disposeInjectedTestHost(activeHost);
+          }
           if (screenMounted) {
             await tester.pumpWidget(const SizedBox.shrink());
             screenMounted = false;
-            // Match the explicit first-session teardown above: one frame
-            // unmounts the surface, and the next drains Host-retirement
-            // microtasks before any real-I/O wait can leave FakeAsync.
-            await tester.pump();
             await tester.pump();
           }
-          // Unmount starts asynchronous Host retirement and may complete a
-          // final lifecycle/autosave I/O callback. Join that exact operation
-          // before starting explicit Host disposal or fixture teardown.
           await asyncRunner.waitForActiveOperation();
-          // The screen starts Host retirement asynchronously. This round-trip
-          // test owns cleanup of the injected Fake Host after unmounting so the
-          // persistence assertion does not depend on native/WebView retirement.
-          final activeHost = host;
-          if (activeHost != null) {
-            await _awaitHostDisposed(tester, activeHost);
-          }
 
           // Drain diagnostics while its test support-directory channel is
           // still available. This also cancels the normal persistence timer.
