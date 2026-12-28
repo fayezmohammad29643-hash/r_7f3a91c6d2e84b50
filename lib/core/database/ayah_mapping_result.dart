@@ -84,5 +84,8 @@ class AyahMappingException implements Exception {
 
   @override
   String toString() =>
-      'AyahMappingException(\${status.name}\${details == null ? '' : ': $details'})';
+      'AyahMappingException(' +
+      status.name +
+      (details == null ? '' : ': $details') +
+      ')';
 }

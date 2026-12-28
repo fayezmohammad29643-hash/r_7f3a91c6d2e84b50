@@ -147,7 +147,7 @@ class AyahMappingService {
         }
       }
       _mappingContractVersion =
-          'schema:\${metadata['schema_version']}|reference:hafs-kufi';
+          'schema:' + metadata['schema_version']! + '|reference:hafs-kufi';
     } finally {
       if (database != null && database.isOpen) await database.close();
     }
