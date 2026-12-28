@@ -550,19 +550,15 @@ void main() {
           // completion before unmounting and joining Host teardown.
           await tester.pumpAndSettle();
 
-          debugPrint('callout-teardown-trace: before first unmount');
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
           await tester.pump();
           await tester.pump();
-          debugPrint('callout-teardown-trace: after first unmount');
           final firstHost = host;
           // This test asserts persistence and exact reopen, not the screen's
           // fire-and-forget Host retirement scheduling. Explicitly close the
           // injected Fake Host before creating the next screen session.
-          debugPrint('callout-teardown-trace: before first Host wait');
           await _awaitHostDisposed(tester, firstHost);
-          debugPrint('callout-teardown-trace: first Host wait completed');
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
@@ -605,9 +601,6 @@ void main() {
           // final lifecycle/autosave I/O callback. Join that exact operation
           // before starting explicit Host disposal or fixture teardown.
           await asyncRunner.waitForActiveOperation();
-          // Let teardown's post-subscription-close microtasks drain in the
-          // widget-test zone before waiting for the tracked Host completion.
-          await tester.pump();
           // The screen starts Host retirement asynchronously. This round-trip
           // test owns cleanup of the injected Fake Host after unmounting so the
           // persistence assertion does not depend on native/WebView retirement.
