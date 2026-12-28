@@ -122,6 +122,7 @@ class QuranDbService {
         decoded['riwayah_id'] != riwayah.id ||
         decoded['db_file'] != riwayah.dbFileName ||
         decoded['font_file'] != riwayah.fontFileName ||
+        decoded['validator_version'] != 1 ||
         !const {'not-verified', 'verified'}.contains(
           decoded['compatibility_status'],
         )) {
@@ -273,12 +274,10 @@ class QuranDbService {
       }
 
       final activeManifest = _activePackageManifest(riwayah, directory);
-      final previousManifest = await activeManifest.exists()
-          ? await activeManifest.readAsBytes()
-          : null;
       final pendingManifest = File(p.join(directory.path, '.active-${generation}.tmp'));
       await pendingManifest.writeAsString(jsonEncode({
         'schema_version': 1,
+        'validator_version': 1,
         'riwayah_id': riwayah.id,
         'generation': generation,
         'db_file': riwayah.dbFileName,

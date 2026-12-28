@@ -5,6 +5,9 @@
 // ============================================================================
 
 import 'dart:convert';
+// This screen still uses the Flutter Material API; migration to the newer
+// material_ui package is a separate UI-wide change.
+ // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
