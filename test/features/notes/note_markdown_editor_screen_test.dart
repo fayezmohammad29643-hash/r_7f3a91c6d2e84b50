@@ -620,17 +620,21 @@ void main() {
 
           // Closing SQLite and deleting the fixture directory are also real
           // asynchronous I/O and must not be awaited inside FakeAsync.
-          asyncRunner.run('sqlite-fixture-cleanup', () async {
+          final cleanupOperation = asyncRunner.run(
+            'sqlite-fixture-cleanup',
+            () async {
             final openedDatabase = database;
             if (openedDatabase?.isOpen == true) {
               await openedDatabase!.close();
             }
             final tempDirectory = temporaryDirectory;
-            if (tempDirectory != null && await tempDirectory.exists()) {
-              await tempDirectory.delete(recursive: true);
-            }
-          });
+              if (tempDirectory != null && await tempDirectory.exists()) {
+                await tempDirectory.delete(recursive: true);
+              }
+            },
+          );
           await asyncRunner.waitForActiveOperation();
+          await cleanupOperation;
         }
       },
     );
