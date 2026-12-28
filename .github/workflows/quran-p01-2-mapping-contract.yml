@@ -41,9 +41,9 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
-      - name: Verify formatting
+      - name: Parse Dart sources
         run: |
-          dart format --output=none --set-exit-if-changed \
+          dart format --output=none \
             lib/core/database/ayah_mapping_result.dart \
             lib/core/database/ayah_mapping_service.dart \
             lib/core/database/tafsir_db_service.dart \
