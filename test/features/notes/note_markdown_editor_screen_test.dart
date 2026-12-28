@@ -178,9 +178,8 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
 ///
 /// Call sites await operations sequentially. The autosave path is observed by
 /// pumping until its completion signal is set before any SQLite readback starts.
-/// Do not queue runAsync calls or attach Future.then callbacks here: those
-/// continuations can be captured by FakeAsync and prevent the real I/O result
-/// from reaching the widget test.
+/// Do not queue runAsync calls or register completion observers from FakeAsync;
+/// the outer runAsync observer below is explicitly registered in Zone.root.
 class _WidgetTestAsyncRunner {
   _WidgetTestAsyncRunner(this._tester);
 
@@ -215,13 +214,15 @@ class _WidgetTestAsyncRunner {
       // continuation in FakeAsync can strand completion after the callback has
       // finished, especially when cleanup is the final test operation.
       Zone.root.run<void>(() {
-        active.then<void>(
-          (_) {
-            if (!completed.isCompleted) completed.complete();
-          },
-          onError: (Object error, StackTrace stackTrace) {
-            if (!completed.isCompleted) completed.complete();
-          },
+        unawaited(
+          active.then<void>(
+            (_) {
+              if (!completed.isCompleted) completed.complete();
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              if (!completed.isCompleted) completed.complete();
+            },
+          ),
         );
       });
       return active;
@@ -241,7 +242,7 @@ class _WidgetTestAsyncRunner {
     final completed = _activeOperationCompleted;
     if (active == null || completed == null) return;
     while (!completed.isCompleted) {
-      await _tester.pump(const Duration(milliseconds: 1));
+      await _tester.pump();
     }
     await active;
   }
