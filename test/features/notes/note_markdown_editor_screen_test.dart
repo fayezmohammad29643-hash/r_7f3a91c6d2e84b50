@@ -187,6 +187,7 @@ class _WidgetTestAsyncRunner {
   final WidgetTester _tester;
   bool _running = false;
   Future<dynamic>? _activeOperation;
+  Completer<void>? _activeOperationCompleted;
 
   Future<T?> run<T>(String label, Future<T> Function() operation) {
     if (_running) {
@@ -194,6 +195,7 @@ class _WidgetTestAsyncRunner {
     }
     _running = true;
     debugPrint('Widget-test real async I/O started: $label');
+    final completed = Completer<void>();
     try {
       // Return runAsync directly. Reset the guard inside its real async zone;
       // never wrap its Future in a FakeAsync-zone queue/then chain.
@@ -202,24 +204,37 @@ class _WidgetTestAsyncRunner {
           return await operation();
         } finally {
           _running = false;
+          if (!completed.isCompleted) completed.complete();
           debugPrint('Widget-test real async I/O finished: $label');
         }
       });
       // Keep the exact Future so the test body can join background autosave
       // I/O without starting a second, nested WidgetTester.runAsync callback.
       _activeOperation = active;
+      _activeOperationCompleted = completed;
       return active;
     } catch (_) {
       _running = false;
+      if (!completed.isCompleted) completed.complete();
       rethrow;
     }
   }
 
   /// Joins the current real-I/O callback, including autosaves started by the
-  /// widget from a lifecycle event. This must not start another runAsync call.
+  /// widget from a lifecycle event. Pump frames while the real operation is
+  /// active so runAsync's completion is delivered back into the FakeAsync test
+  /// zone even when this is the final I/O operation before the test returns.
   Future<void> waitForActiveOperation() async {
     final active = _activeOperation;
-    if (active != null) await active;
+    final completed = _activeOperationCompleted;
+    if (active == null || completed == null) return;
+    while (!completed.isCompleted) {
+      await _tester.pump();
+    }
+    // The callback's completion signal is set just before runAsync completes.
+    // One final pump drains that completion into the widget-test zone.
+    await _tester.pump();
+    await active;
   }
 }
 
@@ -605,7 +620,7 @@ void main() {
 
           // Closing SQLite and deleting the fixture directory are also real
           // asynchronous I/O and must not be awaited inside FakeAsync.
-          await asyncRunner.run('sqlite-fixture-cleanup', () async {
+          asyncRunner.run('sqlite-fixture-cleanup', () async {
             final openedDatabase = database;
             if (openedDatabase?.isOpen == true) {
               await openedDatabase!.close();
@@ -615,6 +630,7 @@ void main() {
               await tempDirectory.delete(recursive: true);
             }
           });
+          await asyncRunner.waitForActiveOperation();
         }
       },
     );
