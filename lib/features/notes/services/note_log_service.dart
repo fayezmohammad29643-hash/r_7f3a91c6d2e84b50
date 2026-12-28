@@ -462,6 +462,16 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Starts disk persistence outside the caller's zone.
+  ///
+  /// Widget lifecycle callbacks can execute inside Flutter's FakeAsync zone;
+  /// starting an unawaited file write there can strand its Future continuations
+  /// until fake time is pumped. Diagnostics persistence is independent of UI
+  /// scheduling, so its background flush always runs in the root zone.
+  void _flushInBackground() {
+    unawaited(Zone.root.run<Future<void>>(flush));
+  }
+
   /// Starts a correlated editor session. The page reference is a salted
   /// pseudonym, not the database page ID or title.
   String startSession({
@@ -501,7 +511,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
           'note_ref': privateReference('note', noteReference),
       },
     );
-    unawaited(flush());
+    _flushInBackground();
     return sessionId;
   }
 
@@ -535,7 +545,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       _activeSessionStartedAtMicros =
           _sessionStartedAtMicros[_activeSessionId];
     }
-    unawaited(flush());
+    _flushInBackground();
   }
 
   Future<void> setDetailedTracingEnabled(bool enabled) async {
@@ -690,7 +700,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      unawaited(flush());
+      _flushInBackground();
     }
   }
 
@@ -879,7 +889,10 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
 
     final batch = List<NoteLogEntry>.of(_pendingEntries);
     _pendingEntries.clear();
-    _writeQueue = _writeQueue.then((_) async {
+    // File writes must not inherit a FakeAsync/UI zone from a lifecycle or
+    // timer callback. Keep the serialized persistence queue on the root zone.
+    _writeQueue = Zone.root.run<Future<void>>(
+      () => _writeQueue.then((_) async {
       if (!_initialized) await initialize();
       final file = _logFile;
       if (file == null) throw StateError('diagnostics_storage_unavailable');
@@ -919,7 +932,8 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
       }
       _schedulePersistenceRetry();
       _scheduleNotify();
-    });
+      }),
+    );
   }
 
   void _schedulePersistenceRetry() {
