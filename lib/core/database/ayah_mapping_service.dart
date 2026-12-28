@@ -1,19 +1,10 @@
-// ============================================================================
-// FILE: lib/core/database/ayah_mapping_service.dart
-// Description: خدمة جسر التعيين اللحظي بين روايات القرآن وترقيم حفص للملحقات
-// التعديلات الهندسية المعمارية:
-// 1. التوافق التام مع الجدول الجديد (ayah_hafs_map) والمعرفات الجديدة (ورش: 2، قالون: 3، الدوري: 4).
-// 2. فحص ذاتي ذكي للبنية (Self-Healing): استبدال الملف القديم العالق في هاتف المستخدم بالملف الجديد تلقائياً.
-// 3. قفل غير متزامن (Completer Lock) لمنع سباق البيانات (Race Conditions) عند تعدد طلبات الفتح المتزامنة.
-// 4. استعلام تصاعدي (ORDER BY hafs_ayah ASC) لحالات الآيات المتعددة (covers_multiple).
-// 5. كاش LRU خفيف وسريع في الذاكرة (100 عنصر) يمنع استهلاك موارد المعالج.
-// ============================================================================
-
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'ayah_mapping_result.dart';
 import 'supabase_other_storage_service.dart';
 
 class AyahMappingService {
@@ -22,43 +13,44 @@ class AyahMappingService {
 
   static const String _localDbFileName = 'ayah_mapping.sqlite';
   static const int _maxCacheSize = 100;
+  static const Map<int, ({String key, String rawi, int ayahCount})>
+      _expectedEditions = {
+    1: (key: 'hafs-6236', rawi: 'hafs', ayahCount: 6236),
+    2: (key: 'warsh-6214', rawi: 'warsh', ayahCount: 6214),
+    3: (key: 'qalun-6214', rawi: 'qalun', ayahCount: 6214),
+    4: (key: 'douri-6217', rawi: 'douri', ayahCount: 6217),
+  };
+  static const List<int> _hafsSurahAyahCounts = [
+    7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,
+    135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,
+    54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,
+    18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,
+    19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6,
+  ];
 
   Database? _db;
   Completer<Database>? _dbInitCompleter;
+  String? _mappingContractVersion;
+  final Map<String, AyahMappingResult> _mappingCache = {};
 
-  // كاش في الذاكرة: مفتاحه "riwayahId_surah_ayah" والقيمة هي قائمة آيات حفص المقابلة
-  final Map<String, List<int>> _mappingCache = {};
-
-  /// مطابقة معرف الرواية في التطبيق مع edition_id المعتمد بالقاعدة الجديدة
   int? _resolveEditionId(String riwayahId) {
     switch (riwayahId.toLowerCase().trim()) {
-      case 'hafs':
-        return 1; // hafs-6236
-      case 'warsh':
-        return 2; // warsh-6213
+      case 'hafs': return 1;
+      case 'warsh': return 2;
       case 'qaloun':
-      case 'qalun':
-        return 3; // qalun-6214
-      case 'douri':
-        return 4; // douri-6217
-      default:
-        return null;
+      case 'qalun': return 3;
+      case 'douri': return 4;
+      default: return null;
     }
   }
 
-  /// تنزيل قاعدة المطابقة عند أول حاجة إليها، والتحقق من بنيتها قبل تثبيتها.
   Future<Database> _getOrOpenDatabase() async {
-    if (_db != null && _db!.isOpen) {
-      return _db!;
-    }
+    if (_db != null && _db!.isOpen) return _db!;
+    final pending = _dbInitCompleter;
+    if (pending != null) return pending.future;
 
-    // صمام أمان لمنع التنافس (Race Condition) عند استدعاء الدالة بالتوازي.
-    if (_dbInitCompleter != null) {
-      return _dbInitCompleter!.future;
-    }
-
-    _dbInitCompleter = Completer<Database>();
-
+    final completer = Completer<Database>();
+    _dbInitCompleter = completer;
     try {
       final databasesPath = await getDatabasesPath();
       final dbPath = p.join(databasesPath, _localDbFileName);
@@ -68,13 +60,14 @@ class AyahMappingService {
         description: 'قاعدة مطابقة أرقام الآيات',
         validate: _validateMappingDatabase,
       );
-
-      _db = await openDatabase(localFile.path, readOnly: true);
-      _dbInitCompleter!.complete(_db!);
-      return _db!;
-    } catch (e, st) {
-      _dbInitCompleter!.completeError(e, st);
-      debugPrint('AyahMappingService open error: $e\n$st');
+      await _validateMappingDatabase(localFile.path);
+      final opened = await openDatabase(localFile.path, readOnly: true);
+      _db = opened;
+      completer.complete(opened);
+      return opened;
+    } catch (error, stackTrace) {
+      completer.completeError(error, stackTrace);
+      debugPrint('AyahMappingService database initialization failed: $error');
       rethrow;
     } finally {
       _dbInitCompleter = null;
@@ -82,56 +75,106 @@ class AyahMappingService {
   }
 
   Future<void> _validateMappingDatabase(String path) async {
-    final database = await openDatabase(path, readOnly: true);
+    Database? database;
     try {
-      final rows = await database.rawQuery(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ayah_hafs_map' LIMIT 1",
+      database = await openDatabase(path, readOnly: true);
+      final tableRows = await database.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table'",
       );
-      if (rows.isEmpty) {
+      final tables = tableRows
+          .map((row) => row['name'] as String?)
+          .whereType<String>()
+          .toSet();
+      if (!tables.containsAll({'ayah_hafs_map', 'editions', 'metadata'})) {
         throw const FormatException(
-          'قاعدة مطابقة الآيات لا تحتوي جدول ayah_hafs_map المطلوب.',
+          'Mapping database is missing ayah_hafs_map, editions, or metadata.',
         );
       }
+      final mappingColumns = await database.rawQuery(
+        'PRAGMA table_info(ayah_hafs_map)',
+      );
+      final columns = mappingColumns
+          .map((row) => row['name'] as String?)
+          .whereType<String>()
+          .toSet();
+      if (!columns.containsAll({'edition_id', 'surah', 'ayah', 'hafs_ayah'})) {
+        throw const FormatException('Mapping consumer columns are incomplete.');
+      }
+      final metadataRows = await database.rawQuery('SELECT key, value FROM metadata');
+      final metadata = <String, String>{
+        for (final row in metadataRows)
+          if (row['key'] != null && row['value'] != null)
+            row['key'].toString(): row['value'].toString(),
+      };
+      if (metadata['schema_version'] != '1') {
+        throw const FormatException('Unsupported mapping schema version.');
+      }
+      final editionRows = await database.rawQuery(
+        'SELECT edition_id, edition_key, rawi, ayah_count, reference '
+        'FROM editions ORDER BY edition_id',
+      );
+      if (editionRows.length != _expectedEditions.length) {
+        throw const FormatException('Mapping edition catalog size mismatch.');
+      }
+      for (final row in editionRows) {
+        final id = (row['edition_id'] as num?)?.toInt();
+        final expected = id == null ? null : _expectedEditions[id];
+        if (expected == null ||
+            row['edition_key'] != expected.key ||
+            row['rawi'] != expected.rawi ||
+            (row['ayah_count'] as num?)?.toInt() != expected.ayahCount ||
+            row['reference'] != 'hafs-kufi') {
+          throw FormatException('Mapping edition catalog mismatch for edition_id=$id.');
+        }
+      }
+      _mappingContractVersion =
+          'schema:\${metadata['schema_version']}|reference:hafs-kufi';
     } finally {
-      await database.close();
+      if (database != null && database.isOpen) await database.close();
     }
   }
 
-  /// إرجاع قائمة أرقام آيات حفص المقابلة لآية الرواية الحالية
-  /// إذا كانت الرواية حفص: يتم إرجاع [ayahNumber] فوراً دون أي استعلام.
-  /// إذا كانت رواية أخرى: يتم الاستعلام عن كافة المراجع بالترتيب التصاعدي.
-  Future<List<int>> getHafsAyahs({
+  Future<AyahMappingResult> resolveHafsAyahs({
     required String riwayahId,
     required int surahNumber,
     required int ayahNumber,
   }) async {
     final cleanRiwayah = riwayahId.toLowerCase().trim();
-
-    // 1. التجاوز السريع لرواية حفص (Zero-I/O)
-    if (cleanRiwayah == 'hafs') {
-      return [ayahNumber];
+    if (surahNumber < 1 ||
+        surahNumber > 114 ||
+        ayahNumber < 1 ||
+        (cleanRiwayah == 'hafs' &&
+            ayahNumber > _hafsSurahAyahCounts[surahNumber - 1])) {
+      return AyahMappingResult.failure(
+        AyahMappingStatus.invalidCoordinates,
+        details: 'Invalid source coordinate $surahNumber:$ayahNumber.',
+      );
     }
-
     final editionId = _resolveEditionId(cleanRiwayah);
-    // إذا كانت رواية غير مدعومة بالخريطة، نرجع الآية نفسها كإجراء وقائي
     if (editionId == null) {
-      return [ayahNumber];
+      return AyahMappingResult.failure(
+        AyahMappingStatus.unsupportedRiwayah,
+        details: 'Unsupported riwayah: $cleanRiwayah',
+      );
+    }
+    if (cleanRiwayah == 'hafs') {
+      return AyahMappingResult.exactIdentity(
+        hafsAyah: ayahNumber,
+        cacheToken: 'hafs-identity-v1',
+      );
     }
 
-    final cacheKey = '${cleanRiwayah}_${surahNumber}_$ayahNumber';
-
-    // 2. التحقق من الكاش في الذاكرة
-    if (_mappingCache.containsKey(cacheKey)) {
-      final cachedList = _mappingCache.remove(cacheKey)!;
-      _mappingCache[cacheKey] = cachedList;
-      return cachedList;
+    final versionToken = _mappingContractVersion ?? 'mapping-contract-v1';
+    final cacheKey = '$versionToken|$editionId|$surahNumber|$ayahNumber';
+    final cached = _mappingCache.remove(cacheKey);
+    if (cached != null) {
+      _mappingCache[cacheKey] = cached;
+      return cached;
     }
 
     try {
       final db = await _getOrOpenDatabase();
-
-      // 3. استعلام خريطة الآيات من الجدول الجديد ayah_hafs_map
-      final List<Map<String, dynamic>> rows = await db.rawQuery(
+      final rows = await db.rawQuery(
         '''
         SELECT hafs_ayah
         FROM ayah_hafs_map
@@ -140,43 +183,76 @@ class AyahMappingService {
         ''',
         [editionId, surahNumber, ayahNumber],
       );
-
-      List<int> resultAyahs;
-
-      if (rows.isNotEmpty) {
-        resultAyahs = rows
-            .map((r) => (r['hafs_ayah'] as num).toInt())
-            .toList();
-      } else {
-        // في حال عدم وجود مطابقة، نستخدم نفس رقم الآية كـ fallback آمن
-        resultAyahs = [ayahNumber];
+      if (rows.isEmpty) {
+        final missing = AyahMappingResult.noMapping(cacheToken: versionToken);
+        _cacheResult(cacheKey, missing);
+        return missing;
       }
 
-      // 4. الحفظ في الكاش مع مراعاة الحجم الأقصى (LRU Cache)
-      if (_mappingCache.length >= _maxCacheSize) {
-        _mappingCache.remove(_mappingCache.keys.first);
+      final targets = <int>[];
+      final seen = <int>{};
+      for (final row in rows) {
+        final rawTarget = row['hafs_ayah'];
+        if (rawTarget is! num ||
+            rawTarget != rawTarget.toInt() ||
+            rawTarget.toInt() < 1 ||
+            rawTarget.toInt() > _hafsSurahAyahCounts[surahNumber - 1] ||
+            !seen.add(rawTarget.toInt())) {
+          return AyahMappingResult.failure(
+            AyahMappingStatus.invalidMappingData,
+            details: 'Invalid or duplicate Hafs target for $surahNumber:$ayahNumber.',
+          );
+        }
+        targets.add(rawTarget.toInt());
       }
-      _mappingCache[cacheKey] = resultAyahs;
-
-      return resultAyahs;
-    } catch (e, st) {
-      debugPrint('AyahMappingService error for $cleanRiwayah $surahNumber:$ayahNumber: $e\n$st');
-      return [ayahNumber];
+      final resolved = AyahMappingResult.mapped(
+        hafsAyahs: targets,
+        cacheToken: versionToken,
+      );
+      _cacheResult(cacheKey, resolved);
+      return resolved;
+    } on FormatException catch (error) {
+      return AyahMappingResult.failure(
+        AyahMappingStatus.mappingVersionMismatch,
+        details: error.message,
+      );
+    } catch (error, stackTrace) {
+      debugPrint('AyahMappingService lookup failed: $error\n$stackTrace');
+      return AyahMappingResult.failure(
+        AyahMappingStatus.databaseUnavailable,
+        details: error.toString(),
+      );
     }
   }
 
-  /// مسح الكاش المؤقت
-  void clearCache() {
-    _mappingCache.clear();
+  void _cacheResult(String key, AyahMappingResult result) {
+    if (_mappingCache.length >= _maxCacheSize) {
+      _mappingCache.remove(_mappingCache.keys.first);
+    }
+    _mappingCache[key] = result;
   }
 
-  /// إغلاق قاعدة البيانات
+  @Deprecated('Use resolveHafsAyahs and inspect AyahMappingResult.status.')
+  Future<List<int>> getHafsAyahs({
+    required String riwayahId,
+    required int surahNumber,
+    required int ayahNumber,
+  }) async {
+    final result = await resolveHafsAyahs(
+      riwayahId: riwayahId,
+      surahNumber: surahNumber,
+      ayahNumber: ayahNumber,
+    );
+    return result.requireHafsAyahs();
+  }
+
+  void clearCache() => _mappingCache.clear();
+
   Future<void> close() async {
-    if (_db != null) {
-      try {
-        await _db!.close();
-        _db = null;
-      } catch (_) {}
-    }
+    final database = _db;
+    _db = null;
+    _mappingContractVersion = null;
+    _mappingCache.clear();
+    if (database != null && database.isOpen) await database.close();
   }
 }
