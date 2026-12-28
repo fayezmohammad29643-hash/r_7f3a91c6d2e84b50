@@ -266,6 +266,24 @@ class QuranDbService {
       final generation = '${dbHash}-${fontHash}';
       final generationDirectory = Directory(p.join(directory.path, generation));
       if (await generationDirectory.exists()) {
+        final existingDatabase =
+            File(p.join(generationDirectory.path, riwayah.dbFileName));
+        final existingFont =
+            File(p.join(generationDirectory.path, riwayah.fontFileName));
+        if (!await existingDatabase.exists() || !await existingFont.exists()) {
+          throw const FormatException(
+            'An incomplete generation already occupies the content hash path.',
+          );
+        }
+        final existingDbHash =
+            (await sha256.bind(existingDatabase.openRead()).first).toString();
+        final existingFontHash =
+            (await sha256.bind(existingFont.openRead()).first).toString();
+        if (existingDbHash != dbHash || existingFontHash != fontHash) {
+          throw const FormatException(
+            'An existing package generation does not match its content hash.',
+          );
+        }
         await stagingDirectory.delete(recursive: true);
         stagingDirectory = null;
       } else {
