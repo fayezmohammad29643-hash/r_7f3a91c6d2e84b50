@@ -143,7 +143,7 @@ class QuranDbService {
   Future<File> _installedDatabaseFile(QuranRiwayah riwayah) async {
     final manifest = await _readActivePackage(riwayah);
     if (manifest == null) {
-      throw StateError('The \${riwayah.id} Quran package is not installed safely.');
+      throw StateError('The ${riwayah.id} Quran package is not installed safely.');
     }
     final directory = await _getRiwayahDirectory(riwayah);
     return File(p.join(
@@ -156,7 +156,7 @@ class QuranDbService {
   Future<File> _installedFontFile(QuranRiwayah riwayah) async {
     final manifest = await _readActivePackage(riwayah);
     if (manifest == null) {
-      throw StateError('The \${riwayah.id} Quran font package is not installed safely.');
+      throw StateError('The ${riwayah.id} Quran font package is not installed safely.');
     }
     final directory = await _getRiwayahDirectory(riwayah);
     return File(p.join(
@@ -198,7 +198,7 @@ class QuranDbService {
       final directory = await _getRiwayahDirectory(riwayah);
       stagingDirectory = Directory(p.join(
         directory.path,
-        '.staging-\${DateTime.now().microsecondsSinceEpoch}',
+        '.staging-${DateTime.now().microsecondsSinceEpoch}',
       ));
       await stagingDirectory.create(recursive: true);
 
@@ -228,7 +228,7 @@ class QuranDbService {
 
       final dbHash = sha256.convert(dbResponse.bodyBytes).toString();
       final fontHash = sha256.convert(fontResponse.bodyBytes).toString();
-      final generation = '\${dbHash.substring(0, 16)}-\${fontHash.substring(0, 16)}';
+      final generation = '${dbHash.substring(0, 16)}-${fontHash.substring(0, 16)}';
       final generationDirectory = Directory(p.join(directory.path, generation));
       if (await generationDirectory.exists()) {
         await stagingDirectory.delete(recursive: true);
@@ -242,7 +242,7 @@ class QuranDbService {
       final previousManifest = await activeManifest.exists()
           ? await activeManifest.readAsBytes()
           : null;
-      final pendingManifest = File(p.join(directory.path, '.active-\${generation}.tmp'));
+      final pendingManifest = File(p.join(directory.path, '.active-${generation}.tmp'));
       await pendingManifest.writeAsString(jsonEncode({
         'schema_version': 1,
         'riwayah_id': riwayah.id,
@@ -260,7 +260,7 @@ class QuranDbService {
         if (previousManifest == null) {
           if (await activeManifest.exists()) await activeManifest.delete();
         } else {
-          final rollback = File(p.join(directory.path, '.rollback-\${generation}.tmp'));
+          final rollback = File(p.join(directory.path, '.rollback-${generation}.tmp'));
           await rollback.writeAsBytes(previousManifest, flush: true);
           await rollback.rename(activeManifest.path);
         }

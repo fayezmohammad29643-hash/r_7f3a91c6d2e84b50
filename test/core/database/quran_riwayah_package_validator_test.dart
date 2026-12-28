@@ -37,7 +37,7 @@ Future<File> _createDatabase(
   bool invalidJuz = false,
   bool missingTextColumn = false,
 }) async {
-  final file = File('\${directory.path}/quran.sqlite');
+  final file = File('${directory.path}/quran.sqlite');
   final database = await databaseFactory.openDatabase(file.path);
   try {
     await database.execute(missingTextColumn
@@ -66,7 +66,7 @@ Future<void> main() async {
     final validDb = await _createDatabase(temp);
     await QuranRiwayahPackageValidator.validateDatabaseFile(validDb);
 
-    final missingDir = await Directory('\${temp.path}/missing').create();
+    final missingDir = await Directory('${temp.path}/missing').create();
     final missing = await _createDatabase(missingDir, missingTextColumn: true);
     var rejected = false;
     try {
@@ -76,7 +76,7 @@ Future<void> main() async {
     }
     _expect(rejected, 'Missing required ayat column must be rejected.');
 
-    final duplicateDir = await Directory('\${temp.path}/duplicate').create();
+    final duplicateDir = await Directory('${temp.path}/duplicate').create();
     final duplicate = await _createDatabase(duplicateDir, duplicateAyah: true);
     rejected = false;
     try {
@@ -86,7 +86,7 @@ Future<void> main() async {
     }
     _expect(rejected, 'Duplicate ayah coordinates must be rejected.');
 
-    final invalidJuzDir = await Directory('\${temp.path}/invalid-juz').create();
+    final invalidJuzDir = await Directory('${temp.path}/invalid-juz').create();
     final invalidJuz = await _createDatabase(invalidJuzDir, invalidJuz: true);
     rejected = false;
     try {

@@ -61,7 +61,13 @@ jobs:
             lib/core/database/quranpedia_e3rab_service.dart \
             lib/core/database/asbab_db_service.dart \
             lib/features/quran/widgets/ayah_attachments_dialog.dart \
-            test/core/database/ayah_mapping_result_test.dart
+            test/core/database/ayah_mapping_result_test.dart \
+            lib/core/database/quran_riwayah_package_validator.dart \
+            lib/core/database/quran_db_service.dart \
+            test/core/database/quran_riwayah_package_validator_test.dart \
+            lib/core/database/quran_riwayah_package_validator.dart \
+            lib/core/database/quran_db_service.dart \
+            test/core/database/quran_riwayah_package_validator_test.dart
       - name: Analyze mapping contract and consumers
         run: |
           flutter analyze \
