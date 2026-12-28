@@ -493,8 +493,9 @@ class QuranLayoutService {
     }
   }
 
-  /// Explicit, user-initiated offline pack download. Opening or turning a
-  /// Mushaf page never starts a 604-request background synchronization.
+  /// Downloads the active riwayah's full layout pack after the user selects
+  /// horizontal Mushaf mode. Page navigation itself only fetches the needed
+  /// page and nearby prefetch window.
   Future<QuranLayoutDownloadResult> downloadAllRiwayahLayouts(
     String riwayahId, {
     void Function(int processed, int total)? onProgress,
