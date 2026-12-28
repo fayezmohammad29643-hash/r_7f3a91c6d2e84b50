@@ -898,9 +898,9 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
         if (file == null) throw StateError('diagnostics_storage_unavailable');
         final contents = batch
             .map((entry) => jsonEncode(entry.toJson()))
-            .join('\\n');
+            .join('\n');
         await file.writeAsString(
-          '$contents\\n',
+          '$contents\n',
           mode: FileMode.append,
           flush: false,
         );
