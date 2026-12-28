@@ -154,6 +154,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Future<void> _hostUpdateQueue = Future<void>.value();
   Future<void> _flushQueue = Future<void>.value();
   Future<void> _presentationUpdateQueue = Future<void>.value();
+  // Lifecycle flushes are owned by the screen until their full snapshot and
+  // persistence sequence completes. Host teardown joins this Future before
+  // closing the session or disposing the autosave coordinator.
+  Future<void> _lifecycleFlushFuture = Future<void>.value();
   int _presentationGeneration = 0;
   NoteEditorPresentation? _lastPresentation;
   int _hostRevision = 0;
@@ -1657,22 +1661,56 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         !_lifecycleFlushRequested &&
         !_closing) {
       _lifecycleFlushRequested = true;
-      unawaited(
-        _flush(blurBeforeSnapshot: true).then((saved) {
-          if (!saved && mounted) {
-            setState(() => _saveError ??= 'lifecycle_flush_failed');
-          }
-        }),
-      );
+      final lifecycleFlush = _flush(blurBeforeSnapshot: true);
+      _lifecycleFlushFuture = lifecycleFlush
+          .then<void>((saved) {
+            if (!saved && mounted) {
+              setState(() => _saveError ??= 'lifecycle_flush_failed');
+            }
+          })
+          .catchError((Object error, StackTrace stackTrace) {
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.markdown_editor.save',
+              event: 'lifecycle_flush_unhandled_failure',
+              level: 'error',
+              error: error,
+              stackTrace: stackTrace,
+              sessionId: _diagnosticSessionId,
+            );
+            if (mounted) {
+              setState(() => _saveError ??= 'lifecycle_flush_failed');
+            }
+          });
+      // Keep the operation reachable for teardown; it is deliberately not
+      // detached from the screen's lifecycle ownership.
+      unawaited(_lifecycleFlushFuture);
     }
   }
 
   Future<void> _disposeEditorHost() async {
-    final host = _editorHost;
-    if (host == null) return;
+    // dispose() is synchronous in the Flutter State contract, but the
+    // lifecycle flush it may race is not. Keep the Host and autosave
+    // coordinator alive until that entire operation (not merely its SQLite
+    // callback) has settled.
+    try {
+      await _lifecycleFlushFuture;
+    } catch (_) {}
+    try {
+      await _flushQueue;
+    } catch (_) {}
     try {
       await _hostUpdateQueue;
     } catch (_) {}
+    try {
+      await _presentationUpdateQueue;
+    } catch (_) {}
+
+    // No lifecycle/host operation can schedule another save after the joins
+    // above. Now it is safe to cancel debounce/retry timers.
+    _autosave.dispose();
+
+    final host = _editorHost;
+    if (host == null) return;
     final subscription = _hostSubscription;
     _hostSubscription = null;
     try {
@@ -1777,7 +1815,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       _diagnosticSessionId = null;
     }
     unawaited(_disposeEditorHost());
-    _autosave.dispose();
     _body
       ..removeListener(_bodyChanged)
       ..dispose();
