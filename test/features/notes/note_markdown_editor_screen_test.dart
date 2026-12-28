@@ -125,6 +125,13 @@ Future<void> _awaitHostDisposed(
   _TrackingFakeNoteEditorHost host,
 ) async {
   if (host.disposalCompleted.isCompleted) return;
+
+  // Screen.dispose starts Host retirement in the widget-test FakeAsync zone.
+  // Drain one frame first so closeDocument/dispose continuations can run there;
+  // only fall back to real async waiting if teardown still has I/O outstanding.
+  await tester.pump();
+  if (host.disposalCompleted.isCompleted) return;
+
   await tester.runAsync(
     () => host.disposalCompleted.future.timeout(const Duration(seconds: 5)),
   );
