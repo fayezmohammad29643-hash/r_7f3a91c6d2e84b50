@@ -23,32 +23,37 @@ void main() {
     }
   });
 
+  test(
+    'drains session lifecycle writes started inside a FakeAsync zone',
+    () async {
+      final fakeAsync = FakeAsync();
+      late String sessionId;
 
-  test('drains session lifecycle writes started inside a FakeAsync zone', () async {
-    final fakeAsync = FakeAsync();
-    late String sessionId;
+      fakeAsync.run(() {
+        sessionId = service.startSession(scope: 'note_editor');
+        service.endSession(sessionId);
+      });
 
-    fakeAsync.run(() {
-      sessionId = service.startSession(scope: 'note_editor');
-      service.endSession(sessionId);
-    });
+      await service.flush().timeout(const Duration(seconds: 5));
 
-    await service.flush().timeout(const Duration(seconds: 5));
-
-    final logFile = File(
-      '${temporaryDirectory.path}${Platform.pathSeparator}notes'
-      '${Platform.pathSeparator}logs'
-      '${Platform.pathSeparator}notes-debug.jsonl',
-    );
-    final records = (await logFile.readAsLines())
-        .map((line) => jsonDecode(line) as Map<String, dynamic>)
-        .toList();
-    expect(records.map((record) => record['event']), containsAll([
-      'session_started',
-      'session_ended',
-    ]));
-    expect(records.every((record) => record['session_id'] == sessionId), isTrue);
-  });
+      final logFile = File(
+        '${temporaryDirectory.path}${Platform.pathSeparator}notes'
+        '${Platform.pathSeparator}logs'
+        '${Platform.pathSeparator}notes-debug.jsonl',
+      );
+      final records = (await logFile.readAsLines())
+          .map((line) => jsonDecode(line) as Map<String, dynamic>)
+          .toList();
+      expect(
+        records.map((record) => record['event']),
+        containsAll(['session_started', 'session_ended']),
+      );
+      expect(
+        records.every((record) => record['session_id'] == sessionId),
+        isTrue,
+      );
+    },
+  );
 
   test('persists allowlisted FTS health and SQLite message classes', () async {
     service.log(
