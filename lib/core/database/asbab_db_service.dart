@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'ayah_mapping_service.dart';
+import 'ayah_mapping_result.dart';
 import 'supabase_other_storage_service.dart';
 
 class AsbabDbService {
@@ -154,23 +155,20 @@ class AsbabDbService {
     required String riwayahId,
   }) async {
     final cleanRiwayah = riwayahId.toLowerCase().trim();
-    final cacheKey = '${cachePrefix}_${cleanRiwayah}_${surahNumber}_$ayahNumber';
-
-    if (_lruCache.containsKey(cacheKey)) {
-      final cachedText = _lruCache.remove(cacheKey)!;
-      _lruCache[cacheKey] = cachedText;
-      return cachedText;
-    }
 
     try {
-      final List<int> hafsAyahs = await AyahMappingService.instance.getHafsAyahs(
+      final mapping = await AyahMappingService.instance.resolveHafsAyahs(
         riwayahId: cleanRiwayah,
         surahNumber: surahNumber,
         ayahNumber: ayahNumber,
       );
-
-      if (hafsAyahs.isEmpty) {
-        return null;
+      final hafsAyahs = mapping.requireHafsAyahs();
+      final cacheKey =
+          '${mapping.cacheToken}|$cachePrefix|$cleanRiwayah|$surahNumber|$ayahNumber';
+      if (_lruCache.containsKey(cacheKey)) {
+        final cachedText = _lruCache.remove(cacheKey)!;
+        _lruCache[cacheKey] = cachedText;
+        return cachedText;
       }
 
       final Set<int> seenTextIds = {};
@@ -232,6 +230,8 @@ class AsbabDbService {
       _lruCache[cacheKey] = combinedText;
 
       return combinedText;
+    } on AyahMappingException {
+      rethrow;
     } catch (e, st) {
       debugPrint('AsbabDbService error [$cachePrefix] $surahNumber:$ayahNumber: $e\n$st');
       return null;
