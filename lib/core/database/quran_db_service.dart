@@ -8,7 +8,10 @@
 // ============================================================================
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -18,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../features/quran/models/quran_riwayah_model.dart';
+import 'quran_riwayah_package_validator.dart';
 import '../../features/quran/models/quran_surah_index.dart';
 
 /// نموذج بيانات الآية الكريمة
@@ -86,84 +90,207 @@ class QuranDbService {
     return mushafDir;
   }
 
-  /// التحقق من اكتمال تنزيل قاعدة بيانات وخط الرواية
-  Future<bool> isRiwayahDownloaded(QuranRiwayah riwayah) async {
-    if (riwayah.isDefaultAsset) return true;
-
-    final dir = await _getMushafsDirectory();
-    final dbFile = File(p.join(dir.path, riwayah.dbFileName));
-    final fontFile = File(p.join(dir.path, riwayah.fontFileName));
-
-    return dbFile.existsSync() &&
-        dbFile.lengthSync() > 10000 &&
-        fontFile.existsSync() &&
-        fontFile.lengthSync() > 10000;
+  Future<Directory> _getRiwayahDirectory(QuranRiwayah riwayah) async {
+    final root = await _getMushafsDirectory();
+    final directory = Directory(p.join(root.path, riwayah.id));
+    await directory.create(recursive: true);
+    return directory;
   }
 
-  /// تنزيل قاعدة بيانات وخط الرواية المختارة من Supabase
-  Future<bool> downloadRiwayah(QuranRiwayah riwayah) async {
-    if (riwayah.dbDownloadUrl == null || riwayah.fontDownloadUrl == null) {
+  File _activePackageManifest(QuranRiwayah riwayah, Directory directory) =>
+      File(p.join(directory.path, 'active-package.json'));
+
+  Future<Map<String, dynamic>?> _readActivePackage(
+    QuranRiwayah riwayah,
+  ) async {
+    final directory = await _getRiwayahDirectory(riwayah);
+    final manifestFile = _activePackageManifest(riwayah, directory);
+    if (!await manifestFile.exists()) return null;
+
+    final decoded = jsonDecode(await manifestFile.readAsString());
+    if (decoded is! Map<String, dynamic> ||
+        decoded['schema_version'] != 1 ||
+        decoded['riwayah_id'] != riwayah.id ||
+        decoded['db_file'] != riwayah.dbFileName ||
+        decoded['font_file'] != riwayah.fontFileName) {
+      return null;
+    }
+
+    final generation = decoded['generation'];
+    final dbHash = decoded['db_sha256'];
+    final fontHash = decoded['font_sha256'];
+    final hashPattern = RegExp(r'^[a-f0-9]{64}$');
+    if (generation is! String ||
+        !RegExp(r'^[a-f0-9]{16}-[a-f0-9]{16}$').hasMatch(generation) ||
+        dbHash is! String ||
+        !hashPattern.hasMatch(dbHash) ||
+        fontHash is! String ||
+        !hashPattern.hasMatch(fontHash)) {
+      return null;
+    }
+
+    final generationDirectory = Directory(p.join(directory.path, generation));
+    final dbFile = File(p.join(generationDirectory.path, riwayah.dbFileName));
+    final fontFile = File(p.join(generationDirectory.path, riwayah.fontFileName));
+    if (!await dbFile.exists() || !await fontFile.exists()) return null;
+
+    final actualDbHash = sha256.convert(await dbFile.readAsBytes()).toString();
+    final actualFontHash = sha256.convert(await fontFile.readAsBytes()).toString();
+    if (actualDbHash != dbHash || actualFontHash != fontHash) return null;
+    return decoded;
+  }
+
+  Future<File> _installedDatabaseFile(QuranRiwayah riwayah) async {
+    final manifest = await _readActivePackage(riwayah);
+    if (manifest == null) {
+      throw StateError('The \${riwayah.id} Quran package is not installed safely.');
+    }
+    final directory = await _getRiwayahDirectory(riwayah);
+    return File(p.join(
+      directory.path,
+      manifest['generation'] as String,
+      riwayah.dbFileName,
+    ));
+  }
+
+  Future<File> _installedFontFile(QuranRiwayah riwayah) async {
+    final manifest = await _readActivePackage(riwayah);
+    if (manifest == null) {
+      throw StateError('The \${riwayah.id} Quran font package is not installed safely.');
+    }
+    final directory = await _getRiwayahDirectory(riwayah);
+    return File(p.join(
+      directory.path,
+      manifest['generation'] as String,
+      riwayah.fontFileName,
+    ));
+  }
+
+  /// A package is available only when its selected generation and both hashes
+  /// agree with the installation receipt.
+  Future<bool> isRiwayahDownloaded(QuranRiwayah riwayah) async {
+    if (riwayah.isDefaultAsset) return true;
+    try {
+      return await _readActivePackage(riwayah) != null;
+    } catch (error) {
+      debugPrint('isRiwayahDownloaded validation failed: $error');
       return false;
     }
+  }
+
+  /// Downloads and validates both files before atomically selecting an
+  /// immutable generation. The receipt proves byte identity, not upstream
+  /// typography compatibility; no authoritative compatibility manifest is
+  /// currently part of the repository contract.
+  Future<bool> downloadRiwayah(QuranRiwayah riwayah) async {
+    if (riwayah.isDefaultAsset ||
+        riwayah.dbDownloadUrl == null ||
+        riwayah.fontDownloadUrl == null ||
+        _downloadingRiwayahs.contains(riwayah.id)) {
+      return false;
+    }
+    if (await isRiwayahDownloaded(riwayah)) return true;
 
     _downloadingRiwayahs.add(riwayah.id);
     final client = http.Client();
-
+    Directory? stagingDirectory;
     try {
-      final dir = await _getMushafsDirectory();
-      final dbPath = p.join(dir.path, riwayah.dbFileName);
-      final fontPath = p.join(dir.path, riwayah.fontFileName);
+      final directory = await _getRiwayahDirectory(riwayah);
+      stagingDirectory = Directory(p.join(
+        directory.path,
+        '.staging-\${DateTime.now().microsecondsSinceEpoch}',
+      ));
+      await stagingDirectory.create(recursive: true);
 
       final dbResponse = await client.get(
         Uri.parse(riwayah.dbDownloadUrl!),
         headers: {'User-Agent': 'Observant-App/1.0'},
       ).timeout(const Duration(seconds: 90));
-
-      if (dbResponse.statusCode != 200 || dbResponse.bodyBytes.length < 10000) {
-        return false;
+      if (dbResponse.statusCode != 200 || dbResponse.bodyBytes.isEmpty) {
+        throw const HttpException('Quran database download was not successful.');
       }
-      await File(dbPath).writeAsBytes(dbResponse.bodyBytes, flush: true);
 
       final fontResponse = await client.get(
         Uri.parse(riwayah.fontDownloadUrl!),
         headers: {'User-Agent': 'Observant-App/1.0'},
       ).timeout(const Duration(seconds: 90));
-
-      if (fontResponse.statusCode != 200 || fontResponse.bodyBytes.length < 10000) {
-        return false;
+      if (fontResponse.statusCode != 200 || fontResponse.bodyBytes.isEmpty) {
+        throw const HttpException('Quran font download was not successful.');
       }
-      await File(fontPath).writeAsBytes(fontResponse.bodyBytes, flush: true);
 
-      await _loadFontDynamically(riwayah);
+      final stagedDatabase = File(p.join(stagingDirectory.path, riwayah.dbFileName));
+      final stagedFont = File(p.join(stagingDirectory.path, riwayah.fontFileName));
+      await stagedDatabase.writeAsBytes(dbResponse.bodyBytes, flush: true);
+      await stagedFont.writeAsBytes(fontResponse.bodyBytes, flush: true);
+
+      await QuranRiwayahPackageValidator.validateDatabaseFile(stagedDatabase);
+      QuranRiwayahPackageValidator.validateFontBytes(fontResponse.bodyBytes);
+
+      final dbHash = sha256.convert(dbResponse.bodyBytes).toString();
+      final fontHash = sha256.convert(fontResponse.bodyBytes).toString();
+      final generation = '\${dbHash.substring(0, 16)}-\${fontHash.substring(0, 16)}';
+      final generationDirectory = Directory(p.join(directory.path, generation));
+      if (await generationDirectory.exists()) {
+        await stagingDirectory.delete(recursive: true);
+        stagingDirectory = null;
+      } else {
+        await stagingDirectory.rename(generationDirectory.path);
+        stagingDirectory = null;
+      }
+
+      final activeManifest = _activePackageManifest(riwayah, directory);
+      final previousManifest = await activeManifest.exists()
+          ? await activeManifest.readAsBytes()
+          : null;
+      final pendingManifest = File(p.join(directory.path, '.active-\${generation}.tmp'));
+      await pendingManifest.writeAsString(jsonEncode({
+        'schema_version': 1,
+        'riwayah_id': riwayah.id,
+        'generation': generation,
+        'db_file': riwayah.dbFileName,
+        'font_file': riwayah.fontFileName,
+        'db_sha256': dbHash,
+        'font_sha256': fontHash,
+      }), flush: true);
+      await pendingManifest.rename(activeManifest.path);
+
+      try {
+        await _loadFontDynamically(riwayah);
+      } catch (_) {
+        if (previousManifest == null) {
+          if (await activeManifest.exists()) await activeManifest.delete();
+        } else {
+          final rollback = File(p.join(directory.path, '.rollback-\${generation}.tmp'));
+          await rollback.writeAsBytes(previousManifest, flush: true);
+          await rollback.rename(activeManifest.path);
+        }
+        rethrow;
+      }
       return true;
-    } catch (e) {
-      debugPrint('downloadRiwayah error: $e');
+    } catch (error) {
+      debugPrint('downloadRiwayah rejected: $error');
       return false;
     } finally {
+      if (stagingDirectory != null && await stagingDirectory.exists()) {
+        await stagingDirectory.delete(recursive: true);
+      }
       _downloadingRiwayahs.remove(riwayah.id);
       client.close();
     }
   }
 
   Future<void> _loadFontDynamically(QuranRiwayah riwayah) async {
-    if (riwayah.isDefaultAsset || _loadedFontFamilies.contains(riwayah.fontFamily)) {
+    if (riwayah.isDefaultAsset ||
+        _loadedFontFamilies.contains(riwayah.fontFamily)) {
       return;
     }
-
-    try {
-      final dir = await _getMushafsDirectory();
-      final fontFile = File(p.join(dir.path, riwayah.fontFileName));
-
-      if (fontFile.existsSync()) {
-        final fontLoader = FontLoader(riwayah.fontFamily);
-        final bytes = await fontFile.readAsBytes();
-        fontLoader.addFont(Future.value(ByteData.view(bytes.buffer)));
-        await fontLoader.load();
-        _loadedFontFamilies.add(riwayah.fontFamily);
-      }
-    } catch (e) {
-      debugPrint('Error loading font dynamically: $e');
-    }
+    final fontFile = await _installedFontFile(riwayah);
+    final bytes = await fontFile.readAsBytes();
+    QuranRiwayahPackageValidator.validateFontBytes(bytes);
+    final fontLoader = FontLoader(riwayah.fontFamily);
+    fontLoader.addFont(Future.value(ByteData.sublistView(bytes)));
+    await fontLoader.load();
+    _loadedFontFamilies.add(riwayah.fontFamily);
   }
 
   Future<void> initActiveRiwayah() async {
@@ -175,7 +302,12 @@ class QuranDbService {
       _activeRiwayah = QuranRiwayah.hafs;
     }
 
-    await _loadFontDynamically(_activeRiwayah);
+    try {
+      await _loadFontDynamically(_activeRiwayah);
+    } catch (error) {
+      debugPrint('Unable to activate saved riwayah font; using Hafs: $error');
+      _activeRiwayah = QuranRiwayah.hafs;
+    }
   }
 
   Future<Database> _getOrOpenDatabase() async {
@@ -201,8 +333,12 @@ class QuranDbService {
         }
       }
     } else {
-      final dir = await _getMushafsDirectory();
-      dbPath = p.join(dir.path, _activeRiwayah.dbFileName);
+      if (!await isRiwayahDownloaded(_activeRiwayah)) {
+        throw StateError(
+          'The selected ${_activeRiwayah.id} Quran package is not verified.',
+        );
+      }
+      dbPath = (await _installedDatabaseFile(_activeRiwayah)).path;
     }
 
     _activeDatabase = await openDatabase(dbPath, readOnly: true);
@@ -213,6 +349,12 @@ class QuranDbService {
     if (_activeRiwayah.id == newRiwayah.id && _cachedIndex != null) {
       return _cachedIndex!;
     }
+    if (!await isRiwayahDownloaded(newRiwayah)) {
+      throw StateError(
+        'Cannot switch to ${newRiwayah.id}: its Quran package is not verified.',
+      );
+    }
+    await _loadFontDynamically(newRiwayah);
 
     if (_activeDatabase != null) {
       try {
@@ -225,14 +367,26 @@ class QuranDbService {
     _surahCache.clear();
     _juzCache.clear();
     _cachedIndex = null;
+    final previousRiwayah = _activeRiwayah;
     _activeRiwayah = newRiwayah;
-
-    await _loadFontDynamically(newRiwayah);
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keySelectedRiwayah, newRiwayah.id);
-
-    return await loadDynamicIndex(forceRefresh: true);
+    try {
+      final index = await loadDynamicIndex(forceRefresh: true);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keySelectedRiwayah, newRiwayah.id);
+      return index;
+    } catch (_) {
+      if (_activeDatabase != null) {
+        await _activeDatabase!.close();
+        _activeDatabase = null;
+      }
+      _activeRiwayah = previousRiwayah;
+      _pageCache.clear();
+      _surahCache.clear();
+      _juzCache.clear();
+      _cachedIndex = null;
+      await loadDynamicIndex(forceRefresh: true);
+      rethrow;
+    }
   }
 
   Future<DynamicQuranIndex> loadDynamicIndex({bool forceRefresh = false}) async {
