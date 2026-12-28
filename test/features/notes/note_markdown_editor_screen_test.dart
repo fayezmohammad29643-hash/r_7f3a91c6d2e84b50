@@ -374,7 +374,6 @@ void main() {
       'persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source',
       (tester) async {
         final asyncRunner = _WidgetTestAsyncRunner(tester);
-        Directory? temporaryDirectory;
         Database? database;
         FakeNoteEditorHost? host;
         var screenMounted = false;
@@ -394,7 +393,6 @@ void main() {
             final tempDirectory = await Directory.systemTemp.createTemp(
               'observant-callout-round-trip-',
             );
-            temporaryDirectory = tempDirectory;
             calloutRoundTripDirectory = tempDirectory;
             final documentsDirectory = Directory(
               '${tempDirectory.path}/documents',
