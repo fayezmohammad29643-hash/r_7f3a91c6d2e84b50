@@ -21,11 +21,21 @@ class AyahMappingAuditTests(unittest.TestCase):
         hafs.close()
         mapping = sqlite3.connect(data / "ayah_mapping.sqlite")
         mapping.execute(
-            "CREATE TABLE ayah_hafs_map (edition_id INTEGER, surah INTEGER, ayah INTEGER, hafs_ayah INTEGER)"
+            "CREATE TABLE editions (edition_id INTEGER PRIMARY KEY, edition_key TEXT, rawi TEXT, ayah_count INTEGER, reference TEXT)"
+        )
+        mapping.execute(
+            "CREATE TABLE ayah_hafs_map (edition_id INTEGER, surah INTEGER, ayah INTEGER, hafs_ayah INTEGER, PRIMARY KEY (edition_id, surah, ayah, hafs_ayah))"
+        )
+        mapping.executemany(
+            "INSERT INTO editions VALUES (?, ?, ?, ?, ?)",
+            [(1, "hafs-6236", "hafs", 1, "hafs-kufi"),
+             (2, "warsh-6214", "warsh", 1, "hafs-kufi"),
+             (3, "qalun-6214", "qalun", 1, "hafs-kufi"),
+             (4, "douri-6217", "douri", 1, "hafs-kufi")],
         )
         mapping.executemany(
             "INSERT INTO ayah_hafs_map VALUES (?, ?, ?, ?)",
-            [(2, 1, 1, 1), (2, 1, 2, 2), (3, 1, 1, 1)],
+            [(1, 1, 1, 1), (2, 1, 1, 1), (3, 1, 1, 1), (4, 1, 1, 1)],
         )
         mapping.commit()
         mapping.close()
@@ -36,8 +46,10 @@ class AyahMappingAuditTests(unittest.TestCase):
             self._fixture(root)
             result = audit(root)
             self.assertEqual(result["status"], "pass")
-            self.assertEqual(result["summary"]["row_count"], 3)
-            self.assertEqual(result["summary"]["edition_ids"], [2, 3])
+            self.assertEqual(result["summary"]["row_count"], 4)
+            self.assertEqual(result["summary"]["edition_ids"], [1, 2, 3, 4])
+            self.assertEqual(result["summary"]["catalog_mismatches"], [])
+            self.assertEqual(result["summary"]["catalog_count_mismatches"], [])
             self.assertEqual(result["summary"]["hafs_targets_missing_from_quran_database"], 0)
 
     def test_missing_hafs_target_fails(self) -> None:
