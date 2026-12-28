@@ -42,12 +42,12 @@ Future<File> _createDatabase(
     await database.execute(missingTextColumn
         ? 'CREATE TABLE ayat (surah INTEGER, ayah INTEGER, page INTEGER, juz INTEGER)'
         : 'CREATE TABLE ayat (surah INTEGER, ayah INTEGER, page INTEGER, juz INTEGER, text TEXT)');
-    final row = {
+    final row = <String, Object>{
       'surah': 1,
       'ayah': 1,
       'page': 1,
       'juz': invalidJuz ? 31 : 1,
-      'text': 'بسم الله',
+      if (!missingTextColumn) 'text': 'بسم الله',
     };
     await database.insert('ayat', row);
     if (duplicateAyah) await database.insert('ayat', row);
