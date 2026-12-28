@@ -295,7 +295,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
 
     final passed = _results.where((r) => r.status == 'PASS').length;
     final failed = _results.where((r) => r.status == 'FAIL').length;
-    final notRun = (7 - _results.length).clamp(0, 7);
+    final notRun = (8 - _results.length).clamp(0, 8);
     final diagnosticEntries = diagnostics.entries
         .where(
           (entry) =>
@@ -316,7 +316,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
       'diagnostics': {
         'storage_ready': diagnostics.isStorageReady,
         'pending_entries': diagnostics.pendingEntryCount,
-        'persisted_entries_since_start': diagnostics.persistedEntryCount,
+        'persisted_entries_process_total': diagnostics.persistedEntryCount,
         'persistence_failures': diagnostics.persistenceFailureCount,
         'dropped_entries': diagnostics.droppedEntryCount,
         'corrupt_records': diagnostics.corruptRecordCount,
@@ -409,7 +409,7 @@ class _P07RepositoryQaScreenState extends State<P07RepositoryQaScreen> {
             OutlinedButton.icon(
               onPressed: _shareReport,
               icon: const Icon(Icons.ios_share),
-              label: const Text('مشاركة التقرير JSON + HTML'),
+              label: const Text('مشاركة التقرير JSON + HTML + Logs'),
             ),
           ],
           const Divider(),
