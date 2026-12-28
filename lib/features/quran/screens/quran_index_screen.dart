@@ -392,6 +392,16 @@ class _QuranIndexScreenState extends State<QuranIndexScreen>
                                             color: AppColors.textSecondary,
                                           ),
                                         ),
+                                        if (!riwayah.isDefaultAsset && isDownloaded)
+                                          Text(
+                                            isAr
+                                                ? 'سلامة الملفات مفحوصة؛ توافق الخط مع النص غير معتمد بعد'
+                                                : 'Files validated; text/font compatibility is not yet attested',
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -419,8 +429,8 @@ class _QuranIndexScreenState extends State<QuranIndexScreen>
                                             SnackBar(
                                               content: Text(
                                                 isAr
-                                                    ? 'تم تنزيل ${riwayah.nameAr} بنجاح'
-                                                    : '${riwayah.nameEn} downloaded successfully',
+                                                    ? 'تم تنزيل ملفات ${riwayah.nameAr} وفحص سلامتها البنيوية. لم يُثبت بعد توافق الخط مع قاعدة النص.'
+                                                    : '${riwayah.nameEn} files passed structural checks; text/font compatibility is not yet attested.',
                                               ),
                                               duration: const Duration(seconds: 2),
                                             ),

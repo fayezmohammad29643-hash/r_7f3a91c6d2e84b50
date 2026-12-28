@@ -122,7 +122,9 @@ class QuranDbService {
         decoded['riwayah_id'] != riwayah.id ||
         decoded['db_file'] != riwayah.dbFileName ||
         decoded['font_file'] != riwayah.fontFileName ||
-        decoded['compatibility_status'] != 'not-verified') {
+        !const {'not-verified', 'verified'}.contains(
+          decoded['compatibility_status'],
+        )) {
       return null;
     }
 
@@ -176,14 +178,27 @@ class QuranDbService {
     ));
   }
 
-  /// A package is available only when its selected generation and both hashes
-  /// agree with the installation receipt.
+  /// True when the selected package generation and both content hashes match.
+  /// This is a byte-integrity check, not an upstream compatibility assertion.
   Future<bool> isRiwayahDownloaded(QuranRiwayah riwayah) async {
     if (riwayah.isDefaultAsset) return true;
     try {
       return await _readActivePackage(riwayah) != null;
     } catch (error) {
       debugPrint('isRiwayahDownloaded validation failed: $error');
+      return false;
+    }
+  }
+
+  /// External riwayah packages remain inactive until a trusted release
+  /// attestation binds the exact database and font hashes.
+  Future<bool> isRiwayahReadyForActivation(QuranRiwayah riwayah) async {
+    if (riwayah.isDefaultAsset) return true;
+    try {
+      final manifest = await _readActivePackage(riwayah);
+      return manifest?['compatibility_status'] == 'verified';
+    } catch (error) {
+      debugPrint('Riwayah compatibility check failed: $error');
       return false;
     }
   }
@@ -274,18 +289,9 @@ class QuranDbService {
       }), flush: true);
       await pendingManifest.rename(activeManifest.path);
 
-      try {
-        await _loadFontDynamically(riwayah);
-      } catch (_) {
-        if (previousManifest == null) {
-          if (await activeManifest.exists()) await activeManifest.delete();
-        } else {
-          final rollback = File(p.join(directory.path, '.rollback-${generation}.tmp'));
-          await rollback.writeAsBytes(previousManifest, flush: true);
-          await rollback.rename(activeManifest.path);
-        }
-        rethrow;
-      }
+      // The files are structurally valid and installed, but this repository
+      // has no trusted upstream attestation binding this exact DB/font pair.
+      // Keep the package inactive until such evidence is supplied.
       return true;
     } catch (error) {
       debugPrint('downloadRiwayah rejected: $error');
@@ -319,7 +325,7 @@ class QuranDbService {
     final savedId = prefs.getString(_keySelectedRiwayah) ?? 'hafs';
     _activeRiwayah = QuranRiwayah.fromId(savedId);
 
-    if (!await isRiwayahDownloaded(_activeRiwayah)) {
+    if (!await isRiwayahReadyForActivation(_activeRiwayah)) {
       _activeRiwayah = QuranRiwayah.hafs;
     }
 
@@ -354,9 +360,9 @@ class QuranDbService {
         }
       }
     } else {
-      if (!await isRiwayahDownloaded(_activeRiwayah)) {
+      if (!await isRiwayahReadyForActivation(_activeRiwayah)) {
         throw StateError(
-          'The selected ${_activeRiwayah.id} Quran package is not verified.',
+          'The selected ${_activeRiwayah.id} Quran package has no trusted compatibility attestation.',
         );
       }
       dbPath = (await _installedDatabaseFile(_activeRiwayah)).path;
@@ -370,9 +376,9 @@ class QuranDbService {
     if (_activeRiwayah.id == newRiwayah.id && _cachedIndex != null) {
       return _cachedIndex!;
     }
-    if (!await isRiwayahDownloaded(newRiwayah)) {
+    if (!await isRiwayahReadyForActivation(newRiwayah)) {
       throw StateError(
-        'Cannot switch to ${newRiwayah.id}: its Quran package is not verified.',
+        'Cannot activate ${newRiwayah.id}: no trusted database/font compatibility attestation is installed.',
       );
     }
     await _loadFontDynamically(newRiwayah);
