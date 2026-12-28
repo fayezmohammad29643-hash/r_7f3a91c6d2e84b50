@@ -16,6 +16,12 @@ MAPPING = "assets/data/ayah_mapping.sqlite"
 HAFS = "assets/data/quran.sqlite"
 REQUIRED = {"edition_id", "surah", "ayah", "hafs_ayah"}
 EXPECTED_EDITION_IDS = {1, 2, 3, 4}
+EXPECTED_EDITIONS = {
+    1: ("hafs-6236", "hafs"),
+    2: ("warsh-6214", "warsh"),
+    3: ("qalun-6214", "qalun"),
+    4: ("douri-6217", "douri"),
+}
 
 
 def digest(path: Path) -> str:
@@ -198,8 +204,38 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                     "catalog_ayah_count": catalog.get("ayah_count"),
                     "distinct_source_ayahs": edition["source_ayahs"],
                 })
+        catalog_mismatches = []
+        catalog_by_id = {
+            int(row["edition_id"]): row for row in edition_catalog
+            if row.get("edition_id") is not None
+        }
+        for edition_id, (expected_key, expected_rawi) in EXPECTED_EDITIONS.items():
+            row = catalog_by_id.get(edition_id)
+            if row is None:
+                catalog_mismatches.append({"edition_id": edition_id, "reason": "missing catalog row"})
+                continue
+            if row.get("edition_key") != expected_key or row.get("rawi") != expected_rawi:
+                catalog_mismatches.append({
+                    "edition_id": edition_id,
+                    "expected_key": expected_key,
+                    "actual_key": row.get("edition_key"),
+                    "expected_rawi": expected_rawi,
+                    "actual_rawi": row.get("rawi"),
+                })
+            if row.get("reference") != "hafs-kufi":
+                catalog_mismatches.append({
+                    "edition_id": edition_id,
+                    "expected_reference": "hafs-kufi",
+                    "actual_reference": row.get("reference"),
+                })
+        identity_mismatches = con.execute(
+            "SELECT COUNT(*) FROM ayah_hafs_map "
+            "WHERE edition_id = 1 AND (surah < 1 OR ayah <> hafs_ayah)"
+        ).fetchone()[0]
         result["summary"] = {
             "row_count": row_count,
+            "catalog_mismatches": catalog_mismatches,
+            "hafs_identity_mismatches": identity_mismatches,
             "edition_catalog_ids": sorted(catalog_ids),
             "catalog_missing_mapping_ids": sorted(catalog_ids - actual_ids),
             "catalog_count_mismatches": catalog_count_mismatches,
@@ -223,8 +259,16 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
             errors.append(f"found {invalid_coordinates} invalid mapping coordinates or edition IDs")
         if missing_hafs_targets:
             errors.append(f"found {missing_hafs_targets} mappings to absent Hafs ayat")
-        if actual_ids - EXPECTED_EDITION_IDS:
-            errors.append("mapping contains edition IDs unsupported by current application code")
+        if actual_ids != EXPECTED_EDITION_IDS:
+            errors.append(
+                "mapping edition IDs do not exactly match the four application editions"
+            )
+        if catalog_ids != EXPECTED_EDITION_IDS:
+            errors.append("editions catalog does not contain exactly IDs 1–4")
+        if catalog_mismatches or catalog_count_mismatches:
+            errors.append("edition catalog identity/reference/count does not match mapping rows")
+        if identity_mismatches:
+            errors.append(f"found {identity_mismatches} non-identity Hafs mappings")
         result["coverage_limitations"] = [
             "The four source-riwayah SQLite databases were not included in this checkout; source-side missing ayahs and source-number bounds cannot be verified.",
             "Multiple Hafs targets per source ayah are reported, not rejected, because the consumer explicitly supports multi-target mappings.",
