@@ -177,16 +177,14 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
 /// Runs one fixture I/O operation outside the widget test's FakeAsync zone.
 ///
 /// Call sites await operations sequentially. The autosave path is observed by
-/// pumping until its completion signal is set before any SQLite readback starts.
-/// Do not queue runAsync calls or register completion observers from FakeAsync;
-/// the outer runAsync observer below is explicitly registered in Zone.root.
+/// Tracks the exact real-I/O Future so widget lifecycle callbacks can be
+/// joined without starting overlapping WidgetTester.runAsync operations.
 class _WidgetTestAsyncRunner {
   _WidgetTestAsyncRunner(this._tester);
 
   final WidgetTester _tester;
   bool _running = false;
   Future<dynamic>? _activeOperation;
-  Completer<void>? _activeOperationCompleted;
 
   Future<T?> run<T>(String label, Future<T> Function() operation) {
     if (_running) {
@@ -194,10 +192,7 @@ class _WidgetTestAsyncRunner {
     }
     _running = true;
     debugPrint('Widget-test real async I/O started: $label');
-    final completed = Completer<void>();
     try {
-      // Return runAsync directly. Reset the guard inside its real async zone;
-      // never wrap its Future in a FakeAsync-zone queue/then chain.
       final active = _tester.runAsync(() async {
         try {
           return await operation();
@@ -206,45 +201,18 @@ class _WidgetTestAsyncRunner {
           debugPrint('Widget-test real async I/O finished: $label');
         }
       });
-      // Keep the exact Future so the test body can join background autosave
-      // I/O without starting a second, nested WidgetTester.runAsync callback.
       _activeOperation = active;
-      _activeOperationCompleted = completed;
-      // Observe the outer runAsync Future from the root zone. Registering this
-      // continuation in FakeAsync can strand completion after the callback has
-      // finished, especially when cleanup is the final test operation.
-      Zone.root.run<void>(() {
-        unawaited(
-          active.then<void>(
-            (_) {
-              if (!completed.isCompleted) completed.complete();
-            },
-            onError: (Object error, StackTrace stackTrace) {
-              if (!completed.isCompleted) completed.complete();
-            },
-          ),
-        );
-      });
       return active;
     } catch (_) {
       _running = false;
-      if (!completed.isCompleted) completed.complete();
       rethrow;
     }
   }
 
-  /// Joins the current real-I/O callback, including autosaves started by the
-  /// widget from a lifecycle event. Pump frames while waiting for the outer
-  /// runAsync Future so its completion is delivered back into the FakeAsync
-  /// test zone even when this is the final I/O operation before the test exits.
+  /// Joins the current real-I/O callback without creating a second runAsync.
   Future<void> waitForActiveOperation() async {
     final active = _activeOperation;
-    final completed = _activeOperationCompleted;
-    if (active == null || completed == null) return;
-    while (!completed.isCompleted) {
-      await _tester.pump();
-    }
-    await active;
+    if (active != null) await active;
   }
 }
 
@@ -319,6 +287,8 @@ class _WidgetTestSqliteNotesRepository extends NotesRepository {
 
 void main() {
   late Directory noteLogTestDirectory;
+  Directory? calloutRoundTripDirectory;
+  Database? calloutRoundTripDatabase;
 
   setUpAll(() async {
     sqfliteFfiInit();
@@ -332,6 +302,14 @@ void main() {
   tearDownAll(() async {
     await NoteLogService.instance.flush();
     NoteLogService.instance.dispose();
+    final openedDatabase = calloutRoundTripDatabase;
+    if (openedDatabase?.isOpen == true) {
+      await openedDatabase!.close();
+    }
+    final fixtureDirectory = calloutRoundTripDirectory;
+    if (fixtureDirectory != null && await fixtureDirectory.exists()) {
+      await fixtureDirectory.delete(recursive: true);
+    }
     if (await noteLogTestDirectory.exists()) {
       await noteLogTestDirectory.delete(recursive: true);
     }
@@ -417,6 +395,7 @@ void main() {
               'observant-callout-round-trip-',
             );
             temporaryDirectory = tempDirectory;
+            calloutRoundTripDirectory = tempDirectory;
             final documentsDirectory = Directory(
               '${tempDirectory.path}/documents',
             );
@@ -426,6 +405,7 @@ void main() {
               '${tempDirectory.path}/notes.db',
             );
             database = openedDatabase;
+            calloutRoundTripDatabase = openedDatabase;
             await openedDatabase.execute('PRAGMA foreign_keys = ON');
             await NotesSchema.create(openedDatabase);
             searchIndexReady = await NotesSearchIndex.ensure(openedDatabase);
@@ -628,23 +608,7 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMethodCallHandler(pathProviderChannel, null);
 
-          // Closing SQLite and deleting the fixture directory are also real
-          // asynchronous I/O and must not be awaited inside FakeAsync.
-          final cleanupOperation = asyncRunner.run(
-            'sqlite-fixture-cleanup',
-            () async {
-              final openedDatabase = database;
-              if (openedDatabase?.isOpen == true) {
-                await openedDatabase!.close();
-              }
-              final tempDirectory = temporaryDirectory;
-              if (tempDirectory != null && await tempDirectory.exists()) {
-                await tempDirectory.delete(recursive: true);
-              }
-            },
-          );
-          await asyncRunner.waitForActiveOperation();
-          await cleanupOperation;
+          // SQLite fixture cleanup runs in tearDownAll, outside WidgetTester FakeAsync.
         }
       },
     );
