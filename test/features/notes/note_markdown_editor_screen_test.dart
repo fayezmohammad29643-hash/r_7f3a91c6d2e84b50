@@ -579,6 +579,10 @@ void main() {
             screenMounted = false;
             await tester.pump();
           }
+          // Unmount starts asynchronous Host retirement and may complete a
+          // final lifecycle/autosave I/O callback. Join that exact operation
+          // before starting explicit Host disposal or fixture teardown.
+          await asyncRunner.waitForActiveOperation();
           // The screen starts Host retirement asynchronously. This round-trip
           // test owns cleanup of the injected Fake Host after unmounting so the
           // persistence assertion does not depend on native/WebView retirement.
