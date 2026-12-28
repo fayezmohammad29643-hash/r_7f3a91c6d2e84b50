@@ -560,11 +560,10 @@ void main() {
           expect(persisted.contentMd, calloutMarkdown);
           expect(persisted.contentVersion, page.contentVersion + 1);
 
-          // The SQLite readback temporarily runs outside FakeAsync. Drain the
-          // autosave/lifecycle continuation back on the widget-test clock before
-          // unmounting, so Host teardown joins a settled flush rather than a
-          // Future whose post-I/O microtasks have not resumed yet.
-          await tester.pump();
+          // SQLite readback temporarily leaves FakeAsync. Settle all
+          // widget/lifecycle continuations produced by the real autosave
+          // completion before unmounting and joining Host teardown.
+          await tester.pumpAndSettle();
 
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
