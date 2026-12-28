@@ -891,49 +891,55 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     _pendingEntries.clear();
     // File writes must not inherit a FakeAsync/UI zone from a lifecycle or
     // timer callback. Keep the serialized persistence queue on the root zone.
-    _writeQueue = Zone.root.run<Future<void>>(
-      () => _writeQueue.then((_) async {
-      if (!_initialized) await initialize();
-      final file = _logFile;
-      if (file == null) throw StateError('diagnostics_storage_unavailable');
-final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
-      await file.writeAsString(
-        '$contents\n',
-        mode: FileMode.append,
-        flush: false,
-      );
-      _persistedEntriesSinceStart += batch.length;
-      _lastPersistAt = DateTime.now().toUtc();
-      _persistenceFailureCount = 0;
-      if (_storageError != null) {
-        _storageError = null;
-        _scheduleNotify();
-      }
-      try {
-        if (await file.length() > _maxFileBytes) {
-          await _trimLogFile(file);
+    Zone.root.run<void>(() {
+      _writeQueue = _writeQueue.then((_) async {
+        if (!_initialized) await initialize();
+        final file = _logFile;
+        if (file == null) throw StateError('diagnostics_storage_unavailable');
+        final contents = batch
+            .map((entry) => jsonEncode(entry.toJson()))
+            .join('\\n');
+        await file.writeAsString(
+          '$contents\\n',
+          mode: FileMode.append,
+          flush: false,
+        );
+        _persistedEntriesSinceStart += batch.length;
+        _lastPersistAt = DateTime.now().toUtc();
+        _persistenceFailureCount = 0;
+        if (_storageError != null) {
+          _storageError = null;
+          _scheduleNotify();
         }
-      } catch (error, stackTrace) {
-        // Compaction is maintenance; a completed append must never be replayed.
-        log(level: 'warning', scope: 'diagnostics.storage',
-            event: 'diagnostics_log_trim_failed', error: error,
-            stackTrace: stackTrace);
-      }
-    }).catchError((Object error, StackTrace stackTrace) {
-      _persistenceFailureCount++;
-      _storageError =
-          'تعذرت كتابة سجل الملاحظات (${error.runtimeType}).';
-      _pendingEntries.insertAll(0, batch);
-      if (_pendingEntries.length > _maxPendingEntries) {
-        final overflow = _pendingEntries.length - _maxPendingEntries;
-        _pendingEntries.removeRange(0, overflow);
-        _droppedPendingEvents += overflow;
-        _droppedEntriesTotal += overflow;
-      }
-      _schedulePersistenceRetry();
-      _scheduleNotify();
-      }),
-    );
+        try {
+          if (await file.length() > _maxFileBytes) {
+            await _trimLogFile(file);
+          }
+        } catch (error, stackTrace) {
+          // Compaction is maintenance; a completed append must never be replayed.
+          log(
+            level: 'warning',
+            scope: 'diagnostics.storage',
+            event: 'diagnostics_log_trim_failed',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }).catchError((Object error, StackTrace stackTrace) {
+        _persistenceFailureCount++;
+        _storageError =
+            'تعذرت كتابة سجل الملاحظات (${error.runtimeType}).';
+        _pendingEntries.insertAll(0, batch);
+        if (_pendingEntries.length > _maxPendingEntries) {
+          final overflow = _pendingEntries.length - _maxPendingEntries;
+          _pendingEntries.removeRange(0, overflow);
+          _droppedPendingEvents += overflow;
+          _droppedEntriesTotal += overflow;
+        }
+        _schedulePersistenceRetry();
+        _scheduleNotify();
+      });
+    });
   }
 
   void _schedulePersistenceRetry() {
