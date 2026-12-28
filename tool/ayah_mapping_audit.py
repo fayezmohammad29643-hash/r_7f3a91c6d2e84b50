@@ -102,6 +102,22 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
             result["errors"] = errors
             return result
 
+        edition_catalog = []
+        if "editions" in tables:
+            edition_catalog = [
+                dict(r) for r in con.execute(
+                    "SELECT * FROM editions ORDER BY edition_id"
+                )
+            ]
+        metadata = {}
+        if "metadata" in tables:
+            metadata = {
+                str(r[0]): str(r[1])
+                for r in con.execute("SELECT key, value FROM metadata ORDER BY key")
+            }
+        result["edition_catalog"] = edition_catalog
+        result["metadata"] = metadata
+
         row_count = con.execute("SELECT COUNT(*) FROM ayah_hafs_map").fetchone()[0]
         nulls = {
             col: con.execute(
@@ -160,8 +176,33 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
             )
         ]
         actual_ids = {int(r["edition_id"]) for r in edition_rows}
+        catalog_ids = {
+            int(row["edition_id"]) for row in edition_catalog
+            if row.get("edition_id") is not None
+        }
+        catalog_count_mismatches = []
+        for edition in edition_rows:
+            catalog = next(
+                (row for row in edition_catalog
+                 if int(row.get("edition_id", -1)) == int(edition["edition_id"])),
+                None,
+            )
+            if catalog is None:
+                catalog_count_mismatches.append({
+                    "edition_id": edition["edition_id"],
+                    "reason": "mapping edition has no editions catalog row",
+                })
+            elif int(catalog.get("ayah_count", -1)) != int(edition["source_ayahs"]):
+                catalog_count_mismatches.append({
+                    "edition_id": edition["edition_id"],
+                    "catalog_ayah_count": catalog.get("ayah_count"),
+                    "distinct_source_ayahs": edition["source_ayahs"],
+                })
         result["summary"] = {
             "row_count": row_count,
+            "edition_catalog_ids": sorted(catalog_ids),
+            "catalog_missing_mapping_ids": sorted(catalog_ids - actual_ids),
+            "catalog_count_mismatches": catalog_count_mismatches,
             "null_counts": nulls,
             "duplicate_exact_mapping_groups": duplicate_rows,
             "source_ayahs_with_multiple_hafs_targets": multiple_targets,
