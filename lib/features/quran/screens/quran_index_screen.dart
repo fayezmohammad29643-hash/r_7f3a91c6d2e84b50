@@ -388,10 +388,13 @@ class _QuranIndexScreenState extends State<QuranIndexScreen>
                                   if (isSelected)
                                     Icon(Icons.check_rounded, color: palette.primary, size: 20)
                                   else if (isDownloading)
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary),
+                                    IconButton(
+                                      icon: Icon(Icons.close_rounded, color: palette.primary, size: 20),
+                                      tooltip: isAr ? 'إلغاء التنزيل' : 'Cancel download',
+                                      onPressed: () {
+                                        QuranDbService.instance.cancelRiwayahDownload(riwayah.id);
+                                        setSheetState(() {});
+                                      },
                                     )
                                   else if (!isDownloaded)
                                     IconButton(

@@ -75,10 +75,20 @@ class QuranDbService {
   final Map<int, List<AyahItem>> _juzCache = {};
   final Set<String> _loadedFontFamilies = {};
   final Set<String> _downloadingRiwayahs = {};
+  final Map<String, http.Client> _riwayahDownloadClients = {};
 
   QuranRiwayah get activeRiwayah => _activeRiwayah;
   DynamicQuranIndex? get cachedIndex => _cachedIndex;
   bool isDownloading(String riwayahId) => _downloadingRiwayahs.contains(riwayahId);
+
+  /// Cancels an in-flight pair download. The active package generation is
+  /// untouched because downloaded bytes are staged until validation succeeds.
+  bool cancelRiwayahDownload(String riwayahId) {
+    final client = _riwayahDownloadClients[riwayahId];
+    if (client == null) return false;
+    client.close();
+    return true;
+  }
 
   Future<Directory> _getMushafsDirectory() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -189,12 +199,12 @@ class QuranDbService {
         _downloadingRiwayahs.contains(riwayah.id)) {
       return false;
     }
-    if (await isRiwayahDownloaded(riwayah)) return true;
-
     _downloadingRiwayahs.add(riwayah.id);
     final client = http.Client();
+    _riwayahDownloadClients[riwayah.id] = client;
     Directory? stagingDirectory;
     try {
+      if (await isRiwayahDownloaded(riwayah)) return true;
       final directory = await _getRiwayahDirectory(riwayah);
       stagingDirectory = Directory(p.join(
         directory.path,
@@ -276,6 +286,7 @@ class QuranDbService {
         await stagingDirectory.delete(recursive: true);
       }
       _downloadingRiwayahs.remove(riwayah.id);
+      _riwayahDownloadClients.remove(riwayah.id);
       client.close();
     }
   }
