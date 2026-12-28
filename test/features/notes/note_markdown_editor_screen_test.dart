@@ -118,22 +118,15 @@ class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
-/// Joins the screen's asynchronous Host teardown outside the widget test's
-/// FakeAsync zone. The lifecycle/save work is joined before this call; disposal
-/// only closes the Host event stream and must not require another widget frame.
+/// Joins asynchronous Host teardown outside the widget test's FakeAsync zone.
+/// A completed Host needs no second runAsync round-trip during finally cleanup.
 Future<void> _awaitHostDisposed(
   WidgetTester tester,
   _TrackingFakeNoteEditorHost host,
 ) async {
-  debugPrint('callout-roundtrip: awaiting tracked Host disposal');
+  if (host.disposalCompleted.isCompleted) return;
   await tester.runAsync(
     () => host.disposalCompleted.future.timeout(const Duration(seconds: 5)),
-  );
-  debugPrint('callout-roundtrip: tracked Host disposal completed');
-  expect(
-    host.disposalCompleted.isCompleted,
-    isTrue,
-    reason: 'The editor Host did not finish disposal after lifecycle flush.',
   );
 }
 
@@ -564,7 +557,6 @@ void main() {
               throw StateError('Callout SQLite row disappeared.');
             persisted = row;
           });
-          debugPrint('callout-roundtrip: SQLite readback completed');
           expect(persisted.contentMd, calloutMarkdown);
           expect(persisted.contentVersion, page.contentVersion + 1);
 
@@ -573,10 +565,8 @@ void main() {
           // unmounting, so Host teardown joins a settled flush rather than a
           // Future whose post-I/O microtasks have not resumed yet.
           await tester.pump();
-          debugPrint('callout-roundtrip: lifecycle continuations pumped');
 
           await tester.pumpWidget(const SizedBox.shrink());
-          debugPrint('callout-roundtrip: first screen unmounted');
           screenMounted = false;
           await tester.pump();
           final firstHost = host;
@@ -584,7 +574,6 @@ void main() {
           // fire-and-forget Host retirement scheduling. Explicitly close the
           // injected Fake Host before creating the next screen session.
           await _awaitHostDisposed(tester, firstHost);
-          debugPrint('callout-roundtrip: first Host disposed');
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
