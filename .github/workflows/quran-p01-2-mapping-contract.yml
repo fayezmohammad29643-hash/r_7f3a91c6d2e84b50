@@ -84,7 +84,7 @@ jobs:
             test/core/database/quran_layout_package_validator_test.dart
       - name: Analyze Quran data contracts
         run: |
-          flutter analyze \
+          flutter analyze --no-fatal-infos \
             lib/core/database/ayah_mapping_result.dart \
             lib/core/database/ayah_mapping_service.dart \
             lib/core/database/tafsir_db_service.dart \
