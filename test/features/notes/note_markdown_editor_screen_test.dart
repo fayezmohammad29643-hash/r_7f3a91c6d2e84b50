@@ -125,13 +125,6 @@ Future<void> _awaitHostDisposed(
   _TrackingFakeNoteEditorHost host,
 ) async {
   if (host.disposalCompleted.isCompleted) return;
-
-  // Screen.dispose starts Host retirement in the widget-test FakeAsync zone.
-  // Drain one frame first so closeDocument/dispose continuations can run there;
-  // only fall back to real async waiting if teardown still has I/O outstanding.
-  await tester.pump();
-  if (host.disposalCompleted.isCompleted) return;
-
   await tester.runAsync(
     () => host.disposalCompleted.future.timeout(const Duration(seconds: 5)),
   );
@@ -561,6 +554,7 @@ void main() {
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
           await tester.pump();
+          await tester.pump();
           debugPrint('callout-teardown-trace: after first unmount');
           final firstHost = host;
           // This test asserts persistence and exact reopen, not the screen's
@@ -611,6 +605,9 @@ void main() {
           // final lifecycle/autosave I/O callback. Join that exact operation
           // before starting explicit Host disposal or fixture teardown.
           await asyncRunner.waitForActiveOperation();
+          // Let teardown's post-subscription-close microtasks drain in the
+          // widget-test zone before waiting for the tracked Host completion.
+          await tester.pump();
           // The screen starts Host retirement asynchronously. This round-trip
           // test owns cleanup of the injected Fake Host after unmounting so the
           // persistence assertion does not depend on native/WebView retirement.
