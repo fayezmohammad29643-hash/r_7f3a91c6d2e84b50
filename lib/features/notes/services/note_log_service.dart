@@ -879,7 +879,12 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       _enqueuePersistBatch();
       return;
     }
-    _persistTimer ??= Timer(_persistInterval, _enqueuePersistBatch);
+    // Diagnostics persistence must never inherit a WidgetTest/FakeAsync zone.
+    // The timer is process-level background work, not part of the editor frame
+    // lifecycle; capturing it in FakeAsync can keep a widget test alive forever.
+    Zone.root.run<void>(() {
+      _persistTimer ??= Timer(_persistInterval, _enqueuePersistBatch);
+    });
   }
 
   void _enqueuePersistBatch() {
@@ -947,9 +952,13 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     final exponent = (_persistenceFailureCount - 1).clamp(0, 5);
     final seconds =
         (1 << exponent).clamp(1, _maximumPersistenceRetrySeconds).toInt();
-    _persistTimer = Timer(Duration(seconds: seconds), () {
-      _persistTimer = null;
-      unawaited(_retryDiagnosticsPersistence());
+    // Retry timers are process-level background work for the same reason as
+    // the normal persistence timer: they must not be captured by FakeAsync.
+    Zone.root.run<void>(() {
+      _persistTimer = Timer(Duration(seconds: seconds), () {
+        _persistTimer = null;
+        unawaited(_retryDiagnosticsPersistence());
+      });
     });
   }
 
