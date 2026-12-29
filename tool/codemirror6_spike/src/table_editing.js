@@ -191,7 +191,7 @@ export function tableInsertRowCommand(view) {
 
   const target = newRowStart + cellCursor(newRow, newCells.cells[currentColumn]);
   view.dispatch({
-    changes: { from: insertion, insert: '\\n' + newRow },
+    changes: { from: insertion, insert: '\n' + newRow },
     selection: { anchor: target, head: target },
     scrollIntoView: true,
     userEvent: 'input',

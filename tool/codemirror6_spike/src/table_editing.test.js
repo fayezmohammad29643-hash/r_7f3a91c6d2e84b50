@@ -117,11 +117,11 @@ test('does not edit outside tables, inside fenced code, or during a selected ran
   assert.equal(tableNextCellCommand(outside), false);
   assert.equal(tableInsertRowCommand(outside), false);
 
-  const fenced = createView('~~~markdown\\n| A | B |\\n| --- | --- |\\n~~~', 20);
+  const fenced = createView('~~~markdown\n| A | B |\n| --- | --- |\n~~~', 20);
   assert.equal(tableNextCellCommand(fenced), false);
   assert.equal(tableInsertRowCommand(fenced), false);
 
-  const selectedSource = '| A | B |\\n| --- | --- |\\n| one | two |';
+  const selectedSource = '| A | B |\n| --- | --- |\n| one | two |';
   const selected = createView(selectedSource, selectedSource.indexOf('one'));
   selected.state = selected.state.update({
     selection: { anchor: selectedSource.indexOf('one'), head: selectedSource.indexOf('two') + 3 },
@@ -132,7 +132,7 @@ test('does not edit outside tables, inside fenced code, or during a selected ran
 });
 
 test('read-only and active IME composition block table commands', () => {
-  const source = '| A | B |\\n| --- | --- |\\n| one | two |';
+  const source = '| A | B |\n| --- | --- |\n| one | two |';
   const locked = createView(source, source.indexOf('one'), { readOnly: true });
   assert.equal(tableNextCellCommand(locked), false);
   assert.equal(tableInsertRowCommand(locked), false);
