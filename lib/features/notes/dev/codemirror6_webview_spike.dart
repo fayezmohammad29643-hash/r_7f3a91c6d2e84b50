@@ -1081,19 +1081,30 @@ P12 performance fixtures load only after startup.
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
-                  if (_lastWebViewDiagnostic != null)
-                    SelectableText(
-                      _lastWebViewDiagnostic!,
-                      textDirection: TextDirection.ltr,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  if (_lastJavaScriptConsoleError != null)
-                    SelectableText(
-                      'JavaScript console: $_lastJavaScriptConsoleError',
-                      textDirection: TextDirection.ltr,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall,
+                  if (_lastWebViewDiagnostic != null ||
+                      _lastJavaScriptConsoleError != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 104),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            if (_lastWebViewDiagnostic != null)
+                              SelectableText(
+                                _lastWebViewDiagnostic!,
+                                textDirection: TextDirection.ltr,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            if (_lastJavaScriptConsoleError != null)
+                              SelectableText(
+                                'JavaScript console: $_lastJavaScriptConsoleError',
+                                textDirection: TextDirection.ltr,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   if (_viewportLabel != null)
                     Text(
