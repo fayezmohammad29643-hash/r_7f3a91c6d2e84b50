@@ -177,12 +177,17 @@ function addTableRowDecorations(state, row, alignments, visibleRange, decoration
     attributes: { style: `--cm-observant-table-columns:${Math.max(1, alignments.length)};` },
   }).range(line.from));
 
-  // Lezer intentionally omits nodes for empty cells. Count unescaped pipes
-  // before each real cell so later cells keep their original grid columns.
-  const leadingPipe = /^\s*\|/.test(line.text);
+  // Lezer intentionally omits nodes for empty cells. Scan source pipes once
+  // so wide tables stay linear in line length plus the number of real cells.
+  const leadingPipe = /^\\s*\\|/.test(line.text);
+  const pipeOffsets = unescapedPipeOffsets(line.text);
+  let pipeIndex = 0;
   for (const cell of cells) {
-    const column = Math.max(0,
-      countUnescapedPipes(state.doc.sliceString(line.from, cell.from)) - (leadingPipe ? 1 : 0));
+    while (pipeIndex < pipeOffsets.length &&
+        pipeOffsets[pipeIndex] < cell.from - line.from) {
+      pipeIndex += 1;
+    }
+    const column = Math.max(0, pipeIndex - (leadingPipe ? 1 : 0));
     const from = Math.max(cell.from, visibleRange.from);
     const to = Math.min(cell.to, visibleRange.to);
     if (to > from) decorations.push(Decoration.mark({
