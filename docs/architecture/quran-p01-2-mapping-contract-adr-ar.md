@@ -64,12 +64,12 @@
 
 **نتيجة CI النهائية:**
 
-- Workflow `Quran P01 data contracts`، run `52579521004` على HEAD `f1e5dcbddb9504228f5ddeb4a7960e89dc8edfa2` — success.
+- Workflow `Quran P01 data contracts`، runs `52580334090` و`52580326255` على HEAD `5e293767a050d93db0328fbfeef33df0fc1853c3` — كلاهما success.
 - بناء أصول CodeMirror المطلوبة لاختبارات Flutter — success.
 - `dart format --output=none` — success.
 - `flutter analyze --no-fatal-infos` — لا توجد أخطاء؛ بقي تنبيهان معلوماتيان قديمان عن استيراد Material في شاشتين خارج نطاق تعديل Mapping.
 - `AyahMappingResult` و`QuranRiwayahPackageValidator` و`QuranLayoutPackageValidator` — اجتازت اختبارات Dart المباشرة.
 - `AyahMappingService` — اختبار Flutter تكاملي واحد ناجح: `loads the bundled mapping database and resolves Warsh offline`.
-- Workflow تدقيق قواعد البيانات وMapping، run `52579532640` على HEAD نفسه — success.
+- Workflow تدقيق قواعد البيانات وMapping، run `52579958143` على HEAD `c9adb3551e75c82dd9b2bca4ebbe688a6be42f2c` — success؛ لم تتغير قاعدة Mapping بعد هذا التدقيق.
 
 **حالة القبول:** تنفيذ Mapping وتهيئته offline وتدقيق قاعدة Mapping واختبار الخدمة ناجحة. لا تزال تغطية المصدر مقابل قواعد الروايات الأربع الأصلية وإثبات المصدر/الترخيص خارج ما أثبته هذا الاختبار؛ تُدار هذه النقاط في P01.1 ولا يُدعى أنها حُسمت.
