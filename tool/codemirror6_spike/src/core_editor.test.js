@@ -364,7 +364,10 @@ test('keeps table commands installed when Callout interactions are disabled', ()
   });
   assert.ok(extensions.some(extension => extension));
   const source = '| A | B |\n| --- | --- |\n| one | two |';
-  const view = new StateCommandView(EditorState.create({ doc: source, selection: { anchor: source.indexOf('one') }, extensions }));
+  const view = {
+    state: EditorState.create({ doc: source, selection: { anchor: source.indexOf('one') }, extensions }),
+    dispatch(spec) { this.state = this.state.update(spec).state; },
+  };
   assert.equal(tableNextCellCommand(view), true);
   assert.equal(view.state.selection.main.head, source.indexOf('two'));
 });

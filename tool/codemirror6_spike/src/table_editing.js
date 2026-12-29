@@ -74,8 +74,12 @@ function findTableContext(state, position) {
   const line = state.doc.lineAt(position);
   // Parse through the current line and enough following source to let GFM
   // establish the header/delimiter relationship before exposing a Table node.
-  const parseTo = Math.min(state.doc.length, line.to + 2);
-  const tree = ensureSyntaxTree(state, parseTo, 150);
+  const parseThroughLine = Math.min(state.doc.lines, line.number + 2);
+  const parseTo = Math.min(
+    state.doc.length,
+    state.doc.line(parseThroughLine).to + 1,
+  );
+  const tree = ensureSyntaxTree(state, parseTo, 250);
   if (!tree) return null;
 
   for (const bias of [-1, 1]) {
@@ -178,12 +182,14 @@ export function tableInsertRowCommand(view) {
     : context.line;
   const delimiterText = context.delimiterLine.text;
   const prefix = delimiterText.match(/^\\s*/)?.[0] ?? '';
-  const delimiterShape = splitTableCells(delimiterText);
+  const delimiterBody = delimiterText.slice(prefix.length).trimEnd();
+  const leadingPipe = delimiterBody.startsWith('|');
+  const trailingPipe = delimiterBody.endsWith('|');
   const emptyCells = Array.from({ length: context.columns }, () => ' ').join('|');
   const newRow = prefix +
-    (delimiterShape.leadingPipe ? '|' : '') +
+    (leadingPipe ? '|' : '') +
     emptyCells +
-    (delimiterShape.trailingPipe ? '|' : '');
+    (trailingPipe ? '|' : '');
   const insertion = insertionLine.to;
   const newRowStart = insertion + 1;
   const newCells = splitTableCells(newRow);
