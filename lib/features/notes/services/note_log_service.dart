@@ -548,6 +548,16 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     _flushInBackground();
   }
 
+  /// Flushes pending diagnostics and returns the privacy-filtered JSONL file.
+  /// Note content and raw editor text are never recorded by this service.
+  Future<File?> getLogFileForExport() async {
+    if (!_initialized) await initialize();
+    await flush();
+    final file = _logFile;
+    if (file == null || !await file.exists()) return null;
+    return file;
+  }
+
   Future<void> setDetailedTracingEnabled(bool enabled) async {
     if (!_initialized) await initialize();
     _detailedTracingEnabled = enabled;
