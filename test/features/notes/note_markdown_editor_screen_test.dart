@@ -370,8 +370,7 @@ void main() {
       fail('Markdown editor did not finish loading.');
     }
 
-    // Temporarily skipped: Fake Host disposal does not settle under WidgetTester
-    // FakeAsync. SQLite persistence is exercised by repository-level tests.
+    // End-to-end source-to-SQLite acceptance through the real editor screen.
     testWidgets(
       'persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source',
       (tester) async {
@@ -522,9 +521,9 @@ void main() {
           expect(persisted.contentMd, calloutMarkdown);
           expect(persisted.contentVersion, page.contentVersion + 1);
 
-          // SQLite readback temporarily leaves FakeAsync. Settle all
+          // SQLite readback temporarily leaves FakeAsync. Settle the
           // widget/lifecycle continuations produced by the real autosave
-          // completion before unmounting and joining Host teardown.
+          // completion before unmounting the screen.
           await tester.pumpAndSettle();
 
           // Retire the screen before closing its SQLite connection. The
@@ -543,7 +542,9 @@ void main() {
 
           late final Database reopenedDatabase;
           await asyncRunner.run('sqlite-reopen-connection', () async {
-            reopenedDatabase = await databaseFactoryFfi.openDatabase(databasePath);
+            reopenedDatabase = await databaseFactoryFfi.openDatabase(
+              databasePath,
+            );
           });
           database = reopenedDatabase;
           calloutRoundTripDatabase = reopenedDatabase;
