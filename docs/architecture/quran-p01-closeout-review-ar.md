@@ -8,7 +8,7 @@
 - فرع العمل: `work/quran-three-package-implementation-20261227`
 - HEAD البرمجي الذي اجتاز الاختبارات: `f1e5dcbddb9504228f5ddeb4a7960e89dc8edfa2`
 - PR: [#15](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/pull/15) — ما زال Draft ومفتوحاً.
-- التعديلات اللاحقة على هذا التقرير وملفات ADR توثيقية فقط؛ لم تغيّر كود الاختبار الذي اجتاز CI.
+- بعد تشغيل الاختبارات على `f1e5d...` أزيل import غير مستخدم من اختبار الخدمة، ثم أعيدت الاختبارات والتحليل بنجاح على HEAD `5e29376...`.
 
 ## 1. ما نُفّذ
 
@@ -37,8 +37,8 @@
 
 | Workflow | Run | النتيجة | ما يثبته |
 |---|---:|---|---|
-| Quran P01 data contracts | [52579521004](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52579521004) | success | تنسيق وتحليل Dart، واختبارات P01 المستهدفة |
-| Quran data inventory and SQLite audit | [52579532640](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52579532640) | success | تدقيق الأصول وSQLite وMapping ورفع Artifact |
+| Quran P01 data contracts | [52580334090](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52580334090) و[52580326255](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52580326255) | success | تنسيق وتحليل 19 ملف Dart، واختبارات P01 المستهدفة على HEAD الأخير |
+| Quran data inventory and SQLite audit | [52579958143](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52579958143) | success | تدقيق الأصول وSQLite وMapping ورفع Artifact على HEAD `c9adb35` (لم تتغير بيانات القواعد بعده) |
 
 نتائج اختبار P01 التفصيلية:
 
@@ -128,3 +128,8 @@
 **لا أوصي بتسجيل P01 على أنها مغلقة أو إعلان الانتقال إلى P02 الآن.** يمكن متابعة العمل على P02 في فرع منفصل إذا قرر مالك المشروع قبول هذه المخاطر صراحة، لكن ذلك سيكون انتقالاً مع بوابات P01 مفتوحة، وليس إغلاقاً هندسياً للحزمة الأولى.
 
 لا توجد في هذا العمل تغييرات على قواعد القرآن أو حذف أصول؛ التغييرات البرمجية محصورة في مصدر Mapping، trigger التخطيطات، اختبارات P01 وCI والتوثيق.
+
+
+### إعادة التحقق بعد تنقية الاختبار
+
+أزيل import غير مستخدم من `ayah_mapping_service_test.dart`. أعيد Workflow `Quran P01 data contracts` مرتين على HEAD `5e293767a050d93db0328fbfeef33df0fc1853c3`، run `52580334090` و`52580326255`، وانتهى كلاهما `success`. حلل Flutter عدد 19 ملفاً، ولم يبق إلا تنبيهان informational قديمان عن Material في شاشتين. نجح اختبار Mapping Offline والاختبارات الثلاثة الأخرى.
