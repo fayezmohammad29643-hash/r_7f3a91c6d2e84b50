@@ -168,7 +168,6 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
-
 void main() {
   group('NoteMarkdownEditorScreen', () {
     late _MemoryNotesRepository repository;
