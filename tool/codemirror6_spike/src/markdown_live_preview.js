@@ -260,16 +260,16 @@ export function buildLivePreviewDecorations(
     // the visible slice. Only that one boundary path is visited; the remainder
     // of the syntax traversal stays restricted to the visible range below.
     const visited = new Set();
-    const tableAlignmentsByNode = new WeakMap();
     const visit = node => {
       if (node.name === 'Table') {
-        const alignments = appendTableDecorations(state, node, range, selection, decorations);
-        if (alignments) tableAlignmentsByNode.set(node, alignments);
+        appendTableDecorations(state, node, range, selection, decorations);
         return;
       }
       if (node.name === 'TableHeader' || node.name === 'TableRow') {
-        const alignments = tableAlignmentsByNode.get(node.parent);
-        if (alignments) addTableRowDecorations(state, node, alignments, range, decorations);
+        const table = node.parent;
+        if (table?.name === 'Table' && !intersectsSelection(table, selection)) {
+          addTableRowDecorations(state, node, tableAlignments(state, table), range, decorations);
+        }
         return;
       }
       if (node.name !== LINK_NODE && !MARKED_NODES.has(node.name)) return;
