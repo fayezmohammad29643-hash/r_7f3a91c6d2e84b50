@@ -1713,8 +1713,11 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     if (host == null) return;
     final subscription = _hostSubscription;
     _hostSubscription = null;
+    // The State is already unmounted and _handleHostEvent rejects late
+    // callbacks. Start cancellation before closing the Host, but do not join
+    // the broadcast stream's asynchronous cancel Future during State.dispose.
     try {
-      await subscription?.cancel();
+      unawaited(subscription?.cancel());
     } catch (_) {}
     try {
       await host.closeDocument();
