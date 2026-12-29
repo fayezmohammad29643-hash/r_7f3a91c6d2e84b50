@@ -68,6 +68,10 @@ for (const scenario of scenarios) {
   if (!parsed || parsed.length !== state.doc.length) {
     throw new Error(`Lezer did not fully parse the ${scenario.name} table fixture`);
   }
+  const decorationTree = ensureSyntaxTree(state, state.doc.length, 5000);
+  if (!decorationTree || decorationTree.length !== state.doc.length) {
+    throw new Error(`Lezer decoration state is incomplete for ${scenario.name}`);
+  }
 
   const middleRow = Math.max(2, Math.floor(scenario.rows / 2));
   const firstVisible = Math.max(1, middleRow - Math.floor(scenario.visibleRows / 2));
@@ -81,7 +85,7 @@ for (const scenario of scenarios) {
   let decorationCount = 0;
   for (let index = 0; index < samples + 2; index += 1) {
     const start = performance.now();
-    const decorations = buildLivePreviewDecorations(state, visible);
+    const decorations = buildLivePreviewDecorations(state, visible, decorationTree);
     const elapsed = performance.now() - start;
     let count = 0;
     decorations.between(0, state.doc.length, () => { count += 1; });
