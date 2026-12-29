@@ -445,3 +445,34 @@ test('bounds GFM table row decorations to the visible source rows in a large tab
   ));
   assert.equal(state.doc.toString(), source);
 });
+
+
+test('maps wide table cells in one source-order pass and clips dense rows to the viewport', () => {
+  const columns = 48;
+  const header = '|' + Array.from({ length: columns }, (_, index) => ` H${index} `).join('|') + '|';
+  const delimiter = '|' + Array.from({ length: columns }, (_, index) =>
+    index % 3 === 0 ? ' :---: ' : index % 3 === 1 ? ' ---: ' : ' --- ',
+  ).join('|') + '|';
+  const body = Array.from({ length: 240 }, (_, row) =>
+    '|' + Array.from({ length: columns }, (_, column) =>
+      row === 120 && column === 23 ? ' escaped \\| pipe ' :
+        row === 120 && column === 47 ? ' عربي 🙂 ' : ` r${row}c${column} `,
+    ).join('|') + '|',
+  );
+  const source = [header, delimiter, ...body].join('\\n');
+  const state = createState(source, source.length);
+  const target = state.doc.line(122);
+  const visible = [{ from: target.from, to: target.to }];
+  const decorations = collectDecorations(state, visible);
+  const cells = decorations.filter(item => item.className === 'cm-observant-table-cell');
+
+  assert.equal(cells.length, 47, 'escaped pipes must not shift later grid columns');
+  assert.ok(cells.some(item =>
+    item.text === ' عربي 🙂 ' &&
+    item.attributes?.style?.includes('grid-column:48;'),
+  ));
+  assert.ok(decorations.every(item =>
+    item.from >= visible[0].from && item.to <= visible[0].to,
+  ));
+  assert.equal(state.doc.toString(), source);
+});
