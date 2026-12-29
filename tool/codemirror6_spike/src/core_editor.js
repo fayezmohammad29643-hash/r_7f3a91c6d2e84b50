@@ -24,6 +24,8 @@ import {
   tableInsertColumnCommand,
 } from './table_structure.js';
 
+export const livePreviewWithoutCalloutsExtension = createLivePreviewExtension({ calloutsEnabled: false });
+
 export const TABLE_STRUCTURE_COMMANDS = Object.freeze({
   insertColumn: tableInsertColumnCommand,
   deleteColumn: tableDeleteColumnCommand,
@@ -104,7 +106,7 @@ export function createCoreEditorExtensions({
   const calloutExtensions = calloutsEnabled ? [calloutInteractionExtension] : [];
   const previewExtension = calloutsEnabled
     ? livePreviewExtension
-    : createLivePreviewExtension({ calloutsEnabled: false });
+    : livePreviewWithoutCalloutsExtension;
 
   return [
     history({ minDepth: 100, newGroupDelay: 500 }),

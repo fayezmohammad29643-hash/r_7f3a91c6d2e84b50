@@ -12,12 +12,14 @@ import {
   createCoreEditorExtensions,
   createReadOnlyExtensions,
   readOnlyCompartment,
+  livePreviewWithoutCalloutsExtension,
 } from './core_editor.js';
 import {
   attachSingleEditorView,
   createEditorStateFromDocument,
 } from './single_editor_view.js';
 import { sha256Utf8 } from './snapshot_checksum.js';
+import { buildLivePreviewDecorations, livePreviewExtension } from './markdown_live_preview.js';
 import {
   applyExternalDocumentReplacement,
   createDocumentChangeBatch,
@@ -385,6 +387,140 @@ function collectTableStructure(state) {
   return tables;
 }
 
+function countTableDecorationSet(state, decorationSet) {
+  const counts = { total: 0, rows: 0, cells: 0, headers: 0, delimiters: 0 };
+  if (!decorationSet || typeof decorationSet.between !== 'function') {
+    return { ...counts, available: false };
+  }
+  decorationSet.between(0, state.doc.length, (_from, _to, decoration) => {
+    counts.total += 1;
+    const classes = String(decoration.spec.class ?? '').split(/\s+/);
+    if (classes.includes('cm-observant-table-row')) counts.rows += 1;
+    if (classes.includes('cm-observant-table-cell')) counts.cells += 1;
+    if (classes.includes('cm-observant-table-header')) counts.headers += 1;
+    if (classes.includes('cm-observant-table-delimiter')) counts.delimiters += 1;
+  });
+  return { ...counts, available: true };
+}
+
+function inspectTableSyntaxTree(tree, expectedTable) {
+  const result = {
+    available: Boolean(tree),
+    treeLength: tree?.length ?? null,
+    tableFound: false,
+    tableRows: 0,
+    rowNodes: [],
+    directChildren: [],
+  };
+  if (!tree?.topNode) return result;
+  const visit = node => {
+    if (node.name === 'Table' &&
+        node.from === expectedTable.from &&
+        node.to === expectedTable.to) {
+      result.tableFound = true;
+      for (let child = node.firstChild; child; child = child.nextSibling) {
+        result.directChildren.push({ name: child.name, from: child.from, to: child.to });
+        if (child.name === 'TableHeader' || child.name === 'TableRow') {
+          result.tableRows += 1;
+          result.rowNodes.push({ name: child.name, from: child.from, to: child.to });
+        }
+      }
+    }
+    for (let child = node.firstChild; child; child = child.nextSibling) visit(child);
+  };
+  visit(tree.topNode);
+  return result;
+}
+
+/**
+ * Read-only diagnostics across Lezer, direct decoration construction, the
+ * installed ViewPlugin model, and the actual EditorView DOM.
+ */
+function captureTableDecorationDiagnostics(phase, expectedTable) {
+  const state = view.state;
+  const currentTree = syntaxTree(state);
+  const ensuredTree = ensureSyntaxTree(state, expectedTable.to, 3000);
+  const visibleRanges = view.visibleRanges.map(range => ({ from: range.from, to: range.to }));
+  const plugin = (() => {
+    try {
+      return view.plugin(CALLOUTS_ENABLED
+        ? livePreviewExtension
+        : livePreviewWithoutCalloutsExtension);
+    } catch (error) {
+      return { diagnosticLookupError: error instanceof Error ? error.message : String(error) };
+    }
+  })();
+  const buildDirectCounts = tree => {
+    try {
+      return {
+        available: true,
+        error: null,
+        counts: countTableDecorationSet(
+          state,
+          buildLivePreviewDecorations(state, visibleRanges, tree),
+        ),
+      };
+    } catch (error) {
+      return {
+        available: false,
+        error: error instanceof Error ? error.name + ': ' + error.message : String(error),
+        counts: null,
+      };
+    }
+  };
+  const directBuild = {
+    currentSyntaxTree: buildDirectCounts(currentTree),
+    ensuredSyntaxTree: buildDirectCounts(ensuredTree ?? currentTree),
+  };
+
+  const rows = Array.from(view.dom.querySelectorAll('.cm-observant-table-row'));
+  const cells = Array.from(view.dom.querySelectorAll('.cm-observant-table-cell'));
+  const lineSamples = Array.from(view.dom.querySelectorAll('.cm-line'))
+    .filter(line => line.classList.contains('cm-observant-table-row') ||
+      line.textContent.includes('| Name |') ||
+      line.textContent.includes('| عربي'))
+    .slice(0, 12)
+    .map(line => ({ className: line.className, text: line.textContent.slice(0, 120) }));
+  const pluginModel = plugin && plugin.model ? {
+    visibleRanges: Array.isArray(plugin.model.visibleRanges)
+      ? plugin.model.visibleRanges.map(range => ({ from: range.from, to: range.to }))
+      : null,
+    decorations: countTableDecorationSet(state, plugin.model.decorations),
+  } : null;
+
+  return {
+    phase,
+    documentLength: state.doc.length,
+    selection: {
+      anchor: state.selection.main.anchor,
+      head: state.selection.main.head,
+      empty: state.selection.main.empty,
+    },
+    expectedTable,
+    editorVisibleRanges: visibleRanges,
+    syntaxTree: {
+      current: inspectTableSyntaxTree(currentTree, expectedTable),
+      ensured: inspectTableSyntaxTree(ensuredTree, expectedTable),
+    },
+    directDecorationBuild: directBuild,
+    viewPlugin: {
+      lookup: plugin?.diagnosticLookupError ? 'error' : plugin ? 'available' : 'missing',
+      lookupError: plugin?.diagnosticLookupError ?? null,
+      model: pluginModel,
+    },
+    dom: {
+      rowCount: rows.length,
+      cellCount: cells.length,
+      rows: rows.slice(0, 12).map(row => ({
+        className: row.className,
+        text: row.textContent.slice(0, 120),
+      })),
+      lineSamples,
+      editorClassName: view.dom.className,
+    },
+  };
+}
+
 function replaceQaDocument(source) {
   if (!view) throw new Error('editor_unavailable');
   const previousSuppress = suppressOutboundChanges;
@@ -447,6 +583,35 @@ async function runTableAcceptanceSuite() {
   suppressOutboundChanges = true;
   const cases = [];
   const tableProbes = [];
+  const diagnostics = {};
+  const runtimeErrors = [];
+  const onWindowError = event => {
+    runtimeErrors.push({
+      type: 'error',
+      message: event.message ?? null,
+      filename: event.filename ?? null,
+      line: event.lineno ?? null,
+      column: event.colno ?? null,
+      error: event.error ? {
+        name: event.error.name ?? null,
+        message: event.error.message ?? null,
+        stack: event.error.stack ?? null,
+      } : null,
+    });
+    if (runtimeErrors.length > 30) runtimeErrors.shift();
+  };
+  const onUnhandledRejection = event => {
+    const reason = event.reason;
+    runtimeErrors.push({
+      type: 'unhandledrejection',
+      reason: reason instanceof Error
+        ? { name: reason.name, message: reason.message, stack: reason.stack ?? null }
+        : String(reason),
+    });
+    if (runtimeErrors.length > 30) runtimeErrors.shift();
+  };
+  window.addEventListener('error', onWindowError);
+  window.addEventListener('unhandledrejection', onUnhandledRejection);
   const record = async (name, action) => {
     const started = performance.now();
     try {
@@ -518,8 +683,11 @@ async function runTableAcceptanceSuite() {
         view.visibleRanges.some(range => range.from <= table.to && range.to >= table.from),
         'table_not_in_editor_visible_ranges',
       );
-      const renderedRows = view.dom.querySelectorAll('.cm-observant-table-row').length;
-      const renderedCells = view.dom.querySelectorAll('.cm-observant-table-cell').length;
+      diagnostics.tableDecorationsBeforeEdit = captureTableDecorationDiagnostics(
+        'caret_outside_table', table,
+      );
+      const renderedRows = diagnostics.tableDecorationsBeforeEdit.dom.rowCount;
+      const renderedCells = diagnostics.tableDecorationsBeforeEdit.dom.cellCount;
       expect(renderedRows >= 4, 'table_rows_not_decorated:' + renderedRows);
       expect(renderedCells >= 9, 'table_cells_not_decorated:' + renderedCells);
       view.dispatch({
@@ -527,7 +695,10 @@ async function runTableAcceptanceSuite() {
         scrollIntoView: true,
       });
       await waitForAnimationFrame();
-      const sourceVisible = view.dom.querySelectorAll('.cm-observant-table-row').length === 0;
+      diagnostics.tableDecorationsWhileEditing = captureTableDecorationDiagnostics(
+        'caret_inside_table', table,
+      );
+      const sourceVisible = diagnostics.tableDecorationsWhileEditing.dom.rowCount === 0;
       expect(sourceVisible, 'table_source_not_revealed_during_editing');
       return { renderedRows, renderedCells, sourceVisible };
     });
@@ -701,6 +872,8 @@ async function runTableAcceptanceSuite() {
       await waitForAnimationFrame();
     }
     suppressOutboundChanges = previousSuppressOutboundChanges;
+    window.removeEventListener('error', onWindowError);
+    window.removeEventListener('unhandledrejection', onUnhandledRejection);
   }
 
   const passed = cases.length > 0 && cases.every(item => item.status === 'PASS') &&
@@ -710,6 +883,7 @@ async function runTableAcceptanceSuite() {
     passed,
     cases,
     tableProbes,
+    diagnostics: { ...diagnostics, runtimeErrors },
     summary: {
       passed,
       totalCases: cases.length,
