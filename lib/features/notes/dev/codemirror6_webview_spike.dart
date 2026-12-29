@@ -178,9 +178,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
               : 'warning',
           scope: 'codemirror.webview',
           event: 'javascript_console_message',
-          metadata: {
-            'level': message.level.toString(),
-          },
+          metadata: {'level': message.level.toString()},
         );
       });
       if (!_isCurrentSession(generation)) return;
