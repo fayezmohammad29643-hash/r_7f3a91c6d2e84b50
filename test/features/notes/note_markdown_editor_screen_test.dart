@@ -103,6 +103,21 @@ class _StableSurfaceNoteEditorHost extends _DelayedSurfaceNoteEditorHost {
   }
 }
 
+class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
+  final disposalCompleted = Completer<void>();
+
+  @override
+  Future<void> dispose() async {
+    try {
+      await super.dispose();
+    } finally {
+      if (!disposalCompleted.isCompleted) {
+        disposalCompleted.complete();
+      }
+    }
+  }
+}
+
 class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
   final snapshotRequested = Completer<void>();
   final snapshotResult = Completer<NoteEditorSnapshot>();
@@ -531,8 +546,8 @@ void main() {
           // file, rather than reading twice through the original handle.
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
-          final firstHost = host;
-          if (firstHost != null) unawaited(firstHost.dispose());
+          final firstHost = host!;
+          unawaited(firstHost.dispose());
           host = null;
 
           await asyncRunner.run('sqlite-close', () async {
