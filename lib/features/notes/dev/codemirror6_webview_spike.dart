@@ -158,13 +158,16 @@ P12 performance fixtures load only after startup.
             if (!mounted || !_isCurrentSession(generation)) return;
             setState(() {
               _lastWebViewDiagnostic = 'Main frame finished: $url';
-              if (!_ready) _status = 'HTML loaded; checking CodeMirror JavaScript startup…';
+              if (!_ready)
+                _status =
+                    'HTML loaded; checking CodeMirror JavaScript startup…';
             });
             unawaited(_captureStartupDiagnostics(generation));
           },
           onWebResourceError: (error) {
             if (!mounted || !_isCurrentSession(generation)) return;
-            final detail = 'Resource error ${error.errorCode} '
+            final detail =
+                'Resource error ${error.errorCode} '
                 '(${error.errorType}): ${error.description}; '
                 'mainFrame=${error.isForMainFrame}; url=${error.url}';
             setState(() => _lastWebViewDiagnostic = detail);
@@ -184,8 +187,10 @@ P12 performance fixtures load only after startup.
           },
           onHttpError: (error) {
             if (!mounted || !_isCurrentSession(generation)) return;
-            setState(() => _lastWebViewDiagnostic =
-                'HTTP error ${error.response?.statusCode}: ${error.request?.uri}');
+            setState(
+              () => _lastWebViewDiagnostic =
+                  'HTTP error ${error.response?.statusCode}: ${error.request?.uri}',
+            );
           },
         ),
       );
@@ -205,7 +210,9 @@ P12 performance fixtures load only after startup.
       if (!_isCurrentSession(generation)) return;
 
       await controller.setOnConsoleMessage((message) {
-        final isError = message.level.toString().toLowerCase().contains('error');
+        final isError = message.level.toString().toLowerCase().contains(
+          'error',
+        );
         final detail = message.message.length > 700
             ? message.message.substring(0, 700)
             : message.message;
@@ -216,10 +223,7 @@ P12 performance fixtures load only after startup.
           level: isError ? 'error' : 'warning',
           scope: 'codemirror.webview',
           event: 'javascript_console_message',
-          metadata: {
-            'level': message.level.toString(),
-            'message': detail,
-          },
+          metadata: {'level': message.level.toString(), 'message': detail},
         );
       });
       if (!_isCurrentSession(generation)) return;
