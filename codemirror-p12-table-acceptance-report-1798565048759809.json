@@ -1,0 +1,319 @@
+{
+  "supported": true,
+  "passed": false,
+  "cases": [
+    {
+      "name": "small_table_gfm_parser_and_round_trip",
+      "status": "PASS",
+      "elapsedMs": 87.3,
+      "details": {
+        "rows": 4,
+        "sourceBytes": 184
+      }
+    },
+    {
+      "name": "empty_cells_inline_markdown_rtl_emoji_and_escaped_pipes",
+      "status": "PASS",
+      "elapsedMs": 43.9,
+      "details": {
+        "emptyCells": 1,
+        "rtlEmoji": true,
+        "escapedPipe": true,
+        "inlineMarkdown": true,
+        "multilineCell": true
+      }
+    },
+    {
+      "name": "table_decorations_and_source_reveal",
+      "status": "FAIL",
+      "elapsedMs": 171.3,
+      "details": "table_rows_not_decorated:0"
+    },
+    {
+      "name": "cell_edit_undo_redo_and_exact_source_restore",
+      "status": "PASS",
+      "elapsedMs": 175.9,
+      "details": {
+        "undo": true,
+        "redo": true,
+        "exactRestore": true
+      }
+    },
+    {
+      "name": "tab_and_shift_tab_navigation_including_empty_cells",
+      "status": "PASS",
+      "elapsedMs": 59.5,
+      "details": {
+        "emptyCellVisited": true,
+        "tab": true,
+        "shiftTab": true,
+        "sourceUnchanged": true
+      }
+    },
+    {
+      "name": "enter_inserts_row_and_history_is_atomic",
+      "status": "PASS",
+      "elapsedMs": 199.2,
+      "details": {
+        "insertedRows": 1,
+        "undo": true,
+        "redo": true
+      }
+    },
+    {
+      "name": "insert_column_preserves_all_rows_and_alignment",
+      "status": "PASS",
+      "elapsedMs": 165.2,
+      "details": {
+        "rowsAndCellsPreserved": true,
+        "alignmentPreserved": true,
+        "undoRedo": true
+      }
+    },
+    {
+      "name": "delete_column_merges_content_without_data_loss",
+      "status": "PASS",
+      "elapsedMs": 163.6,
+      "details": {
+        "contentMerged": true,
+        "noDataLoss": true,
+        "undoRedo": true
+      }
+    },
+    {
+      "name": "delete_row_merges_cells_and_preserves_source_order",
+      "status": "PASS",
+      "elapsedMs": 117.7,
+      "details": {
+        "mergedInSourceOrder": true,
+        "undoRedo": true
+      }
+    },
+    {
+      "name": "incomplete_and_malformed_tables_keep_raw_markdown",
+      "status": "PASS",
+      "elapsedMs": 511.6,
+      "details": {
+        "incompleteHeaderRaw": true,
+        "partialBodyRetainsTableContext": true,
+        "malformedSeparatorRaw": true
+      }
+    },
+    {
+      "name": "performance_small_4x3",
+      "status": "PASS",
+      "elapsedMs": 584.9,
+      "details": {
+        "rows": 4,
+        "columns": 3,
+        "sourceBytes": 217,
+        "parseAndProbeMs": 349.9,
+        "domNodeCount": 36,
+        "previewFrameMs": 114.9,
+        "sourceRevealFrameMs": 115.7,
+        "jsHeapUsedBytes": 10000000
+      }
+    },
+    {
+      "name": "performance_medium_40x8",
+      "status": "PASS",
+      "elapsedMs": 699.4,
+      "details": {
+        "rows": 40,
+        "columns": 8,
+        "sourceBytes": 3644,
+        "parseAndProbeMs": 382.4,
+        "domNodeCount": 54,
+        "previewFrameMs": 122.4,
+        "sourceRevealFrameMs": 126.2,
+        "jsHeapUsedBytes": 10000000
+      }
+    },
+    {
+      "name": "performance_large_1000x8",
+      "status": "PASS",
+      "elapsedMs": 752.9,
+      "details": {
+        "rows": 1000,
+        "columns": 8,
+        "sourceBytes": 94878,
+        "parseAndProbeMs": 246.5,
+        "domNodeCount": 64,
+        "previewFrameMs": 26,
+        "sourceRevealFrameMs": 69.8,
+        "jsHeapUsedBytes": 10000000
+      }
+    },
+    {
+      "name": "performance_dense_250x48",
+      "status": "PASS",
+      "elapsedMs": 836.1,
+      "details": {
+        "rows": 250,
+        "columns": 48,
+        "sourceBytes": 153262,
+        "parseAndProbeMs": 218.8,
+        "domNodeCount": 102,
+        "previewFrameMs": 31.4,
+        "sourceRevealFrameMs": 30.4,
+        "jsHeapUsedBytes": 10000000
+      }
+    },
+    {
+      "name": "document_source_restored_after_all_table_tests",
+      "status": "PASS",
+      "elapsedMs": 546.2,
+      "details": {
+        "restoredExactly": true,
+        "sourceBytes": 185
+      }
+    }
+  ],
+  "tableProbes": [
+    {
+      "name": "small",
+      "rows": 4,
+      "columns": 3,
+      "parseAndProbeMs": 349.9,
+      "supported": true,
+      "documentBytes": 217,
+      "tableSourceBytes": 161,
+      "visibleRangeBytes": 199,
+      "visibleRangeCount": 1,
+      "domNodeCount": 36,
+      "preview": {
+        "frameMs": 114.9,
+        "layoutReadMs": 0.1,
+        "editorWidth": 320,
+        "contentHeight": 478,
+        "mutationRecords": 4,
+        "mutatedNodes": 0
+      },
+      "sourceReveal": {
+        "frameMs": 115.7,
+        "layoutReadMs": 0.2,
+        "editorWidth": 320,
+        "contentHeight": 478,
+        "mutationRecords": 4,
+        "mutatedNodes": 0
+      },
+      "jsHeapUsedBytes": 10000000,
+      "jsHeapTotalBytes": 10000000,
+      "note": "Frame timings and DOM mutations are measured in the active WebView; repeat on the same physical device and fixture for p50/p95."
+    },
+    {
+      "name": "medium",
+      "rows": 40,
+      "columns": 8,
+      "parseAndProbeMs": 382.4,
+      "supported": true,
+      "documentBytes": 3644,
+      "tableSourceBytes": 3167,
+      "visibleRangeBytes": 345,
+      "visibleRangeCount": 1,
+      "domNodeCount": 54,
+      "preview": {
+        "frameMs": 122.4,
+        "layoutReadMs": 0.1,
+        "editorWidth": 320,
+        "contentHeight": 5181,
+        "mutationRecords": 10,
+        "mutatedNodes": 2
+      },
+      "sourceReveal": {
+        "frameMs": 126.2,
+        "layoutReadMs": 0.1,
+        "editorWidth": 320,
+        "contentHeight": 5181,
+        "mutationRecords": 6,
+        "mutatedNodes": 2
+      },
+      "jsHeapUsedBytes": 10000000,
+      "jsHeapTotalBytes": 10000000,
+      "note": "Frame timings and DOM mutations are measured in the active WebView; repeat on the same physical device and fixture for p50/p95."
+    },
+    {
+      "name": "large",
+      "rows": 1000,
+      "columns": 8,
+      "parseAndProbeMs": 246.5,
+      "supported": true,
+      "documentBytes": 94878,
+      "tableSourceBytes": 83839,
+      "visibleRangeBytes": 413,
+      "visibleRangeCount": 1,
+      "domNodeCount": 64,
+      "preview": {
+        "frameMs": 26,
+        "layoutReadMs": 0.1,
+        "editorWidth": 320,
+        "contentHeight": 129668,
+        "mutationRecords": 10,
+        "mutatedNodes": 2
+      },
+      "sourceReveal": {
+        "frameMs": 69.8,
+        "layoutReadMs": 0.1,
+        "editorWidth": 320,
+        "contentHeight": 129668,
+        "mutationRecords": 6,
+        "mutatedNodes": 2
+      },
+      "jsHeapUsedBytes": 10000000,
+      "jsHeapTotalBytes": 10000000,
+      "note": "Frame timings and DOM mutations are measured in the active WebView; repeat on the same physical device and fixture for p50/p95."
+    },
+    {
+      "name": "dense",
+      "rows": 250,
+      "columns": 48,
+      "parseAndProbeMs": 218.8,
+      "supported": true,
+      "documentBytes": 153262,
+      "tableSourceBytes": 143609,
+      "visibleRangeBytes": 568,
+      "visibleRangeCount": 1,
+      "domNodeCount": 102,
+      "preview": {
+        "frameMs": 31.4,
+        "layoutReadMs": 0,
+        "editorWidth": 320,
+        "contentHeight": 196789,
+        "mutationRecords": 10,
+        "mutatedNodes": 2
+      },
+      "sourceReveal": {
+        "frameMs": 30.4,
+        "layoutReadMs": 0,
+        "editorWidth": 320,
+        "contentHeight": 196789,
+        "mutationRecords": 6,
+        "mutatedNodes": 2
+      },
+      "jsHeapUsedBytes": 10000000,
+      "jsHeapTotalBytes": 10000000,
+      "note": "Frame timings and DOM mutations are measured in the active WebView; repeat on the same physical device and fixture for p50/p95."
+    }
+  ],
+  "summary": {
+    "passed": false,
+    "fixture_rows": 250,
+    "fixture_columns": 48,
+    "fixture_characters": 179,
+    "test_case_count": 15,
+    "failed_case_count": 1,
+    "table_probe_count": 4,
+    "preview_frame_p50_ms": 114.9,
+    "preview_frame_p95_ms": 122.4,
+    "source_reveal_frame_p50_ms": 115.7,
+    "source_reveal_frame_p95_ms": 126.2,
+    "source_restored_exactly": true,
+    "host_rss_bytes": 382025728,
+    "js_heap_used_bytes": 10000000,
+    "viewport": "320x667@2.25",
+    "build_mode": "qa_debug"
+  },
+  "completedAt": "2026-12-29T17:23:53.071Z",
+  "completed_at_utc": "2026-12-29T17:23:53.145965Z",
+  "editor_session": "codemirror-stress-session-1"
+}
