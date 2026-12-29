@@ -103,21 +103,6 @@ class _StableSurfaceNoteEditorHost extends _DelayedSurfaceNoteEditorHost {
   }
 }
 
-class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
-  final disposalCompleted = Completer<void>();
-
-  @override
-  Future<void> dispose() async {
-    try {
-      await super.dispose();
-    } finally {
-      if (!disposalCompleted.isCompleted) {
-        disposalCompleted.complete();
-      }
-    }
-  }
-}
-
 class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
   final snapshotRequested = Completer<void>();
   final snapshotResult = Completer<NoteEditorSnapshot>();
@@ -392,10 +377,11 @@ void main() {
       (tester) async {
         final asyncRunner = _WidgetTestAsyncRunner(tester);
         Database? database;
-        _TrackingFakeNoteEditorHost? host;
+        FakeNoteEditorHost? host;
         var screenMounted = false;
         late final NotesRepository sqliteRepository;
         late final NotePage page;
+        late final String databasePath;
         late final NoteAutosaveJournalStore autosaveJournalStore;
         late final NoteFileStore noteFileStore;
         late final bool searchIndexReady;
@@ -416,8 +402,9 @@ void main() {
             );
             await documentsDirectory.create(recursive: true);
 
+            databasePath = '${tempDirectory.path}/notes.db';
             final openedDatabase = await databaseFactoryFfi.openDatabase(
-              '${tempDirectory.path}/notes.db',
+              databasePath,
             );
             database = openedDatabase;
             calloutRoundTripDatabase = openedDatabase;
@@ -476,7 +463,7 @@ void main() {
             noteFileStore: noteFileStore,
             initialPage: page,
           );
-          host = _TrackingFakeNoteEditorHost();
+          host = FakeNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -540,43 +527,53 @@ void main() {
           // completion before unmounting and joining Host teardown.
           await tester.pumpAndSettle();
 
-          // This test asserts persistence and exact reopen, not screen
-          // lifecycle retirement. Release the injected Fake Host explicitly
-          // before replacing the first screen with the reopened SQLite row.
-          final firstHost = host;
+          // Retire the screen before closing its SQLite connection. The
+          // persistence assertion below opens a fresh connection to the same
+          // file, rather than reading twice through the original handle.
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
-          // FakeAsync does not reliably complete the broadcast stream's
-          // close Future when State.dispose owns the cancellation chain.
-          // Explicitly retire this test-only host in the real async zone;
-          // lifecycle/disposal behavior is covered by dedicated Host tests.
-          await asyncRunner.run('fake-host-dispose', firstHost.dispose);
+          final firstHost = host;
+          if (firstHost != null) unawaited(firstHost.dispose());
           host = null;
+
+          await asyncRunner.run('sqlite-close', () async {
+            await database!.close();
+          });
+          database = null;
+
+          late final Database reopenedDatabase;
+          await asyncRunner.run('sqlite-reopen-connection', () async {
+            reopenedDatabase = await databaseFactoryFfi.openDatabase(databasePath);
+          });
+          database = reopenedDatabase;
+          calloutRoundTripDatabase = reopenedDatabase;
+          final reopenedRepository = NotesRepository(
+            database: reopenedDatabase,
+            autosaveJournalStore: autosaveJournalStore,
+            noteFileStore: noteFileStore,
+          );
+          await asyncRunner.run(
+            'sqlite-reopen-initialize',
+            reopenedRepository.initialize,
+          );
 
           late final NotePage reopened;
           await asyncRunner.run('sqlite-reopen-readback', () async {
-            final row = await sqliteRepository.getPageById(page.id);
+            final row = await reopenedRepository.getPageById(page.id);
             if (row == null)
               throw StateError('Callout SQLite row disappeared on reopen.');
             reopened = row;
           });
           expect(reopened.contentMd, calloutMarkdown);
           expect(reopened.contentVersion, persisted.contentVersion);
-          // Reading the row again from the real SQLite repository above is the
-          // reopen assertion. Host/session recreation is covered by the
-          // dedicated lifecycle and host-integration widget tests.
+          // Host/session lifecycle is covered by the dedicated Host tests.
         } finally {
           final activeHost = host;
           if (screenMounted) {
             await tester.pumpWidget(const SizedBox.shrink());
             screenMounted = false;
           }
-          if (activeHost != null && !activeHost.disposalCompleted.isCompleted) {
-            await asyncRunner.run(
-              'fake-host-dispose-cleanup',
-              activeHost.dispose,
-            );
-          }
+          if (activeHost != null) unawaited(activeHost.dispose());
           await asyncRunner.waitForActiveOperation();
 
           // Drain diagnostics while its test support-directory channel is
