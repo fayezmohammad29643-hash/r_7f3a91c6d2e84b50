@@ -47,7 +47,8 @@ P12 performance fixtures load only after startup.
 
   late WebViewController _webView;
   late String _editorId;
-  Timer? _heartbeatWatchdog;\n  Timer? _startupWatchdog;
+  Timer? _heartbeatWatchdog;
+  Timer? _startupWatchdog;
 
   String _mirror = _buildStartupFixture();
   String _editorSessionId = 'codemirror-stress-session-1';
@@ -100,6 +101,14 @@ P12 performance fixtures load only after startup.
 
   Future<void> _startWebViewSession() async {
     final generation = _lifecycle.beginSession();
+    _startupWatchdog?.cancel();
+    _startupWatchdog = Timer(const Duration(seconds: 20), () {
+      if (!mounted || !_isCurrentSession(generation) || _ready) return;
+      setState(() {
+        _status =
+            'WebView startup timed out after 20 seconds; CodeMirror did not become ready.';
+      });
+    });
     final controller = WebViewController();
     final editorId =
         'spike-${DateTime.now().microsecondsSinceEpoch}-$generation';
@@ -202,7 +211,8 @@ P12 performance fixtures load only after startup.
           if (decoded['editorId'] != _editorId) {
             throw const FormatException('initialized_editor_mismatch');
           }
-          _startupWatchdog?.cancel();\n          _startupWatchdog = null;\n          final jsHeapUsed = decoded['jsHeapUsedBytes'];
+          _startupWatchdog?.cancel();
+          _startupWatchdog = null;\n          final jsHeapUsed = decoded['jsHeapUsedBytes'];
           final jsHeapTotal = decoded['jsHeapTotalBytes'];
           final editorReadyMs = _elapsedForSession(generation);
           int? hostRssBytes;
@@ -715,6 +725,7 @@ P12 performance fixtures load only after startup.
 
   Future<void> _verifyAndClose() async {
     if (_closeInProgress || _allowRoutePop) return;
+    final statusBeforeClose = _status;
     setState(() {
       _closeInProgress = true;
       _status = 'Taking final editor snapshot before closing…';
@@ -794,6 +805,7 @@ P12 performance fixtures load only after startup.
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _heartbeatWatchdog?.cancel();
+    _startupWatchdog?.cancel();
     _lifecycle.dispose();
     _retirePendingSnapshots();
     super.dispose();
