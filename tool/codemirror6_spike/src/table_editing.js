@@ -35,9 +35,9 @@ function splitTableCells(lineText) {
   }
   if (pipes.length === 0) return null;
 
-  const firstContent = lineText.search(/\\S/);
+  const firstContent = lineText.search(/\S/);
   let lastContent = lineText.length - 1;
-  while (lastContent >= 0 && /\\s/.test(lineText[lastContent])) lastContent -= 1;
+  while (lastContent >= 0 && /\s/.test(lineText[lastContent])) lastContent -= 1;
   const leadingPipe = firstContent >= 0 && pipes[0] === firstContent;
   const trailingPipe = lastContent >= 0 && pipes[pipes.length - 1] === lastContent;
   const innerPipes = pipes.slice(leadingPipe ? 1 : 0, trailingPipe ? -1 : undefined);
@@ -66,7 +66,7 @@ function cellAtPosition(line, position, cells) {
 
 function cellCursor(lineStart, cell) {
   let position = cell.from;
-  while (position < cell.to && /\\s/.test(lineStart[position])) position += 1;
+  while (position < cell.to && /\s/.test(lineStart[position])) position += 1;
   return position;
 }
 
@@ -181,7 +181,7 @@ export function tableInsertRowCommand(view) {
     ? context.delimiterLine
     : context.line;
   const delimiterText = context.delimiterLine.text;
-  const prefix = delimiterText.match(/^\\s*/)?.[0] ?? '';
+  const prefix = delimiterText.match(/^\s*/)?.[0] ?? '';
   const delimiterBody = delimiterText.slice(prefix.length).trimEnd();
   const leadingPipe = delimiterBody.startsWith('|');
   const trailingPipe = delimiterBody.endsWith('|');
