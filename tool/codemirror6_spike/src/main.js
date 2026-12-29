@@ -276,6 +276,95 @@ async function runTablePerformanceProbe() {
   }
 }
 
+/**
+ * Exercises real CodeMirror history transactions against the isolated QA
+ * fixture. Every edit is undone before the next iteration.
+ */
+async function runTableEditHistoryProbe(iterations = 30) {
+  if (!view || editorReadOnly) return { supported: false, reason: 'editor_unavailable_or_read_only' };
+  if (compositionBlockReason() === 'composition_active') return { supported: false, reason: 'composition_active' };
+  if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > 200) {
+    return { supported: false, reason: 'invalid_iteration_count' };
+  }
+  const baseline = view.state.doc.toString();
+  const originalSelection = view.state.selection.main;
+  const originalSuppress = suppressOutboundChanges;
+  const samplesMs = [];
+  const failures = [];
+  suppressOutboundChanges = true;
+  try {
+    for (let index = 0; index < iterations; index += 1) {
+      const marker = `\n<!-- observant-stress-${index} -->`;
+      const startedAt = performance.now();
+      view.dispatch({ changes: { from: view.state.doc.length, insert: marker } });
+      const inserted = view.state.doc.toString() === baseline + marker;
+      const undoApplied = undo(view);
+      const undone = view.state.doc.toString() === baseline;
+      const redoApplied = redo(view);
+      const redone = view.state.doc.toString() === baseline + marker;
+      const finalUndoApplied = undo(view);
+      const restored = view.state.doc.toString() === baseline;
+      if (!inserted || !undoApplied || !undone || !redoApplied || !redone ||
+          !finalUndoApplied || !restored) {
+        failures.push(index);
+        if (view.state.doc.toString() !== baseline) {
+          view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: baseline } });
+        }
+      }
+      samplesMs.push(Number((performance.now() - startedAt).toFixed(3)));
+      if ((index + 1) % 5 === 0) await waitForAnimationFrame();
+    }
+    return {
+      supported: true,
+      iterations,
+      failures,
+      passed: failures.length === 0 && view.state.doc.toString() === baseline,
+      documentRestored: view.state.doc.toString() === baseline,
+      documentBytes: measureDocumentUtf8Bytes(view.state.doc.toString()),
+      samplesMs,
+    };
+  } finally {
+    if (view.state.doc.toString() !== baseline) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: baseline } });
+    }
+    trackedDocument = view.state.doc;
+    documentUtf8ByteLength = measureDocumentUtf8Bytes(baseline);
+    view.dispatch({
+      selection: {
+        anchor: Math.min(originalSelection.anchor, view.state.doc.length),
+        head: Math.min(originalSelection.head, view.state.doc.length),
+      },
+    });
+    await waitForAnimationFrame();
+    suppressOutboundChanges = originalSuppress;
+  }
+}
+
+async function runTableStressSuite(iterations = 30) {
+  const count = Number.isSafeInteger(iterations) ? Math.max(1, Math.min(100, iterations)) : 30;
+  try {
+    const editProbe = await runTableEditHistoryProbe(count);
+    const tableProbes = [];
+    for (let index = 0; index < count; index += 1) {
+      tableProbes.push(await runTablePerformanceProbe());
+      if ((index + 1) % 5 === 0) await waitForAnimationFrame();
+    }
+    const report = {
+      supported: editProbe.supported && tableProbes.every(item => item.supported),
+      iterationCount: count,
+      editProbe,
+      tableProbes,
+      runtime: readRuntimeDiagnostics(),
+    };
+    post({ type: 'stressReport', report });
+    return report;
+  } catch (error) {
+    const report = { supported: false, error: error instanceof Error ? error.name : 'stress_suite_failed' };
+    post({ type: 'stressReport', report });
+    return report;
+  }
+}
+
 function requestEditorMeasure() {
   if (!view || resizeFrame !== null) return;
   resizeFrame = window.requestAnimationFrame(() => {
@@ -1001,6 +1090,8 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
   },
 
   runTablePerformanceProbe,
+  runTableEditHistoryProbe,
+  runTableStressSuite,
 
   healthCheck() {
     return Boolean(view && view.dom.isConnected);
