@@ -105,8 +105,7 @@ P12 performance fixtures load only after startup.
     _startupWatchdog = Timer(const Duration(seconds: 20), () {
       if (!mounted || !_isCurrentSession(generation) || _ready) return;
       setState(() {
-        _status =
-            'WebView startup timed out after 20 seconds; CodeMirror did not become ready.';
+        _status = 'WebView startup timed out after 20 seconds; CodeMirror did not become ready.';
       });
     });
     final controller = WebViewController();
