@@ -28,20 +28,35 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     const columns = 48;
     const rows = 250;
     final buffer = StringBuffer();
-    buffer.writeln('| ' + List<String>.generate(columns, (index) => 'عمود ' + (index + 1).toString()).join(' | ') + ' |');
-    buffer.writeln('| ' + List<String>.filled(columns, '---').join(' | ') + ' |');
+    buffer.writeln(
+      '| ' +
+          List<String>.generate(
+            columns,
+            (index) => 'عمود ' + (index + 1).toString(),
+          ).join(' | ') +
+          ' |',
+    );
+    buffer.writeln(
+      '| ' + List<String>.filled(columns, '---').join(' | ') + ' |',
+    );
     for (var row = 0; row < rows; row++) {
       final cells = List<String>.generate(columns, (column) {
         if ((row + column) % 29 == 0) return '';
         if ((row + column) % 17 == 0) return r'escaped\|pipe';
         if (column % 7 == 0) return 'عربي ' + (row + 1).toString() + ' 🙂';
-        if (column % 11 == 0) return 'English ' + (row + 1).toString() + '-' + (column + 1).toString();
+        if (column % 11 == 0)
+          return 'English ' +
+              (row + 1).toString() +
+              '-' +
+              (column + 1).toString();
         return 'R' + (row + 1).toString() + 'C' + (column + 1).toString();
       });
       buffer.writeln('| ' + cells.join(' | ') + ' |');
     }
     buffer.writeln();
-    buffer.writeln('خاتمة خارج الجدول — يجب أن تبقى بعد جميع اختبارات المعاينة.');
+    buffer.writeln(
+      'خاتمة خارج الجدول — يجب أن تبقى بعد جميع اختبارات المعاينة.',
+    );
     buffer.writeln('Final sentinel: OBSERVANT-STRESS-END-250x48');
     return buffer.toString();
   }
@@ -158,12 +173,13 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
 
       await controller.setOnConsoleMessage((message) {
         NoteLogService.instance.log(
-          level: message.messageLevel.toString().toLowerCase().contains('error') ? 'error' : 'warning',
+          level: message.level.toString().toLowerCase().contains('error')
+              ? 'error'
+              : 'warning',
           scope: 'codemirror.webview',
           event: 'javascript_console_message',
           metadata: {
-            'level': message.messageLevel.toString(),
-            'line_number': message.lineNumber,
+            'level': message.level.toString(),
           },
         );
       });
@@ -274,7 +290,9 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
         case 'stressReport':
           final report = decoded['report'];
           final pending = _pendingStressReport;
-          if (report is Map<String, dynamic> && pending != null && !pending.isCompleted) {
+          if (report is Map<String, dynamic> &&
+              pending != null &&
+              !pending.isCompleted) {
             pending.complete(report);
           }
           break;
@@ -542,24 +560,36 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       _stressReport = null;
     });
     try {
-      final baseline = await _requestSnapshot(timeout: const Duration(seconds: 10));
+      final baseline = await _requestSnapshot(
+        timeout: const Duration(seconds: 10),
+      );
       if (baseline == null || baseline['document'] != _mirror) {
         throw StateError('baseline_snapshot_mismatch');
       }
       final pending = Completer<Map<String, dynamic>>();
       _pendingStressReport = pending;
-      await _webView.runJavaScript('window.ObservantCodeMirror.runTableStressSuite(30);');
-      final rawReport = await pending.future.timeout(const Duration(seconds: 120));
+      await _webView.runJavaScript(
+        'window.ObservantCodeMirror.runTableStressSuite(30);',
+      );
+      final rawReport = await pending.future.timeout(
+        const Duration(seconds: 120),
+      );
       _pendingStressReport = null;
 
-      final finalSnapshot = await _requestSnapshot(timeout: const Duration(seconds: 10));
-      final sourceRestored = finalSnapshot != null &&
+      final finalSnapshot = await _requestSnapshot(
+        timeout: const Duration(seconds: 10),
+      );
+      final sourceRestored =
+          finalSnapshot != null &&
           finalSnapshot['document'] == baseline['document'] &&
           finalSnapshot['sequence'] == baseline['sequence'];
       final editProbe = rawReport['editProbe'];
       final tableProbes = rawReport['tableProbes'];
       final editSamples = editProbe is Map && editProbe['samplesMs'] is List
-          ? (editProbe['samplesMs'] as List).whereType<num>().map((v) => v.toDouble()).toList()
+          ? (editProbe['samplesMs'] as List)
+                .whereType<num>()
+                .map((v) => v.toDouble())
+                .toList()
           : <double>[];
       final previewSamples = <double>[];
       final revealSamples = <double>[];
@@ -568,16 +598,23 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           if (item is! Map) continue;
           final preview = item['preview'];
           final reveal = item['sourceReveal'];
-          if (preview is Map && preview['frameMs'] is num) previewSamples.add((preview['frameMs'] as num).toDouble());
-          if (reveal is Map && reveal['frameMs'] is num) revealSamples.add((reveal['frameMs'] as num).toDouble());
+          if (preview is Map && preview['frameMs'] is num)
+            previewSamples.add((preview['frameMs'] as num).toDouble());
+          if (reveal is Map && reveal['frameMs'] is num)
+            revealSamples.add((reveal['frameMs'] as num).toDouble());
         }
       }
       final editPassed = editProbe is Map && editProbe['passed'] == true;
       final tableCount = tableProbes is List ? tableProbes.length : 0;
-      final supportedTables = tableProbes is List &&
+      final supportedTables =
+          tableProbes is List &&
           tableProbes.length == 30 &&
           tableProbes.every((item) => item is Map && item['supported'] == true);
-      final passed = rawReport['supported'] == true && editPassed && supportedTables && sourceRestored;
+      final passed =
+          rawReport['supported'] == true &&
+          editPassed &&
+          supportedTables &&
+          sourceRestored;
       final summary = <String, dynamic>{
         'passed': passed,
         'fixture_rows': 250,
@@ -613,9 +650,17 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       if (passed) {
         span.succeed(metadata: summary);
       } else {
-        span.fail(StateError('codemirror_stress_assertion_failed'), StackTrace.current, metadata: summary);
+        span.fail(
+          StateError('codemirror_stress_assertion_failed'),
+          StackTrace.current,
+          metadata: summary,
+        );
       }
-      logger.endSession(sessionId, result: passed ? 'passed' : 'failed', scope: 'codemirror.stress_lab');
+      logger.endSession(
+        sessionId,
+        result: passed ? 'passed' : 'failed',
+        scope: 'codemirror.stress_lab',
+      );
       if (!mounted) return;
       setState(() {
         _stressReport = completeReport;
@@ -634,11 +679,20 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
         metadata: {'error_type': error.runtimeType.toString()},
       );
       span.fail(error, stackTrace);
-      logger.endSession(sessionId, result: 'failed', scope: 'codemirror.stress_lab');
+      logger.endSession(
+        sessionId,
+        result: 'failed',
+        scope: 'codemirror.stress_lab',
+      );
       if (mounted) {
         setState(() {
           _stressStatus = 'فشل الاختبار: ' + error.runtimeType.toString();
-          _stressReport = {'summary': {'passed': false, 'error_type': error.runtimeType.toString()}};
+          _stressReport = {
+            'summary': {
+              'passed': false,
+              'error_type': error.runtimeType.toString(),
+            },
+          };
         });
       }
     } finally {
@@ -655,11 +709,21 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       final logFile = await NoteLogService.instance.getLogFileForExport();
       if (logFile != null) files.add(XFile(logFile.path));
       final directory = await getTemporaryDirectory();
-      final reportFile = File(directory.path + '/codemirror-stress-report-' +
-          DateTime.now().microsecondsSinceEpoch.toString() + '.json');
-      await reportFile.writeAsString(const JsonEncoder.withIndent('  ').convert(report), flush: true);
+      final reportFile = File(
+        directory.path +
+            '/codemirror-stress-report-' +
+            DateTime.now().microsecondsSinceEpoch.toString() +
+            '.json',
+      );
+      await reportFile.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(report),
+        flush: true,
+      );
       files.add(XFile(reportFile.path));
-      await Share.shareXFiles(files, text: 'Observant CodeMirror device stress report and diagnostics logs');
+      await Share.shareXFiles(
+        files,
+        text: 'Observant CodeMirror device stress report and diagnostics logs',
+      );
     } catch (error, stackTrace) {
       NoteLogService.instance.log(
         level: 'error',
@@ -669,7 +733,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
         stackTrace: stackTrace,
         metadata: {'error_type': error.runtimeType.toString()},
       );
-      if (mounted) setState(() => _stressStatus = 'تعذر تصدير التقرير والسجلات.');
+      if (mounted)
+        setState(() => _stressStatus = 'تعذر تصدير التقرير والسجلات.');
     }
   }
 
@@ -793,20 +858,46 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: _ready && !_stressRunning ? _runStressSuite : null,
+                      onPressed: _ready && !_stressRunning
+                          ? _runStressSuite
+                          : null,
                       icon: _stressRunning
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : const Icon(Icons.speed),
-                      label: Text(_stressRunning ? 'الاختبارات المكثفة قيد التشغيل…' : 'بدء الاختبارات المكثفة (30 جولة)'),
+                      label: Text(
+                        _stressRunning
+                            ? 'الاختبارات المكثفة قيد التشغيل…'
+                            : 'بدء الاختبارات المكثفة (30 جولة)',
+                      ),
                     ),
                   ),
                   if (_stressStatus != null)
-                    Padding(padding: const EdgeInsets.only(top: 4), child: Text(_stressStatus!, textAlign: TextAlign.center)),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(_stressStatus!, textAlign: TextAlign.center),
+                    ),
                   if (_stressReport != null) ...[
                     Text(
-                      'النتيجة: ' + (((_stressReport!['summary'] as Map?)?['passed'] == true) ? 'PASS' : 'CHECK LOGS') +
-                      ' • معاينة p95: ' + (((_stressReport!['summary'] as Map?)?['preview_frame_p95_ms'] ?? 'N/A').toString()) +
-                      ' ms • كشف المصدر p95: ' + (((_stressReport!['summary'] as Map?)?['source_reveal_frame_p95_ms'] ?? 'N/A').toString()) + ' ms',
+                      'النتيجة: ' +
+                          (((_stressReport!['summary'] as Map?)?['passed'] ==
+                                  true)
+                              ? 'PASS'
+                              : 'CHECK LOGS') +
+                          ' • معاينة p95: ' +
+                          (((_stressReport!['summary']
+                                      as Map?)?['preview_frame_p95_ms'] ??
+                                  'N/A')
+                              .toString()) +
+                          ' ms • كشف المصدر p95: ' +
+                          (((_stressReport!['summary']
+                                      as Map?)?['source_reveal_frame_p95_ms'] ??
+                                  'N/A')
+                              .toString()) +
+                          ' ms',
                       textAlign: TextAlign.center,
                       textDirection: TextDirection.ltr,
                     ),
@@ -954,7 +1045,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(12),
                 child: SelectableText(
-                  'Dart mirror (read-only)\n\n$_mirror',
+                  'Dart mirror (read-only): ${_mirror.length} characters; '
+                  'revision $_lastSequence',
                   textDirection: TextDirection.rtl,
                 ),
               ),
