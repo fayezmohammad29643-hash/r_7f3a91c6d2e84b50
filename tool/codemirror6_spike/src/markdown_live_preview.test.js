@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { EditorState } from '@codemirror/state';
@@ -35,6 +36,7 @@ function collectDecorations(
       widgetType: value.spec.widget?.calloutType,
       widgetLabel: value.spec.widget?.presentation?.label,
       className: value.spec.class,
+      attributes: value.spec.attributes,
     });
   });
   return found;
@@ -362,4 +364,65 @@ test('Callout opt-out leaves source visible while preserving normal inline Markd
   assert.ok(decorations.some(item =>
     item.className === 'cm-observant-markdown-strong' && item.text === 'Body',
   ));
+});
+
+
+test('renders GFM table rows and cells as a source-backed responsive grid', () => {
+  const source = [
+    '| Name | State | Notes |',
+    '| :--- | :---: | ---: |',
+    '| عربي 🙂 | **Ready** | 42 |',
+    '| Empty | | mixed English وعربي |',
+    '',
+    'outside the table',
+  ].join('\\n');
+  const state = createState(source, source.length);
+  const decorations = collectDecorations(state);
+  const rows = decorations.filter(item => item.className?.includes('cm-observant-table-row'));
+  const cells = decorations.filter(item => item.className === 'cm-observant-table-cell');
+  assert.equal(rows.length, 3);
+  assert.equal(cells.length, 8, 'empty GFM cells occupy a blank grid track without fabricated source nodes');
+  assert.ok(rows.some(item => item.className.includes('cm-observant-table-header')));
+  assert.ok(cells.every(item => item.attributes?.dir === 'auto'));
+  assert.ok(cells.some(item => item.attributes?.style?.includes('grid-column:2;text-align:center')));
+  assert.ok(cells.some(item => item.attributes?.style?.includes('grid-column:3;text-align:right')));
+  assert.equal(state.doc.toString(), source);
+});
+
+test('reveals raw GFM table source while the caret or selection is inside it', () => {
+  const source = ['| A | B |', '| --- | --- |', '| value | other |', '', 'outside'].join('\\n');
+  for (const selection of [
+    { anchor: source.indexOf('value') + 2 },
+    { anchor: source.indexOf('value'), head: source.indexOf('other') + 2 },
+  ]) {
+    const state = EditorState.create({ doc: source, selection, extensions: [observantMarkdownSupport] });
+    const decorations = collectDecorations(state);
+    assert.equal(decorations.some(item => item.className?.includes('cm-observant-table')), false);
+    assert.equal(state.doc.toString(), source);
+  }
+});
+
+test('keeps table decorations clipped to visible ranges and source offsets stable', () => {
+  const source = ['| A | B |', '| --- | --- |', '| value | other |', '', 'outside'].join('\\n');
+  const state = createState(source, source.length);
+  const tableEnd = source.indexOf('\\n\\noutside');
+  const visible = [{ from: 0, to: tableEnd }];
+  const decorations = collectDecorations(state, visible);
+  assert.ok(decorations.some(item => item.className === 'cm-observant-table-cell'));
+  assert.ok(decorations.every(item => item.from >= visible[0].from && item.to <= visible[0].to));
+  assert.equal(state.doc.toString(), source);
+});
+
+test('table CSS provides bounded grid layout, wrapping, bidi direction and theme tokens', async () => {
+  const stylesheet = await readFile(new URL('../style.css', import.meta.url), 'utf8');
+  for (const selector of [
+    '.cm-editor .cm-line.cm-observant-table-row',
+    '.cm-observant-table-cell',
+    '.cm-observant-table-header .cm-observant-table-cell',
+    '.cm-line.cm-observant-table-delimiter',
+  ]) assert.ok(stylesheet.includes(selector), 'missing table CSS selector: ' + selector);
+  assert.match(stylesheet, /grid-template-columns:\s*repeat\(var\(--cm-observant-table-columns\)/);
+  assert.match(stylesheet, /overflow-wrap:\s*anywhere/);
+  assert.match(stylesheet, /unicode-bidi:\s*plaintext/);
+  assert.match(stylesheet, /var\(--cm-border\)/);
 });
