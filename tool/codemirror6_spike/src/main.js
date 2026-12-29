@@ -199,9 +199,12 @@ async function runTablePerformanceProbe() {
   const originalSelection = view.state.selection.main;
   const originalSuppress = suppressOutboundChanges;
   const inside = Math.min(table.to, table.from + 1);
-  const outside = table.to < view.state.doc.length
-    ? table.to + 1
-    : Math.max(0, table.from - 1);
+  let outside = null;
+  if (table.to < view.state.doc.length) outside = table.to + 1;
+  else if (table.from > 0) outside = table.from - 1;
+  if (outside === null) {
+    return { supported: false, reason: 'table_covers_entire_document' };
+  }
   let mutationCount = 0;
   let mutationRecords = 0;
   const observer = new MutationObserver(records => {
