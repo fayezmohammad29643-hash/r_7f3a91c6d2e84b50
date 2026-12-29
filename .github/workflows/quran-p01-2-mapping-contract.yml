@@ -20,6 +20,7 @@ on:
       - lib/features/quran/models/quran_page_layout_model.dart
       - lib/features/quran/widgets/ayah_attachments_dialog.dart
       - test/core/database/ayah_mapping_result_test.dart
+      - test/core/database/ayah_mapping_service_test.dart
       - test/core/database/quran_riwayah_package_validator_test.dart
       - test/core/database/quran_layout_package_validator_test.dart
       - .github/workflows/quran-p01-2-mapping-contract.yml
@@ -42,6 +43,7 @@ on:
       - lib/features/quran/models/quran_page_layout_model.dart
       - lib/features/quran/widgets/ayah_attachments_dialog.dart
       - test/core/database/ayah_mapping_result_test.dart
+      - test/core/database/ayah_mapping_service_test.dart
       - test/core/database/quran_riwayah_package_validator_test.dart
       - test/core/database/quran_layout_package_validator_test.dart
       - .github/workflows/quran-p01-2-mapping-contract.yml
@@ -106,5 +108,6 @@ jobs:
       - name: Run Quran data contract tests
         run: |
           dart run test/core/database/ayah_mapping_result_test.dart
+          flutter test --no-pub test/core/database/ayah_mapping_service_test.dart
           dart run test/core/database/quran_riwayah_package_validator_test.dart
           dart run test/core/database/quran_layout_package_validator_test.dart
