@@ -121,7 +121,7 @@ function isEmpty(value) {
 function mergeCell(left, right, separator) {
   if (isEmpty(left)) return right;
   if (isEmpty(right)) return left;
-  return left + separator + right;
+  return left.trimEnd() + separator + right.trimStart();
 }
 
 function dispatchLineChanges(view, changes, userEvent) {
@@ -209,7 +209,7 @@ export function tableDeleteRowCommand(view) {
   const removed = context.current;
   const merged = target.cells.map((value, column) =>
     targetIndex > index
-      ? mergeCell(value, removed.cells[column], ' <br> ')
+      ? mergeCell(removed.cells[column], value, ' <br> ')
       : mergeCell(value, removed.cells[column], ' <br> '),
   );
   const replacement = renderCells(target.line.text, target.split, merged);
