@@ -36,6 +36,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   int _searchGeneration = 0;
   List<QuranSearchResult> _searchResults = [];
   bool _isSearching = false;
+  bool _isSearchMode = false;
   int? _expandedSurahNumber;
   bool _showAllExpandedPages = false;
 
@@ -243,6 +244,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     setState(() {
       _searchResults = [];
       _isSearching = false;
+      _isSearchMode = false;
     });
   }
 
@@ -276,7 +278,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                     ),
                   ),
                   Expanded(
-                    child: _searchController.text.trim().isNotEmpty
+                    child: _isSearchMode
                         ? _buildSearchResults(
                             palette,
                             isAr,
@@ -301,7 +303,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     required bool isAr,
     required String riwayahName,
   }) {
-    final searching = _searchController.text.isNotEmpty;
+    final searching = _isSearchMode;
     final actionBackground = palette.primary.withValues(alpha: 0.10);
     return Row(
       children: [
@@ -374,7 +376,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                 IconButton(
                   tooltip: isAr ? 'بحث في القرآن' : 'Search Quran',
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() {}),
+                  onPressed: () => setState(() => _isSearchMode = true),
                   icon: Icon(Icons.search_rounded, color: palette.primary, size: 21),
                 ),
                 IconButton(
