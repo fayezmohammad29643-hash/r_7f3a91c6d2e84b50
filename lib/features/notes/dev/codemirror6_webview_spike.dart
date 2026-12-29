@@ -602,10 +602,13 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       }
       final caseCount = cases is List ? cases.length : 0;
       final failedCases = cases is List
-          ? cases.where((item) => item is Map && item['status'] != 'PASS').length
+          ? cases
+                .where((item) => item is Map && item['status'] != 'PASS')
+                .length
           : caseCount;
       final tableCount = tableProbes is List ? tableProbes.length : 0;
-      final passed = rawReport['passed'] == true &&
+      final passed =
+          rawReport['passed'] == true &&
           rawReport['supported'] == true &&
           caseCount >= 10 &&
           failedCases == 0 &&
