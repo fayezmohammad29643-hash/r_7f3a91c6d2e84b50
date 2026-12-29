@@ -140,90 +140,6 @@ function mergeRanges(ranges, documentLength) {
  * The Lezer iterator is range-bounded; it exposes SyntaxNodeRef, whose
  * node accessor provides the child-linked SyntaxNode used by this mapper.
  */
-
-function countUnescapedPipes(source) {
-  let count = 0, escaped = false;
-  for (const character of source) {
-    if (character === '|' && !escaped) count++;
-    if (character === '\\') escaped = !escaped;
-    else escaped = false;
-  }
-  return count;
-}
-
-function tableAlignments(state, table) {
-  const delimiter = childNodes(table).find(child => child.name === 'TableDelimiter');
-  if (!delimiter) return [];
-  const text = state.doc.lineAt(delimiter.from).text.trim();
-  const cells = text.split('|');
-  if (text.startsWith('|')) cells.shift();
-  if (text.endsWith('|')) cells.pop();
-  return cells.map(cell => {
-    const value = cell.trim(), starts = value.startsWith(':'), ends = value.endsWith(':');
-    return starts && ends ? 'center' : starts ? 'left' : ends ? 'right' : 'start';
-  });
-}
-
-function addTableRowDecorations(state, row, alignments, visibleRange, decorations) {
-  const line = state.doc.lineAt(row.from);
-  if (line.from >= visibleRange.to || line.to < visibleRange.from) return;
-  const cells = childNodes(row).filter(child => child.name === 'TableCell');
-  const header = row.name === 'TableHeader';
-  decorations.push(Decoration.line({
-    class: header ? 'cm-observant-table-row cm-observant-table-header' : 'cm-observant-table-row',
-    attributes: { style: `--cm-observant-table-columns:${Math.max(1, alignments.length)};` },
-  }).range(line.from));
-
-  // Lezer intentionally omits nodes for empty cells. Count unescaped pipes
-  // before each real cell so later cells keep their original grid columns.
-  const leadingPipe = /^\s*\|/.test(line.text);
-  for (const cell of cells) {
-    const column = Math.max(0,
-      countUnescapedPipes(state.doc.sliceString(line.from, cell.from)) - (leadingPipe ? 1 : 0));
-    const from = Math.max(cell.from, visibleRange.from);
-    const to = Math.min(cell.to, visibleRange.to);
-    if (to > from) decorations.push(Decoration.mark({
-      class: 'cm-observant-table-cell',
-      attributes: {
-        dir: 'auto',
-        style: `grid-column:${column + 1};text-align:${alignments[column] ?? 'start'};`,
-      },
-    }).range(from, to));
-  }
-
-  // Conceal only separators/padding. Empty cell positions remain empty grid
-  // tracks, and actual cell content keeps exact source offsets.
-  const gaps = [];
-  let cursor = line.from;
-  for (const cell of cells) { gaps.push({ from: cursor, to: cell.from }); cursor = cell.to; }
-  gaps.push({ from: cursor, to: line.to });
-  for (const gap of gaps) {
-    const from = Math.max(gap.from, visibleRange.from), to = Math.min(gap.to, visibleRange.to);
-    if (to > from) decorations.push(Decoration.replace({}).range(from, to));
-  }
-}
-
-function appendTableDecorations(state, table, visibleRange, selection, decorations) {
-  // While the caret/selection is inside a table, reveal the original source.
-  if (intersectsSelection(table, selection)) return;
-  const children = childNodes(table);
-  const header = children.find(child => child.name === 'TableHeader');
-  if (!header) return;
-  const alignments = tableAlignments(state, table);
-  for (const row of children.filter(child => child.name === 'TableHeader' || child.name === 'TableRow')) {
-    addTableRowDecorations(state, row, alignments, visibleRange, decorations);
-  }
-  const delimiter = children.find(child => child.name === 'TableDelimiter');
-  if (delimiter) {
-    const line = state.doc.lineAt(delimiter.from);
-    if (line.from >= visibleRange.from && line.from < visibleRange.to) {
-      decorations.push(Decoration.line({ class: 'cm-observant-table-delimiter' }).range(line.from));
-      const from = Math.max(delimiter.from, visibleRange.from), to = Math.min(delimiter.to, visibleRange.to);
-      if (to > from) decorations.push(Decoration.replace({}).range(from, to));
-    }
-  }
-}
-
 export function buildLivePreviewDecorations(
   state,
   visibleRanges,
@@ -261,10 +177,6 @@ export function buildLivePreviewDecorations(
     // of the syntax traversal stays restricted to the visible range below.
     const visited = new Set();
     const visit = node => {
-      if (node.name === 'Table') {
-        appendTableDecorations(state, node, range, selection, decorations);
-        return;
-      }
       if (node.name !== LINK_NODE && !MARKED_NODES.has(node.name)) return;
       const identity = `${node.name}:${node.from}:${node.to}`;
       if (visited.has(identity)) return;

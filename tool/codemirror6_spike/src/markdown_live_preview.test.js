@@ -375,7 +375,7 @@ test('renders GFM table rows and cells as a source-backed responsive grid', () =
     '| Empty | | mixed English وعربي |',
     '',
     'outside the table',
-  ].join('\\n');
+  ].join('\n');
   const state = createState(source, source.length);
   const decorations = collectDecorations(state);
   const rows = decorations.filter(item => item.className?.includes('cm-observant-table-row'));
@@ -390,7 +390,7 @@ test('renders GFM table rows and cells as a source-backed responsive grid', () =
 });
 
 test('reveals raw GFM table source while the caret or selection is inside it', () => {
-  const source = ['| A | B |', '| --- | --- |', '| value | other |', '', 'outside'].join('\\n');
+  const source = ['| A | B |', '| --- | --- |', '| value | other |', '', 'outside'].join('\n');
   for (const selection of [
     { anchor: source.indexOf('value') + 2 },
     { anchor: source.indexOf('value'), head: source.indexOf('other') + 2 },
@@ -403,9 +403,9 @@ test('reveals raw GFM table source while the caret or selection is inside it', (
 });
 
 test('keeps table decorations clipped to visible ranges and source offsets stable', () => {
-  const source = ['| A | B |', '| --- | --- |', '| value | other |', '', 'outside'].join('\\n');
+  const source = ['| A | B |', '| --- | --- |', '| value | other |', '', 'outside'].join('\n');
   const state = createState(source, source.length);
-  const tableEnd = source.indexOf('\\n\\noutside');
+  const tableEnd = source.indexOf('\n\noutside');
   const visible = [{ from: 0, to: tableEnd }];
   const decorations = collectDecorations(state, visible);
   assert.ok(decorations.some(item => item.className === 'cm-observant-table-cell'));
