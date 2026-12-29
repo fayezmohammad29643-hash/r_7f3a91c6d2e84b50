@@ -36,7 +36,8 @@ function splitTableCells(lineText) {
   if (pipes.length === 0) return null;
 
   const firstContent = lineText.search(/\\S/);
-  const lastContent = lineText.length - 1 - [...lineText].reverse().findIndex(character => !/\\s/.test(character));
+  let lastContent = lineText.length - 1;
+  while (lastContent >= 0 && /\\s/.test(lineText[lastContent])) lastContent -= 1;
   const leadingPipe = firstContent >= 0 && pipes[0] === firstContent;
   const trailingPipe = lastContent >= 0 && pipes[pipes.length - 1] === lastContent;
   const innerPipes = pipes.slice(leadingPipe ? 1 : 0, trailingPipe ? -1 : undefined);

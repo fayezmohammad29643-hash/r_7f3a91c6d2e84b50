@@ -84,7 +84,7 @@ test('Enter inserts a same-width empty row below the active body row in one tran
     view.state.doc.toString(),
     '| A | B | C |\n| :--- | :---: | ---: |\n| one | two | three |\n| | | |',
   );
-  assert.equal(view.state.selection.main.head, view.state.doc.toString().lastIndexOf('| | |') + 2);
+  assert.equal(view.state.selection.main.head, view.state.doc.toString().lastIndexOf('| | | |') + 4);
   assert.equal(view.focused, true);
   assert.equal(undo(view), true);
   assert.equal(view.state.doc.toString(), source);
