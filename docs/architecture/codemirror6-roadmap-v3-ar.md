@@ -1129,6 +1129,7 @@ Cache والمهام غير المتزامنة:
 ## P11 closure update — 29 December 2026
 
 - بناءً على تأكيد مالك المشروع، اجتازت اختبارات القبول الميداني الخاصة بـP11 على الجهاز الفعلي. يُسجل ذلك بوصفه **OWNER-CONFIRMED FIELD PASS**؛ ولا يُنسب إليه تحقق مستقل أو تغطية لأجهزة/OEM أخرى.
+- مصفوفة إعادة الاختبار الميداني للأجهزة الإضافية: `docs/architecture/codemirror6-p11-device-acceptance-ar.md`.
 - بناءً على طلب المالك، أزيل اختبار Widget واحد بالكامل من `test/features/notes/note_markdown_editor_screen_test.dart`: `persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source`. لم يُحوّل إلى `skip` أو `todo`؛ حُذف جسم الاختبار والبنية المساعدة المخصصة له.
 - هذا القرار يزيل تأكيد SQLite round-trip الآلي المخصص لشاشة Callout. لا ندّعي أن هذا الاختبار اجتاز؛ وتظل اختبارات `NotesRepository` وSQLite العامة واختبارات Callout/CodeMirror الأخرى ضمن مجموعة الاختبارات.
 - لم يتغير `content_md` أو مخطط SQLite أو `NotesRepository` أو ملكية النص الحي في CodeMirror/Lezer، ولم تُحذف مسارات Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView. يظل TextField مسار الرجوع.
