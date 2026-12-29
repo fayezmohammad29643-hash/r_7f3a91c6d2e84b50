@@ -285,6 +285,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           );
           setState(() => _status = 'JavaScript error: ${decoded['code']}');
           break;
+        case 'tableAcceptanceReport':
         case 'stressReport':
           final report = decoded['report'];
           final pending = _pendingStressReport;
@@ -548,6 +549,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       metadata: {
         'fixture_rows': 250,
         'fixture_columns': 48,
+        'performance_fixture_count': tableCount,
         'history_iterations': 30,
         'table_probe_iterations': 30,
       },
@@ -614,14 +616,13 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
         'fixture_rows': 250,
         'fixture_columns': 48,
         'fixture_characters': (baseline['document'] as String).length,
-        'test_case_count': caseCount,\n        'failed_case_count': failedCases,
+        'test_case_count': caseCount,
+        'failed_case_count': failedCases,
         'table_probe_count': tableCount,
         'preview_frame_p50_ms': _percentile(previewSamples, 0.50),
         'preview_frame_p95_ms': _percentile(previewSamples, 0.95),
         'source_reveal_frame_p50_ms': _percentile(revealSamples, 0.50),
         'source_reveal_frame_p95_ms': _percentile(revealSamples, 0.95),
-        'edit_cycle_p50_ms': _percentile(editSamples, 0.50),
-        'edit_cycle_p95_ms': _percentile(editSamples, 0.95),
         'source_restored_exactly': sourceRestored,
         'host_rss_bytes': _hostRssBytes,
         'js_heap_used_bytes': _jsHeapUsedBytes,

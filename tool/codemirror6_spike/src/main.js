@@ -2,7 +2,8 @@ import { closeHistory, redo, undo } from '@codemirror/commands';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { automaticLineDirection } from './bidi.js';\nimport { tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
+import { automaticLineDirection } from './bidi.js';
+import { tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
 import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
@@ -457,7 +458,9 @@ async function runTableAcceptanceSuite() {
     if (!condition) throw new Error(message);
   };
   const reset = async source => {
+    closeHistory(view);
     replaceQaDocument(source);
+    closeHistory(view);
     await waitForAnimationFrame();
     await waitForAnimationFrame();
   };
@@ -1418,7 +1421,8 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
 
   runTablePerformanceProbe,
   runTableEditHistoryProbe,
-  runTableStressSuite,\n  runTableAcceptanceSuite,
+  runTableStressSuite,
+  runTableAcceptanceSuite,
 
   healthCheck() {
     return Boolean(view && view.dom.isConnected);
