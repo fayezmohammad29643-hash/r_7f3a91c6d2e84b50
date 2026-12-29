@@ -212,7 +212,8 @@ P12 performance fixtures load only after startup.
             throw const FormatException('initialized_editor_mismatch');
           }
           _startupWatchdog?.cancel();
-          _startupWatchdog = null;\n          final jsHeapUsed = decoded['jsHeapUsedBytes'];
+          _startupWatchdog = null;
+          final jsHeapUsed = decoded['jsHeapUsedBytes'];
           final jsHeapTotal = decoded['jsHeapTotalBytes'];
           final editorReadyMs = _elapsedForSession(generation);
           int? hostRssBytes;
