@@ -320,7 +320,9 @@ P12 performance fixtures load only after startup.
       );
     } catch (error) {
       if (!_isCurrentSession(generation) || !mounted) return;
-      _startupWatchdog?.cancel();\n      _startupWatchdog = null;\n      setState(() => _status = 'CodeMirror initialization failed: $error');
+      _startupWatchdog?.cancel();
+      _startupWatchdog = null;
+      setState(() => _status = 'CodeMirror initialization failed: $error');
     }
   }
 
@@ -781,7 +783,9 @@ P12 performance fixtures load only after startup.
     } else {
       setState(() {
         _closeInProgress = false;
-        _status = snapshotValid\n            ? 'Returned to the editor after the final snapshot check.'\n            : 'Returned to editor, but CodeMirror was not ready. Previous status: $statusBeforeClose';
+        _status = snapshotValid
+            ? 'Returned to the editor after the final snapshot check.'
+            : 'Returned to editor, but CodeMirror was not ready. Previous status: $statusBeforeClose';
       });
     }
   }
@@ -1024,7 +1028,17 @@ P12 performance fixtures load only after startup.
                 ),
               ),
             ),
-            if (!_ready) ...[\n              const LinearProgressIndicator(),\n              if (_status.contains('timed out') || _status.contains('failed to load') || _status.contains('initialization failed'))\n                TextButton.icon(\n                  onPressed: _startWebViewSession,\n                  icon: const Icon(Icons.refresh),\n                  label: const Text('إعادة محاولة تحميل محرر الاختبار'),\n                ),\n            ],
+            if (!_ready) ...[
+              const LinearProgressIndicator(),
+              if (_status.contains('timed out') ||
+                  _status.contains('failed to load') ||
+                  _status.contains('initialization failed'))
+                TextButton.icon(
+                  onPressed: _startWebViewSession,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('إعادة محاولة تحميل محرر الاختبار'),
+                ),
+            ],
           ],
         ),
       ),
