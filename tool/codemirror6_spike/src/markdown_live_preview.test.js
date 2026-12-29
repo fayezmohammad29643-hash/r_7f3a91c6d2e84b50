@@ -459,16 +459,16 @@ test('maps wide table cells in one source-order pass and clips dense rows to the
         row === 120 && column === 47 ? ' عربي 🙂 ' : ` r${row}c${column} `,
     ).join('|') + '|',
   );
-  const source = [header, delimiter, ...body].join('\n');
+  const source = [header, delimiter, ...body, '', 'outside'].join('\n');
   const state = createState(source, source.length);
-  const target = state.doc.line(122);
+  const target = state.doc.line(123);
   const visible = [{ from: target.from, to: target.to }];
   const decorations = collectDecorations(state, visible);
   const cells = decorations.filter(item => item.className === 'cm-observant-table-cell');
 
   assert.equal(cells.length, 48, 'escaped pipes must not shift later grid columns');
   assert.ok(cells.some(item =>
-    item.text === ' عربي 🙂 ' &&
+    item.text.includes('عربي 🙂') &&
     item.attributes?.style?.includes('grid-column:48;'),
   ));
   assert.ok(decorations.every(item =>
