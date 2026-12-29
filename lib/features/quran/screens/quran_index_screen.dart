@@ -16,6 +16,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/database/quran_db_service.dart';
 import '../../../core/services/number_formatter_service.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../models/quran_page_layout_model.dart';
 import '../models/quran_riwayah_model.dart';
 import '../models/quran_surah_index.dart';
 import 'mushaf_page_screen.dart';
@@ -62,6 +63,32 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     setState(() => _isLoading = true);
     try {
       final newIndex = await QuranDbService.instance.switchRiwayah(riwayah);
+
+      // Prepare this riwayah's offline page layouts as part of the riwayah
+      // switch, independently of display mode and this screen's lifecycle.
+      unawaited(
+        QuranLayoutService.instance
+            .downloadAllRiwayahLayouts(riwayah.id)
+            .then<void>(
+          (result) {
+            if (!result.isComplete) {
+              debugPrint(
+                'Quran layouts for ${riwayah.id}: '
+                '${result.availablePages}/604 available; '
+                '${result.failedPages.length} failed; '
+                'cancelled=${result.cancelled}.',
+              );
+            }
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint(
+              'Quran layout preparation failed for ${riwayah.id}: '
+              '$error\n$stackTrace',
+            );
+          },
+        ),
+      );
+
       if (!mounted) return;
       setState(() {
         _dynamicIndex = newIndex;
