@@ -1000,7 +1000,9 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     return true;
   },
 
-  runTablePerformanceProbe,\n\n  healthCheck() {
+  runTablePerformanceProbe,
+
+  healthCheck() {
     return Boolean(view && view.dom.isConnected);
   },
 
