@@ -604,12 +604,28 @@ async function runTableAcceptanceSuite() {
       return { mergedInSourceOrder: true, undoRedo: true };
     });
 
-    await record('incomplete_table_falls_back_to_raw_markdown', async () => {
-      const incomplete = '| Header | Value |\n| --- |';
-      await reset(incomplete);
-      expect(collectTableStructure(view.state).length === 0, 'incomplete_table_unexpectedly_rendered_as_table');
-      expect(view.state.doc.toString() === incomplete, 'incomplete_source_was_rewritten');
-      return { rawSourcePreserved: true, renderedAsTable: false };
+    await record('incomplete_and_malformed_tables_keep_raw_markdown', async () => {
+      const incompleteHeader = '| Header A | Header B |';
+      const incompleteBody = [
+        '| Header A | Header B |',
+        '| --- | --- |',
+        '| قيمة جزئية |',
+      ].join('\\n');
+      const malformedSeparator = [
+        '| Header A | Header B |',
+        '| --- | not-a-delimiter |',
+        '| value | other |',
+      ].join('\\n');
+      await reset(incompleteHeader);
+      expect(collectTableStructure(view.state).length === 0, 'incomplete_header_unexpectedly_rendered_as_table');
+      expect(view.state.doc.toString() === incompleteHeader, 'incomplete_header_source_rewritten');
+      await reset(incompleteBody);
+      expect(collectTableStructure(view.state).length === 1, 'partial_body_lost_gfm_table_context');
+      expect(view.state.doc.toString() === incompleteBody, 'partial_body_source_rewritten');
+      await reset(malformedSeparator);
+      expect(collectTableStructure(view.state).length === 0, 'malformed_separator_unexpectedly_rendered_as_table');
+      expect(view.state.doc.toString() === malformedSeparator, 'malformed_separator_source_rewritten');
+      return { incompleteHeaderRaw: true, partialBodyRetainsTableContext: true, malformedSeparatorRaw: true };
     });
 
     const performanceFixtures = [
