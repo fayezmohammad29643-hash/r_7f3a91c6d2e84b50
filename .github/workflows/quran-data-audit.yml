@@ -43,16 +43,20 @@ jobs:
           python-version: "3.12"
       - name: Test audit tooling
         run: python -m unittest discover -s tool/tests -p '*_test.py' -v
-      - name: Audit bundled data and SQLite schemas
+      - name: Audit bundled Quran data and SQLite schemas
         run: python tool/quran_data_audit.py --output "$RUNNER_TEMP/quran-data-audit.json"
+      - name: Audit ayah-to-Hafs mapping database
+        run: python tool/ayah_mapping_audit.py --output "$RUNNER_TEMP/ayah-mapping-audit.json"
       - name: Publish audit reports in job log
         run: |
           cat "$RUNNER_TEMP/quran-data-audit.json"
+          cat "$RUNNER_TEMP/ayah-mapping-audit.json"
       - name: Upload machine-readable audit reports
         uses: actions/upload-artifact@v4
         with:
           name: quran-data-audit-${{ github.sha }}
           path: |
             ${{ runner.temp }}/quran-data-audit.json
+            ${{ runner.temp }}/ayah-mapping-audit.json
           if-no-files-found: error
           retention-days: 14
