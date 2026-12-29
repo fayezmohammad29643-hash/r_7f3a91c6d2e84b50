@@ -152,8 +152,9 @@ function countUnescapedPipes(source) {
 }
 
 function tableAlignments(state, table) {
-  const delimiter = childNodes(table).find(child => child.name === 'TableDelimiter');
-  if (!delimiter) return [];
+  const header = table.firstChild;
+  const delimiter = header?.name === 'TableHeader' ? header.nextSibling : null;
+  if (!delimiter || delimiter.name !== 'TableDelimiter') return [];
   const text = state.doc.lineAt(delimiter.from).text.trim();
   const cells = text.split('|');
   if (text.startsWith('|')) cells.shift();
@@ -205,23 +206,22 @@ function addTableRowDecorations(state, row, alignments, visibleRange, decoration
 
 function appendTableDecorations(state, table, visibleRange, selection, decorations) {
   // While the caret/selection is inside a table, reveal the original source.
-  if (intersectsSelection(table, selection)) return;
-  const children = childNodes(table);
-  const header = children.find(child => child.name === 'TableHeader');
-  if (!header) return;
+  if (intersectsSelection(table, selection)) return null;
+  const header = table.firstChild;
+  const delimiter = header?.name === 'TableHeader' ? header.nextSibling : null;
+  if (!delimiter || delimiter.name !== 'TableDelimiter') return null;
+
+  // TableHeader and the delimiter row are the first two direct children in
+  // Lezer's GFM grammar. Do not enumerate every body row here: the main
+  // syntax-tree traversal below visits only rows intersecting visibleRanges.
   const alignments = tableAlignments(state, table);
-  for (const row of children.filter(child => child.name === 'TableHeader' || child.name === 'TableRow')) {
-    addTableRowDecorations(state, row, alignments, visibleRange, decorations);
+  const line = state.doc.lineAt(delimiter.from);
+  if (line.from >= visibleRange.from && line.from < visibleRange.to) {
+    decorations.push(Decoration.line({ class: 'cm-observant-table-delimiter' }).range(line.from));
+    const from = Math.max(delimiter.from, visibleRange.from), to = Math.min(delimiter.to, visibleRange.to);
+    if (to > from) decorations.push(Decoration.replace({}).range(from, to));
   }
-  const delimiter = children.find(child => child.name === 'TableDelimiter');
-  if (delimiter) {
-    const line = state.doc.lineAt(delimiter.from);
-    if (line.from >= visibleRange.from && line.from < visibleRange.to) {
-      decorations.push(Decoration.line({ class: 'cm-observant-table-delimiter' }).range(line.from));
-      const from = Math.max(delimiter.from, visibleRange.from), to = Math.min(delimiter.to, visibleRange.to);
-      if (to > from) decorations.push(Decoration.replace({}).range(from, to));
-    }
-  }
+  return alignments;
 }
 
 export function buildLivePreviewDecorations(
@@ -260,9 +260,16 @@ export function buildLivePreviewDecorations(
     // the visible slice. Only that one boundary path is visited; the remainder
     // of the syntax traversal stays restricted to the visible range below.
     const visited = new Set();
+    const tableAlignmentsByNode = new WeakMap();
     const visit = node => {
       if (node.name === 'Table') {
-        appendTableDecorations(state, node, range, selection, decorations);
+        const alignments = appendTableDecorations(state, node, range, selection, decorations);
+        if (alignments) tableAlignmentsByNode.set(node, alignments);
+        return;
+      }
+      if (node.name === 'TableHeader' || node.name === 'TableRow') {
+        const alignments = tableAlignmentsByNode.get(node.parent);
+        if (alignments) addTableRowDecorations(state, node, alignments, range, decorations);
         return;
       }
       if (node.name !== LINK_NODE && !MARKED_NODES.has(node.name)) return;

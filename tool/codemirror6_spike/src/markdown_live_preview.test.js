@@ -426,3 +426,22 @@ test('table CSS provides bounded grid layout, wrapping, bidi direction and theme
   assert.match(stylesheet, /unicode-bidi:\s*plaintext/);
   assert.match(stylesheet, /var\(--cm-border\)/);
 });
+
+
+test('bounds GFM table row decorations to the visible source rows in a large table', () => {
+  const rows = Array.from({ length: 800 }, (_, index) => `| row ${index} | value ${index} |`);
+  const source = ['| Name | Value |', '| --- | --- |', ...rows, '', 'outside'].join('\\n');
+  const state = createState(source, source.length);
+  const targetLine = state.doc.line(402);
+  const visible = [{ from: targetLine.from, to: targetLine.to }];
+  const decorations = collectDecorations(state, visible);
+  const rowDecorations = decorations.filter(item =>
+    item.className?.includes('cm-observant-table-row'),
+  );
+
+  assert.equal(rowDecorations.length, 1, 'offscreen table rows must not receive DOM decorations');
+  assert.ok(decorations.every(item =>
+    item.from >= visible[0].from && item.to <= visible[0].to,
+  ));
+  assert.equal(state.doc.toString(), source);
+});
