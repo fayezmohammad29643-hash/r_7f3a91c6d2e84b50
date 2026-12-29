@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'ayah_mapping_result.dart';
-import 'supabase_other_storage_service.dart';
 
 class _MappingContractException implements Exception {
   const _MappingContractException(this.status, this.message);
@@ -59,15 +60,31 @@ class AyahMappingService {
     _dbInitCompleter = completer;
     try {
       final databasesPath = await getDatabasesPath();
+      await Directory(databasesPath).create(recursive: true);
       final dbPath = p.join(databasesPath, _localDbFileName);
-      final localFile = await SupabaseOtherStorageService.ensureLocalFile(
-        storagePath: _localDbFileName,
-        localPath: dbPath,
-        description: 'قاعدة مطابقة أرقام الآيات',
-        validate: _validateMappingDatabase,
+
+      // The mapping database is a bundled, version-controlled asset. Copy it
+      // locally before opening so first use works without network/Supabase.
+      // Validate the staged copy before replacing any previous local version.
+      final asset = await rootBundle.load('assets/data/ayah_mapping.sqlite');
+      final bytes = asset.buffer.asUint8List(
+        asset.offsetInBytes,
+        asset.lengthInBytes,
       );
-      await _validateMappingDatabase(localFile.path);
-      final opened = await openDatabase(localFile.path, readOnly: true);
+      final stagedPath = '$dbPath.staging';
+      final stagedFile = File(stagedPath);
+      try {
+        await stagedFile.writeAsBytes(bytes, flush: true);
+        await _validateMappingDatabase(stagedPath);
+        final localFile = File(dbPath);
+        if (await localFile.exists()) await localFile.delete();
+        await stagedFile.rename(dbPath);
+      } catch (_) {
+        if (await stagedFile.exists()) await stagedFile.delete();
+        rethrow;
+      }
+
+      final opened = await openDatabase(dbPath, readOnly: true);
       _db = opened;
       completer.complete(opened);
       return opened;
