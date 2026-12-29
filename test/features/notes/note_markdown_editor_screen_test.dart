@@ -546,10 +546,6 @@ void main() {
           // file, rather than reading twice through the original handle.
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
-          final firstHost = host;
-          unawaited(firstHost.dispose());
-          host = null;
-
           await asyncRunner.run('sqlite-close', () async {
             await database!.close();
           });
@@ -584,12 +580,10 @@ void main() {
           expect(reopened.contentVersion, persisted.contentVersion);
           // Host/session lifecycle is covered by the dedicated Host tests.
         } finally {
-          final activeHost = host;
           if (screenMounted) {
             await tester.pumpWidget(const SizedBox.shrink());
             screenMounted = false;
           }
-          if (activeHost != null) unawaited(activeHost.dispose());
           await asyncRunner.waitForActiveOperation();
 
           // Drain diagnostics while its test support-directory channel is
