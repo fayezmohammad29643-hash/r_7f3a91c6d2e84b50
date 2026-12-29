@@ -5,15 +5,12 @@
 // ============================================================================
 
 import 'dart:async';
-import 'dart:convert';
 // This screen still uses the Flutter Material API; migration to the newer
 // material_ui package is a separate UI-wide change.
  // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/database/quran_db_service.dart';
@@ -51,57 +48,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     super.initState();
     _loadIndexData();
     _loadSavedBookmarks();
-  }
-
-  /// جلب اسم الراوي فقط بدون اسم القارئ لتبسيط العنوان العلوي
-  String _getRawiShortName(String riwayahId, bool isAr) {
-    switch (riwayahId.toLowerCase()) {
-      case 'warsh':
-        return isAr ? 'ورش' : 'Warsh';
-      case 'qaloun':
-      case 'qalun':
-        return isAr ? 'قالون' : 'Qaloun';
-      case 'douri':
-        return isAr ? 'الدوري' : 'Al-Douri';
-      case 'hafs':
-      default:
-        return isAr ? 'حفص' : 'Hafs';
-    }
-  }
-
-  Future<void> _loadSavedBookmarks() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final jsonStr = prefs.getString('saved_mushaf_multi_bookmarks');
-      final Map<int, List<({int ayah, AyahBookmarkType type})>> mapped = {};
-
-      if (jsonStr != null && jsonStr.isNotEmpty) {
-        final decoded = json.decode(jsonStr) as Map<String, dynamic>;
-        decoded.forEach((key, val) {
-          final parts = key.split('_');
-          if (parts.length == 2) {
-            final sNum = int.tryParse(parts[0]);
-            final aNum = int.tryParse(parts[1]);
-            if (sNum != null && aNum != null && val is List) {
-              for (final typeName in val) {
-                final type = AyahBookmarkType.values
-                    .where((t) => t.name == typeName)
-                    .firstOrNull;
-                if (type != null) {
-                  mapped.putIfAbsent(sNum, () => []).add((ayah: aNum, type: type));
-                }
-              }
-            }
-          }
-        });
-      }
-
-      if (mounted) {
-        setState(() {
-          _surahBookmarks = mapped;
-        });
-      }
-    } catch (_) {}
   }
 
   Future<void> _loadIndexData() async {
@@ -148,36 +94,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           dynamicIndex: _dynamicIndex!,
         ),
       ),
-    ).then((_) => _loadSavedBookmarks());
-  }
-
-  /// فتح المصحف مباشرة عند الصفحة الدقيقة التي تقع فيها الآية المستهدفة
-  Future<void> _openMushafAtSpecificAyah(int surahNumber, int ayahNumber) async {
-    if (_dynamicIndex == null) return;
-    HapticFeedback.lightImpact();
-
-    int? targetPage;
-    try {
-      final ayahs = await QuranDbService.instance.getAyahsBySurah(surahNumber);
-      final found = ayahs.where((a) => a.ayahNumber == ayahNumber).firstOrNull;
-      if (found != null) {
-        targetPage = found.pageNumber;
-      }
-    } catch (_) {}
-
-    if (!mounted) return;
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MushafPageScreen(
-          initialSurahNumber: surahNumber,
-          initialAyahNumber: ayahNumber,
-          initialPage: targetPage,
-          dynamicIndex: _dynamicIndex!,
-        ),
-      ),
-    ).then((_) => _loadSavedBookmarks());
+    );
   }
 
   /// فتح المصحف برقم الصفحة عند اختيارها من تبويب الصفحات
@@ -192,12 +109,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
         ),
       ),
     ).then((_) => _loadSavedBookmarks());
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
   }
 
   @override
@@ -286,7 +197,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                             activeRiwayah.fontFamily,
                           )
                         : _buildSurahList(
-                            paletteId,
                             palette,
                             isAr,
                             isArabicDigits,
@@ -640,7 +550,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   }
 
   Widget _buildSurahList(
-    int paletteId,
     AppPalette palette,
     bool isAr,
     bool isArabicDigits,
