@@ -15,7 +15,7 @@ function createView(source, cursor, { readOnly = false, historyEnabled = false }
   const extensions = [observantMarkdownSupport];
   if (historyEnabled) extensions.push(history());
   if (readOnly) extensions.push(EditorState.readOnly.of(true));
-  return {
+  const view = {
     state: EditorState.create({
       doc: source,
       selection: { anchor: cursor },
@@ -29,6 +29,9 @@ function createView(source, cursor, { readOnly = false, historyEnabled = false }
       this.focused = true;
     },
   };
+  // CodeMirror history commands may pass dispatch as a detached callback.
+  view.dispatch = view.dispatch.bind(view);
+  return view;
 }
 
 test('Tab moves between source cells without rewriting Markdown', () => {
