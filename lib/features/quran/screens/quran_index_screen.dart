@@ -159,7 +159,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     final palette = settings.currentPalette;
-    final paletteId = settings.currentPaletteId;
     final isAr = settings.languageCode == 'ar';
     final isArabicDigits = settings.isArabicDigits;
     final activeRiwayah = QuranDbService.instance.activeRiwayah;
