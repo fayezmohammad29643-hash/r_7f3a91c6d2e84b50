@@ -459,7 +459,7 @@ test('maps wide table cells in one source-order pass and clips dense rows to the
         row === 120 && column === 47 ? ' عربي 🙂 ' : ` r${row}c${column} `,
     ).join('|') + '|',
   );
-  const source = [header, delimiter, ...body].join('\\n');
+  const source = [header, delimiter, ...body].join('\n');
   const state = createState(source, source.length);
   const target = state.doc.line(122);
   const visible = [{ from: target.from, to: target.to }];
