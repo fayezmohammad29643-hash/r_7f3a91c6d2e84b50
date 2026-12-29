@@ -1,4 +1,5 @@
 import { redo, undo } from '@codemirror/commands';
+import { syntaxTree } from '@codemirror/language';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { automaticLineDirection } from './bidi.js';
@@ -157,6 +158,119 @@ function readRuntimeDiagnostics() {
       ? Math.round(memory.totalJSHeapSize)
       : null,
   };
+}
+
+function waitForAnimationFrame() {
+  return new Promise(resolve => window.requestAnimationFrame(resolve));
+}
+
+function visibleTableForCurrentViewport() {
+  if (!view) return null;
+  const tree = syntaxTree(view.state);
+  for (const range of view.visibleRanges) {
+    for (
+      let node = tree.resolveInner(range.from, 1);
+      node;
+      node = node.parent
+    ) {
+      if (node.name === 'Table') return node;
+    }
+  }
+  return null;
+}
+
+/**
+ * Device-side QA probe. It toggles only the selection between a visible table
+ * and the adjacent source region, measuring actual WebView frame latency,
+ * forced layout reads, DOM mutations and heap where the engine exposes it.
+ * The original selection and bridge silence are restored in all cases.
+ */
+async function runTablePerformanceProbe() {
+  if (!view || typeof MutationObserver !== 'function') {
+    return { supported: false, reason: 'editor_or_mutation_observer_unavailable' };
+  }
+  if (compositionBlockReason() === 'composition_active') {
+    return { supported: false, reason: 'composition_active' };
+  }
+
+  const table = visibleTableForCurrentViewport();
+  if (!table) return { supported: false, reason: 'no_table_in_visible_ranges' };
+
+  const originalSelection = view.state.selection.main;
+  const originalSuppress = suppressOutboundChanges;
+  const inside = Math.min(table.to, table.from + 1);
+  const outside = table.to < view.state.doc.length
+    ? table.to + 1
+    : Math.max(0, table.from - 1);
+  let mutationCount = 0;
+  let mutationRecords = 0;
+  const observer = new MutationObserver(records => {
+    mutationRecords += records.length;
+    mutationCount += records.reduce((sum, record) =>
+      sum + record.addedNodes.length + record.removedNodes.length, 0);
+  });
+  observer.observe(view.dom, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+
+  const measureSelectionFrame = async position => {
+    const start = performance.now();
+    view.dispatch({ selection: { anchor: position, head: position } });
+    await waitForAnimationFrame();
+    const frameMs = performance.now() - start;
+    const records = observer.takeRecords();
+    mutationRecords += records.length;
+    mutationCount += records.reduce((sum, record) =>
+      sum + record.addedNodes.length + record.removedNodes.length, 0);
+    const layoutStart = performance.now();
+    const editorRect = view.dom.getBoundingClientRect();
+    const contentRect = view.contentDOM.getBoundingClientRect();
+    const layoutReadMs = performance.now() - layoutStart;
+    return {
+      frameMs: Number(frameMs.toFixed(3)),
+      layoutReadMs: Number(layoutReadMs.toFixed(3)),
+      editorWidth: Math.round(editorRect.width),
+      contentHeight: Math.round(contentRect.height),
+      mutationRecords,
+      mutatedNodes: mutationCount,
+    };
+  };
+
+  suppressOutboundChanges = true;
+  try {
+    const preview = await measureSelectionFrame(outside);
+    mutationRecords = 0;
+    mutationCount = 0;
+    const sourceReveal = await measureSelectionFrame(inside);
+    const domNodeCount = view.dom.querySelectorAll('*').length;
+    return {
+      supported: true,
+      documentBytes: documentUtf8ByteLength,
+      tableSourceBytes: table.to - table.from,
+      visibleRangeBytes: view.visibleRanges.reduce(
+        (sum, range) => sum + range.to - range.from, 0,
+      ),
+      visibleRangeCount: view.visibleRanges.length,
+      domNodeCount,
+      preview,
+      sourceReveal,
+      ...readRuntimeDiagnostics(),
+      note: 'Frame timings and DOM mutations are measured in the active WebView; repeat on the same physical device and fixture for p50/p95.',
+    };
+  } finally {
+    view.dispatch({
+      selection: {
+        anchor: originalSelection.anchor,
+        head: originalSelection.head,
+      },
+    });
+    await waitForAnimationFrame();
+    observer.disconnect();
+    suppressOutboundChanges = originalSuppress;
+  }
 }
 
 function requestEditorMeasure() {
@@ -883,7 +997,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     return true;
   },
 
-  healthCheck() {
+  runTablePerformanceProbe,\n\n  healthCheck() {
     return Boolean(view && view.dom.isConnected);
   },
 
