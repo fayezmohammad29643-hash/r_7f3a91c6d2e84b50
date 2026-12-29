@@ -1,8 +1,8 @@
-import { redo, undo } from '@codemirror/commands';
-import { syntaxTree } from '@codemirror/language';
-import { Compartment, EditorState } from '@codemirror/state';
+import { closeHistory, redo, undo } from '@codemirror/commands';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { automaticLineDirection } from './bidi.js';
+import { automaticLineDirection } from './bidi.js';\nimport { tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
 import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
@@ -363,6 +363,333 @@ async function runTableStressSuite(iterations = 30) {
     post({ type: 'stressReport', report });
     return report;
   }
+}
+
+
+function collectTableStructure(state) {
+  const tree = ensureSyntaxTree(state, state.doc.length, 3000) ?? syntaxTree(state);
+  const tables = [];
+  const visit = node => {
+    if (node.name === 'Table') {
+      let rowCount = 0;
+      for (let child = node.firstChild; child; child = child.nextSibling) {
+        if (child.name === 'TableHeader' || child.name === 'TableRow') rowCount += 1;
+      }
+      tables.push({ from: node.from, to: node.to, rowCount });
+    }
+    for (let child = node.firstChild; child; child = child.nextSibling) visit(child);
+  };
+  visit(tree.topNode);
+  return tables;
+}
+
+function replaceQaDocument(source) {
+  if (!view) throw new Error('editor_unavailable');
+  const previousSuppress = suppressOutboundChanges;
+  suppressOutboundChanges = true;
+  try {
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: source },
+      selection: { anchor: 0, head: 0 },
+      annotations: Transaction.addToHistory.of(false),
+    });
+    trackedDocument = view.state.doc;
+    documentUtf8ByteLength = measureDocumentUtf8Bytes(source);
+  } finally {
+    suppressOutboundChanges = previousSuppress;
+  }
+}
+
+function makeTableFixture(rows, columns, dense) {
+  const header = Array.from({ length: columns }, (_, column) => 'Column ' + (column + 1));
+  const delimiter = Array.from({ length: columns }, (_, column) =>
+    column % 3 === 0 ? ':---' : column % 3 === 1 ? ':---:' : '---:',
+  );
+  const lines = [
+    '| ' + header.join(' | ') + ' |',
+    '| ' + delimiter.join(' | ') + ' |',
+  ];
+  for (let row = 0; row < rows; row += 1) {
+    const cells = Array.from({ length: columns }, (_, column) => {
+      if ((row + column) % 31 === 0) return '';
+      if ((row + column) % 19 === 0) return 'escaped\\\\|pipe';
+      if (column % 7 === 0) return 'عربي ' + (row + 1) + ' 🙂';
+      if (dense && column % 11 === 0) return '**R' + (row + 1) + 'C' + (column + 1) + '** with wrapping text';
+      return 'R' + (row + 1) + 'C' + (column + 1);
+    });
+    lines.push('| ' + cells.join(' | ') + ' |');
+  }
+  lines.push('', 'QA sentinel: OBSERVANT-TABLE-END-' + rows + 'x' + columns);
+  return lines.join('\n');
+}
+
+async function runTableAcceptanceSuite() {
+  if (!view || editorReadOnly || compositionBlockReason() === 'composition_active') {
+    const report = {
+      passed: false,
+      supported: false,
+      cases: [{ name: 'editor_ready', status: 'FAIL', details: 'Editor unavailable, read-only, or IME composition active.' }],
+      tableProbes: [],
+    };
+    post({ type: 'tableAcceptanceReport', report });
+    return report;
+  }
+
+  const baseline = view.state.doc.toString();
+  const baselineSelection = view.state.selection.main;
+  const cases = [];
+  const tableProbes = [];
+  const record = async (name, action) => {
+    const started = performance.now();
+    try {
+      const details = await action();
+      cases.push({ name, status: 'PASS', elapsedMs: Number((performance.now() - started).toFixed(3)), details });
+    } catch (error) {
+      cases.push({
+        name,
+        status: 'FAIL',
+        elapsedMs: Number((performance.now() - started).toFixed(3)),
+        details: error instanceof Error ? error.message : 'table_assertion_failed',
+      });
+    }
+  };
+  const expect = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const reset = async source => {
+    replaceQaDocument(source);
+    await waitForAnimationFrame();
+    await waitForAnimationFrame();
+  };
+  const countRows = () => collectTableStructure(view.state)[0]?.rowCount ?? 0;
+  const small = [
+    '| Name | Empty | Detail |',
+    '| :--- | :---: | ---: |',
+    '| عربي 🙂 | | **bold** |',
+    '| alpha | escaped\\\\|pipe | inline-code |',
+    '| beta | line one<br>line two | done |',
+    '',
+    'Outside table sentinel.',
+  ].join('\n');
+
+  try {
+    await record('small_table_gfm_parser_and_round_trip', async () => {
+      await reset(small);
+      const tables = collectTableStructure(view.state);
+      expect(tables.length === 1, 'expected_exactly_one_gfm_table');
+      expect(tables[0].rowCount === 4, 'header_and_three_body_rows_not_preserved');
+      expect(view.state.doc.toString() === small, 'source_round_trip_changed_markdown');
+      return { rows: tables[0].rowCount, sourceBytes: measureDocumentUtf8Bytes(small) };
+    });
+
+    await record('empty_cells_inline_markdown_rtl_emoji_and_escaped_pipes', async () => {
+      await reset(small);
+      const source = view.state.doc.toString();
+      expect(source.includes('| عربي 🙂 | | **bold** |'), 'empty_cell_fixture_missing');
+      expect(source.includes('escaped\\\\|pipe'), 'escaped_pipe_fixture_missing');
+      expect(source.includes('<br>'), 'multiline_cell_fixture_missing');
+      expect(Boolean(collectTableStructure(view.state)[0]), 'gfm_table_not_parsed');
+      return { emptyCells: 1, rtlEmoji: true, escapedPipe: true, inlineMarkdown: true, multilineCell: true };
+    });
+
+    await record('table_decorations_and_source_reveal', async () => {
+      await reset(small);
+      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      await waitForAnimationFrame();
+      const renderedRows = view.dom.querySelectorAll('.cm-observant-table-row').length;
+      const renderedCells = view.dom.querySelectorAll('.cm-observant-table-cell').length;
+      expect(renderedRows >= 4, 'table_rows_not_decorated:' + renderedRows);
+      expect(renderedCells >= 9, 'table_cells_not_decorated:' + renderedCells);
+      const table = collectTableStructure(view.state)[0];
+      view.dispatch({ selection: { anchor: table.from + 2 } });
+      await waitForAnimationFrame();
+      const sourceVisible = view.dom.querySelectorAll('.cm-observant-table-row').length === 0;
+      expect(sourceVisible, 'table_source_not_revealed_during_editing');
+      return { renderedRows, renderedCells, sourceVisible };
+    });
+
+    await record('cell_edit_undo_redo_and_exact_source_restore', async () => {
+      await reset(small);
+      const source = view.state.doc.toString();
+      const from = source.indexOf('alpha');
+      expect(from >= 0, 'editable_cell_not_found');
+      closeHistory(view);
+      view.dispatch({ changes: { from, to: from + 5, insert: 'edited' }, userEvent: 'input' });
+      closeHistory(view);
+      expect(view.state.doc.toString().includes('edited'), 'cell_edit_not_applied');
+      expect(undo(view), 'cell_edit_undo_unavailable');
+      expect(view.state.doc.toString() === source, 'undo_did_not_restore_exact_source');
+      expect(redo(view), 'cell_edit_redo_unavailable');
+      expect(view.state.doc.toString().includes('edited'), 'redo_did_not_restore_edit');
+      expect(undo(view), 'final_cell_edit_undo_unavailable');
+      expect(view.state.doc.toString() === source, 'cell_edit_left_source_mutated');
+      return { undo: true, redo: true, exactRestore: true };
+    });
+
+    await record('tab_and_shift_tab_navigation_including_empty_cells', async () => {
+      await reset(small);
+      const source = view.state.doc.toString();
+      const empty = source.indexOf('| |') + 1;
+      expect(empty > 0, 'empty_cell_cursor_not_found');
+      view.dispatch({ selection: { anchor: empty } });
+      expect(tableNextCellCommand(view), 'tab_not_handled_in_table');
+      const next = view.state.selection.main.head;
+      expect(next > empty, 'tab_did_not_advance_to_next_cell');
+      expect(tablePreviousCellCommand(view), 'shift_tab_not_handled_in_table');
+      expect(view.state.selection.main.head <= next, 'shift_tab_did_not_move_back');
+      expect(view.state.doc.toString() === source, 'navigation_mutated_markdown');
+      return { emptyCellVisited: true, tab: true, shiftTab: true, sourceUnchanged: true };
+    });
+
+    await record('enter_inserts_row_and_history_is_atomic', async () => {
+      await reset(small);
+      const source = view.state.doc.toString();
+      view.dispatch({ selection: { anchor: source.indexOf('alpha') + 2 } });
+      expect(tableInsertRowCommand(view), 'enter_row_command_not_handled');
+      expect(countRows() === 5, 'enter_did_not_insert_one_body_row');
+      expect(undo(view), 'enter_row_undo_unavailable');
+      expect(view.state.doc.toString() === source, 'enter_undo_did_not_restore_source');
+      expect(redo(view), 'enter_row_redo_unavailable');
+      expect(countRows() === 5, 'enter_redo_did_not_restore_row');
+      expect(undo(view), 'enter_final_undo_unavailable');
+      return { insertedRows: 1, undo: true, redo: true };
+    });
+
+    await record('insert_column_preserves_all_rows_and_alignment', async () => {
+      await reset(small);
+      const source = view.state.doc.toString();
+      view.dispatch({ selection: { anchor: source.indexOf('Name') + 1 } });
+      expect(TABLE_STRUCTURE_COMMANDS.insertColumn(view), 'insert_column_command_rejected');
+      const changed = view.state.doc.toString();
+      expect(changed.includes('| :--- | --- | :---: | ---: |'), 'insert_column_lost_alignment_or_shape');
+      expect(changed.includes('escaped\\\\|pipe'), 'insert_column_lost_escaped_pipe');
+      expect(undo(view), 'insert_column_undo_unavailable');
+      expect(view.state.doc.toString() === source, 'insert_column_undo_lost_source');
+      expect(redo(view), 'insert_column_redo_unavailable');
+      expect(undo(view), 'insert_column_final_undo_unavailable');
+      return { rowsAndCellsPreserved: true, alignmentPreserved: true, undoRedo: true };
+    });
+
+    await record('delete_column_merges_content_without_data_loss', async () => {
+      await reset(small);
+      const source = view.state.doc.toString();
+      view.dispatch({ selection: { anchor: source.indexOf('Empty') + 1 } });
+      expect(TABLE_STRUCTURE_COMMANDS.deleteColumn(view), 'delete_column_command_rejected');
+      const changed = view.state.doc.toString();
+      expect(changed.includes('Empty <br> عربي') || changed.includes('عربي 🙂 <br>'), 'deleted_column_content_not_merged');
+      expect(changed.includes('bold'), 'neighbor_cell_content_lost');
+      expect(undo(view), 'delete_column_undo_unavailable');
+      expect(view.state.doc.toString() === source, 'delete_column_undo_lost_source');
+      expect(redo(view), 'delete_column_redo_unavailable');
+      expect(undo(view), 'delete_column_final_undo_unavailable');
+      return { contentMerged: true, noDataLoss: true, undoRedo: true };
+    });
+
+    await record('delete_row_merges_cells_and_preserves_source_order', async () => {
+      await reset(small);
+      const source = view.state.doc.toString();
+      view.dispatch({ selection: { anchor: source.indexOf('alpha') + 1 } });
+      expect(TABLE_STRUCTURE_COMMANDS.deleteRow(view), 'delete_row_command_rejected');
+      const changed = view.state.doc.toString();
+      expect(changed.includes('alpha <br> beta'), 'deleted_row_not_merged_into_neighbor');
+      expect(undo(view), 'delete_row_undo_unavailable');
+      expect(view.state.doc.toString() === source, 'delete_row_undo_lost_source');
+      expect(redo(view), 'delete_row_redo_unavailable');
+      expect(undo(view), 'delete_row_final_undo_unavailable');
+      return { mergedInSourceOrder: true, undoRedo: true };
+    });
+
+    await record('incomplete_table_falls_back_to_raw_markdown', async () => {
+      const incomplete = '| Header | Value |\n| --- |';
+      await reset(incomplete);
+      expect(collectTableStructure(view.state).length === 0, 'incomplete_table_unexpectedly_rendered_as_table');
+      expect(view.state.doc.toString() === incomplete, 'incomplete_source_was_rewritten');
+      return { rawSourcePreserved: true, renderedAsTable: false };
+    });
+
+    const performanceFixtures = [
+      { name: 'small', rows: 4, columns: 3, dense: false },
+      { name: 'medium', rows: 40, columns: 8, dense: false },
+      { name: 'large', rows: 1000, columns: 8, dense: false },
+      { name: 'dense', rows: 250, columns: 48, dense: true },
+    ];
+    for (const fixture of performanceFixtures) {
+      await record('performance_' + fixture.name + '_' + fixture.rows + 'x' + fixture.columns, async () => {
+        const source = makeTableFixture(fixture.rows, fixture.columns, fixture.dense);
+        await reset(source);
+        const parsed = collectTableStructure(view.state);
+        expect(parsed.length === 1, 'performance_fixture_not_parsed');
+        const started = performance.now();
+        const probe = await runTablePerformanceProbe();
+        const parseAndProbeMs = Number((performance.now() - started).toFixed(3));
+        expect(probe.supported === true, 'device_probe_unsupported:' + (probe.reason ?? 'unknown'));
+        const item = { name: fixture.name, rows: fixture.rows, columns: fixture.columns, parseAndProbeMs, ...probe };
+        tableProbes.push(item);
+        return {
+          rows: fixture.rows,
+          columns: fixture.columns,
+          sourceBytes: measureDocumentUtf8Bytes(source),
+          parseAndProbeMs,
+          domNodeCount: probe.domNodeCount,
+          previewFrameMs: probe.preview?.frameMs,
+          sourceRevealFrameMs: probe.sourceReveal?.frameMs,
+          jsHeapUsedBytes: probe.jsHeapUsedBytes,
+        };
+      });
+    }
+
+    await record('document_source_restored_after_all_table_tests', async () => {
+      await reset(baseline);
+      view.dispatch({
+        selection: {
+          anchor: Math.min(baselineSelection.anchor, view.state.doc.length),
+          head: Math.min(baselineSelection.head, view.state.doc.length),
+        },
+      });
+      await waitForAnimationFrame();
+      expect(view.state.doc.toString() === baseline, 'baseline_document_not_restored');
+      return { restoredExactly: true, sourceBytes: measureDocumentUtf8Bytes(baseline) };
+    });
+  } finally {
+    if (view && view.state.doc.toString() !== baseline) replaceQaDocument(baseline);
+    if (view) {
+      view.dispatch({
+        selection: {
+          anchor: Math.min(baselineSelection.anchor, view.state.doc.length),
+          head: Math.min(baselineSelection.head, view.state.doc.length),
+        },
+      });
+      await waitForAnimationFrame();
+    }
+  }
+
+  const passed = cases.length > 0 && cases.every(item => item.status === 'PASS') &&
+    view.state.doc.toString() === baseline;
+  const report = {
+    supported: true,
+    passed,
+    cases,
+    tableProbes,
+    summary: {
+      passed,
+      totalCases: cases.length,
+      passedCases: cases.filter(item => item.status === 'PASS').length,
+      failedCases: cases.filter(item => item.status !== 'PASS').length,
+      performanceFixtures: tableProbes.map(item => ({
+        name: item.name, rows: item.rows, columns: item.columns,
+        parseAndProbeMs: item.parseAndProbeMs,
+        previewFrameMs: item.preview?.frameMs,
+        sourceRevealFrameMs: item.sourceReveal?.frameMs,
+        domNodeCount: item.domNodeCount,
+        jsHeapUsedBytes: item.jsHeapUsedBytes,
+      })),
+      baselineRestored: view.state.doc.toString() === baseline,
+      runtime: readRuntimeDiagnostics(),
+    },
+    completedAt: new Date().toISOString(),
+  };
+  post({ type: 'tableAcceptanceReport', report });
+  return report;
 }
 
 function requestEditorMeasure() {
@@ -1091,7 +1418,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
 
   runTablePerformanceProbe,
   runTableEditHistoryProbe,
-  runTableStressSuite,
+  runTableStressSuite,\n  runTableAcceptanceSuite,
 
   healthCheck() {
     return Boolean(view && view.dom.isConnected);

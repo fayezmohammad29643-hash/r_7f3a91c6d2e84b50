@@ -567,7 +567,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       final pending = Completer<Map<String, dynamic>>();
       _pendingStressReport = pending;
       await _webView.runJavaScript(
-        'window.ObservantCodeMirror.runTableStressSuite(30);',
+        'window.ObservantCodeMirror.runTableAcceptanceSuite();',
       );
       final rawReport = await pending.future.timeout(
         const Duration(seconds: 120),
@@ -581,14 +581,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           finalSnapshot != null &&
           finalSnapshot['document'] == baseline['document'] &&
           finalSnapshot['sequence'] == baseline['sequence'];
-      final editProbe = rawReport['editProbe'];
       final tableProbes = rawReport['tableProbes'];
-      final editSamples = editProbe is Map && editProbe['samplesMs'] is List
-          ? (editProbe['samplesMs'] as List)
-                .whereType<num>()
-                .map((v) => v.toDouble())
-                .toList()
-          : <double>[];
+      final cases = rawReport['cases'];
       final previewSamples = <double>[];
       final revealSamples = <double>[];
       if (tableProbes is List) {
@@ -596,29 +590,31 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           if (item is! Map) continue;
           final preview = item['preview'];
           final reveal = item['sourceReveal'];
-          if (preview is Map && preview['frameMs'] is num)
+          if (preview is Map && preview['frameMs'] is num) {
             previewSamples.add((preview['frameMs'] as num).toDouble());
-          if (reveal is Map && reveal['frameMs'] is num)
+          }
+          if (reveal is Map && reveal['frameMs'] is num) {
             revealSamples.add((reveal['frameMs'] as num).toDouble());
+          }
         }
       }
-      final editPassed = editProbe is Map && editProbe['passed'] == true;
+      final caseCount = cases is List ? cases.length : 0;
+      final failedCases = cases is List
+          ? cases.where((item) => item is Map && item['status'] != 'PASS').length
+          : caseCount;
       final tableCount = tableProbes is List ? tableProbes.length : 0;
-      final supportedTables =
-          tableProbes is List &&
-          tableProbes.length == 30 &&
-          tableProbes.every((item) => item is Map && item['supported'] == true);
-      final passed =
+      final passed = rawReport['passed'] == true &&
           rawReport['supported'] == true &&
-          editPassed &&
-          supportedTables &&
+          caseCount >= 10 &&
+          failedCases == 0 &&
+          tableCount == 4 &&
           sourceRestored;
       final summary = <String, dynamic>{
         'passed': passed,
         'fixture_rows': 250,
         'fixture_columns': 48,
         'fixture_characters': (baseline['document'] as String).length,
-        'edit_history_cycles': editSamples.length,
+        'test_case_count': caseCount,\n        'failed_case_count': failedCases,
         'table_probe_count': tableCount,
         'preview_frame_p50_ms': _percentile(previewSamples, 0.50),
         'preview_frame_p95_ms': _percentile(previewSamples, 0.95),
@@ -709,7 +705,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       final directory = await getTemporaryDirectory();
       final reportFile = File(
         directory.path +
-            '/codemirror-stress-report-' +
+            '/codemirror-p12-table-acceptance-report-' +
             DateTime.now().microsecondsSinceEpoch.toString() +
             '.json',
       );
@@ -720,7 +716,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       files.add(XFile(reportFile.path));
       await Share.shareXFiles(
         files,
-        text: 'Observant CodeMirror device stress report and diagnostics logs',
+        text: 'Observant P12 CodeMirror table acceptance report and diagnostics logs',
       );
     } catch (error, stackTrace) {
       NoteLogService.instance.log(
@@ -836,7 +832,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('CodeMirror 6 — Stress Lab'),
+          title: const Text('CodeMirror 6 — P12 Tables QA'),
           leading: IconButton(
             tooltip: 'Verify and close test screen',
             onPressed: _verifyAndClose,
@@ -869,7 +865,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
                       label: Text(
                         _stressRunning
                             ? 'الاختبارات المكثفة قيد التشغيل…'
-                            : 'بدء الاختبارات المكثفة (30 جولة)',
+                            : 'تشغيل اختبارات قبول الجداول بالكامل',
                       ),
                     ),
                   ),
