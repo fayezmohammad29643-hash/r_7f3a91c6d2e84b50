@@ -26,9 +26,9 @@ function splitCells(text) {
     else escaped = false;
   }
   if (!pipes.length) return null;
-  const first = text.search(/\\S/);
+  const first = text.search(/\S/);
   let last = text.length - 1;
-  while (last >= 0 && /\\s/.test(text[last])) last -= 1;
+  while (last >= 0 && /\s/.test(text[last])) last -= 1;
   const leadingPipe = first >= 0 && pipes[0] === first;
   const trailingPipe = last >= 0 && pipes[pipes.length - 1] === last;
   const inner = pipes.slice(leadingPipe ? 1 : 0, trailingPipe ? -1 : undefined);
@@ -95,7 +95,7 @@ function tableContext(view) {
   if (!delimiterSplit || !delimiterSplit.cells.length) return null;
   const columns = delimiterSplit.cells.length;
   const delimiterCells = delimiterSplit.cells.map(cell => cellText(delimiterLine.text, cell));
-  if (delimiterCells.some(cell => !/^\\s*:?-{3,}:?\\s*$/.test(cell))) return null;
+  if (delimiterCells.some(cell => !/^\s*:?-{3,}:?\\s*$/.test(cell))) return null;
 
   const rows = rowNodes.map(node => {
     const rowLine = state.doc.lineAt(node.from);
