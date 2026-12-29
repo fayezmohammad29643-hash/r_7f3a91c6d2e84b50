@@ -282,3 +282,118 @@ test('keeps malformed and incomplete Callout headers as ordinary Blockquote sour
     assert.equal(tree.length, source.length);
   }
 });
+
+
+test('covers GFM table headers, rows, cells, alignment and inline Markdown', () => {
+  const fixtures = [
+    {
+      source: [
+        '| الاسم | الحالة | المحاذاة |',
+        '| :--- | :---: | ---: |',
+        '| **ملاحظة** | `Done` | [رابط](https://example.com) |',
+        '| 🙂 | | نص عربي English |',
+      ].join('\\n'),
+      expectedRows: 2,
+      expectedCells: 9,
+      expectedCellText: ['ملاحظة', 'Done', 'رابط', '🙂', 'نص عربي English'],
+    },
+    {
+      source: [
+        '| التعبير | القيمة |',
+        '| --- | --- |',
+        '| a \\| b | 1 |',
+      ].join('\\n'),
+      expectedRows: 1,
+      expectedCells: 4,
+      expectedCellText: ['a \\| b', '1'],
+    },
+  ];
+
+  for (const fixture of fixtures) {
+    const { tree, names } = parseNames(fixture.source);
+    const tables = [];
+    const headers = [];
+    const rows = [];
+    const cells = [];
+
+    tree.iterate({
+      enter(node) {
+        if (node.name === 'Table') tables.push({ from: node.from, to: node.to });
+        if (node.name === 'TableHeader') headers.push(node);
+        if (node.name === 'TableRow') rows.push(node);
+        if (node.name === 'TableCell') {
+          cells.push(fixture.source.slice(node.from, node.to).trim());
+        }
+      },
+    });
+
+    assert.equal(tree.length, fixture.source.length);
+    assert.ok(names.has('Table'), 'GFM table must be recognized by Lezer');
+    assert.equal(tables.length, 1, 'fixture must contain exactly one table');
+    assert.equal(headers.length, 1, 'fixture must contain one header');
+    assert.equal(rows.length, fixture.expectedRows);
+    assert.equal(cells.length, fixture.expectedCells);
+    assert.ok(
+      tables.some(({ from, to }) => from === 0 && to === fixture.source.length),
+      'table source range must cover the complete fixture',
+    );
+    for (const text of fixture.expectedCellText) {
+      assert.ok(
+        cells.some(cell => cell.includes(text)),
+        'table cell source must retain: ' + text,
+      );
+    }
+  }
+});
+
+test('keeps incomplete and malformed GFM table input lossless while typing', () => {
+  const incompleteHeader = '| Header A | Header B |';
+  const incompleteBody = [
+    '| Header A | Header B |',
+    '| --- | --- |',
+    '| قيمة جزئية |',
+  ].join('\\n');
+  const malformedSeparator = [
+    '| Header A | Header B |',
+    '| --- | not-a-delimiter |',
+    '| value | other |',
+  ].join('\\n');
+
+  const headerState = EditorState.create({
+    doc: incompleteHeader,
+    extensions: [observantMarkdownSupport],
+  });
+  const headerTree = parser.parse(headerState.doc.toString());
+  const headerNames = new Set();
+  headerTree.iterate({ enter: node => headerNames.add(node.name) });
+
+  assert.equal(headerState.doc.toString(), incompleteHeader);
+  assert.equal(headerTree.length, incompleteHeader.length);
+  assert.equal(headerNames.has('Table'), false);
+  assert.equal(headerTree.topNode.name, 'Document');
+
+  const bodyState = EditorState.create({
+    doc: incompleteBody,
+    extensions: [observantMarkdownSupport],
+  });
+  const bodyTree = parser.parse(bodyState.doc.toString());
+  const bodyNames = new Set();
+  bodyTree.iterate({ enter: node => bodyNames.add(node.name) });
+
+  assert.equal(bodyState.doc.toString(), incompleteBody);
+  assert.equal(bodyTree.length, incompleteBody.length);
+  assert.ok(bodyNames.has('Table'), 'a partially typed body must retain its table context');
+
+  const malformedState = EditorState.create({
+    doc: malformedSeparator,
+    extensions: [observantMarkdownSupport],
+  });
+  const malformedTree = parser.parse(malformedState.doc.toString());
+  const malformedNames = new Set();
+  malformedTree.iterate({ enter: node => malformedNames.add(node.name) });
+
+  assert.equal(malformedState.doc.toString(), malformedSeparator);
+  assert.equal(malformedTree.length, malformedSeparator.length);
+  assert.equal(malformedNames.has('Table'), false);
+  assert.equal(malformedTree.topNode.name, 'Document');
+});
