@@ -28,7 +28,7 @@ function fixture({ rows, columns }) {
       `r${row}c${column}-عربي`,
     ).join(' | ') + ' |',
   );
-  return ['|' + header.join('|') + '|', '|' + delimiter.join('|') + '|', ...body].join('\n');
+  return ['|' + header.join('|') + '|', '|' + delimiter.join('|') + '|', ...body, '', 'outside'].join('\n');
 }
 
 function percentile(values, fraction) {
@@ -55,7 +55,7 @@ function stateFor(source, cursor = 0) {
 const results = [];
 for (const scenario of scenarios) {
   const source = fixture(scenario);
-  const state = stateFor(source, source.indexOf('H1'));
+  const state = stateFor(source, source.length);
   const parseTimes = [];
   let parsed = null;
   for (let index = 0; index < samples + 2; index += 1) {
@@ -93,6 +93,10 @@ for (const scenario of scenarios) {
       decorationTimes.push(elapsed);
       decorationCount = count;
     }
+  }
+
+  if (decorationCount === 0) {
+    throw new Error(`No table decorations were built for the ${scenario.name} visible range`);
   }
 
   const structuralTimes = [];
