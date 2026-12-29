@@ -1692,18 +1692,23 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     // lifecycle flush it may race is not. Keep the Host and autosave
     // coordinator alive until that entire operation (not merely its SQLite
     // callback) has settled.
+    debugPrint('P11_HOST_DISPOSE waiting lifecycle flush');
     try {
       await _lifecycleFlushFuture;
     } catch (_) {}
+    debugPrint('P11_HOST_DISPOSE lifecycle flush settled');
     try {
       await _flushQueue;
     } catch (_) {}
+    debugPrint('P11_HOST_DISPOSE flush queue settled');
     try {
       await _hostUpdateQueue;
     } catch (_) {}
+    debugPrint('P11_HOST_DISPOSE host update queue settled');
     try {
       await _presentationUpdateQueue;
     } catch (_) {}
+    debugPrint('P11_HOST_DISPOSE presentation queue settled');
 
     // No lifecycle/host operation can schedule another save after the joins
     // above. Now it is safe to cancel debounce/retry timers.
@@ -1716,10 +1721,13 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     try {
       await subscription?.cancel();
     } catch (_) {}
+    debugPrint('P11_HOST_DISPOSE subscription cancelled');
     try {
       await host.closeDocument();
     } catch (_) {}
+    debugPrint('P11_HOST_DISPOSE document closed');
     await host.dispose();
+    debugPrint('P11_HOST_DISPOSE host disposed');
   }
 
   bool get _editorHasFocus =>
