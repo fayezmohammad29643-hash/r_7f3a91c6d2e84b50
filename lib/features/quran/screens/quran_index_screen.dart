@@ -356,7 +356,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
               ),
             ),
           ),
-        const Spacer(),
+        if (!searching) const Spacer(),
         Container(
           decoration: BoxDecoration(
             color: actionBackground,
