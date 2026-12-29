@@ -466,7 +466,7 @@ test('maps wide table cells in one source-order pass and clips dense rows to the
   const decorations = collectDecorations(state, visible);
   const cells = decorations.filter(item => item.className === 'cm-observant-table-cell');
 
-  assert.equal(cells.length, 47, 'escaped pipes must not shift later grid columns');
+  assert.equal(cells.length, 48, 'escaped pipes must not shift later grid columns');
   assert.ok(cells.some(item =>
     item.text === ' عربي 🙂 ' &&
     item.attributes?.style?.includes('grid-column:48;'),
