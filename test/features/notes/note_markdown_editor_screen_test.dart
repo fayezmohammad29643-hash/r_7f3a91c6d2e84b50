@@ -118,6 +118,24 @@ class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
+Future<void> _settleTrackedHostDisposal(
+  WidgetTester tester,
+  _TrackingFakeNoteEditorHost host,
+) async {
+  for (
+    var attempt = 0;
+    attempt < 16 && !host.disposalCompleted.isCompleted;
+    attempt++
+  ) {
+    await tester.idle();
+  }
+  expect(
+    host.disposalCompleted.isCompleted,
+    isTrue,
+    reason: 'Screen teardown did not dispose its injected Fake Host.',
+  );
+}
+
 class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
   final snapshotRequested = Completer<void>();
   final snapshotResult = Completer<NoteEditorSnapshot>();
@@ -391,7 +409,7 @@ void main() {
       (tester) async {
         final asyncRunner = _WidgetTestAsyncRunner(tester);
         Database? database;
-        FakeNoteEditorHost? host;
+        _TrackingFakeNoteEditorHost? host;
         var screenMounted = false;
         late final NotesRepository sqliteRepository;
         late final NotePage page;
@@ -477,7 +495,7 @@ void main() {
             noteFileStore: noteFileStore,
             initialPage: page,
           );
-          host = FakeNoteEditorHost();
+          host = _TrackingFakeNoteEditorHost();
           await tester.pumpWidget(
             MaterialApp(
               theme: ThemeData(useMaterial3: true),
@@ -546,6 +564,9 @@ void main() {
           // file, rather than reading twice through the original handle.
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
+          final firstHost = host;
+          await _settleTrackedHostDisposal(tester, firstHost);
+          host = null;
           await asyncRunner.run('sqlite-close', () async {
             await database!.close();
           });
@@ -583,6 +604,10 @@ void main() {
           if (screenMounted) {
             await tester.pumpWidget(const SizedBox.shrink());
             screenMounted = false;
+          }
+          final activeHost = host;
+          if (activeHost != null && !activeHost.disposalCompleted.isCompleted) {
+            await _settleTrackedHostDisposal(tester, activeHost);
           }
           await asyncRunner.waitForActiveOperation();
 
