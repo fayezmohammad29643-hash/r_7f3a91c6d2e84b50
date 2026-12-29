@@ -57,6 +57,10 @@ test('deletes a populated column by merging all cell values without losing text'
   assert.equal(result.includes('Status'), true);
   assert.equal(result.includes('ready'), true);
   assert.equal(result.includes('second note'), true);
+  assert.equal(undo(view), true);
+  assert.equal(view.state.doc.toString(), source);
+  assert.equal(redo(view), true);
+  assert.equal(view.state.doc.toString(), result);
 });
 
 test('deleting the first or last column merges into the nearest surviving column', () => {
@@ -168,6 +172,13 @@ test('read-only state and non-empty selections block structural changes', () => 
   assert.equal(tableDeleteColumnCommand(selected), false);
   assert.equal(tableDeleteRowCommand(selected), false);
   assert.equal(selected.state.doc.toString(), source);
+
+  const composing = createView(source, source.indexOf('one'));
+  composing.composing = true;
+  assert.equal(tableInsertColumnCommand(composing), false);
+  assert.equal(tableDeleteColumnCommand(composing), false);
+  assert.equal(tableDeleteRowCommand(composing), false);
+  assert.equal(composing.state.doc.toString(), source);
 });
 
 test('escaped pipes and Unicode content survive column and row operations', () => {
