@@ -87,11 +87,11 @@
 
 ## تحقق CI بعد تغيير trigger — 29 ديسمبر 2026
 
-- Workflow `Quran P01 data contracts` على HEAD `f1e5dcbddb9504228f5ddeb4a7960e89dc8edfa2`، run `52579521004` — success.
+- Workflow `Quran P01 data contracts` على HEAD `5e293767a050d93db0328fbfeef33df0fc1853c3`، runs `52580334090` و`52580326255` — كلاهما success.
 - اختبار `QuranLayoutPackageValidator` المباشر — success.
 - تحليل Dart للملفات المستهدفة — لا أخطاء؛ تنبيهان معلوماتيان قديمان لاستيراد Material في شاشتين.
 - اختبار خدمة Mapping Offline — success؛ لا يختبر هذا تنزيل صفحات التخطيط أو تبديل الرواية على جهاز.
-- Workflow تدقيق SQLite وMapping، run `52579532640` — success.
+- Workflow تدقيق SQLite وMapping، run `52579958143` على HEAD `c9adb3551e75c82dd9b2bca4ebbe688a6be42f2c` — success.
 
 **ما لم يختبر:** لا يوجد اختبار تكامل فعلي يبدّل الرواية ثم يثبت تنزيل 604 صفحة، أو يستأنف بعد انقطاع، أو يفتح الصفحات بعد إعادة تشغيل التطبيق دون شبكة. ولا يوجد اختبار جهاز فعلي للخط والرسم وتطابق حدود الكلمات.
 
