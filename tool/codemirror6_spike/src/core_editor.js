@@ -18,6 +18,17 @@ import { observantMarkdownSupport } from './markdown_language.js';
 import { createLivePreviewExtension, livePreviewExtension } from './markdown_live_preview.js';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 import { TABLE_KEYMAP } from './table_editing.js';
+import {
+  tableDeleteColumnCommand,
+  tableDeleteRowCommand,
+  tableInsertColumnCommand,
+} from './table_structure.js';
+
+export const TABLE_STRUCTURE_COMMANDS = Object.freeze({
+  insertColumn: tableInsertColumnCommand,
+  deleteColumn: tableDeleteColumnCommand,
+  deleteRow: tableDeleteRowCommand,
+});
 
 export const readOnlyCompartment = new Compartment();
 
