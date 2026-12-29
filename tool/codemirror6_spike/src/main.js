@@ -580,7 +580,8 @@ async function runTableAcceptanceSuite() {
       view.dispatch({ selection: { anchor: source.indexOf('Empty') + 1 } });
       expect(TABLE_STRUCTURE_COMMANDS.deleteColumn(view), 'delete_column_command_rejected');
       const changed = view.state.doc.toString();
-      expect(changed.includes('Empty <br> عربي') || changed.includes('عربي 🙂 <br>'), 'deleted_column_content_not_merged');
+      expect(changed.includes('Name <br> Empty'), 'header_column_content_not_merged');
+      expect(changed.includes('alpha <br> escaped\\|pipe'), 'body_column_content_not_merged');
       expect(changed.includes('bold'), 'neighbor_cell_content_lost');
       expect(undo(view), 'delete_column_undo_unavailable');
       expect(view.state.doc.toString() === source, 'delete_column_undo_lost_source');

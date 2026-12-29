@@ -541,9 +541,9 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
   Future<void> _runStressSuite() async {
     if (!_ready || _stressRunning || _closeInProgress) return;
     final logger = NoteLogService.instance;
-    final sessionId = logger.startSession(scope: 'codemirror.stress_lab');
+    final sessionId = logger.startSession(scope: 'codemirror.p12.table_qa');
     final span = logger.beginSpan(
-      scope: 'codemirror.stress_lab',
+      scope: 'codemirror.p12.table_qa',
       operation: 'codemirror_device_stress_suite',
       sessionId: sessionId,
       metadata: {
@@ -637,8 +637,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       };
       logger.log(
         level: passed ? 'info' : 'error',
-        scope: 'codemirror.stress_lab',
-        event: 'codemirror_device_stress_suite_completed',
+        scope: 'codemirror.p12.table_qa',
+        event: 'codemirror_p12_table_acceptance_suite_completed',
         sessionId: sessionId,
         metadata: summary,
       );
@@ -654,7 +654,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       logger.endSession(
         sessionId,
         result: passed ? 'passed' : 'failed',
-        scope: 'codemirror.stress_lab',
+        scope: 'codemirror.p12.table_qa',
       );
       if (!mounted) return;
       setState(() {
@@ -666,8 +666,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     } catch (error, stackTrace) {
       logger.log(
         level: 'error',
-        scope: 'codemirror.stress_lab',
-        event: 'codemirror_device_stress_suite_failed',
+        scope: 'codemirror.p12.table_qa',
+        event: 'codemirror_p12_table_acceptance_suite_failed',
         sessionId: sessionId,
         error: error,
         stackTrace: stackTrace,
@@ -677,7 +677,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       logger.endSession(
         sessionId,
         result: 'failed',
-        scope: 'codemirror.stress_lab',
+        scope: 'codemirror.p12.table_qa',
       );
       if (mounted) {
         setState(() {
@@ -722,8 +722,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     } catch (error, stackTrace) {
       NoteLogService.instance.log(
         level: 'error',
-        scope: 'codemirror.stress_lab',
-        event: 'codemirror_stress_report_export_failed',
+        scope: 'codemirror.p12.table_qa',
+        event: 'codemirror_p12_table_report_export_failed',
         error: error,
         stackTrace: stackTrace,
         metadata: {'error_type': error.runtimeType.toString()},
