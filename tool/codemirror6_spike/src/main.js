@@ -8,6 +8,7 @@ import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
 import {
+  TABLE_STRUCTURE_COMMANDS,
   createCoreEditorExtensions,
   createReadOnlyExtensions,
   readOnlyCompartment,
