@@ -17,6 +17,7 @@ import { normalizeClipboardInput } from './clipboard_input.js';
 import { observantMarkdownSupport } from './markdown_language.js';
 import { createLivePreviewExtension, livePreviewExtension } from './markdown_live_preview.js';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
+import { TABLE_KEYMAP } from './table_editing.js';
 
 export const readOnlyCompartment = new Compartment();
 
@@ -33,6 +34,7 @@ export const CALLOUT_KEYMAP = Object.freeze([
 ]);
 
 export const CORE_EDITOR_KEYMAP = Object.freeze([
+  ...TABLE_KEYMAP,
   ...CALLOUT_KEYMAP,
   ...markdownKeymap,
   ...defaultKeymap,
@@ -87,7 +89,7 @@ export function createCoreEditorExtensions({
 
   const activeKeymap = calloutsEnabled
     ? CORE_EDITOR_KEYMAP
-    : Object.freeze([...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
+    : Object.freeze([...TABLE_KEYMAP, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
   const calloutExtensions = calloutsEnabled ? [calloutInteractionExtension] : [];
   const previewExtension = calloutsEnabled
     ? livePreviewExtension
