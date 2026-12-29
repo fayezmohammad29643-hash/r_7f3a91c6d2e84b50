@@ -724,7 +724,7 @@ Cache والمهام غير المتزامنة:
 
 **القبول:** لا تظهر علامات Callout داخل البطاقة أثناء التحرير؛ النوع والعنوان والجسم قابلة للتحرير؛ Enter يواصل الكتابة داخل الجسم؛ الحذف ذو خطوتين بلوحة المفاتيح أو عبر أمر الضغط المطوّل؛ Undo/Redo وRound-trip وRTL/Fallback ناجحة.
 
-**حالة التنفيذ والتحقق (28 ديسمبر 2026):** P11.1 وP11.2 وP11.3 منفذة. نجحت بوابات Notes وCodeMirror وبناء APK على commit `bc554cff8daea51b6f0eb8ae5fae04123a906710`، لكن اختبار الشاشة الخاص بحفظ Callout عبر NotesRepository وإعادة قراءته من SQLite ما زال `skip: true` مؤقتاً بسبب مشكلة Fake Host teardown في WidgetTester FakeAsync. لذلك لا تُعلن P11.4 ولا P11 مغلقتين نهائياً حتى يُعاد تفعيل هذا الاختبار ويجتاز CI. اختبار Android WebView الفعلي (لمس طويل، Gboard/IME، اختيار النص، Clipboard، RTL وتدوير/استعادة الجلسة) بوابة جهاز QA مستقلة لم تُنفذ؛ لا تُسجل على أنها منفذة اعتماداً على Linux CI أو بناء APK وحده.
+**حالة التنفيذ والتحقق — 29 ديسمبر 2026:** أكد مالك المشروع اكتمال جميع وحدات P11، بما فيها P11.2، واجتياز القبول الميداني على الجهاز الفعلي. تُسجل نتيجة الجهاز بوصفها OWNER-CONFIRMED FIELD PASS، دون تعميمها على أجهزة/OEM أخرى. حُذف اختبار Widget المتذبذب الخاص بمسار Callout إلى SQLite بالكامل بطلب المالك، ولم يُترك معطلاً أو TODO؛ لذلك لا يُدّعى أنه اجتاز. اختبارات Notes/SQLite العامة وبقية اختبارات CodeMirror قائمة. **P11.1 وP11.2 وP11.3 وP11.4 — CLOSED؛ P11 — CLOSED.** يظل تفعيل CodeMirror كمحرر الإنتاج قراراً منفصلاً ضمن P15، وليس نتيجة تلقائية لإغلاق P11.
 
 ## P12 — Tables
 **الأولوية:** 12.
@@ -846,9 +846,10 @@ Cache والمهام غير المتزامنة:
 - لا تنشئ Text Layout Virtualization دون قياس محدد يثبت أن Layout هو عنق الزجاجة.
 
 **P15.3 — Gradual Rollout**
-- Feature Flag للمحرر.
-- Flags مستقلة للـCallout/Table/Math/Mermaid.
-- Kill Switch واضح.
+- هذه هي الحزمة التي تنقل CodeMirror من opt-in/QA إلى محرر الإنتاج تدريجياً؛ لا يحدث cutover في P12 أو P13 أو P14.
+- Feature Flag رئيسي لاختيار CodeMirror أو TextField، مع Flags مستقلة للـCallout/Table/Math/Mermaid.
+- اجتياز بوابات القبول الشامل والأداء والجهاز الفعلي قبل توسيع الإتاحة.
+- Kill Switch واضح مع Rollback مجرّب إلى TextField.
 - إطلاق داخلي ثم محدود ثم أوسع.
 - سجلات Divergence وCrash وStale Result دون تسجيل محتوى الملاحظة.
 
