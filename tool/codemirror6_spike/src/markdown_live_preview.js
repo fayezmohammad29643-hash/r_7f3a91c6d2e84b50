@@ -141,14 +141,16 @@ function mergeRanges(ranges, documentLength) {
  * node accessor provides the child-linked SyntaxNode used by this mapper.
  */
 
-function countUnescapedPipes(source) {
-  let count = 0, escaped = false;
-  for (const character of source) {
-    if (character === '|' && !escaped) count++;
+function unescapedPipeOffsets(source) {
+  const offsets = [];
+  let escaped = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === '|' && !escaped) offsets.push(index);
     if (character === '\\') escaped = !escaped;
     else escaped = false;
   }
-  return count;
+  return offsets;
 }
 
 function tableAlignments(state, table) {
@@ -204,7 +206,7 @@ function addTableRowDecorations(state, row, alignments, visibleRange, decoration
   }
 }
 
-function appendTableDecorations(state, table, visibleRange, selection, decorations) {
+function appendTableDecorations(state, table, visibleRange, selection, decorations, alignments) {
   // While the caret/selection is inside a table, reveal the original source.
   if (intersectsSelection(table, selection)) return null;
   const header = table.firstChild;
@@ -214,7 +216,6 @@ function appendTableDecorations(state, table, visibleRange, selection, decoratio
   // TableHeader and the delimiter row are the first two direct children in
   // Lezer's GFM grammar. Do not enumerate every body row here: the main
   // syntax-tree traversal below visits only rows intersecting visibleRanges.
-  const alignments = tableAlignments(state, table);
   const line = state.doc.lineAt(delimiter.from);
   if (line.from >= visibleRange.from && line.from < visibleRange.to) {
     decorations.push(Decoration.line({ class: 'cm-observant-table-delimiter' }).range(line.from));
@@ -244,6 +245,15 @@ export function buildLivePreviewDecorations(
 
   const selection = state.selection.main;
   const decorations = [];
+  // A table can contain many visible rows. Its delimiter/alignment metadata
+  // is invariant during one build, so derive it once rather than once per row.
+  const tableAlignmentCache = new Map();
+  const alignmentsFor = table => {
+    if (!tableAlignmentCache.has(table)) {
+      tableAlignmentCache.set(table, tableAlignments(state, table));
+    }
+    return tableAlignmentCache.get(table);
+  };
   if (options.calloutsEnabled !== false) {
     const calloutDecorations = [];
     try {
@@ -262,13 +272,15 @@ export function buildLivePreviewDecorations(
     const visited = new Set();
     const visit = node => {
       if (node.name === 'Table') {
-        appendTableDecorations(state, node, range, selection, decorations);
+        appendTableDecorations(
+          state, node, range, selection, decorations, alignmentsFor(node),
+        );
         return;
       }
       if (node.name === 'TableHeader' || node.name === 'TableRow') {
         const table = node.parent;
         if (table?.name === 'Table' && !intersectsSelection(table, selection)) {
-          addTableRowDecorations(state, node, tableAlignments(state, table), range, decorations);
+          addTableRowDecorations(state, node, alignmentsFor(table), range, decorations);
         }
         return;
       }
