@@ -267,6 +267,7 @@ class QuranLayoutService {
   // an exact text database and immutable layout-source commit.
   final Map<String, Map<String, dynamic>> _layoutManifestCache = {};
   final Map<String, http.Client> _layoutDownloadClients = {};
+  final Map<String, Future<QuranLayoutDownloadResult>> _layoutDownloadOperations = {};
   final Set<String> _cancelledLayoutDownloads = {};
 
   // يسمح بإيقاف جدولة عمليات prefetch القديمة عند تغيّر الصفحة سريعاً.
@@ -493,14 +494,33 @@ class QuranLayoutService {
     }
   }
 
-  /// Downloads the active riwayah's full layout pack after the user selects
-  /// horizontal Mushaf mode. Page navigation itself only fetches the needed
-  /// page and nearby prefetch window.
+  /// Downloads the active riwayah's full layout pack after a riwayah switch.
+  /// Repeated requests for the same edition join the existing operation.
+  /// Page navigation itself only fetches the needed page and nearby prefetch window.
   Future<QuranLayoutDownloadResult> downloadAllRiwayahLayouts(
     String riwayahId, {
     void Function(int processed, int total)? onProgress,
-  }) async {
+  }) {
     final slug = _normalizeRiwayahSlug(riwayahId);
+    final existing = _layoutDownloadOperations[slug];
+    if (existing != null) return existing;
+
+    final operation = _downloadAllRiwayahLayouts(
+      slug,
+      onProgress: onProgress,
+    );
+    _layoutDownloadOperations[slug] = operation;
+    return operation.whenComplete(() {
+      if (identical(_layoutDownloadOperations[slug], operation)) {
+        _layoutDownloadOperations.remove(slug);
+      }
+    });
+  }
+
+  Future<QuranLayoutDownloadResult> _downloadAllRiwayahLayouts(
+    String slug, {
+    void Function(int processed, int total)? onProgress,
+  }) async {
     final activeSlug =
         _normalizeRiwayahSlug(QuranDbService.instance.activeRiwayah.id);
     if (slug != activeSlug) {
