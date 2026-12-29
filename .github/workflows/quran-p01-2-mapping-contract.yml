@@ -57,6 +57,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tool/codemirror6_spike/package-lock.json
+      - name: Build required offline CodeMirror assets
+        working-directory: tool/codemirror6_spike
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run verify:assets
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
