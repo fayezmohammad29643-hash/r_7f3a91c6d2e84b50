@@ -40,14 +40,10 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   DynamicQuranIndex? _dynamicIndex;
   bool _isLoading = true;
 
-  // خريطة العلامات المرجعية مجمعة حسب رقم السورة: {surahNumber: [(ayah, type), ...]}
-  Map<int, List<({int ayah, AyahBookmarkType type})>> _surahBookmarks = {};
-
   @override
   void initState() {
     super.initState();
     _loadIndexData();
-    _loadSavedBookmarks();
   }
 
   Future<void> _loadIndexData() async {
@@ -108,7 +104,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           dynamicIndex: _dynamicIndex!,
         ),
       ),
-    ).then((_) => _loadSavedBookmarks());
+    );
   }
 
   @override
