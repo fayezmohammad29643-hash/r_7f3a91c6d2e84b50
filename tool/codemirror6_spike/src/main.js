@@ -610,12 +610,12 @@ async function runTableAcceptanceSuite() {
         '| Header A | Header B |',
         '| --- | --- |',
         '| قيمة جزئية |',
-      ].join('\\n');
+      ].join('\n');
       const malformedSeparator = [
         '| Header A | Header B |',
         '| --- | not-a-delimiter |',
         '| value | other |',
-      ].join('\\n');
+      ].join('\n');
       await reset(incompleteHeader);
       expect(collectTableStructure(view.state).length === 0, 'incomplete_header_unexpectedly_rendered_as_table');
       expect(view.state.doc.toString() === incompleteHeader, 'incomplete_header_source_rewritten');
