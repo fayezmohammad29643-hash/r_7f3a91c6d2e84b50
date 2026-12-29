@@ -430,7 +430,7 @@ test('table CSS provides bounded grid layout, wrapping, bidi direction and theme
 
 test('bounds GFM table row decorations to the visible source rows in a large table', () => {
   const rows = Array.from({ length: 800 }, (_, index) => `| row ${index} | value ${index} |`);
-  const source = ['| Name | Value |', '| --- | --- |', ...rows, '', 'outside'].join('\\n');
+  const source = ['| Name | Value |', '| --- | --- |', ...rows, '', 'outside'].join('\n');
   const state = createState(source, source.length);
   const targetLine = state.doc.line(402);
   const visible = [{ from: targetLine.from, to: targetLine.to }];
