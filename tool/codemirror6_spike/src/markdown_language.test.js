@@ -294,7 +294,8 @@ test('covers GFM table headers, rows, cells, alignment and inline Markdown', () 
         '| 🙂 | | نص عربي English |',
       ].join('\n'),
       expectedRows: 2,
-      expectedCells: 9,
+      // GFM's Lezer grammar omits a TableCell node for an empty cell.
+      expectedCells: 8,
       expectedCellText: ['ملاحظة', 'Done', 'رابط', '🙂', 'نص عربي English'],
     },
     {
@@ -344,6 +345,27 @@ test('covers GFM table headers, rows, cells, alignment and inline Markdown', () 
       );
     }
   }
+});
+
+test('keeps headerless table-like rows as ordinary Markdown source', () => {
+  // GFM tables require a header row followed by a delimiter row. Two pipe-
+  // separated body-like rows alone must not be promoted to a Table node.
+  const source = [
+    '| القيمة | الوصف |',
+    '| 42 | نص عربي English 🙂 |',
+  ].join('\\n');
+  const state = EditorState.create({
+    doc: source,
+    extensions: [observantMarkdownSupport],
+  });
+  const tree = parser.parse(state.doc.toString());
+  const names = new Set();
+  tree.iterate({ enter: node => names.add(node.name) });
+
+  assert.equal(state.doc.toString(), source);
+  assert.equal(tree.length, source.length);
+  assert.equal(names.has('Table'), false);
+  assert.equal(tree.topNode.name, 'Document');
 });
 
 test('keeps incomplete and malformed GFM table input lossless while typing', () => {
