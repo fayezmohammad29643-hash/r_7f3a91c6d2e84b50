@@ -414,7 +414,7 @@ function makeTableFixture(rows, columns, dense) {
   for (let row = 0; row < rows; row += 1) {
     const cells = Array.from({ length: columns }, (_, column) => {
       if ((row + column) % 31 === 0) return '';
-      if ((row + column) % 19 === 0) return 'escaped\\\\|pipe';
+      if ((row + column) % 19 === 0) return 'escaped\\|pipe';
       if (column % 7 === 0) return 'عربي ' + (row + 1) + ' 🙂';
       if (dense && column % 11 === 0) return '**R' + (row + 1) + 'C' + (column + 1) + '** with wrapping text';
       return 'R' + (row + 1) + 'C' + (column + 1);
@@ -439,6 +439,12 @@ async function runTableAcceptanceSuite() {
 
   const baseline = view.state.doc.toString();
   const baselineSelection = view.state.selection.main;
+  // P12 uses real EditorView transactions as test fixtures, but those edits
+  // must never escape into Flutter's document-delta bridge. Keep the bridge
+  // fenced for the complete suite and restore the exact original document
+  // before releasing the fence.
+  const previousSuppressOutboundChanges = suppressOutboundChanges;
+  suppressOutboundChanges = true;
   const cases = [];
   const tableProbes = [];
   const record = async (name, action) => {
@@ -468,7 +474,7 @@ async function runTableAcceptanceSuite() {
     '| Name | Empty | Detail |',
     '| :--- | :---: | ---: |',
     '| عربي 🙂 | | **bold** |',
-    '| alpha | escaped\\\\|pipe | inline-code |',
+    '| alpha | escaped\\|pipe | inline-code |',
     '| beta | line one<br>line two | done |',
     '',
     'Outside table sentinel.',
@@ -488,7 +494,8 @@ async function runTableAcceptanceSuite() {
       await reset(small);
       const source = view.state.doc.toString();
       expect(source.includes('| عربي 🙂 | | **bold** |'), 'empty_cell_fixture_missing');
-      expect(source.includes('escaped\\\\|pipe'), 'escaped_pipe_fixture_missing');
+      expect(source.includes('escaped\\|pipe'), 'escaped_pipe_fixture_missing');
+      expect(!source.includes('escaped\\\\|pipe'), 'escaped_pipe_fixture_has_even_backslash_count');
       expect(source.includes('<br>'), 'multiline_cell_fixture_missing');
       expect(Boolean(collectTableStructure(view.state)[0]), 'gfm_table_not_parsed');
       return { emptyCells: 1, rtlEmoji: true, escapedPipe: true, inlineMarkdown: true, multilineCell: true };
@@ -496,14 +503,29 @@ async function runTableAcceptanceSuite() {
 
     await record('table_decorations_and_source_reveal', async () => {
       await reset(small);
-      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      const table = collectTableStructure(view.state)[0];
+      expect(Boolean(table), 'table_not_found_for_decoration_probe');
+      // Keep the caret outside the table while explicitly bringing the table
+      // into the WebView viewport. A selection change alone does not guarantee
+      // that an off-screen table has entered EditorView.visibleRanges.
+      view.dispatch({
+        selection: { anchor: view.state.doc.length },
+        effects: EditorView.scrollIntoView(table.from, { y: 'start' }),
+      });
       await waitForAnimationFrame();
+      await waitForAnimationFrame();
+      expect(
+        view.visibleRanges.some(range => range.from <= table.to && range.to >= table.from),
+        'table_not_in_editor_visible_ranges',
+      );
       const renderedRows = view.dom.querySelectorAll('.cm-observant-table-row').length;
       const renderedCells = view.dom.querySelectorAll('.cm-observant-table-cell').length;
       expect(renderedRows >= 4, 'table_rows_not_decorated:' + renderedRows);
       expect(renderedCells >= 9, 'table_cells_not_decorated:' + renderedCells);
-      const table = collectTableStructure(view.state)[0];
-      view.dispatch({ selection: { anchor: table.from + 2 } });
+      view.dispatch({
+        selection: { anchor: table.from + 2 },
+        scrollIntoView: true,
+      });
       await waitForAnimationFrame();
       const sourceVisible = view.dom.querySelectorAll('.cm-observant-table-row').length === 0;
       expect(sourceVisible, 'table_source_not_revealed_during_editing');
@@ -562,7 +584,7 @@ async function runTableAcceptanceSuite() {
       expect(TABLE_STRUCTURE_COMMANDS.insertColumn(view), 'insert_column_command_rejected');
       const changed = view.state.doc.toString();
       expect(changed.includes('| :--- | --- | :---: | ---: |'), 'insert_column_lost_alignment_or_shape');
-      expect(changed.includes('escaped\\\\|pipe'), 'insert_column_lost_escaped_pipe');
+      expect(changed.includes('escaped\\|pipe'), 'insert_column_lost_escaped_pipe');
       expect(undo(view), 'insert_column_undo_unavailable');
       expect(view.state.doc.toString() === source, 'insert_column_undo_lost_source');
       expect(redo(view), 'insert_column_redo_unavailable');
@@ -678,6 +700,7 @@ async function runTableAcceptanceSuite() {
       });
       await waitForAnimationFrame();
     }
+    suppressOutboundChanges = previousSuppressOutboundChanges;
   }
 
   const passed = cases.length > 0 && cases.every(item => item.status === 'PASS') &&
