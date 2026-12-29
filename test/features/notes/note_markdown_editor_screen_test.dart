@@ -546,7 +546,7 @@ void main() {
           // file, rather than reading twice through the original handle.
           await tester.pumpWidget(const SizedBox.shrink());
           screenMounted = false;
-          final firstHost = host!;
+          final firstHost = host;
           unawaited(firstHost.dispose());
           host = null;
 
