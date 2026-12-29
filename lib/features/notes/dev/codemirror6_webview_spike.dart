@@ -60,7 +60,6 @@ P12 performance fixtures load only after startup.
   String? _viewportLabel;
   String? _lastWebViewDiagnostic;
   String? _lastJavaScriptConsoleError;
-  bool _pageFinished = false;
   int _lastSequence = 0;
   int _selectionAnchor = 0;
   int _selectionHead = 0;
@@ -152,14 +151,12 @@ P12 performance fixtures load only after startup.
           onPageStarted: (url) {
             if (!mounted || !_isCurrentSession(generation)) return;
             setState(() {
-              _pageFinished = false;
               _lastWebViewDiagnostic = 'Main frame started: $url';
             });
           },
           onPageFinished: (url) {
             if (!mounted || !_isCurrentSession(generation)) return;
             setState(() {
-              _pageFinished = true;
               _lastWebViewDiagnostic = 'Main frame finished: $url';
               if (!_ready) _status = 'HTML loaded; checking CodeMirror JavaScript startup…';
             });
@@ -179,9 +176,9 @@ P12 performance fixtures load only after startup.
                 'errorCode': error.errorCode,
                 'errorType': error.errorType.toString(),
                 'mainFrame': error.isForMainFrame,
-                'description': error.description.substring(
-                  0, error.description.length.clamp(0, 300),
-                ),
+                'description': error.description.length > 300
+                    ? error.description.substring(0, 300)
+                    : error.description,
               },
             );
           },
