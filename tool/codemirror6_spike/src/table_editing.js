@@ -88,8 +88,11 @@ function findTableContext(state, position) {
     const directChildren = children(table);
     const delimiter = directChildren.find(child => child.name === 'TableDelimiter');
     const rows = directChildren.filter(child => ROW_NAMES.has(child.name));
+    // Lezer row nodes may begin at the first cell (after a leading pipe),
+    // not at the physical line start. Match source-line overlap, not equality
+    // with line.from, so body rows and empty first cells remain addressable.
     const row = rows.find(candidate =>
-      candidate.from <= line.from && candidate.to >= line.from,
+      candidate.from <= line.to && candidate.to >= line.from,
     );
     if (!delimiter || !row) continue;
     const delimiterLine = state.doc.lineAt(delimiter.from);
