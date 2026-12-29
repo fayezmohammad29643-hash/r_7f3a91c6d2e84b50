@@ -19,6 +19,7 @@ import {
   createReadOnlyExtensions,
   readOnlyCompartment,
   CODE_SYNTAX_HIGHLIGHTING,
+  TABLE_STRUCTURE_COMMANDS,
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
@@ -370,4 +371,11 @@ test('keeps table commands installed when Callout interactions are disabled', ()
   };
   assert.equal(tableNextCellCommand(view), true);
   assert.equal(view.state.selection.main.head, source.indexOf('two'));
+});
+
+
+test('exposes structural table commands through the shared Core Editor API', () => {
+  assert.equal(typeof TABLE_STRUCTURE_COMMANDS.insertColumn, 'function');
+  assert.equal(typeof TABLE_STRUCTURE_COMMANDS.deleteColumn, 'function');
+  assert.equal(typeof TABLE_STRUCTURE_COMMANDS.deleteRow, 'function');
 });
