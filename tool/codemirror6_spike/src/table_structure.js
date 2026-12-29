@@ -210,13 +210,10 @@ export function tableDeleteRowCommand(view) {
   const merged = target.cells.map((value, column) =>
     targetIndex > index
       ? mergeCell(value, removed.cells[column], ' <br> ')
-      : mergeCell(removed.cells[column], value, ' <br> '),
+      : mergeCell(value, removed.cells[column], ' <br> '),
   );
   const replacement = renderCells(target.line.text, target.split, merged);
   const from = Math.min(removed.line.from, target.line.from);
   const to = Math.max(removed.line.to, target.line.to);
-  const insert = targetIndex > index
-    ? replacement
-    : replacement;
-  return dispatchLineChanges(view, [{ from, to, insert }], 'delete');
+  return dispatchLineChanges(view, [{ from, to, insert: replacement }], 'delete');
 }
