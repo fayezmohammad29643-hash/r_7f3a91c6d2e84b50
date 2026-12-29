@@ -105,73 +105,6 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
     if (mounted) setState(() => _downloadedLayoutCount = count);
   }
 
-  Future<void> _downloadOfflineLayouts() async {
-    if (_isDownloadingLayouts) return;
-    final riwayahId = QuranDbService.instance.activeRiwayah.id;
-    final savedCount = await QuranLayoutService.instance.getDownloadedLayoutsCount(riwayahId);
-    if (!mounted) return;
-    if (savedCount >= 604) {
-      setState(() {
-        _downloadedLayoutCount = savedCount;
-        _layoutDownloadStatus = 'كل التخطيطات متاحة محلياً بالفعل.';
-      });
-      return;
-    }
-    setState(() {
-      _downloadedLayoutCount = savedCount;
-      _isDownloadingLayouts = true;
-      _layoutDownloadProcessed = 0;
-      _layoutDownloadTotal = 604;
-      _failedLayoutPages = [];
-      _layoutDownloadStatus = null;
-    });
-    try {
-      final result = await QuranLayoutService.instance.downloadAllRiwayahLayouts(
-        riwayahId,
-        onProgress: (processed, total) {
-          if (!mounted) return;
-          if (processed == total || processed % 4 == 0) {
-            setState(() {
-              _layoutDownloadProcessed = processed;
-              _layoutDownloadTotal = total;
-            });
-          }
-        },
-      );
-      if (!mounted) return;
-      setState(() {
-        _isDownloadingLayouts = false;
-        _layoutDownloadProcessed = result.processedPages;
-        _layoutDownloadTotal = 604;
-        _downloadedLayoutCount = result.availablePages;
-        _failedLayoutPages = result.failedPages;
-        _layoutDownloadStatus = result.cancelled
-            ? 'أُلغي التنزيل؛ بقيت الصفحات المكتملة صالحة.'
-            : result.failedPages.isEmpty
-                ? 'اكتمل حفظ التخطيطات المتوافقة.'
-                : 'اكتمل جزئياً؛ تعذر حفظ ' +
-                    result.failedPages.length.toString() + ' صفحة.';
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isDownloadingLayouts = false;
-        _layoutDownloadStatus = 'تعذر تنزيل التخطيطات: $error';
-      });
-    }
-  }
-
-  void _cancelOfflineLayoutDownload() {
-    final riwayahId = QuranDbService.instance.activeRiwayah.id;
-    QuranLayoutService.instance.cancelRiwayahLayoutsDownload(riwayahId);
-  }
-
-  @override
-  void dispose() {
-    if (_isDownloadingLayouts) _cancelOfflineLayoutDownload();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
@@ -509,8 +442,9 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                       child: InkWell(
                         onTap: () {
                           HapticFeedback.selectionClick();
+                          // Layout packages are prepared automatically when
+                          // the user switches riwayah, not when display mode changes.
                           settings.setMushafDisplayMode('horizontal');
-                          _downloadOfflineLayouts();
                         },
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
