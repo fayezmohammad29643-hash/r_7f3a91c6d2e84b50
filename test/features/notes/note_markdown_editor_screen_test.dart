@@ -572,7 +572,10 @@ void main() {
             screenMounted = false;
           }
           if (activeHost != null && !activeHost.disposalCompleted.isCompleted) {
-            await asyncRunner.run('fake-host-dispose-cleanup', activeHost.dispose);
+            await asyncRunner.run(
+              'fake-host-dispose-cleanup',
+              activeHost.dispose,
+            );
           }
           await asyncRunner.waitForActiveOperation();
 
