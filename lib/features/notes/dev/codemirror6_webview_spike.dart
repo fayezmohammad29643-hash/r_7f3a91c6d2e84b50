@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show ProcessInfo;
+import 'dart:io' show File, ProcessInfo;
 
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../services/note_log_service.dart';
 
 import 'codemirror6_bridge_protocol.dart';
 import 'codemirror6_lifecycle_diagnostics.dart';
@@ -20,13 +24,27 @@ class CodeMirror6WebViewSpike extends StatefulWidget {
 
 class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     with WidgetsBindingObserver {
-  static const _initialSource =
-      '# اختبار CodeMirror 6\n\n'
-      'نص عربي مع English و emoji 🙂\n\n'
-      'This English paragraph should start at the left edge.\n\n'
-      '- [ ] تحرير المصدر\n'
-      'فقرة عربية طويلة لاختبار التحديد والنسخ واللصق وتحريك مقابض التحديد.\n\n'
-      'Mixed text: العربية 123 https://example.com';
+  static String _buildStressFixture() {
+    const columns = 48;
+    const rows = 250;
+    final buffer = StringBuffer();
+    buffer.writeln('| ' + List<String>.generate(columns, (index) => 'عمود ' + (index + 1).toString()).join(' | ') + ' |');
+    buffer.writeln('| ' + List<String>.filled(columns, '---').join(' | ') + ' |');
+    for (var row = 0; row < rows; row++) {
+      final cells = List<String>.generate(columns, (column) {
+        if ((row + column) % 29 == 0) return '';
+        if ((row + column) % 17 == 0) return r'escaped\|pipe';
+        if (column % 7 == 0) return 'عربي ' + (row + 1).toString() + ' 🙂';
+        if (column % 11 == 0) return 'English ' + (row + 1).toString() + '-' + (column + 1).toString();
+        return 'R' + (row + 1).toString() + 'C' + (column + 1).toString();
+      });
+      buffer.writeln('| ' + cells.join(' | ') + ' |');
+    }
+    buffer.writeln();
+    buffer.writeln('خاتمة خارج الجدول — يجب أن تبقى بعد جميع اختبارات المعاينة.');
+    buffer.writeln('Final sentinel: OBSERVANT-STRESS-END-250x48');
+    return buffer.toString();
+  }
 
   static const _heartbeatTimeout = Duration(seconds: 4);
 
@@ -39,7 +57,12 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
   late String _editorId;
   Timer? _heartbeatWatchdog;
 
-  String _mirror = _initialSource;
+  String _mirror = _buildStressFixture();
+  String _editorSessionId = 'codemirror-stress-session-1';
+  bool _stressRunning = false;
+  String? _stressStatus;
+  Map<String, dynamic>? _stressReport;
+  Completer<Map<String, dynamic>>? _pendingStressReport;
   String _status = 'Loading local editor assets…';
   String? _viewportLabel;
   int _lastSequence = 0;
@@ -88,6 +111,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     final controller = WebViewController();
     final editorId =
         'spike-${DateTime.now().microsecondsSinceEpoch}-$generation';
+    _editorSessionId = 'codemirror-stress-session-$generation';
     _sessionStopwatches.removeWhere((key, _) => key < generation);
     final stopwatch = Stopwatch()..start();
     _sessionStopwatches[generation] = stopwatch;
@@ -130,6 +154,19 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
         onMessageReceived: (message) =>
             _onJavaScriptMessage(message, generation),
       );
+      if (!_isCurrentSession(generation)) return;
+
+      await controller.setOnConsoleMessage((message) {
+        NoteLogService.instance.log(
+          level: message.messageLevel.toString().toLowerCase().contains('error') ? 'error' : 'warning',
+          scope: 'codemirror.webview',
+          event: 'javascript_console_message',
+          metadata: {
+            'level': message.messageLevel.toString(),
+            'line_number': message.lineNumber,
+          },
+        );
+      });
       if (!_isCurrentSession(generation)) return;
 
       await controller.loadFlutterAsset(
@@ -226,7 +263,20 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           _handleSnapshot(decoded);
           break;
         case 'error':
+          NoteLogService.instance.log(
+            level: 'error',
+            scope: 'codemirror.webview',
+            event: 'javascript_bridge_error',
+            metadata: {'code': decoded['code']?.toString() ?? 'unknown'},
+          );
           setState(() => _status = 'JavaScript error: ${decoded['code']}');
+          break;
+        case 'stressReport':
+          final report = decoded['report'];
+          final pending = _pendingStressReport;
+          if (report is Map<String, dynamic> && pending != null && !pending.isCompleted) {
+            pending.complete(report);
+          }
           break;
         default:
           throw const FormatException('unknown_message_type');
@@ -265,6 +315,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     final controller = _webView;
     final payload = jsonEncode({
       'editorId': _editorId,
+      'documentId': 'codemirror-stress-document',
+      'sessionId': _editorSessionId,
       'document': _mirror,
       'revision': _lastSequence,
     });
@@ -284,13 +336,16 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     if (!_ready) return null;
 
     final generation = _sessionGeneration;
-    final requestId = 'snapshot-${DateTime.now().microsecondsSinceEpoch}';
+    final requestId = 'host-snapshot-${DateTime.now().microsecondsSinceEpoch}';
     final completer = Completer<Map<String, dynamic>>();
     _pendingSnapshots[requestId] = completer;
 
     try {
       await _webView.runJavaScript(
-        'window.ObservantCodeMirror.requestSnapshot(${jsonEncode(requestId)});',
+        'window.ObservantCodeMirror.requestSnapshot('
+        '${jsonEncode(requestId)}, '
+        '${jsonEncode('codemirror-stress-document')}, '
+        '${jsonEncode(_editorSessionId)});',
       );
       if (!_isCurrentSession(generation)) return null;
       return await completer.future.timeout(timeout);
@@ -460,6 +515,164 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       ? 'N/A'
       : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
 
+  double? _percentile(List<double> values, double percentile) {
+    if (values.isEmpty) return null;
+    final sorted = List<double>.of(values)..sort();
+    return sorted[((sorted.length - 1) * percentile).ceil()];
+  }
+
+  Future<void> _runStressSuite() async {
+    if (!_ready || _stressRunning || _closeInProgress) return;
+    final logger = NoteLogService.instance;
+    final sessionId = logger.startSession(scope: 'codemirror.stress_lab');
+    final span = logger.beginSpan(
+      scope: 'codemirror.stress_lab',
+      operation: 'codemirror_device_stress_suite',
+      sessionId: sessionId,
+      metadata: {
+        'fixture_rows': 250,
+        'fixture_columns': 48,
+        'history_iterations': 30,
+        'table_probe_iterations': 30,
+      },
+    );
+    setState(() {
+      _stressRunning = true;
+      _stressStatus = 'جارٍ التحقق من المستند المرجعي…';
+      _stressReport = null;
+    });
+    try {
+      final baseline = await _requestSnapshot(timeout: const Duration(seconds: 10));
+      if (baseline == null || baseline['document'] != _mirror) {
+        throw StateError('baseline_snapshot_mismatch');
+      }
+      final pending = Completer<Map<String, dynamic>>();
+      _pendingStressReport = pending;
+      await _webView.runJavaScript('window.ObservantCodeMirror.runTableStressSuite(30);');
+      final rawReport = await pending.future.timeout(const Duration(seconds: 120));
+      _pendingStressReport = null;
+
+      final finalSnapshot = await _requestSnapshot(timeout: const Duration(seconds: 10));
+      final sourceRestored = finalSnapshot != null &&
+          finalSnapshot['document'] == baseline['document'] &&
+          finalSnapshot['sequence'] == baseline['sequence'];
+      final editProbe = rawReport['editProbe'];
+      final tableProbes = rawReport['tableProbes'];
+      final editSamples = editProbe is Map && editProbe['samplesMs'] is List
+          ? (editProbe['samplesMs'] as List).whereType<num>().map((v) => v.toDouble()).toList()
+          : <double>[];
+      final previewSamples = <double>[];
+      final revealSamples = <double>[];
+      if (tableProbes is List) {
+        for (final item in tableProbes) {
+          if (item is! Map) continue;
+          final preview = item['preview'];
+          final reveal = item['sourceReveal'];
+          if (preview is Map && preview['frameMs'] is num) previewSamples.add((preview['frameMs'] as num).toDouble());
+          if (reveal is Map && reveal['frameMs'] is num) revealSamples.add((reveal['frameMs'] as num).toDouble());
+        }
+      }
+      final editPassed = editProbe is Map && editProbe['passed'] == true;
+      final tableCount = tableProbes is List ? tableProbes.length : 0;
+      final supportedTables = tableProbes is List &&
+          tableProbes.length == 30 &&
+          tableProbes.every((item) => item is Map && item['supported'] == true);
+      final passed = rawReport['supported'] == true && editPassed && supportedTables && sourceRestored;
+      final summary = <String, dynamic>{
+        'passed': passed,
+        'fixture_rows': 250,
+        'fixture_columns': 48,
+        'fixture_characters': (baseline['document'] as String).length,
+        'edit_history_cycles': editSamples.length,
+        'table_probe_count': tableCount,
+        'preview_frame_p50_ms': _percentile(previewSamples, 0.50),
+        'preview_frame_p95_ms': _percentile(previewSamples, 0.95),
+        'source_reveal_frame_p50_ms': _percentile(revealSamples, 0.50),
+        'source_reveal_frame_p95_ms': _percentile(revealSamples, 0.95),
+        'edit_cycle_p50_ms': _percentile(editSamples, 0.50),
+        'edit_cycle_p95_ms': _percentile(editSamples, 0.95),
+        'source_restored_exactly': sourceRestored,
+        'host_rss_bytes': _hostRssBytes,
+        'js_heap_used_bytes': _jsHeapUsedBytes,
+        'viewport': _viewportLabel,
+        'build_mode': 'qa_debug',
+      };
+      final completeReport = <String, dynamic>{
+        ...rawReport,
+        'summary': summary,
+        'completed_at_utc': DateTime.now().toUtc().toIso8601String(),
+        'editor_session': _editorSessionId,
+      };
+      logger.log(
+        level: passed ? 'info' : 'error',
+        scope: 'codemirror.stress_lab',
+        event: 'codemirror_device_stress_suite_completed',
+        sessionId: sessionId,
+        metadata: summary,
+      );
+      if (passed) {
+        span.succeed(metadata: summary);
+      } else {
+        span.fail(StateError('codemirror_stress_assertion_failed'), StackTrace.current, metadata: summary);
+      }
+      logger.endSession(sessionId, result: passed ? 'passed' : 'failed', scope: 'codemirror.stress_lab');
+      if (!mounted) return;
+      setState(() {
+        _stressReport = completeReport;
+        _stressStatus = passed
+            ? 'اكتملت الاختبارات بنجاح، وتمت استعادة المستند دون تغيير.'
+            : 'اكتملت الجولة مع إخفاقات؛ راجع التقرير والسجلات.';
+      });
+    } catch (error, stackTrace) {
+      logger.log(
+        level: 'error',
+        scope: 'codemirror.stress_lab',
+        event: 'codemirror_device_stress_suite_failed',
+        sessionId: sessionId,
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'error_type': error.runtimeType.toString()},
+      );
+      span.fail(error, stackTrace);
+      logger.endSession(sessionId, result: 'failed', scope: 'codemirror.stress_lab');
+      if (mounted) {
+        setState(() {
+          _stressStatus = 'فشل الاختبار: ' + error.runtimeType.toString();
+          _stressReport = {'summary': {'passed': false, 'error_type': error.runtimeType.toString()}};
+        });
+      }
+    } finally {
+      _pendingStressReport = null;
+      if (mounted) setState(() => _stressRunning = false);
+    }
+  }
+
+  Future<void> _shareStressReport() async {
+    final report = _stressReport;
+    if (report == null) return;
+    try {
+      final files = <XFile>[];
+      final logFile = await NoteLogService.instance.getLogFileForExport();
+      if (logFile != null) files.add(XFile(logFile.path));
+      final directory = await getTemporaryDirectory();
+      final reportFile = File(directory.path + '/codemirror-stress-report-' +
+          DateTime.now().microsecondsSinceEpoch.toString() + '.json');
+      await reportFile.writeAsString(const JsonEncoder.withIndent('  ').convert(report), flush: true);
+      files.add(XFile(reportFile.path));
+      await Share.shareXFiles(files, text: 'Observant CodeMirror device stress report and diagnostics logs');
+    } catch (error, stackTrace) {
+      NoteLogService.instance.log(
+        level: 'error',
+        scope: 'codemirror.stress_lab',
+        event: 'codemirror_stress_report_export_failed',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'error_type': error.runtimeType.toString()},
+      );
+      if (mounted) setState(() => _stressStatus = 'تعذر تصدير التقرير والسجلات.');
+    }
+  }
+
   Future<void> _verifyAndClose() async {
     if (_closeInProgress || _allowRoutePop) return;
     setState(() {
@@ -560,7 +773,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('CodeMirror 6 — isolated spike'),
+          title: const Text('CodeMirror 6 — Stress Lab'),
           leading: IconButton(
             tooltip: 'Verify and close test screen',
             onPressed: _verifyAndClose,
@@ -572,6 +785,39 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
               child: Text(_status, textAlign: TextAlign.center),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _ready && !_stressRunning ? _runStressSuite : null,
+                      icon: _stressRunning
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.speed),
+                      label: Text(_stressRunning ? 'الاختبارات المكثفة قيد التشغيل…' : 'بدء الاختبارات المكثفة (30 جولة)'),
+                    ),
+                  ),
+                  if (_stressStatus != null)
+                    Padding(padding: const EdgeInsets.only(top: 4), child: Text(_stressStatus!, textAlign: TextAlign.center)),
+                  if (_stressReport != null) ...[
+                    Text(
+                      'النتيجة: ' + (((_stressReport!['summary'] as Map?)?['passed'] == true) ? 'PASS' : 'CHECK LOGS') +
+                      ' • معاينة p95: ' + (((_stressReport!['summary'] as Map?)?['preview_frame_p95_ms'] ?? 'N/A').toString()) +
+                      ' ms • كشف المصدر p95: ' + (((_stressReport!['summary'] as Map?)?['source_reveal_frame_p95_ms'] ?? 'N/A').toString()) + ' ms',
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.ltr,
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _shareStressReport,
+                      icon: const Icon(Icons.share),
+                      label: const Text('تصدير التقرير وملفات Logs'),
+                    ),
+                  ],
+                ],
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
