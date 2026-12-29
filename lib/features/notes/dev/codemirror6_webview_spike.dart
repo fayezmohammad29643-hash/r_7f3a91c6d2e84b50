@@ -544,14 +544,12 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     final sessionId = logger.startSession(scope: 'codemirror.p12.table_qa');
     final span = logger.beginSpan(
       scope: 'codemirror.p12.table_qa',
-      operation: 'codemirror_device_stress_suite',
+      operation: 'codemirror_p12_table_acceptance_suite',
       sessionId: sessionId,
       metadata: {
         'fixture_rows': 250,
         'fixture_columns': 48,
-        'performance_fixture_count': tableCount,
-        'history_iterations': 30,
-        'table_probe_iterations': 30,
+        'expected_performance_fixtures': 4,
       },
     );
     setState(() {
