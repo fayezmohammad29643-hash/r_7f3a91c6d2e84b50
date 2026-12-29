@@ -22,7 +22,6 @@ const assetPaths = [
   'index.html',
   'generated/editor.bundle.js',
   'generated/editor.css',
-  'generated/chunks/dart-language.js',
 ];
 const assets = {};
 for (const assetPath of assetPaths) {
