@@ -36,7 +36,7 @@
 
 ### 2.1 موارد غير مضمّنة
 
-لا تظهر في Git Tree: `assets/data/ayah_mapping.sqlite`، أو `assets/data/layouts/` وملفات `page_NNN.json`، أو قواعد وخطوط Warsh/Qaloun/Douri، أو قواعد E3rab/Asbab، أو ملفات MP3 وتوقيتات JSON. بعضها يُنزّل أثناء تشغيل التطبيق؛ الغياب من Git لا يثبت عدم توافره حياً.
+تظهر في Git Tree الحالية قاعدة `assets/data/ayah_mapping.sqlite` بحجم 311,296 بايت، كما توجد نسخة في جذر المستودع `ayah_mapping.sqlite` لها Git blob SHA نفسه؛ أي إن النسختين متطابقتان بايتياً في Git. لا تظهر `assets/data/layouts/` وملفات `page_NNN.json`، أو قواعد وخطوط Warsh/Qaloun/Douri، أو قواعد E3rab/Asbab، أو ملفات MP3 وتوقيتات JSON. بعضها يُنزّل أثناء تشغيل التطبيق؛ الغياب من Git لا يثبت عدم توافره حياً.
 
 ### 2.2 نتائج التدقيق البنيوي الفعلي
 
@@ -452,3 +452,18 @@ Artifact تشغيل Push: `quran-data-audit-1c8eb1ab03c0927550be7eef713149184031
 | Douri | 585 | 586 | 18 | false |
 
 هذه قيم metadata لعملية توليد التخطيط وليست عدد ملفات JSON الموجودة؛ لا نستنتج منها أن ملفات الصفحات مفقودة. بدلاً من تجاهلها، يعتمد runtime على فحص حدود كل صفحة مقابل آيات الصفحة ورقم الصفحة في SQLite النشطة، ثم يتحقق من wordIndex ضمن كلمات الآية. أي حد يقع في صفحة أخرى أو يتجاوز كلمات الآية يرفض الصفحة ولا يعرض تخطيطاً غير متوافق.
+
+
+## تحديث تحقق P01.1 — 29 ديسمبر 2026
+
+هذا التحديث يضيف أدلة HEAD الحالي إلى جرد 27 ديسمبر، ولا يستبدل نتائج الفحص التاريخية:
+
+- قاعدة Mapping المضمّنة: `assets/data/ayah_mapping.sqlite`، الحجم 311,296 بايت، SHA-256 الفعلي من CI: `729f5aba7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255`.
+- النسخة الموجودة في جذر المستودع `ayah_mapping.sqlite` والنسخة المضمّنة لها Git blob SHA واحد `f2cb206f60e0fea6de2d4e5b7fdc73b12390c642)، وبالتالي لا تمثلان قاعدتين مختلفتين.
+- تدقيق Mapping الفعلي في Workflow `Quran data inventory and SQLite audit`، run `52579172809`، انتهى بنجاح. Artifact: [quran-data-audit](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52579172809/artifacts/18170245174).
+- سجل التدقيق: `PRAGMA integrity_check = ok`، و0 foreign-key violations، و25,116 mapping rows، و0 duplicate exact groups، و0 invalid coordinates، و0 Hafs targets missing. كتالوج الإصدارات: Hafs 6236، Warsh 6214، Qalun 6214، Douri 6217. توجد 226 إحداثية مصدر لها أكثر من هدف حفص؛ وهذا مدعوم صراحة في metadata والعقد، ولا يرفضه المدقق.
+- لا توجد في Git Tree الحالية ملفات `output/ayah_mapping/*.json` أو `build_and_check.log` أو `warsh_6214_rebuild.zip` أو قواعد SQLite الأربع المصدرية. لذلك لم أتحقق مستقلاً من سجل إعادة البناء أو من تغطية كل إحداثيات المصدر مقابل قواعد الروايات الأصلية الأربع.
+- عُدّل مسار runtime في `AyahMappingService` ليقرأ Asset المضمّن ويضع نسخة محلية مُتحققاً منها قبل الفتح، بدلاً من الاعتماد على تنزيل Supabase عند أول استخدام. هذا يعالج اعتماد الشبكة في هذا المسار؛ قبول التشغيل النهائي مشروط باجتياز اختبار الخدمة في CI.
+- لم تُغلق provenance/licensing لكل قواعد الروايات والتخطيطات ومصادر المحتوى العلمي. سلامة SQLite ووجود source metadata لا يثبتان حقوق إعادة التوزيع أو أصالة النص.
+
+**حالة P01.1:** جرد الأصول وعقد Mapping المضمّن أصبحا أوضح ومؤتمتين، لكن الوحدة لا تُعد مغلقة نهائياً حتى تتوفر أدلة المصدر والترخيص المطلوبة، وتُراجع ملفات إعادة بناء Warsh الأصلية التي لم تظهر في الفرع.
