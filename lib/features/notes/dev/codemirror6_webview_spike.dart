@@ -24,42 +24,19 @@ class CodeMirror6WebViewSpike extends StatefulWidget {
 
 class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     with WidgetsBindingObserver {
-  static String _buildStressFixture() {
-    const columns = 48;
-    const rows = 250;
-    final buffer = StringBuffer();
-    buffer.writeln(
-      '| ' +
-          List<String>.generate(
-            columns,
-            (index) => 'عمود ' + (index + 1).toString(),
-          ).join(' | ') +
-          ' |',
-    );
-    buffer.writeln(
-      '| ' + List<String>.filled(columns, '---').join(' | ') + ' |',
-    );
-    for (var row = 0; row < rows; row++) {
-      final cells = List<String>.generate(columns, (column) {
-        if ((row + column) % 29 == 0) return '';
-        if ((row + column) % 17 == 0) return r'escaped\|pipe';
-        if (column % 7 == 0) return 'عربي ' + (row + 1).toString() + ' 🙂';
-        if (column % 11 == 0)
-          return 'English ' +
-              (row + 1).toString() +
-              '-' +
-              (column + 1).toString();
-        return 'R' + (row + 1).toString() + 'C' + (column + 1).toString();
-      });
-      buffer.writeln('| ' + cells.join(' | ') + ' |');
-    }
-    buffer.writeln();
-    buffer.writeln(
-      'خاتمة خارج الجدول — يجب أن تبقى بعد جميع اختبارات المعاينة.',
-    );
-    buffer.writeln('Final sentinel: OBSERVANT-STRESS-END-250x48');
-    return buffer.toString();
-  }
+  // Keep the editor's bootstrap document deliberately small. The large
+  // performance fixtures are created only after the WebView reports ready;
+  // parsing a 250x48 GFM table during startup can starve the UI thread.
+  static String _buildStartupFixture() => '''
+# P12 Table QA bootstrap
+
+| State | Language | Symbol |
+| --- | --- | --- |
+| Ready | عربي | 🙂 |
+| Empty cell |  | Preserved |
+
+P12 performance fixtures load only after startup.
+''';
 
   static const _heartbeatTimeout = Duration(seconds: 4);
 
@@ -70,9 +47,9 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
 
   late WebViewController _webView;
   late String _editorId;
-  Timer? _heartbeatWatchdog;
+  Timer? _heartbeatWatchdog;\n  Timer? _startupWatchdog;
 
-  String _mirror = _buildStressFixture();
+  String _mirror = _buildStartupFixture();
   String _editorSessionId = 'codemirror-stress-session-1';
   bool _stressRunning = false;
   String? _stressStatus;
@@ -225,7 +202,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           if (decoded['editorId'] != _editorId) {
             throw const FormatException('initialized_editor_mismatch');
           }
-          final jsHeapUsed = decoded['jsHeapUsedBytes'];
+          _startupWatchdog?.cancel();\n          _startupWatchdog = null;\n          final jsHeapUsed = decoded['jsHeapUsedBytes'];
           final jsHeapTotal = decoded['jsHeapTotalBytes'];
           final editorReadyMs = _elapsedForSession(generation);
           int? hostRssBytes;
@@ -343,7 +320,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       );
     } catch (error) {
       if (!_isCurrentSession(generation) || !mounted) return;
-      setState(() => _status = 'CodeMirror initialization failed: $error');
+      _startupWatchdog?.cancel();\n      _startupWatchdog = null;\n      setState(() => _status = 'CodeMirror initialization failed: $error');
     }
   }
 
@@ -804,7 +781,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     } else {
       setState(() {
         _closeInProgress = false;
-        _status = 'Returned to the editor after the final snapshot check.';
+        _status = snapshotValid\n            ? 'Returned to the editor after the final snapshot check.'\n            : 'Returned to editor, but CodeMirror was not ready. Previous status: $statusBeforeClose';
       });
     }
   }
@@ -1047,7 +1024,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
                 ),
               ),
             ),
-            if (!_ready) const LinearProgressIndicator(),
+            if (!_ready) ...[\n              const LinearProgressIndicator(),\n              if (_status.contains('timed out') || _status.contains('failed to load') || _status.contains('initialization failed'))\n                TextButton.icon(\n                  onPressed: _startWebViewSession,\n                  icon: const Icon(Icons.refresh),\n                  label: const Text('إعادة محاولة تحميل محرر الاختبار'),\n                ),\n            ],
           ],
         ),
       ),
