@@ -95,7 +95,7 @@ function tableContext(view) {
   if (!delimiterSplit || !delimiterSplit.cells.length) return null;
   const columns = delimiterSplit.cells.length;
   const delimiterCells = delimiterSplit.cells.map(cell => cellText(delimiterLine.text, cell));
-  if (delimiterCells.some(cell => !/^\s*:?-{3,}?:\s*$/.test(cell))) return null;
+  if (delimiterCells.some(cell => !/^\s*:?-{3,}:?\s*$/.test(cell))) return null;
 
   const rows = rowNodes.map(node => {
     const rowLine = state.doc.lineAt(node.from);
