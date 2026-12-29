@@ -130,17 +130,17 @@ class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
 }
 
 /// Flushes the asynchronous State.dispose continuation in the widget test's
-/// FakeAsync zone without starting another frame or leaving it via runAsync.
+/// FakeAsync zone, including zero-delay work queued by stream cancellation.
 Future<void> _settleTrackedHostDisposal(
   WidgetTester tester,
   _TrackingFakeNoteEditorHost host,
 ) async {
   for (
     var attempt = 0;
-    attempt < 8 && !host.disposalCompleted.isCompleted;
+    attempt < 64 && !host.disposalCompleted.isCompleted;
     attempt++
   ) {
-    await tester.idle();
+    await tester.pump(const Duration(milliseconds: 1));
   }
   expect(
     host.disposalCompleted.isCompleted,
