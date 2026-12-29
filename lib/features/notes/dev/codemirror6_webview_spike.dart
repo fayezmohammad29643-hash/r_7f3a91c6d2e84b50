@@ -58,6 +58,9 @@ P12 performance fixtures load only after startup.
   Completer<Map<String, dynamic>>? _pendingStressReport;
   String _status = 'Loading local editor assets…';
   String? _viewportLabel;
+  String? _lastWebViewDiagnostic;
+  String? _lastJavaScriptConsoleError;
+  bool _pageFinished = false;
   int _lastSequence = 0;
   int _selectionAnchor = 0;
   int _selectionHead = 0;
@@ -104,6 +107,7 @@ P12 performance fixtures load only after startup.
     _startupWatchdog?.cancel();
     _startupWatchdog = Timer(const Duration(seconds: 20), () {
       if (!mounted || !_isCurrentSession(generation) || _ready) return;
+      unawaited(_captureStartupDiagnostics(generation));
       setState(() {
         _status = 'WebView startup timed out after 20 seconds; CodeMirror did not become ready.';
       });
@@ -143,6 +147,53 @@ P12 performance fixtures load only after startup.
     }
 
     try {
+      await controller.setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (url) {
+            if (!mounted || !_isCurrentSession(generation)) return;
+            setState(() {
+              _pageFinished = false;
+              _lastWebViewDiagnostic = 'Main frame started: $url';
+            });
+          },
+          onPageFinished: (url) {
+            if (!mounted || !_isCurrentSession(generation)) return;
+            setState(() {
+              _pageFinished = true;
+              _lastWebViewDiagnostic = 'Main frame finished: $url';
+              if (!_ready) _status = 'HTML loaded; checking CodeMirror JavaScript startup…';
+            });
+            unawaited(_captureStartupDiagnostics(generation));
+          },
+          onWebResourceError: (error) {
+            if (!mounted || !_isCurrentSession(generation)) return;
+            final detail = 'Resource error ${error.errorCode} '
+                '(${error.errorType}): ${error.description}; '
+                'mainFrame=${error.isForMainFrame}; url=${error.url}';
+            setState(() => _lastWebViewDiagnostic = detail);
+            NoteLogService.instance.log(
+              level: 'error',
+              scope: 'codemirror.webview',
+              event: 'web_resource_error',
+              metadata: {
+                'errorCode': error.errorCode,
+                'errorType': error.errorType.toString(),
+                'mainFrame': error.isForMainFrame,
+                'description': error.description.substring(
+                  0, error.description.length.clamp(0, 300),
+                ),
+              },
+            );
+          },
+          onHttpError: (error) {
+            if (!mounted || !_isCurrentSession(generation)) return;
+            setState(() => _lastWebViewDiagnostic =
+                'HTTP error ${error.response?.statusCode}: ${error.request?.uri}');
+          },
+        ),
+      );
+      if (!_isCurrentSession(generation)) return;
+
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       if (!_isCurrentSession(generation)) return;
 
@@ -157,13 +208,21 @@ P12 performance fixtures load only after startup.
       if (!_isCurrentSession(generation)) return;
 
       await controller.setOnConsoleMessage((message) {
+        final isError = message.level.toString().toLowerCase().contains('error');
+        final detail = message.message.length > 700
+            ? message.message.substring(0, 700)
+            : message.message;
+        if (isError && mounted && _isCurrentSession(generation)) {
+          setState(() => _lastJavaScriptConsoleError = detail);
+        }
         NoteLogService.instance.log(
-          level: message.level.toString().toLowerCase().contains('error')
-              ? 'error'
-              : 'warning',
+          level: isError ? 'error' : 'warning',
           scope: 'codemirror.webview',
           event: 'javascript_console_message',
-          metadata: {'level': message.level.toString()},
+          metadata: {
+            'level': message.level.toString(),
+            'message': detail,
+          },
         );
       });
       if (!_isCurrentSession(generation)) return;
@@ -179,6 +238,40 @@ P12 performance fixtures load only after startup.
       if (!_isCurrentSession(generation) || !mounted) return;
       setState(() {
         _status = 'WebView session #$generation failed to load: $error';
+      });
+    }
+  }
+
+  Future<void> _captureStartupDiagnostics(int generation) async {
+    if (!mounted || !_isCurrentSession(generation)) return;
+    try {
+      final result = await _webView.runJavaScriptReturningResult('''
+        JSON.stringify({
+          readyState: document.readyState,
+          url: location.href,
+          origin: location.origin,
+          bridge: typeof window.ObservantBridge,
+          runtime: typeof window.ObservantCodeMirror,
+          protocolVersion: window.ObservantCodeMirrorProtocolVersion ?? null,
+          scripts: Array.from(document.scripts).map((script) => ({
+            type: script.type,
+            src: script.src,
+            async: script.async,
+            defer: script.defer
+          })),
+          resources: performance.getEntriesByType('resource')
+            .filter((entry) => /editor\\.bundle|dart-language|editor\\.css/.test(entry.name))
+            .map((entry) => ({name: entry.name, duration: Math.round(entry.duration), transferSize: entry.transferSize ?? null}))
+        })
+      ''');
+      if (!mounted || !_isCurrentSession(generation)) return;
+      setState(() {
+        _lastWebViewDiagnostic = 'Startup probe: $result';
+      });
+    } catch (error) {
+      if (!mounted || !_isCurrentSession(generation)) return;
+      setState(() {
+        _lastWebViewDiagnostic = 'Startup probe failed: $error';
       });
     }
   }
@@ -987,6 +1080,20 @@ P12 performance fixtures load only after startup.
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
+                  if (_lastWebViewDiagnostic != null)
+                    SelectableText(
+                      _lastWebViewDiagnostic!,
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                  if (_lastJavaScriptConsoleError != null)
+                    SelectableText(
+                      'JavaScript console: $_lastJavaScriptConsoleError',
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
                   if (_viewportLabel != null)
                     Text(
                       'Viewport: $_viewportLabel',
