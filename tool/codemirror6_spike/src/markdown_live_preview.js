@@ -179,7 +179,7 @@ function addTableRowDecorations(state, row, alignments, visibleRange, decoration
 
   // Lezer intentionally omits nodes for empty cells. Scan source pipes once
   // so wide tables stay linear in line length plus the number of real cells.
-  const leadingPipe = /^\\s*\\|/.test(line.text);
+  const leadingPipe = /^\s*\|/.test(line.text);
   const pipeOffsets = unescapedPipeOffsets(line.text);
   let pipeIndex = 0;
   for (const cell of cells) {
