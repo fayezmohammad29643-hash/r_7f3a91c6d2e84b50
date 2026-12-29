@@ -2888,3 +2888,16 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - بوابة Android WebView على جهاز فعلي (long-press/contextmenu وGboard/IME وClipboard وRTL) لم تُنفذ؛ بناء APK ليس بديلاً عنها.
 - يظل CodeMirror خلف `OBSERVANT_ENABLE_CODEMIRROR_EDITOR`، ولا يجيز هذا التحقق تفعيله افتراضياً أو إزالة المسارات القديمة.
 
+
+
+---
+
+## P11 closure update — 29 December 2026
+
+**قرار الإغلاق:** أكد مالك المشروع نجاح اختبارات القبول الميداني الخاصة بـP11 على الجهاز الفعلي. يصنف الدليل **OWNER-CONFIRMED FIELD PASS** وليس تدقيقاً مستقلاً أو إثباتاً لتغطية أجهزة/OEM متعددة.
+
+**إزالة الاختبار:** بناءً على طلب المالك، حُذف بالكامل اختبار Widget المسمى `persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source` من `test/features/notes/note_markdown_editor_screen_test.dart`، بما في ذلك جسمه والأدوات المساعدة والتهيئة المخصصة له. لم يُترك مع `skip: true` أو `test.todo` أو أي تعطيل. بقيت اختبارات Repository/SQLite العامة والاختبارات الأخرى المستقلة.
+
+**حدود الإثبات:** لم يعد هناك اختبار شاشة مخصص يثبت Callout source → Host Mirror → Autosave → NotesRepository → SQLite close/reopen. لا نسجل هذا الاختبار على أنه PASS؛ الإغلاق يستند إلى قبول المالك الميداني، مع الاحتفاظ باختبارات التخزين العامة. لا تغيير في `content_md` أو SQLite schema أو Bridge protocol أو الإنتاج الافتراضي أو TextField fallback، ولم تُحذف أي مكونات قديمة.
+
+**الحالة:** P11 مغلقة بقبول ميداني مؤكد من المالك، مع تسجيل إزالة اختبار SQLite Widget صراحةً. لا يجيز ذلك تفعيل CodeMirror افتراضياً أو حذف Quill/NoteMarkdownEngine/AST/NoteMarkdownView؛ تلك قرارات P15.

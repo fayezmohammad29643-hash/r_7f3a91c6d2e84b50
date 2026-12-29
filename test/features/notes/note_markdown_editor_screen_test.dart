@@ -7,11 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-
-import 'package:observant/core/database/notes_schema.dart';
-import 'package:observant/core/database/notes_search_index.dart';
-import 'package:observant/features/notes/data/note_autosave_coordinator.dart';
 
 import 'package:observant/features/notes/data/note_file_store.dart';
 import 'package:observant/features/notes/editor/host/note_editor_host.dart';
@@ -21,7 +16,6 @@ import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
 import 'package:observant/features/notes/models/note_page.dart';
 import 'package:observant/features/notes/models/note_revision.dart';
-import 'package:observant/features/notes/services/note_log_service.dart';
 import 'package:observant/features/notes/screens/note_markdown_editor_screen.dart';
 import 'package:observant/features/notes/screens/note_page_editor_screen.dart';
 
@@ -103,39 +97,6 @@ class _StableSurfaceNoteEditorHost extends _DelayedSurfaceNoteEditorHost {
   }
 }
 
-class _TrackingFakeNoteEditorHost extends FakeNoteEditorHost {
-  final disposalCompleted = Completer<void>();
-
-  @override
-  Future<void> dispose() async {
-    try {
-      await super.dispose();
-    } finally {
-      if (!disposalCompleted.isCompleted) {
-        disposalCompleted.complete();
-      }
-    }
-  }
-}
-
-Future<void> _settleTrackedHostDisposal(
-  WidgetTester tester,
-  _TrackingFakeNoteEditorHost host,
-) async {
-  for (
-    var attempt = 0;
-    attempt < 16 && !host.disposalCompleted.isCompleted;
-    attempt++
-  ) {
-    await tester.idle();
-  }
-  expect(
-    host.disposalCompleted.isCompleted,
-    isTrue,
-    reason: 'Screen teardown did not dispose its injected Fake Host.',
-  );
-}
-
 class _SnapshotGatedNoteEditorHost extends FakeNoteEditorHost {
   final snapshotRequested = Completer<void>();
   final snapshotResult = Completer<NoteEditorSnapshot>();
@@ -207,147 +168,8 @@ class _DelayedReplaceNoteEditorHost extends FakeNoteEditorHost {
   }
 }
 
-/// Runs one fixture I/O operation outside the widget test's FakeAsync zone.
-///
-/// Call sites await operations sequentially. The autosave path is observed by
-/// Tracks the exact real-I/O Future so widget lifecycle callbacks can be
-/// joined without starting overlapping WidgetTester.runAsync operations.
-class _WidgetTestAsyncRunner {
-  _WidgetTestAsyncRunner(this._tester);
-
-  final WidgetTester _tester;
-  bool _running = false;
-  Future<dynamic>? _activeOperation;
-
-  Future<T?> run<T>(String label, Future<T> Function() operation) {
-    if (_running) {
-      throw StateError('Overlapping WidgetTester.runAsync operation: $label');
-    }
-    _running = true;
-    debugPrint('Widget-test real async I/O started: $label');
-    try {
-      final active = _tester.runAsync(() async {
-        try {
-          return await operation();
-        } finally {
-          _running = false;
-          debugPrint('Widget-test real async I/O finished: $label');
-        }
-      });
-      _activeOperation = active;
-      return active;
-    } catch (_) {
-      _running = false;
-      rethrow;
-    }
-  }
-
-  /// Joins the current real-I/O callback without creating a second runAsync.
-  Future<void> waitForActiveOperation() async {
-    final active = _activeOperation;
-    if (active != null) await active;
-  }
-}
-
-/// Keeps widget-lifecycle reads deterministic while sending actual Markdown
-/// writes through the same SQLite Repository implementation used in production.
-/// The fixture DB is prepared before mounting; the screen starts from that
-/// accepted page, and the save override runs its real transaction outside
-/// WidgetTest's FakeAsync zone.
-class _WidgetTestSqliteNotesRepository extends NotesRepository {
-  _WidgetTestSqliteNotesRepository({
-    required _WidgetTestAsyncRunner asyncRunner,
-    required Database database,
-    required NoteAutosaveJournalStore autosaveJournalStore,
-    required NoteFileStore noteFileStore,
-    required NotePage initialPage,
-  }) : _asyncRunner = asyncRunner,
-       _cachedPage = initialPage,
-       super(
-         database: database,
-         autosaveJournalStore: autosaveJournalStore,
-         noteFileStore: noteFileStore,
-       );
-
-  final _WidgetTestAsyncRunner _asyncRunner;
-  NotePage _cachedPage;
-  final saveStarted = Completer<void>();
-  final firstSavedPage = Completer<NotePage>();
-  int saveCalls = 0;
-
-  NotePage get cachedPage => _cachedPage;
-
-  void updateCachedPage(NotePage page) {
-    if (page.id != _cachedPage.id) {
-      throw ArgumentError.value(page.id, 'page.id', 'Unexpected fixture page.');
-    }
-    _cachedPage = page;
-  }
-
-  @override
-  Future<void> initialize() async {
-    // The real SQLite Repository initialized this shared Database before the
-    // widget was mounted. Avoid starting another FFI operation in FakeAsync.
-  }
-
-  @override
-  Future<NotePage?> getPageById(String pageId) async =>
-      pageId == _cachedPage.id ? _cachedPage : null;
-
-  @override
-  Future<NotePage> saveMarkdownContent({
-    required String pageId,
-    required String contentMd,
-    required int expectedContentVersion,
-    List<NoteAttachment> attachments = const [],
-  }) async {
-    saveCalls++;
-    if (!saveStarted.isCompleted) saveStarted.complete();
-    late final NotePage saved;
-    await _asyncRunner.run('sqlite-save', () async {
-      saved = await super.saveMarkdownContent(
-        pageId: pageId,
-        contentMd: contentMd,
-        expectedContentVersion: expectedContentVersion,
-        attachments: attachments,
-      );
-    });
-    _cachedPage = saved;
-    if (!firstSavedPage.isCompleted) firstSavedPage.complete(saved);
-    return saved;
-  }
-}
 
 void main() {
-  late Directory noteLogTestDirectory;
-  Directory? calloutRoundTripDirectory;
-  Database? calloutRoundTripDatabase;
-
-  setUpAll(() async {
-    sqfliteFfiInit();
-    // NoteLogService is a process-wide singleton used by later tests in this
-    // file. Keep its support directory alive until tearDownAll.
-    noteLogTestDirectory = await Directory.systemTemp.createTemp(
-      'observant-note-log-widget-tests-',
-    );
-  });
-
-  tearDownAll(() async {
-    await NoteLogService.instance.flush();
-    NoteLogService.instance.dispose();
-    final openedDatabase = calloutRoundTripDatabase;
-    if (openedDatabase?.isOpen == true) {
-      await openedDatabase!.close();
-    }
-    final fixtureDirectory = calloutRoundTripDirectory;
-    if (fixtureDirectory != null && await fixtureDirectory.exists()) {
-      await fixtureDirectory.delete(recursive: true);
-    }
-    if (await noteLogTestDirectory.exists()) {
-      await noteLogTestDirectory.delete(recursive: true);
-    }
-  });
-
   group('NoteMarkdownEditorScreen', () {
     late _MemoryNotesRepository repository;
     late NoteCategory category;
@@ -402,229 +224,6 @@ void main() {
       }
       fail('Markdown editor did not finish loading.');
     }
-
-    // End-to-end source-to-SQLite acceptance through the real editor screen.
-    testWidgets(
-      'persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source',
-      (tester) async {
-        final asyncRunner = _WidgetTestAsyncRunner(tester);
-        Database? database;
-        _TrackingFakeNoteEditorHost? host;
-        var screenMounted = false;
-        late final NotesRepository sqliteRepository;
-        late final NotePage page;
-        late final String databasePath;
-        late final NoteAutosaveJournalStore autosaveJournalStore;
-        late final NoteFileStore noteFileStore;
-        late final bool searchIndexReady;
-        const pathProviderChannel = MethodChannel(
-          'plugins.flutter.io/path_provider',
-        );
-
-        try {
-          // File-system and SQLite FFI fixture creation must run outside the
-          // widget test's FakeAsync zone.
-          await asyncRunner.run('sqlite-fixture', () async {
-            final tempDirectory = await Directory.systemTemp.createTemp(
-              'observant-callout-round-trip-',
-            );
-            calloutRoundTripDirectory = tempDirectory;
-            final documentsDirectory = Directory(
-              '${tempDirectory.path}/documents',
-            );
-            await documentsDirectory.create(recursive: true);
-
-            databasePath = '${tempDirectory.path}/notes.db';
-            final openedDatabase = await databaseFactoryFfi.openDatabase(
-              databasePath,
-            );
-            database = openedDatabase;
-            calloutRoundTripDatabase = openedDatabase;
-            await openedDatabase.execute('PRAGMA foreign_keys = ON');
-            await NotesSchema.create(openedDatabase);
-            searchIndexReady = await NotesSearchIndex.ensure(openedDatabase);
-
-            autosaveJournalStore = NoteAutosaveJournalStore(
-              rootDirectoryProvider: () async => tempDirectory,
-            );
-            noteFileStore = NoteFileStore(
-              documentsDirectory: () async => documentsDirectory,
-            );
-            sqliteRepository = NotesRepository(
-              database: openedDatabase,
-              autosaveJournalStore: autosaveJournalStore,
-              noteFileStore: noteFileStore,
-            );
-            await sqliteRepository.initialize();
-            page = await sqliteRepository.createPage(
-              categoryId: category.id,
-              title: 'Callout persistence',
-              contentMd: 'Initial source',
-            );
-          });
-          expect(searchIndexReady, isTrue);
-
-          // NoteLogService persists through path_provider. Widget tests do not
-          // register the platform plugin by default; point its support directory
-          // at this fixture so diagnostics initialization succeeds instead of
-          // leaving a delayed persistence-retry Timer in FakeAsync.
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(pathProviderChannel, (call) async {
-                if (call.method == 'getApplicationSupportDirectory') {
-                  return noteLogTestDirectory.path;
-                }
-                throw MissingPluginException(
-                  'Unsupported path_provider method: ${call.method}',
-                );
-              });
-
-          // Initialize diagnostics while still inside the real async zone. All
-          // later screen logs are then buffered in memory until the explicit
-          // async flush in finally; no path_provider/file I/O starts in FakeAsync.
-          await asyncRunner.run(
-            'note-log-initialize',
-            () => NoteLogService.instance.initialize(),
-          );
-
-          // The screen receives the prepared page through a test-only cache;
-          // its autosave still invokes the real NotesRepository SQLite write.
-          final screenRepository = _WidgetTestSqliteNotesRepository(
-            asyncRunner: asyncRunner,
-            database: database!,
-            autosaveJournalStore: autosaveJournalStore,
-            noteFileStore: noteFileStore,
-            initialPage: page,
-          );
-          host = _TrackingFakeNoteEditorHost();
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: ThemeData(useMaterial3: true),
-              home: NoteMarkdownEditorScreen(
-                category: category,
-                page: page,
-                repository: screenRepository,
-                editorHost: host,
-              ),
-            ),
-          );
-          screenMounted = true;
-          for (var attempt = 0; attempt < 12; attempt++) {
-            await tester.pump(const Duration(milliseconds: 50));
-            if (host.isReady) break;
-          }
-          expect(host.isReady, isTrue);
-          expect(find.text('Fake editor ready'), findsOneWidget);
-
-          const calloutMarkdown =
-              '> [!WARNING]- مراجعة محفوظة 🙂\n'
-              '> نص الجسم **عربي**\n'
-              '> سطر ثان\n';
-          host.emitDocumentChange(calloutMarkdown);
-
-          // Exercise the normal debounced Markdown autosave path. Lifecycle
-          // final-flush behavior has dedicated Host tests; this round-trip test
-          // isolates the accepted Callout source -> repository -> SQLite path.
-          for (var attempt = 0; attempt < 16; attempt++) {
-            if (screenRepository.saveStarted.isCompleted) break;
-            await tester.pump(const Duration(milliseconds: 50));
-          }
-          expect(screenRepository.saveStarted.isCompleted, isTrue);
-
-          // Join the exact SQLite I/O Future started by autosave, then resume
-          // the widget-test FakeAsync continuations before checking its result.
-          await asyncRunner.waitForActiveOperation();
-          await tester.pumpAndSettle();
-          expect(screenRepository.firstSavedPage.isCompleted, isTrue);
-          final savedPage = await screenRepository.firstSavedPage.future;
-          expect(savedPage.contentMd, calloutMarkdown);
-          expect(screenRepository.saveCalls, 1);
-          expect(screenRepository.cachedPage.contentMd, calloutMarkdown);
-          expect(
-            screenRepository.cachedPage.contentVersion,
-            page.contentVersion + 1,
-          );
-
-          late final NotePage persisted;
-          await asyncRunner.run('sqlite-readback', () async {
-            final row = await sqliteRepository.getPageById(page.id);
-            if (row == null)
-              throw StateError('Callout SQLite row disappeared.');
-            persisted = row;
-          });
-          expect(persisted.contentMd, calloutMarkdown);
-          expect(persisted.contentVersion, page.contentVersion + 1);
-
-          // SQLite readback temporarily leaves FakeAsync. Settle the
-          // widget/lifecycle continuations produced by the real autosave
-          // completion before unmounting the screen.
-          await tester.pumpAndSettle();
-
-          // Retire the screen before closing its SQLite connection. The
-          // persistence assertion below opens a fresh connection to the same
-          // file, rather than reading twice through the original handle.
-          await tester.pumpWidget(const SizedBox.shrink());
-          screenMounted = false;
-          final firstHost = host;
-          await _settleTrackedHostDisposal(tester, firstHost);
-          host = null;
-          await asyncRunner.run('sqlite-close', () async {
-            await database!.close();
-          });
-          database = null;
-
-          late final Database reopenedDatabase;
-          await asyncRunner.run('sqlite-reopen-connection', () async {
-            reopenedDatabase = await databaseFactoryFfi.openDatabase(
-              databasePath,
-            );
-          });
-          database = reopenedDatabase;
-          calloutRoundTripDatabase = reopenedDatabase;
-          final reopenedRepository = NotesRepository(
-            database: reopenedDatabase,
-            autosaveJournalStore: autosaveJournalStore,
-            noteFileStore: noteFileStore,
-          );
-          await asyncRunner.run(
-            'sqlite-reopen-initialize',
-            reopenedRepository.initialize,
-          );
-
-          late final NotePage reopened;
-          await asyncRunner.run('sqlite-reopen-readback', () async {
-            final row = await reopenedRepository.getPageById(page.id);
-            if (row == null)
-              throw StateError('Callout SQLite row disappeared on reopen.');
-            reopened = row;
-          });
-          expect(reopened.contentMd, calloutMarkdown);
-          expect(reopened.contentVersion, persisted.contentVersion);
-          // Host/session lifecycle is covered by the dedicated Host tests.
-        } finally {
-          if (screenMounted) {
-            await tester.pumpWidget(const SizedBox.shrink());
-            screenMounted = false;
-          }
-          final activeHost = host;
-          if (activeHost != null && !activeHost.disposalCompleted.isCompleted) {
-            await _settleTrackedHostDisposal(tester, activeHost);
-          }
-          await asyncRunner.waitForActiveOperation();
-
-          // Drain diagnostics while its test support-directory channel is
-          // still available. This also cancels the normal persistence timer.
-          await asyncRunner.run(
-            'note-log-flush',
-            () => NoteLogService.instance.flush(),
-          );
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(pathProviderChannel, null);
-
-          // SQLite fixture cleanup runs in tearDownAll, outside WidgetTester FakeAsync.
-        }
-      },
-      timeout: const Timeout(Duration(seconds: 90)),
-    );
 
     testWidgets(
       'mounts the host surface before initialization can load the WebView page',
@@ -682,7 +281,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
 
@@ -787,7 +386,7 @@ void main() {
     testWidgets(
       'warns when a recovered Host can only restore its last synchronized version',
       (tester) async {
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         await openEditor(tester, editorHost: host);
 
         host.simulateRecoveryStart();
@@ -808,7 +407,7 @@ void main() {
     testWidgets(
       'creates a new host-backed note and blurs an active IME before exit',
       (tester) async {
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         await openEditor(tester, editorHost: host);
 
         const markdown = '# Newly created\n\nمرحبا Observant 🙂';
@@ -844,7 +443,7 @@ void main() {
     testWidgets(
       'selects one host through the injected factory without mounting a body TextField',
       (tester) async {
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         var factoryCalls = 0;
 
         await openEditor(
@@ -940,7 +539,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         const latestMarkdown = '# Latest accepted mirror\n\nمرحبا 🙂';
@@ -1009,7 +608,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
 
@@ -1033,7 +632,7 @@ void main() {
     testWidgets('checks the injected host when the app resumes', (
       tester,
     ) async {
-      final host = _TrackingFakeNoteEditorHost();
+      final host = FakeNoteEditorHost();
       await openEditor(tester, editorHost: host);
 
       expect(host.resumeChecks, 0);
@@ -1052,7 +651,7 @@ void main() {
     testWidgets(
       'updates WebView theme and typography while the IME resizes only the editor area',
       (tester) async {
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         var theme = ThemeData.light();
         var locale = const Locale('en');
         var textScale = 1.0;
@@ -1153,7 +752,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         await openEditor(tester, page: page, editorHost: host);
 
         await tester.tap(find.byTooltip('Find and replace'));
@@ -1228,7 +827,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         await openEditor(tester, page: page, editorHost: host);
         expect(host.isReady, isTrue);
         host.emitSelectionChange(3, 8, hasFocus: true);
@@ -1262,7 +861,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         await openEditor(tester, page: page, editorHost: host);
         expect(host.isReady, isTrue);
         host.emitSelectionChange(2, 6, hasFocus: false);
@@ -1297,7 +896,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         var keyboardInset = 240.0;
         late StateSetter updateShell;
 
@@ -1411,7 +1010,7 @@ void main() {
           updatedAt: now,
         );
         repository.page = page;
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         const markdown = '# Saved from CodeMirror\n\nالمحتوى المقبول من Host.';
@@ -1449,7 +1048,7 @@ void main() {
         repository.delayNextMarkdownSave = true;
         repository.markdownSaveStarted = Completer<void>();
         repository.releaseMarkdownSave = Completer<void>();
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         host.emitDocumentChange('first accepted source');
@@ -1662,7 +1261,7 @@ void main() {
     testWidgets(
       'inactive lifecycle changes do not flush a live IME session; background pause blurs before snapshot',
       (tester) async {
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
         await openEditor(tester, editorHost: host);
         host.setCompositionActiveForTesting(true);
         final snapshotsBeforeInactive = host.snapshotRequests;
@@ -1741,7 +1340,7 @@ void main() {
     testWidgets('does not close when the final Host snapshot is unavailable', (
       tester,
     ) async {
-      final host = _TrackingFakeNoteEditorHost();
+      final host = FakeNoteEditorHost();
       await openEditor(tester, editorHost: host);
       host.setReadyForTesting(false);
 
@@ -1927,7 +1526,7 @@ void main() {
             createdAt: now.subtract(const Duration(minutes: 5)),
           ),
         ];
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         await tester.tap(find.byTooltip('Revision history'));
@@ -1972,7 +1571,7 @@ void main() {
             createdAt: now.subtract(const Duration(minutes: 5)),
           ),
         ];
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         await tester.tap(find.byTooltip('Revision history'));
@@ -2030,7 +1629,7 @@ void main() {
             createdAt: now.subtract(const Duration(minutes: 5)),
           ),
         ];
-        final host = _TrackingFakeNoteEditorHost();
+        final host = FakeNoteEditorHost();
 
         await openEditor(tester, page: page, editorHost: host);
         await tester.tap(find.byTooltip('Revision history'));
