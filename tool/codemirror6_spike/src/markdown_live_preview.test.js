@@ -414,7 +414,7 @@ test('keeps table decorations clipped to visible ranges and source offsets stabl
 });
 
 test('table CSS provides bounded grid layout, wrapping, bidi direction and theme tokens', async () => {
-  const stylesheet = await readFile(new URL('../style.css', import.meta.url), 'utf8');
+  const stylesheet = await readFile(new URL('./style.css', import.meta.url), 'utf8');
   for (const selector of [
     '.cm-editor .cm-line.cm-observant-table-row',
     '.cm-observant-table-cell',
