@@ -145,7 +145,8 @@ Future<void> _settleTrackedHostDisposal(
   expect(
     host.disposalCompleted.isCompleted,
     isTrue,
-    reason: 'Screen teardown did not dispose its injected Fake Host. '
+    reason:
+        'Screen teardown did not dispose its injected Fake Host. '
         'closeDocument=${host.closeDocumentStarted.isCompleted}, '
         'dispose=${host.hostDisposeStarted.isCompleted}.',
   );
