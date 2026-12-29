@@ -1,4 +1,4 @@
-import { closeHistory, redo, undo } from '@codemirror/commands';
+import { redo, undo } from '@codemirror/commands';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -459,9 +459,7 @@ async function runTableAcceptanceSuite() {
     if (!condition) throw new Error(message);
   };
   const reset = async source => {
-    closeHistory(view);
     replaceQaDocument(source);
-    closeHistory(view);
     await waitForAnimationFrame();
     await waitForAnimationFrame();
   };
@@ -517,10 +515,8 @@ async function runTableAcceptanceSuite() {
       const source = view.state.doc.toString();
       const from = source.indexOf('alpha');
       expect(from >= 0, 'editable_cell_not_found');
-      closeHistory(view);
-      view.dispatch({ changes: { from, to: from + 5, insert: 'edited' }, userEvent: 'input' });
-      closeHistory(view);
-      expect(view.state.doc.toString().includes('edited'), 'cell_edit_not_applied');
+        view.dispatch({ changes: { from, to: from + 5, insert: 'edited' }, userEvent: 'input' });
+        expect(view.state.doc.toString().includes('edited'), 'cell_edit_not_applied');
       expect(undo(view), 'cell_edit_undo_unavailable');
       expect(view.state.doc.toString() === source, 'undo_did_not_restore_exact_source');
       expect(redo(view), 'cell_edit_redo_unavailable');
