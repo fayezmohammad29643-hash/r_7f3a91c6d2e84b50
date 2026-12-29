@@ -353,7 +353,7 @@ test('keeps headerless table-like rows as ordinary Markdown source', () => {
   const source = [
     '| القيمة | الوصف |',
     '| 42 | نص عربي English 🙂 |',
-  ].join('\\n');
+  ].join('\n');
   const state = EditorState.create({
     doc: source,
     extensions: [observantMarkdownSupport],
