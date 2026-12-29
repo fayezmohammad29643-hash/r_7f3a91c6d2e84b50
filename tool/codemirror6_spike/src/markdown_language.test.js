@@ -292,7 +292,7 @@ test('covers GFM table headers, rows, cells, alignment and inline Markdown', () 
         '| :--- | :---: | ---: |',
         '| **ملاحظة** | `Done` | [رابط](https://example.com) |',
         '| 🙂 | | نص عربي English |',
-      ].join('\\n'),
+      ].join('\n'),
       expectedRows: 2,
       expectedCells: 9,
       expectedCellText: ['ملاحظة', 'Done', 'رابط', '🙂', 'نص عربي English'],
@@ -302,7 +302,7 @@ test('covers GFM table headers, rows, cells, alignment and inline Markdown', () 
         '| التعبير | القيمة |',
         '| --- | --- |',
         '| a \\| b | 1 |',
-      ].join('\\n'),
+      ].join('\n'),
       expectedRows: 1,
       expectedCells: 4,
       expectedCellText: ['a \\| b', '1'],
@@ -352,12 +352,12 @@ test('keeps incomplete and malformed GFM table input lossless while typing', () 
     '| Header A | Header B |',
     '| --- | --- |',
     '| قيمة جزئية |',
-  ].join('\\n');
+  ].join('\n');
   const malformedSeparator = [
     '| Header A | Header B |',
     '| --- | not-a-delimiter |',
     '| value | other |',
-  ].join('\\n');
+  ].join('\n');
 
   const headerState = EditorState.create({
     doc: incompleteHeader,
