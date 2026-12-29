@@ -512,7 +512,7 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                       ),
                     ),
                     TextButton(
-                      onPressed: _cancelOfflineLayoutDownload,
+                      onPressed: () => QuranLayoutService.instance.cancelRiwayahLayoutsDownload(activeRiwayah.id),
                       child: Text(isAr ? 'إلغاء' : 'Cancel'),
                     ),
                   ],
