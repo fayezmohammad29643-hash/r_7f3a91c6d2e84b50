@@ -56,7 +56,15 @@ const results = [];
 for (const scenario of scenarios) {
   const source = fixture(scenario);
   const state = stateFor(source, source.indexOf('H1'));
-  const parsed = ensureSyntaxTree(state, state.doc.length, 5000);
+  const parseTimes = [];
+  let parsed = null;
+  for (let index = 0; index < samples + 2; index += 1) {
+    const parseState = stateFor(source, state.selection.main.head);
+    const start = performance.now();
+    parsed = ensureSyntaxTree(parseState, parseState.doc.length, 5000);
+    const elapsed = performance.now() - start;
+    if (index >= 2) parseTimes.push(elapsed);
+  }
   if (!parsed || parsed.length !== state.doc.length) {
     throw new Error(`Lezer did not fully parse the ${scenario.name} table fixture`);
   }
@@ -106,6 +114,7 @@ for (const scenario of scenarios) {
     visibleRows: scenario.visibleRows,
     visibleSourceBytes: visible[0].to - visible[0].from,
     decorationCount,
+    parse: summarize(parseTimes),
     decorationBuild: summarize(decorationTimes),
     structuralInsertColumn: summarize(structuralTimes),
   });
