@@ -65,6 +65,7 @@ class QuranDbService {
   static final QuranDbService instance = QuranDbService._();
 
   static const String _keySelectedRiwayah = 'selected_quran_riwayah_id';
+  static const String _hafsAssetDbPath = 'assets/data/quran.sqlite';
   static const String _ownerFontPairingAttestationId =
       'owner-confirmed-riwayah-font-pairing-2026-12-28';
 
@@ -102,6 +103,61 @@ class QuranDbService {
       mushafDir.createSync(recursive: true);
     }
     return mushafDir;
+  }
+
+  /// Copies the bundled Hafs database to a writable private path for sqflite.
+  /// The copy is reused only after its release hash and SQLite contract pass.
+  Future<File> _ensureBundledHafsDatabase() async {
+    final riwayah = QuranRiwayah.hafs;
+    final databasesPath = await getDatabasesPath();
+    await Directory(databasesPath).create(recursive: true);
+    final databaseFile = File(p.join(databasesPath, riwayah.dbFileName));
+
+    Future<String> fileSha256(File file) async =>
+        (await sha256.bind(file.openRead()).first).toString();
+
+    if (await databaseFile.exists()) {
+      try {
+        if (await fileSha256(databaseFile) == riwayah.expectedDbSha256) {
+          await QuranRiwayahPackageValidator.validateDatabaseFile(
+            databaseFile,
+            databaseFactory: databaseFactory,
+            riwayahId: riwayah.id,
+          );
+          return databaseFile;
+        }
+      } catch (error) {
+        debugPrint('Ignoring invalid cached bundled Hafs database: $error');
+      }
+    }
+
+    final assetData = await rootBundle.load(_hafsAssetDbPath);
+    final assetBytes = assetData.buffer.asUint8List(
+      assetData.offsetInBytes,
+      assetData.lengthInBytes,
+    );
+    final assetHash = sha256.convert(assetBytes).toString();
+    if (assetHash != riwayah.expectedDbSha256) {
+      throw FormatException(
+        'Bundled Hafs database SHA-256 mismatch: '
+        'expected ${riwayah.expectedDbSha256}, got $assetHash.',
+      );
+    }
+
+    final stagedFile = File('${databaseFile.path}.staging');
+    try {
+      await stagedFile.writeAsBytes(assetBytes, flush: true);
+      await QuranRiwayahPackageValidator.validateDatabaseFile(
+        stagedFile,
+        databaseFactory: databaseFactory,
+        riwayahId: riwayah.id,
+      );
+      if (await databaseFile.exists()) await databaseFile.delete();
+      await stagedFile.rename(databaseFile.path);
+    } finally {
+      if (await stagedFile.exists()) await stagedFile.delete();
+    }
+    return databaseFile;
   }
 
   Future<Directory> _getRiwayahDirectory(QuranRiwayah riwayah) async {
@@ -206,6 +262,17 @@ class QuranDbService {
       return _cachedActiveDatabaseHash!;
     }
 
+    if (riwayah.isDefaultAsset) {
+      final databaseFile = await _ensureBundledHafsDatabase();
+      final hash = (await sha256.bind(databaseFile.openRead()).first).toString();
+      if (hash != riwayah.expectedDbSha256) {
+        throw FormatException('Bundled Hafs database SHA-256 mismatch: $hash.');
+      }
+      _cachedActiveDatabaseHashRiwayahId = riwayah.id;
+      _cachedActiveDatabaseHash = hash;
+      return hash;
+    }
+
     final manifest = await _readActivePackage(riwayah);
     if (manifest == null) {
       throw StateError('The active riwayah package receipt is invalid.');
@@ -218,8 +285,9 @@ class QuranDbService {
   }
 
   /// True when the selected package generation and both content hashes match.
-  /// This is a byte-integrity check, not an upstream compatibility assertion.
+  /// Hafs is shipped with the app and is always locally available.
   Future<bool> isRiwayahDownloaded(QuranRiwayah riwayah) async {
+    if (riwayah.isDefaultAsset) return true;
     try {
       return await _readActivePackage(riwayah) != null;
     } catch (error) {
@@ -231,6 +299,7 @@ class QuranDbService {
   /// External riwayah packages remain inactive until a trusted release
   /// attestation binds the exact database and font hashes.
   Future<bool> isRiwayahReadyForActivation(QuranRiwayah riwayah) async {
+    if (riwayah.isDefaultAsset) return true;
     try {
       final manifest = await _readActivePackage(riwayah);
       final status = manifest?['compatibility_status'];
@@ -396,7 +465,8 @@ class QuranDbService {
   }
 
   Future<void> _loadFontDynamically(QuranRiwayah riwayah) async {
-    if (_loadedFontFamilies.contains(riwayah.fontFamily)) {
+    // Hafs is declared as a Flutter font asset and is already available.
+    if (riwayah.isDefaultAsset || _loadedFontFamilies.contains(riwayah.fontFamily)) {
       return;
     }
     final fontFile = await _installedFontFile(riwayah);
@@ -409,6 +479,10 @@ class QuranDbService {
   }
 
   Future<void> ensureRiwayahPackage(QuranRiwayah riwayah) async {
+    if (riwayah.isDefaultAsset) {
+      await _ensureBundledHafsDatabase();
+      return;
+    }
     if (!await isRiwayahDownloaded(riwayah)) {
       final downloaded = await downloadRiwayah(riwayah);
       if (!downloaded) {
@@ -447,9 +521,10 @@ class QuranDbService {
         'The selected ${_activeRiwayah.id} Quran package is not installed safely.',
       );
     }
-    final dbPath = (await _installedDatabaseFile(_activeRiwayah)).path;
-
-    _activeDatabase = await openDatabase(dbPath, readOnly: true);
+    final databaseFile = _activeRiwayah.isDefaultAsset
+        ? await _ensureBundledHafsDatabase()
+        : await _installedDatabaseFile(_activeRiwayah);
+    _activeDatabase = await openDatabase(databaseFile.path, readOnly: true);
     return _activeDatabase!;
   }
 
