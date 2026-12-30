@@ -27,6 +27,9 @@ on:
       - test/core/database/quran_layout_package_validator_test.dart
       - test/features/quran/quran_riwayah_model_test.dart
       - .github/workflows/quran-p01-2-mapping-contract.yml
+      - pubspec.yaml
+      - pubspec.lock
+      - assets/data/**
   pull_request:
     branches:
       - research/codemirror6-integration-architecture-20261219
@@ -53,6 +56,9 @@ on:
       - test/core/database/quran_layout_package_validator_test.dart
       - test/features/quran/quran_riwayah_model_test.dart
       - .github/workflows/quran-p01-2-mapping-contract.yml
+      - pubspec.yaml
+      - pubspec.lock
+      - assets/data/**
 
 permissions:
   contents: read

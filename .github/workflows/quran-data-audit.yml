@@ -8,6 +8,8 @@ on:
     paths:
       - assets/data/**
       - assets/fonts/**
+      - pubspec.yaml
+      - pubspec.lock
       - lib/core/database/**
       - lib/core/services/quran_ayah_timing.dart
       - lib/features/quran/models/**
@@ -19,6 +21,8 @@ on:
     paths:
       - assets/data/**
       - assets/fonts/**
+      - pubspec.yaml
+      - pubspec.lock
       - lib/core/database/**
       - lib/core/services/quran_ayah_timing.dart
       - lib/features/quran/models/**

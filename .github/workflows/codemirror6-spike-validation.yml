@@ -32,6 +32,7 @@ on:
   pull_request:
     branches:
       - main
+      - research/codemirror6-integration-architecture-20261219
     paths:
       - 'tool/codemirror6_spike/**'
       - 'assets/codemirror6_spike/**' # transitional deletion path
