@@ -40,6 +40,7 @@ dependencies:
 
   # محرك قواعد البيانات المحلية (Offline User Data, Cities & Holy Quran)
   sqflite: ^2.4.1
+  sqflite_common: ^2.5.19
   sqflite_ffi: ^0.1.1+2
   path: ^1.9.1
 
@@ -103,7 +104,12 @@ flutter:
     - assets/notes_editor/codemirror6/manifest.json
     - assets/notes_editor/codemirror6/generated/editor.bundle.js
     - assets/notes_editor/codemirror6/generated/editor.css
-    - assets/data/
+    - assets/data/ar.saddi.sqlite
+    - assets/data/quran.sqlite
+    - assets/data/uthmanic-hafs-v22-LICENSE.txt
+    - assets/data/ayah_mapping.sqlite
+    - assets/data/muslim_life.json
+    - assets/data/reciters-index.json
     - assets/audio/
     - assets/icons/
 

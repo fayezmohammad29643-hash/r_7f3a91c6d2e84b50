@@ -4,8 +4,10 @@
 // ============================================================================
 
 import 'dart:async';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/database/ayah_mapping_result.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -72,6 +74,7 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
 
   // إدارة نصوص وحالات كتب التفسير النشطة ديناميكياً
   final Map<int, String?> _tafsirTexts = {};
+  final Map<int, String> _tafsirErrors = {};
   final Map<int, bool> _loadingTafsirs = {};
   final Map<int, bool> _tafsirExpansionStates = {};
   final Map<int, bool> _tafsirCopyStates = {};
@@ -79,6 +82,7 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
 
   // إدارة كتب الإعراب النشطة ونصوصها وحالات النسخ الخاصة بها
   final Map<String, String?> _e3rabTexts = {};
+  final Map<String, String> _e3rabErrors = {};
   final Map<String, bool> _loadingE3rab = {};
   final Map<String, bool> _e3rabExpansionStates = {};
   final Map<String, bool> _e3rabCopyStates = {};
@@ -158,9 +162,16 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
         if (mounted) {
           setState(() {
             _tafsirTexts[bookId] = text;
+            _tafsirErrors.remove(bookId);
             _loadingTafsirs[bookId] = false;
           });
         }
+      }, onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _tafsirErrors[bookId] = _mappingFailureMessage(error, widget.isAr);
+          _loadingTafsirs[bookId] = false;
+        });
       });
     }
 
@@ -188,6 +199,13 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
         if (!mounted) return;
         setState(() {
           _e3rabTexts[bookId] = text;
+          _e3rabErrors.remove(bookId);
+          _loadingE3rab[bookId] = false;
+        });
+      }, onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _e3rabErrors[bookId] = _mappingFailureMessage(error, widget.isAr);
           _loadingE3rab[bookId] = false;
         });
       });
@@ -239,9 +257,11 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
       debugPrint('AyahAttachmentsDialog: Sahih Asbab load failed: $error\n$stackTrace');
       if (!mounted) return;
       setState(() {
-        _sahihLoadError = widget.isAr
-            ? 'تعذر تنزيل قاعدة بيانات الصحيح المسند. تحقق من اتصال الإنترنت ثم أعد فتح القسم للمحاولة مجدداً.'
-            : 'Could not download the Sahih Asbab database. Check your connection, then reopen this section to retry.';
+        _sahihLoadError = error is AyahMappingException
+            ? _mappingFailureMessage(error, widget.isAr)
+            : (widget.isAr
+                ? 'تعذر تنزيل قاعدة بيانات الصحيح المسند. تحقق من اتصال الإنترنت ثم أعد فتح القسم للمحاولة مجدداً.'
+                : 'Could not download the Sahih Asbab database. Check your connection, then reopen this section to retry.');
         _isLoadingSahih = false;
       });
     }
@@ -276,11 +296,53 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
       debugPrint('AyahAttachmentsDialog: Wahidi Asbab load failed: $error\n$stackTrace');
       if (!mounted) return;
       setState(() {
-        _wahidiLoadError = widget.isAr
-            ? 'تعذر تنزيل قاعدة بيانات الواحدي. تحقق من اتصال الإنترنت ثم أعد فتح القسم للمحاولة مجدداً.'
-            : 'Could not download the Al-Wahidi database. Check your connection, then reopen this section to retry.';
+        _wahidiLoadError = error is AyahMappingException
+            ? _mappingFailureMessage(error, widget.isAr)
+            : (widget.isAr
+                ? 'تعذر تنزيل قاعدة بيانات الواحدي. تحقق من اتصال الإنترنت ثم أعد فتح القسم للمحاولة مجدداً.'
+                : 'Could not download the Al-Wahidi database. Check your connection, then reopen this section to retry.');
         _isLoadingWahidi = false;
       });
+    }
+  }
+
+
+  String _mappingFailureMessage(Object error, bool isAr) {
+    if (error is! AyahMappingException) {
+      return isAr
+          ? 'تعذر تحميل المحتوى العلمي. أعد المحاولة لاحقاً.'
+          : 'The scholarly content could not be loaded. Please try again later.';
+    }
+    switch (error.status) {
+      case AyahMappingStatus.noMapping:
+        return isAr
+            ? 'لا توجد مطابقة موثقة لهذه الآية في خريطة الروايات؛ لم يُستخدم رقم بديل.'
+            : 'No verified riwayah mapping exists for this verse; no fallback index was used.';
+      case AyahMappingStatus.unsupportedRiwayah:
+        return isAr
+            ? 'هذه الرواية غير مدعومة في خريطة المطابقة.'
+            : 'This riwayah is not supported by the mapping catalog.';
+      case AyahMappingStatus.databaseUnavailable:
+        return isAr
+            ? 'تعذر الوصول إلى قاعدة مطابقة الآيات؛ لم يُحمّل المحتوى المرتبط بها.'
+            : 'The ayah mapping database is unavailable; dependent content was not queried.';
+      case AyahMappingStatus.invalidMappingData:
+        return isAr
+            ? 'بيانات المطابقة غير صالحة؛ تم إيقاف تحميل المحتوى حمايةً من ربطه بآية خاطئة.'
+            : 'The mapping data is invalid; dependent content was blocked to prevent an incorrect verse link.';
+      case AyahMappingStatus.mappingVersionMismatch:
+        return isAr
+            ? 'إصدار قاعدة المطابقة لا يطابق عقد التطبيق.'
+            : 'The mapping database version does not match the application contract.';
+      case AyahMappingStatus.invalidCoordinates:
+        return isAr
+            ? 'إحداثيات السورة أو الآية خارج النطاق الصحيح.'
+            : 'The surah or ayah coordinates are outside the valid range.';
+      case AyahMappingStatus.exactIdentity:
+      case AyahMappingStatus.mapped:
+        return isAr
+            ? 'تعذر تحميل المحتوى رغم توفر نتيجة مطابقة.'
+            : 'Content loading failed despite a resolved mapping.';
     }
   }
 
@@ -678,7 +740,7 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
         final bookTitle = book?.name ?? (isAr ? 'كتاب تفسير' : 'Tafsir Book');
 
         final isLoading = _loadingTafsirs[bookId] ?? true;
-        final content = _tafsirTexts[bookId] ??
+        final content = _tafsirErrors[bookId] ?? _tafsirTexts[bookId] ??
             (isAr
                 ? 'لا يوجد تفسير متاح لهذه الآية في هذا الكتاب.'
                 : 'No tafsir available for this verse in this book.');
@@ -746,7 +808,7 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
         final book = QuranpediaE3rabBook.findById(bookId);
         final title = book?.name ?? (isAr ? 'كتاب إعراب' : 'Grammar Book');
         final isLoading = _loadingE3rab[bookId] ?? true;
-        final content = _e3rabTexts[bookId] ??
+        final content = _e3rabErrors[bookId] ?? _e3rabTexts[bookId] ??
             (isAr
                 ? 'لا يوجد إعراب متاح لهذه الآية في هذا الكتاب.'
                 : 'No grammatical analysis is available for this verse in this book.');
@@ -968,6 +1030,10 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
           final text = _tafsirTexts[id];
           if (book != null && text != null && text.trim().isNotEmpty) {
             buffer.writeln('• ${book.name}:\n$text\n');
+          } else if (book != null && _e3rabErrors[id] != null) {
+            buffer.writeln('• ${book.name}:\n${_e3rabErrors[id]}\n');
+          } else if (book != null && _tafsirErrors[id] != null) {
+            buffer.writeln('• ${book.name}:\n${_tafsirErrors[id]}\n');
           }
         }
         final combined = buffer.toString().trim();
@@ -988,9 +1054,13 @@ class _AyahAttachmentsDialogState extends State<AyahAttachmentsDialog> {
         final buffer = StringBuffer();
         if (_sahihText != null && _sahihText!.trim().isNotEmpty) {
           buffer.writeln('• الصحيح المسند من أسباب النزول:\n$_sahihText\n');
+        } else if (_sahihLoadError != null) {
+          buffer.writeln('• الصحيح المسند من أسباب النزول:\n$_sahihLoadError\n');
         }
         if (_wahidiText != null && _wahidiText!.trim().isNotEmpty) {
           buffer.writeln('• أسباب النزول للواحدي:\n$_wahidiText');
+        } else if (_wahidiLoadError != null) {
+          buffer.writeln('• أسباب النزول للواحدي:\n$_wahidiLoadError');
         }
         final combined = buffer.toString().trim();
         return (

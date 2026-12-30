@@ -14,6 +14,7 @@ import '../../../core/services/number_formatter_service.dart';
 import '../../../core/theme/app_text_scaler.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/quran_reciter_model.dart';
+import '../models/quran_page_layout_model.dart';
 import 'tafsir_management_screen.dart';
 import 'e3rab_management_screen.dart';
 
@@ -44,11 +45,18 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
   bool _isDisplayModeExpanded = false;
   bool _isFontSizeExpanded = false;
   bool _isFontWeightExpanded = false;
+  int _downloadedLayoutCount = 0;
+  int _layoutDownloadProcessed = 0;
+  int _layoutDownloadTotal = 604;
+  bool _isDownloadingLayouts = false;
+  List<int> _failedLayoutPages = [];
+  String? _layoutDownloadStatus;
 
   @override
   void initState() {
     super.initState();
     _loadRecitersAndSelection();
+    _loadDownloadedLayoutCount();
   }
 
   Future<void> _loadRecitersAndSelection() async {
@@ -89,6 +97,12 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
       await prefs.setInt('$_keySelectedReciterPrefix$activeRiwayahId', reciter.id);
       await prefs.setString('$_keySelectedReciterNamePrefix$activeRiwayahId', reciter.cleanName);
     } catch (_) {}
+  }
+
+  Future<void> _loadDownloadedLayoutCount() async {
+    final riwayahId = QuranDbService.instance.activeRiwayah.id;
+    final count = await QuranLayoutService.instance.getDownloadedLayoutsCount(riwayahId);
+    if (mounted) setState(() => _downloadedLayoutCount = count);
   }
 
   @override
@@ -428,6 +442,8 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                       child: InkWell(
                         onTap: () {
                           HapticFeedback.selectionClick();
+                          // Page layouts are loaded on demand; changing the
+                          // display mode does not start a bulk download.
                           settings.setMushafDisplayMode('horizontal');
                         },
                         borderRadius: BorderRadius.circular(10),
@@ -458,6 +474,74 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
               ),
               const SizedBox(height: 6),
             ],
+
+            if (isHorizontal || _isDownloadingLayouts) ...[
+              if (isHorizontal)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
+                  child: Text(
+                    isAr
+                        ? 'التخطيطات المتاحة دون اتصال: $_downloadedLayoutCount من 604'
+                        : 'Layouts available offline: $_downloadedLayoutCount of 604',
+                    style: const TextStyle(
+                      fontSize: 12.0,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              if (_isDownloadingLayouts) ...[
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: _layoutDownloadTotal == 0
+                      ? null
+                      : _layoutDownloadProcessed / _layoutDownloadTotal,
+                  color: palette.primary,
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        isAr
+                            ? 'جارٍ تنزيل التخطيطات: $_layoutDownloadProcessed من $_layoutDownloadTotal'
+                            : 'Downloading layouts: $_layoutDownloadProcessed of $_layoutDownloadTotal',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => QuranLayoutService.instance.cancelRiwayahLayoutsDownload(activeRiwayah.id),
+                      child: Text(isAr ? 'إلغاء' : 'Cancel'),
+                    ),
+                  ],
+                ),
+              ],
+              if (_layoutDownloadStatus != null) ...[
+                const SizedBox(height: 5),
+                Text(
+                  _layoutDownloadStatus!,
+                  style: const TextStyle(
+                    fontSize: 12.0,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+              if (_failedLayoutPages.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  (isAr ? 'تعذر تنزيل الصفحات: ' : 'Failed pages: ') +
+                      _failedLayoutPages.take(12).join(', ') +
+                      (_failedLayoutPages.length > 12 ? '…' : ''),
+                  style: const TextStyle(
+                    fontSize: 11.0,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ],
+            const SizedBox(height: 6),
 
             const Divider(height: 1, color: AppColors.borderLight),
             const SizedBox(height: 6),

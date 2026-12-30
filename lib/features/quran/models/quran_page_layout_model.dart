@@ -2,21 +2,20 @@
 // FILE: lib/features/quran/models/quran_page_layout_model.dart
 // Description: نموذج ومحرك اللوح المصحفي الموحد فائق السلاسة (Smooth Canvas Flow Engine)
 // التعديلات الهندسية:
-// 1. إضافة محرك المزامنة الصامتة في الخلفية لتنزيل صفحات الرواية بهدوء وبأقل استهلاك للموارد.
+// 1. إضافة تخزين محلي موثق للصفحات وتنزيل اختياري صريح للعمل دون اتصال.
 // 2. ترقية نظام التحميل الاستباقي (Sliding Window Prefetcher) ليكون غير حاجز نهائياً للـ UI.
 // 3. الحفاظ الصارم على نماذج السطور والكلمات والبسملات وضوابط الفاتحة والتوبة.
 // ============================================================================
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/database/quran_db_service.dart';
+import '../../../core/database/quran_layout_package_validator.dart';
 
 /// نوع الرمز المعروض في السطر المصحفي (إما كلمة قرآنية أو فاصلة نهاية آية)
 enum QuranTokenType {
@@ -172,15 +171,22 @@ class QuranLineBoundary {
   });
 
   factory QuranLineBoundary.fromJson(Map<String, dynamic> json) {
-    final type = json['type'] as String? ?? 'word';
-    final isMarker = (type == 'ayah_marker');
+    final type = json['type'];
+    final surah = json['surah'];
+    final ayah = json['ayah'];
+    if (type is! String || surah is! int || ayah is! int) {
+      throw const FormatException('Invalid Quran layout boundary.');
+    }
+    final isMarker = type == 'ayah_marker';
+    final position = isMarker ? json['number'] : json['wordIndex'];
+    if (position is! int || position < 1) {
+      throw const FormatException('Invalid Quran layout word/marker position.');
+    }
     return QuranLineBoundary(
       isAyahMarker: isMarker,
-      surahNumber: (json['surah'] as num?)?.toInt() ?? 1,
-      ayahNumber: (json['ayah'] as num?)?.toInt() ?? 1,
-      wordIndex: isMarker
-          ? ((json['number'] as num?)?.toInt() ?? 0)
-          : ((json['wordIndex'] as num?)?.toInt() ?? 1),
+      surahNumber: surah,
+      ayahNumber: ayah,
+      wordIndex: position,
     );
   }
 }
@@ -208,11 +214,17 @@ class QuranRawLineSpec {
   factory QuranRawLineSpec.fromJson(Map<String, dynamic> json) {
     final rawStart = json['first_word'] ?? json['start'];
     final rawEnd = json['end_word'] ?? json['end'];
+    final line = json['line'];
+    if (line is! int || line < 1 ||
+        rawStart is! Map<String, dynamic> ||
+        rawEnd is! Map<String, dynamic>) {
+      throw const FormatException('Invalid Quran layout line.');
+    }
 
     return QuranRawLineSpec(
-      lineNumber: (json['line'] as num?)?.toInt() ?? 1,
-      start: QuranLineBoundary.fromJson(rawStart as Map<String, dynamic>),
-      end: QuranLineBoundary.fromJson(rawEnd as Map<String, dynamic>),
+      lineNumber: line,
+      start: QuranLineBoundary.fromJson(rawStart),
+      end: QuranLineBoundary.fromJson(rawEnd),
       yTop: (json['y_top'] as num?)?.toDouble() ?? 0.0,
       yBottom: (json['y_bottom'] as num?)?.toDouble() ?? 34.0,
       xStart: (json['x_start'] as num?)?.toDouble() ?? 345.0,
@@ -221,21 +233,68 @@ class QuranRawLineSpec {
   }
 }
 
+class QuranLayoutDownloadResult {
+  final int processedPages;
+  final int availablePages;
+  final List<int> failedPages;
+  final bool cancelled;
+
+  const QuranLayoutDownloadResult({
+    required this.processedPages,
+    required this.availablePages,
+    required this.failedPages,
+    required this.cancelled,
+  });
+
+  bool get isComplete => !cancelled && failedPages.isEmpty &&
+      processedPages == QuranLayoutPackageValidator.totalPages;
+}
+
+enum QuranLayoutDownloadStatus { idle, downloading, paused, complete, failed }
+
+@immutable
+class QuranLayoutDownloadProgress {
+  final QuranLayoutDownloadStatus status;
+  final int processedPages;
+  final int totalPages;
+  final int availablePages;
+  final List<int> failedPages;
+  final String? error;
+
+  const QuranLayoutDownloadProgress({
+    this.status = QuranLayoutDownloadStatus.idle,
+    this.processedPages = 0,
+    this.totalPages = QuranLayoutPackageValidator.totalPages,
+    this.availablePages = 0,
+    this.failedPages = const [],
+    this.error,
+  });
+
+  double get fraction => totalPages <= 0
+      ? 0.0
+      : (processedPages / totalPages).clamp(0.0, 1.0).toDouble();
+}
+
 /// خدمة إدارة وتجميع أسطر المصحف الشريف المستندة بالكامل إلى قاعدة بيانات SQLite
 class QuranLayoutService {
   QuranLayoutService._();
   static final QuranLayoutService instance = QuranLayoutService._();
 
   // كاش LRU صغير لمواصفات الصفحات؛ لا نحتفظ بتخطيطات المصحف كلها في الذاكرة.
-  // المفتاح: "riwayahSlug_pageNum".
+  // المفتاح: "riwayahSlug_databaseSha256_pageNum".
   final Map<String, List<QuranRawLineSpec>> _pageSpecsCache = {};
   static const int _maxPageSpecsCache = 24;
 
   // مشاركة Future واحد للصفحة نفسها لمنع تكرار قراءة الملف أو طلب الشبكة.
   final Map<String, Future<List<QuranRawLineSpec>>> _pageSpecsInFlight = {};
 
-  // راصد لمنع تكرار المزامنة الخلفية لنفس الرواية في آن واحد.
-  final Set<String> _activeSyncingRiwayahs = {};
+  // Validated manifests and explicit full-download operations are scoped to
+  // an exact text database and immutable layout-source commit.
+  final Map<String, Map<String, dynamic>> _layoutManifestCache = {};
+  final Map<String, http.Client> _layoutDownloadClients = {};
+  final Map<String, Future<QuranLayoutDownloadResult>> _layoutDownloadOperations = {};
+  final Set<String> _cancelledLayoutDownloads = {};
+  final Map<String, ValueNotifier<QuranLayoutDownloadProgress>> _layoutProgress = {};
 
   // يسمح بإيقاف جدولة عمليات prefetch القديمة عند تغيّر الصفحة سريعاً.
   int _prefetchGeneration = 0;
@@ -261,11 +320,16 @@ class QuranLayoutService {
   }
 
   // الروابط المباشرة لمستودع التخطيطات على GitHub لكل رواية
+  static const String _layoutSourceCommit =
+      'b46129ff162422fc162384755371dce7a8de91d1';
   static const String _githubBaseUrl =
-      'https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/main/output';
+      'https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/'
+      '$_layoutSourceCommit/output';
 
   static String _normalizeRiwayahSlug(String riwayahId) {
     switch (riwayahId.toLowerCase()) {
+      case 'hafs':
+        return 'hafs';
       case 'warsh':
         return 'warsh';
       case 'douri':
@@ -274,7 +338,7 @@ class QuranLayoutService {
       case 'qalun':
         return 'qalun';
       default:
-        return riwayahId.toLowerCase();
+        throw ArgumentError.value(riwayahId, 'riwayahId', 'Unsupported Quran riwayah.');
     }
   }
 
@@ -293,13 +357,75 @@ class QuranLayoutService {
   }
 
   /// المجلد المحلي لتخزين ملفات تخطيط الصفحات لكل رواية بشكل دائم
-  Future<Directory> _getLayoutDirectory(String riwayahSlug) async {
+  Future<Directory> _getLayoutDirectory(
+    String riwayahSlug,
+    String databaseSha256,
+  ) async {
     final appDir = await getApplicationDocumentsDirectory();
-    final dir = Directory(p.join(appDir.path, 'mushaf_layouts', riwayahSlug));
-    if (!dir.existsSync()) {
-      dir.createSync(recursive: true);
-    }
+    final generation = '$databaseSha256-${_layoutSourceCommit.substring(0, 12)}';
+    final dir = Directory(
+      p.join(appDir.path, 'mushaf_layouts', riwayahSlug, generation),
+    );
+    await dir.create(recursive: true);
     return dir;
+  }
+
+  Future<Map<String, dynamic>?> _loadLayoutManifest({
+    required String riwayahSlug,
+    required String databaseSha256,
+    http.Client? client,
+  }) async {
+    final cacheKey = '$riwayahSlug-$databaseSha256';
+    final cached = _layoutManifestCache[cacheKey];
+    if (cached != null) return cached;
+
+    final directory = await _getLayoutDirectory(riwayahSlug, databaseSha256);
+    final manifestFile = File(p.join(directory.path, 'manifest.json'));
+    if (await manifestFile.exists()) {
+      try {
+        final validated = QuranLayoutPackageValidator.validateManifest(
+          await manifestFile.readAsString(),
+          expectedRiwayahId: riwayahSlug,
+          expectedDatabaseSha256: databaseSha256,
+        );
+        _layoutManifestCache[cacheKey] = validated;
+        return validated;
+      } catch (_) {
+        // An invalid local manifest is never used as an offline fallback.
+      }
+    }
+
+    try {
+      final uri = Uri.parse('$_githubBaseUrl/$riwayahSlug/manifest.json');
+      final response = await (client?.get(uri) ?? http.get(uri))
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) return null;
+      final validated = QuranLayoutPackageValidator.validateManifest(
+        response.body,
+        expectedRiwayahId: riwayahSlug,
+        expectedDatabaseSha256: databaseSha256,
+      );
+      await _writeAtomically(manifestFile, response.body);
+      _layoutManifestCache[cacheKey] = validated;
+      return validated;
+    } catch (error) {
+      debugPrint('Layout manifest unavailable for $riwayahSlug: $error');
+      return null;
+    }
+  }
+
+  Future<void> _writeAtomically(File target, String content) async {
+    await target.parent.create(recursive: true);
+    final temporary = File(
+      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
+    try {
+      await temporary.writeAsString(content, flush: true);
+      if (await target.exists()) await target.delete();
+      await temporary.rename(target.path);
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+    }
   }
 
   /// تنظيف وتجهيز نص الآية من أي أقواس تمهيداً لتقطيع كلماتها بدقة
@@ -340,11 +466,6 @@ class QuranLayoutService {
         if (generation != _prefetchGeneration) return;
         if (page < 1 || page > 604) continue;
 
-        final key = '${riwayahId}_$page';
-        if (_pageSpecsCache.containsKey(key) ||
-            _pageSpecsInFlight.containsKey(key)) {
-          continue;
-        }
         if (_activePrefetchLoads >= _maxConcurrentPrefetchLoads) continue;
 
         _activePrefetchLoads++;
@@ -360,85 +481,337 @@ class QuranLayoutService {
     }
   }
 
-  /// مزامنة بعيدة المدى منخفضة الأولوية لتنزيل التخطيطات غير المتوفرة محلياً.
-  /// لا نفكّ JSON ولا نضيف كل الصفحات إلى كاش الذاكرة أثناء المزامنة؛ تُحلَّل
-  /// الصفحة عند الحاجة إليها فقط، مما يقلل ضغط المعالج والذاكرة أثناء القراءة.
-  Future<void> syncRiwayahLayoutsInBackground(String riwayahId) async {
-    final slug = _normalizeRiwayahSlug(riwayahId);
-    if (_activeSyncingRiwayahs.contains(slug)) return;
-
-    _activeSyncingRiwayahs.add(slug);
-    final client = http.Client();
-
-    try {
-      final layoutDir = await _getLayoutDirectory(slug);
-
-      for (int page = 1; page <= 604; page++) {
-        final padded = page.toString().padLeft(3, '0');
-        final fileName = 'page_$padded.json';
-        final localFile = File(p.join(layoutDir.path, fileName));
-        final cacheKey = '${slug}_$page';
-
-        // إذا كانت الصفحة قيد التجهيز للعرض، نترك طلبها لذلك المسار.
-        if (_pageSpecsInFlight.containsKey(cacheKey)) continue;
-
-        try {
-          if (await localFile.exists() && await localFile.length() > 20) {
-            continue;
-          }
-
-          final url = Uri.parse('$_githubBaseUrl/$slug/pages/$fileName');
-          final response = await client
-              .get(url)
-              .timeout(const Duration(seconds: 8));
-
-          if (response.statusCode == 200 && response.body.length > 20) {
-            await _saveLayoutLocally(slug, fileName, response.body);
-          }
-        } catch (e) {
-          // فشل صفحة واحدة لا ينبغي أن يوقف تنزيل الصفحات الأخرى.
-          debugPrint('Layout background sync failed for $slug page $page: $e');
-        }
-
-        // إفساح المجال لإطارات الواجهة بين عمليات التنزيل.
-        await Future.delayed(const Duration(milliseconds: 35));
-      }
-    } catch (e) {
-      debugPrint('Background layout sync error for $slug: $e');
-    } finally {
-      client.close();
-      _activeSyncingRiwayahs.remove(slug);
-    }
-  }
-
-  /// التحقق من عدد الصفحات المخزنة محلياً لهذه الرواية
+  /// Count only local pages that satisfy the versioned layout contract.
   Future<int> getDownloadedLayoutsCount(String riwayahId) async {
     final slug = _normalizeRiwayahSlug(riwayahId);
     try {
-      final layoutDir = await _getLayoutDirectory(slug);
-      if (!layoutDir.existsSync()) return 0;
-      final files = layoutDir
-          .listSync()
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.json') && f.lengthSync() > 20)
-          .toList();
-      return files.length;
+      final activeSlug =
+          _normalizeRiwayahSlug(QuranDbService.instance.activeRiwayah.id);
+      if (slug != activeSlug) return 0;
+      final databaseHash =
+          await QuranDbService.instance.getActiveDatabaseSha256();
+      final manifest = await _loadLayoutManifest(
+        riwayahSlug: slug,
+        databaseSha256: databaseHash,
+      );
+      if (manifest == null) return 0;
+      final directory = await _getLayoutDirectory(slug, databaseHash);
+      var count = 0;
+      for (var page = 1; page <= QuranLayoutPackageValidator.totalPages; page++) {
+        final file = File(p.join(
+          directory.path,
+          'page_${page.toString().padLeft(3, '0')}.json',
+        ));
+        if (!await file.exists()) continue;
+        try {
+          final specs = _parsePageJson(
+            await file.readAsString(),
+            pageNumber: page,
+          );
+          final pageAyahs =
+              await QuranDbService.instance.getAyahsByPage(page);
+          _validateSpecsAgainstPageAyahs(specs, pageAyahs);
+          count++;
+        } catch (_) {}
+      }
+      return count;
     } catch (_) {
       return 0;
     }
   }
 
+  ValueListenable<QuranLayoutDownloadProgress> progressFor(String riwayahId) {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    return _layoutProgress.putIfAbsent(
+      slug,
+      () => ValueNotifier(const QuranLayoutDownloadProgress()),
+    );
+  }
+
+  void _publishLayoutProgress(
+    String riwayahId,
+    QuranLayoutDownloadProgress progress,
+  ) {
+    final notifier = progressFor(riwayahId);
+    if (notifier is ValueNotifier<QuranLayoutDownloadProgress>) {
+      notifier.value = progress;
+    }
+  }
+
+  bool isDownloading(String riwayahId) =>
+      _layoutDownloadClients.containsKey(_normalizeRiwayahSlug(riwayahId));
+
+  /// Pauses background transfer. Each completed, validated page remains on disk.
+  bool pauseRiwayahLayoutsDownload(String riwayahId) {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    final client = _layoutDownloadClients[slug];
+    if (client == null) return false;
+    _cancelledLayoutDownloads.add(slug);
+    final current = progressFor(slug).value;
+    _publishLayoutProgress(
+      slug,
+      QuranLayoutDownloadProgress(
+        status: QuranLayoutDownloadStatus.paused,
+        processedPages: current.processedPages,
+        totalPages: current.totalPages,
+        availablePages: current.availablePages,
+        failedPages: current.failedPages,
+      ),
+    );
+    client.close();
+    return true;
+  }
+
+  /// Legacy API now means pause; validated page files are never deleted.
+  bool cancelRiwayahLayoutsDownload(String riwayahId) =>
+      pauseRiwayahLayoutsDownload(riwayahId);
+
+  Future<QuranLayoutDownloadResult> resumeRiwayahLayoutsDownload(
+    String riwayahId, {
+    int? priorityPage,
+  }) async {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    final pending = _layoutDownloadOperations[slug];
+    if (pending != null) {
+      try {
+        await pending;
+      } catch (_) {}
+    }
+    return downloadAllRiwayahLayouts(
+      slug,
+      priorityPage: priorityPage,
+    );
+  }
+
+  /// A horizontal switch promotes its visible page ahead of the remaining pack.
+  /// If a background batch is active it is paused first; validated pages survive.
+  Future<void> prioritizePageForHorizontal({
+    required String riwayahId,
+    required int pageNumber,
+  }) async {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    final pending = _layoutDownloadOperations[slug];
+    if (pending != null) {
+      pauseRiwayahLayoutsDownload(slug);
+      try {
+        await pending;
+      } catch (_) {}
+    }
+    unawaited(
+      downloadAllRiwayahLayouts(
+        slug,
+        priorityPage: pageNumber,
+      ).catchError((error) {
+        debugPrint('Unable to resume the $slug layout pack: $error');
+        return const QuranLayoutDownloadResult(
+          processedPages: 0,
+          availablePages: 0,
+          failedPages: [],
+          cancelled: false,
+        );
+      }),
+    );
+  }
+
+  /// Downloads the active riwayah's full layout pack in the background.
+  /// Repeated requests for the same edition join the existing operation.
+  /// Page navigation fetches only the needed page and nearby prefetch window.
+  Future<QuranLayoutDownloadResult> downloadAllRiwayahLayouts(
+    String riwayahId, {
+    void Function(int processed, int total)? onProgress,
+    int? priorityPage,
+  }) {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    final existing = _layoutDownloadOperations[slug];
+    if (existing != null) return existing;
+
+    final operation = _downloadAllRiwayahLayouts(
+      slug,
+      onProgress: onProgress,
+      priorityPage: priorityPage,
+    );
+    late final Future<QuranLayoutDownloadResult> trackedOperation;
+    trackedOperation = operation.whenComplete(() {
+      if (identical(_layoutDownloadOperations[slug], trackedOperation)) {
+        _layoutDownloadOperations.remove(slug);
+      }
+    });
+    _layoutDownloadOperations[slug] = trackedOperation;
+    return trackedOperation;
+  }
+
+  Future<QuranLayoutDownloadResult> _downloadAllRiwayahLayouts(
+    String slug, {
+    void Function(int processed, int total)? onProgress,
+    int? priorityPage,
+  }) async {
+    final activeSlug =
+        _normalizeRiwayahSlug(QuranDbService.instance.activeRiwayah.id);
+    if (slug != activeSlug) {
+      throw StateError('Cannot download layouts for an inactive riwayah.');
+    }
+    if (_layoutDownloadClients.containsKey(slug)) {
+      throw StateError('A layout download is already running for $slug.');
+    }
+    final client = http.Client();
+    _layoutDownloadClients[slug] = client;
+    _cancelledLayoutDownloads.remove(slug);
+    var available = 0;
+    var processed = 0;
+    final failedPages = <int>[];
+    _publishLayoutProgress(
+      slug,
+      const QuranLayoutDownloadProgress(
+        status: QuranLayoutDownloadStatus.downloading,
+      ),
+    );
+
+    try {
+      final databaseHash =
+          await QuranDbService.instance.getActiveDatabaseSha256();
+      final manifest = await _loadLayoutManifest(
+        riwayahSlug: slug,
+        databaseSha256: databaseHash,
+        client: client,
+      );
+      if (_cancelledLayoutDownloads.contains(slug)) {
+        _publishLayoutProgress(
+          slug,
+          const QuranLayoutDownloadProgress(
+            status: QuranLayoutDownloadStatus.paused,
+          ),
+        );
+        return const QuranLayoutDownloadResult(
+          processedPages: 0,
+          availablePages: 0,
+          failedPages: [],
+          cancelled: true,
+        );
+      }
+      if (manifest == null) {
+        throw StateError(
+          'No compatible layout manifest is available for $slug and the active Quran database.',
+        );
+      }
+
+      final totalPages = manifest['total_pages'] as int;
+      const batchSize = 3;
+      final pageOrder = <int>[];
+      if (priorityPage != null && priorityPage >= 1 && priorityPage <= totalPages) {
+        pageOrder.add(priorityPage);
+      }
+      pageOrder.addAll(
+        List<int>.generate(totalPages, (index) => index + 1)
+            .where((page) => !pageOrder.contains(page)),
+      );
+
+      for (var offset = 0; offset < pageOrder.length; offset += batchSize) {
+        if (_cancelledLayoutDownloads.contains(slug)) break;
+        final pages = pageOrder.skip(offset).take(batchSize).toList();
+        final results = await Future.wait(pages.map((page) async {
+          try {
+            final specs = await _loadPageSpecs(
+              pageNumber: page,
+              riwayahId: slug,
+              client: client,
+            );
+            return (page: page, available: specs.isNotEmpty);
+          } catch (error) {
+            debugPrint('Offline layout download failed for $slug page $page: $error');
+            return (page: page, available: false);
+          }
+        }));
+        for (final result in results) {
+          if (_cancelledLayoutDownloads.contains(slug) && !result.available) {
+            // A request interrupted by pause is not a completed/failed page.
+            continue;
+          }
+          if (result.available) {
+            available++;
+          } else {
+            failedPages.add(result.page);
+          }
+          processed++;
+        }
+        onProgress?.call(processed, totalPages);
+        _publishLayoutProgress(
+          slug,
+          QuranLayoutDownloadProgress(
+            status: QuranLayoutDownloadStatus.downloading,
+            processedPages: processed,
+            totalPages: totalPages,
+            availablePages: available,
+            failedPages: List<int>.unmodifiable(failedPages),
+          ),
+        );
+      }
+      final wasPaused = _cancelledLayoutDownloads.contains(slug);
+      final result = QuranLayoutDownloadResult(
+        processedPages: processed,
+        availablePages: available,
+        failedPages: List<int>.unmodifiable(failedPages),
+        cancelled: wasPaused,
+      );
+      _publishLayoutProgress(
+        slug,
+        QuranLayoutDownloadProgress(
+          status: wasPaused
+              ? QuranLayoutDownloadStatus.paused
+              : result.isComplete
+                  ? QuranLayoutDownloadStatus.complete
+                  : QuranLayoutDownloadStatus.failed,
+          processedPages: processed,
+          totalPages: totalPages,
+          availablePages: available,
+          failedPages: List<int>.unmodifiable(failedPages),
+        ),
+      );
+      return result;
+    } catch (error) {
+      final current = progressFor(slug).value;
+      _publishLayoutProgress(
+        slug,
+        QuranLayoutDownloadProgress(
+          status: _cancelledLayoutDownloads.contains(slug)
+              ? QuranLayoutDownloadStatus.paused
+              : QuranLayoutDownloadStatus.failed,
+          processedPages: current.processedPages,
+          totalPages: current.totalPages,
+          availablePages: current.availablePages,
+          failedPages: current.failedPages,
+          error: _cancelledLayoutDownloads.contains(slug) ? null : error.toString(),
+        ),
+      );
+      rethrow;
+    } finally {
+      _layoutDownloadClients.remove(slug);
+      client.close();
+      _cancelledLayoutDownloads.remove(slug);
+    }
+  }
+
+  // Cancellation is intentionally retained as a pause-only compatibility alias.
+
+
   /// جلب مواصفات السطور مع مشاركة الطلبات الجارية وتخزين محدود للذاكرة.
   Future<List<QuranRawLineSpec>> _loadPageSpecs({
     required int pageNumber,
     required String riwayahId,
+    http.Client? client,
   }) async {
     if (pageNumber < 1 || pageNumber > 604) {
       return const <QuranRawLineSpec>[];
     }
 
     final slug = _normalizeRiwayahSlug(riwayahId);
-    final cacheKey = '${slug}_$pageNumber';
+    final activeSlug =
+        _normalizeRiwayahSlug(QuranDbService.instance.activeRiwayah.id);
+    if (slug != activeSlug) {
+      throw StateError('Requested layout riwayah does not match the active Quran database.');
+    }
+    final databaseHash =
+        await QuranDbService.instance.getActiveDatabaseSha256();
+    final cacheKey = '${slug}_${databaseHash}_$pageNumber';
 
     final cached = _getCachedPageSpecs(cacheKey);
     if (cached != null) return cached;
@@ -449,7 +822,9 @@ class QuranLayoutService {
     final future = _loadPageSpecsUncached(
       pageNumber: pageNumber,
       riwayahSlug: slug,
+      databaseSha256: databaseHash,
       cacheKey: cacheKey,
+      client: client,
     );
     _pageSpecsInFlight[cacheKey] = future;
 
@@ -465,107 +840,76 @@ class QuranLayoutService {
   Future<List<QuranRawLineSpec>> _loadPageSpecsUncached({
     required int pageNumber,
     required String riwayahSlug,
+    required String databaseSha256,
     required String cacheKey,
+    http.Client? client,
   }) async {
+    final manifest = await _loadLayoutManifest(
+      riwayahSlug: riwayahSlug,
+      databaseSha256: databaseSha256,
+      client: client,
+    );
+    if (manifest == null || pageNumber > (manifest['total_pages'] as int)) {
+      return const <QuranRawLineSpec>[];
+    }
+
     final paddedPage = pageNumber.toString().padLeft(3, '0');
     final fileName = 'page_$paddedPage.json';
+    final layoutDir = await _getLayoutDirectory(riwayahSlug, databaseSha256);
+    final localFile = File(p.join(layoutDir.path, fileName));
 
-    // 1. التخزين المحلي الدائم على الهاتف.
-    try {
-      final layoutDir = await _getLayoutDirectory(riwayahSlug);
-      final localFile = File(p.join(layoutDir.path, fileName));
-
-      if (await localFile.exists() && await localFile.length() > 20) {
-        final content = await localFile.readAsString();
-        final specs = _parsePageJson(content);
+    if (await localFile.exists()) {
+      try {
+        final specs = _parsePageJson(
+          await localFile.readAsString(),
+          pageNumber: pageNumber,
+        );
         if (specs.isNotEmpty) {
+          final pageAyahs =
+              await QuranDbService.instance.getAyahsByPage(pageNumber);
+          _validateSpecsAgainstPageAyahs(specs, pageAyahs);
           _cachePageSpecs(cacheKey, specs);
           return specs;
         }
+      } catch (error) {
+        if (await localFile.exists()) await localFile.delete();
+        debugPrint('Ignoring invalid cached layout $riwayahSlug/$fileName: $error');
       }
-    } catch (e) {
-      debugPrint('Error reading local layout file: $e');
     }
 
-    // 2. Assets المضمّنة في التطبيق، إن وجدت.
-    try {
-      final assetPath = 'assets/data/layouts/$riwayahSlug/$fileName';
-      final assetContent = await rootBundle.loadString(assetPath);
-      if (assetContent.isNotEmpty) {
-        final specs = _parsePageJson(assetContent);
-        if (specs.isNotEmpty) {
-          _cachePageSpecs(cacheKey, specs);
-          return specs;
-        }
-      }
-    } catch (_) {}
-
-    // 3. طلب مباشر عند الحاجة فقط، مع حفظ التخطيط محلياً.
     try {
       final url = Uri.parse('$_githubBaseUrl/$riwayahSlug/pages/$fileName');
-      final response = await http.get(url).timeout(const Duration(seconds: 6));
-
-      if (response.statusCode == 200 && response.body.length > 20) {
-        final specs = _parsePageJson(response.body);
-        if (specs.isNotEmpty) {
-          _cachePageSpecs(cacheKey, specs);
-          await _saveLayoutLocally(riwayahSlug, fileName, response.body);
-          return specs;
-        }
-      }
-    } catch (e) {
-      debugPrint(
-        'Error fetching layout from GitHub for $riwayahSlug page $pageNumber: $e',
-      );
-    }
-
-    return const <QuranRawLineSpec>[];
-  }
-
-  Future<void> _saveLayoutLocally(
-    String slug,
-    String fileName,
-    String content,
-  ) async {
-    try {
-      final layoutDir = await _getLayoutDirectory(slug);
-      final targetFile = File(p.join(layoutDir.path, fileName));
-      // اسم مؤقت فريد لتفادي تصادم كتابة طلبين متزامنين للصفحة نفسها.
-      final tmpFile = File(
-        p.join(layoutDir.path, '$fileName.${DateTime.now().microsecondsSinceEpoch}.tmp'),
-      );
-
-      await tmpFile.writeAsString(content, flush: true);
-      if (await targetFile.exists()) {
-        await targetFile.delete();
-      }
-      await tmpFile.rename(targetFile.path);
-    } catch (e) {
-      debugPrint('Error saving layout $slug/$fileName: $e');
+      final response = await (client?.get(url) ?? http.get(url))
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) return const <QuranRawLineSpec>[];
+      final specs = _parsePageJson(response.body, pageNumber: pageNumber);
+      if (specs.isEmpty) return const <QuranRawLineSpec>[];
+      final pageAyahs =
+          await QuranDbService.instance.getAyahsByPage(pageNumber);
+      _validateSpecsAgainstPageAyahs(specs, pageAyahs);
+      await _writeAtomically(localFile, response.body);
+      _cachePageSpecs(cacheKey, specs);
+      return specs;
+    } catch (error) {
+      debugPrint('Layout fetch rejected for $riwayahSlug page $pageNumber: $error');
+      return const <QuranRawLineSpec>[];
     }
   }
 
-  List<QuranRawLineSpec> _parsePageJson(String jsonString) {
-    try {
-      final dynamic decoded = json.decode(jsonString);
-      List<dynamic>? linesList;
-
-      if (decoded is Map<String, dynamic> && decoded['lines'] is List) {
-        linesList = decoded['lines'] as List<dynamic>;
-      } else if (decoded is List) {
-        linesList = decoded;
-      }
-
-      if (linesList != null) {
-        return linesList
-            .whereType<Map<String, dynamic>>()
-            .map((l) => QuranRawLineSpec.fromJson(l))
-            .toList();
-      }
-    } catch (e) {
-      debugPrint('Error parsing layout JSON: $e');
-    }
-    return [];
+  List<QuranRawLineSpec> _parsePageJson(
+    String jsonString, {
+    required int pageNumber,
+  }) {
+    final decoded = QuranLayoutPackageValidator.validatePage(
+      jsonString,
+      expectedPage: pageNumber,
+    );
+    final lines = decoded['lines'] as List<dynamic>;
+    return List<QuranRawLineSpec>.unmodifiable(
+      lines.map((line) => QuranRawLineSpec.fromJson(
+        line as Map<String, dynamic>,
+      )),
+    );
   }
 
   /// تجميع وتوليد أسطر الصفحة المصحفية بالربط المحكم بين مواصفات التخطيط وآيات SQLite
@@ -576,12 +920,17 @@ class QuranLayoutService {
   }) async {
     if (pageAyahs.isEmpty) return [];
 
+    if (pageNumber < 1 || pageNumber > QuranLayoutPackageValidator.totalPages ||
+        pageAyahs.any((ayah) => ayah.pageNumber != pageNumber)) {
+      throw const FormatException('Quran page coordinates do not match the requested layout page.');
+    }
     final specs = await _loadPageSpecs(
       pageNumber: pageNumber,
       riwayahId: riwayahId,
     );
 
     if (specs.isEmpty) return [];
+    _validateSpecsAgainstPageAyahs(specs, pageAyahs);
 
     final Map<String, List<String>> wordsBySurahAndAyah = {};
     for (final a in pageAyahs) {
@@ -670,6 +1019,12 @@ class QuranLayoutService {
         }
       }
 
+      if (!lineCompleted || tokens.isEmpty) {
+        throw const FormatException(
+          'Layout line could not be resolved completely against the active Quran text.',
+        );
+      }
+
       lines.add(
         QuranLineLayout(
           lineNumber: spec.lineNumber,
@@ -683,6 +1038,33 @@ class QuranLayoutService {
     }
 
     return lines;
+  }
+
+  void _validateSpecsAgainstPageAyahs(
+    List<QuranRawLineSpec> specs,
+    List<AyahItem> pageAyahs,
+  ) {
+    final wordCounts = <String, int>{};
+    for (final ayah in pageAyahs) {
+      final key = '${ayah.surahNumber}_${ayah.ayahNumber}';
+      if (wordCounts.containsKey(key)) {
+        throw const FormatException('Duplicate ayah coordinates in layout page data.');
+      }
+      wordCounts[key] = extractAyahWords(ayah.text).length;
+    }
+
+    for (final spec in specs) {
+      for (final boundary in [spec.start, spec.end]) {
+        final key = '${boundary.surahNumber}_${boundary.ayahNumber}';
+        final wordCount = wordCounts[key];
+        if (wordCount == null ||
+            (!boundary.isAyahMarker && boundary.wordIndex > wordCount)) {
+          throw const FormatException(
+            'Layout boundary is outside the active Quran page text.',
+          );
+        }
+      }
+    }
   }
 
   /// المحرك الرئيسي لتحويل الصفحة المصحفية إلى مجرى عناصر متكامل (Canvas Flow Stream)

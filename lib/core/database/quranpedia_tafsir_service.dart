@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'ayah_mapping_service.dart';
+import 'ayah_mapping_result.dart';
 import 'tafsir_db_service.dart';
 import '../../features/quran/models/quranpedia_tafsir_book.dart';
 
@@ -655,21 +656,19 @@ class QuranpediaTafsirService {
     }
 
     final cleanRiwayah = riwayahId.toLowerCase().trim();
-    final cacheKey = '${bookId}_${cleanRiwayah}_${surahNumber}_${ayahNumber}_$maxEntries';
-
-    if (_ayahCache.containsKey(cacheKey)) {
-      return _ayahCache[cacheKey];
-    }
 
     try {
-      final List<int> hafsAyahs = await AyahMappingService.instance.getHafsAyahs(
+      final mapping = await AyahMappingService.instance.resolveHafsAyahs(
         riwayahId: cleanRiwayah,
         surahNumber: surahNumber,
         ayahNumber: ayahNumber,
       );
-
-      if (hafsAyahs.isEmpty) return null;
-
+      final hafsAyahs = mapping.requireHafsAyahs();
+      final cacheKey =
+          '${mapping.cacheToken}|$bookId|$cleanRiwayah|$surahNumber|$ayahNumber|$maxEntries';
+      if (_ayahCache.containsKey(cacheKey)) {
+        return _ayahCache[cacheKey];
+      }
       final db = await _getOrOpenBookDatabase(bookId);
       if (db == null) return null;
 
@@ -750,6 +749,8 @@ class QuranpediaTafsirService {
       }
       _ayahCache[cacheKey] = result;
       return result;
+    } on AyahMappingException {
+      rethrow;
     } catch (e) {
       debugPrint('Error getting tafsir for book $bookId: $e');
       return null;
