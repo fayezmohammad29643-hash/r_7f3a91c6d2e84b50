@@ -52,6 +52,7 @@ function markMathFallback(dom, rawSource, displayMode, sourceLength, code) {
     'Math preview unavailable. The original formula source follows.');
   dom.setAttribute('title',
     'Math preview unavailable; activate to edit the original TeX source.');
+  recordMathRenderDiagnostic(safeCode, displayMode, sourceLength);
 }
 
 export const mathDocumentRevisionField = StateField.define({
