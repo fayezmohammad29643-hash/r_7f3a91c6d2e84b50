@@ -95,7 +95,13 @@ jobs:
           database_path = Path("assets/data/quran.sqlite")
           database_bytes = database_path.read_bytes()
           digest = hashlib.sha256(database_bytes).hexdigest()
+          expected_database_hash = "8ce28bda7f67e4cd0d3e8372ef15e3545a7dfc6d86188cd0394c9b056b5e6ffc"
           print(f"BUNDLED_HAFS_DATABASE_SHA256={digest}")
+          if digest != expected_database_hash:
+              raise SystemExit(
+                  f"Bundled Hafs database SHA-256 mismatch: expected "
+                  f"{expected_database_hash}, got {digest}"
+              )
 
           connection = sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)
           try:
@@ -117,7 +123,13 @@ jobs:
 
           font = Path("assets/data/uthmanic-hafs-v22.ttf").read_bytes()
           font_hash = hashlib.sha256(font).hexdigest()
+          expected_font_hash = "a6e59510dcaf3ec99db49427321a035ed94af555ffc7d27e7f430b5fd5e179f8"
           print(f"BUNDLED_HAFS_FONT_SHA256={font_hash}")
+          if font_hash != expected_font_hash:
+              raise SystemExit(
+                  f"Bundled Hafs font SHA-256 mismatch: expected "
+                  f"{expected_font_hash}, got {font_hash}"
+              )
           if len(font) < 10_000 or font[:4] not in (
               bytes.fromhex("00010000"), b"OTTO", b"true", b"ttcf"
           ):
