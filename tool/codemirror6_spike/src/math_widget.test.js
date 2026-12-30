@@ -196,6 +196,8 @@ test('invalid TeX falls back to the complete inert Markdown source asynchronousl
     assert.equal(dom.textContent, '$\\frac{$');
     assert.equal(dom.innerHTML, '');
     assert.equal(dom.attributes['data-observant-math-invalid'], 'true');
+    assert.equal(dom.attributes['data-observant-math-fallback'], 'true');
+    assert.equal(dom.attributes['data-observant-math-error'], 'render_failed');
     assert.equal(dom.attributes['aria-busy'], 'false');
   });
 });
@@ -279,7 +281,7 @@ test('Math widget identity changes when source, position, revision or theme chan
 
 
 test('Math-disabled preview keeps exact inline and display source without creating widgets', () => {
-  const source = 'before $x^2$ after\\n\\n$$\\n\\frac{a}{b}\\n$$';
+  const source = 'before $x^2$ after\n\n$\n\\frac{a}{b}\n$';
   const state = createState(source);
   const harness = createHarness();
   const { found } = widgets(state, harness, undefined, { mathEnabled: false });
@@ -361,4 +363,25 @@ test('Math failure diagnostics remain bounded and never retain formula source', 
     (item.mode === 'inline' || item.mode === 'display') &&
     Number.isSafeInteger(item.sourceLength)));
   assert.equal(JSON.stringify(diagnostics).includes('before $x_'), false);
+});
+
+
+test('oversized TeX source remains visible and bypasses the renderer', () => {
+  const source = 'x'.repeat(16_385);
+  let requested = false;
+  const widget = new MathPreviewWidget({
+    source,
+    rawSource: '$' + source + '$',
+    bodyFrom: 1,
+    displayMode: false,
+    renderCache: { request() { requested = true; throw new Error('must not render'); } },
+  });
+  withFakeDocument(() => {
+    const dom = widget.toDOM(createView(createState('')));
+    assert.equal(dom.textContent, '$' + source + '$');
+    assert.equal(dom.innerHTML, '');
+    assert.equal(dom.attributes['data-observant-math-error'], 'source_too_large');
+    assert.equal(dom.attributes['aria-busy'], 'false');
+    assert.equal(requested, false);
+  });
 });

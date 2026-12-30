@@ -397,3 +397,16 @@ test('exposes structural table commands through the shared Core Editor API', () 
   assert.equal(typeof TABLE_STRUCTURE_COMMANDS.deleteColumn, 'function');
   assert.equal(typeof TABLE_STRUCTURE_COMMANDS.deleteRow, 'function');
 });
+
+
+test('rejects invalid independent Math feature settings', () => {
+  assert.throws(
+    () => createCoreEditorExtensions({
+      presentationCompartment: new Compartment(),
+      presentation: DEFAULT_PRESENTATION,
+      automaticLineDirection,
+      mathEnabled: 'false',
+    }),
+    /editor_math_enabled_must_be_boolean/,
+  );
+});
