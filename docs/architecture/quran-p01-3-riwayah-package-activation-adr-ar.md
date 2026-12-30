@@ -75,3 +75,30 @@
 - اختيار رواية غير منزلة يبدأ التنزيل تلقائياً؛ لم يعد المستخدم بحاجة إلى زر تنزيل مستقل قبل الاختيار.
 
 **الحالة:** P01.3 مغلقة برمجياً. التحقق البنيوي والبصمة مثبتان في الكود؛ اقتران الخط بالنص يظل owner-attested كما ورد أعلاه، واختبار جهاز فعلي مطلوب قبل إصدار إنتاجي.
+
+
+---
+
+## مصدر قواعد النص والخطوط النهائي — 30 ديسمبر 2026
+
+هذا الملحق يصحح أي إشارة سابقة إلى أن قواعد SQLite الأربع كلها تُنزّل من Supabase.
+
+**قواعد SQLite للروايات الأربع** تُنزّل من مستودع `Create-layout-` على commit ثابت:
+`b46129ff162422fc162384755371dce7a8de91d1`.
+
+| الرواية | المسار داخل المستودع | SHA-256 |
+|---|---|---|
+| Hafs | `input/hafs/quran.sqlite` | `8ce28bda7f67e4cd0d3e8372ef15e3545a7dfc6d86188cd0394c9b056b5e6ffc` |
+| Warsh | `input/warsh/quran.sqlite` | `665b6c5274b3b92a3db42750b031f73412c764725487a7afc77a5aecd37994d4` |
+| Qalun | `input/qalun/quran.sqlite` | `1425607f7287cbfba3fb55c5182be20d4cc973d1d98f07e8c1959c7e49dda188` |
+| Douri | `input/douri/quran.sqlite` | `df332390de5bb659e8dad57db1ef4df29c5a185fadbbe9ddffe542a32c53bfdd` |
+
+قاعدة Ayah Mapping تبقى المورد المشترك الذي يأتي من Supabase كما هو موضح في ADR P01.2.
+
+**مصادر الخطوط:**
+- Hafs V22: `https://fonts.quran.ws/assets/fonts/uthmanic-hafs-v22.ttf`.
+- Warsh V21 وQalun V21 وDouri V20: Supabase Storage bucket `mushafs` وفق الروابط في `QuranRiwayah`.
+
+كل قاعدة وخط يُنزّل إلى generation الرواية بعد التحقق. قاعدة النص تتطلب SHA-256 المطابق للمانيفست المثبت؛ والخط يمر بفحص SFNT ثم يسجل SHA-256 الفعلي في إيصال generation. اقتران الخط بالرواية يبقى owner-attested كما هو موضح في القرار السابق، وليس توقيع ناشر مستقل.
+
+Workflow تنزيل الموارد `52694379261` نزّل Mapping وقواعد SQLite الأربع والخطوط الأربعة، واجتازت قواعد النص البصمات المنشورة واجتازت الخطوط فحص SFNT.

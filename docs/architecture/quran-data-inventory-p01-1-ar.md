@@ -472,3 +472,32 @@ Artifact تشغيل Push: `quran-data-audit-1c8eb1ab03c0927550be7eef713149184031
 ### إعادة تشغيل التدقيق على HEAD الأحدث
 
 أعيد تشغيل Workflow `Quran data inventory and SQLite audit` على HEAD `f1e5dcbddb9504228f5ddeb4a7960e89dc8edfa2` في run `52579532640`، وانتهى بنجاح. يشمل الـWorkflow الآن تشغيل `tool/ayah_mapping_audit.py` ورفع تقرير Mapping مع تقرير الأصول. لم تتغير بصمة قاعدة Mapping أو نتائجها الدلالية عن النتائج المسجلة أعلاه.
+
+
+---
+
+## نموذج موارد التشغيل والتدقيق المصدرّي النهائي — 30 ديسمبر 2026
+
+يحل هذا القسم محل أوصاف التنفيذ التاريخية التي سجلت Mapping أو قاعدة Hafs أو خط Hafs كأصول runtime مضمنة.
+
+- **Ayah Mapping:** Supabase `other/ayah_mapping.sqlite`, SHA-256 `729f5aba...`; تنزيل أول مرة إلى app-private DB directory، ثم cache مشترك لكل الروايات.
+- **قواعد SQLite الأربع:** raw GitHub من commit `b46129ff162422fc162384755371dce7a8de91d1`، المسارات `input/{hafs,warsh,qalun,douri}/quran.sqlite`; كل ملف مرتبط ببصمة manifest.
+- **الخطوط:** Hafs V22 من `fonts.quran.ws`; Warsh/Qalun/Douri من Supabase `mushafs`. تنزل مرة لكل رواية، وتتحقق SFNT وSHA المحلي.
+- **التخطيطات:** من `output/{hafs,warsh,qalun,douri}` في commit نفسه، 604 صفحات لكل رواية؛ cache محلي بحسب الرواية وبصمة DB وcommit.
+- **لا توجد نسخ Ayah Mapping أو Quran SQLite أو TTF للروايات الأربع في جذر المستودع أو Flutter assets.** بقيت ملفات البيانات غير المتعلقة بموارد المصحف حسب قائمة assets الصريحة.
+
+### تدقيق تغطية Ayah Mapping
+
+Workflow `Quran data inventory and SQLite audit` run `52694379261` أنهى بنجاح:
+- 25,116 صف Mapping.
+- Warsh 6,214 source ayahs؛ جميعها mapped؛ لا روابط زائدة.
+- Qalun 6,214 source ayahs؛ جميعها mapped؛ لا روابط زائدة.
+- Douri 6,217 source ayahs؛ جميعها mapped؛ لا روابط زائدة.
+- 75 سجل `juz=0` (26 Warsh، 26 Qalun، 23 Douri) تمت تسويتها إلى Juz واحد مستنتج من أهداف Hafs؛ لا سجل غير محلول أو ملتبس.
+- integrity check ناجح، 0 FK violations، 0 source coordinate duplicates.
+
+### حالة التشغيل
+
+تبديل الرواية يضمن Mapping المشترك، ثم قاعدة النص والخط للرواية، ثم manifest والصفحات الـ604. يعيد التطبيق استخدام الحزم المحلية. وعند إعادة تشغيل التطبيق، يستكمل تهيئة Mapping وحزمة تخطيطات الرواية المحفوظة إذا كان التنزيل غير مكتمل.
+
+**حدود ما قبل الإنتاج:** اقتران الخط مع الرواية مسجل كتأكيد مالك المشروع وليس manifest موقعاً؛ تراخيص إعادة التوزيع لكل مصدر خارجي تحتاج مراجعة المنتج؛ واختبار E2E فعلي على Android/iOS لم يُجر بعد.
