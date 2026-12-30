@@ -252,7 +252,6 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   final Map<String, List<QuranPageCanvasItem>> _horizontalCanvasCache = {};
   // نخزن العمليات الجارية فقط؛ بعد اكتمالها تبقى البيانات في الكاش المحدود أعلاه.
   final Map<String, Future<List<QuranPageCanvasItem>>> _horizontalCanvasInFlight = {};
-  Timer? _layoutSyncDebounceTimer;
   // تحديث مؤشرات الشريط العلوي دون إعادة بناء شجرة نص السورة كاملة.
   final ValueNotifier<int> _readingPositionRevision = ValueNotifier<int>(0);
 
@@ -359,6 +358,13 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
     _saveReadingSession();
 
     _triggerPrefetchForSurroundings(_currentPageNumber);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !context.read<SettingsProvider>().isHorizontalMushaf) return;
+      QuranLayoutService.instance.prioritizePageForHorizontal(
+        riwayahId: QuranDbService.instance.activeRiwayah.id,
+        pageNumber: _currentPageNumber,
+      );
+    });
 
     // تحديد هدف التمرير الرأسي بدقة من اللحظة الأولى
     if (widget.initialAyahNumber != null) {
@@ -508,15 +514,6 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
       riwayahId: riwayahId,
       window: 2,
     );
-
-    // مزامنة بقية التخطيطات بعد توقف التقليب قليلاً، لا أثناء كل حركة صفحة.
-    _layoutSyncDebounceTimer?.cancel();
-    _layoutSyncDebounceTimer = Timer(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      unawaited(
-        QuranLayoutService.instance.syncRiwayahLayoutsInBackground(riwayahId),
-      );
-    });
 
     final Map<int, String> surahNamesMap = {
       for (final s in widget.dynamicIndex.surahs) s.number: s.nameAr
@@ -676,7 +673,6 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   void dispose() {
     _longPressTimer?.cancel();
     _singleTapTimer?.cancel();
-    _layoutSyncDebounceTimer?.cancel();
     QuranAudioService.instance.activeAyahNotifier.removeListener(_onActiveAyahChanged);
     _disposeRecognizers();
     _horizontalPageController.dispose();
@@ -1205,12 +1201,16 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
           _resolveFirstAyahOfPageAndSetTarget(_currentSurahNumber, _currentPageNumber);
         });
       } else {
-        // تم التحويل إلى الوضع الأفقي: قفز مباشر لرقم الصفحة الحالي
+        // Give the visible page priority, then continue the remaining pack in background.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           if (_horizontalPageController.hasClients) {
             _horizontalPageController.jumpToPage((_currentPageNumber - 1).clamp(0, widget.dynamicIndex.totalPages - 1));
           }
+          QuranLayoutService.instance.prioritizePageForHorizontal(
+            riwayahId: activeRiwayah.id,
+            pageNumber: _currentPageNumber,
+          );
         });
       }
     }
@@ -1318,6 +1318,15 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
                   ),
 
                   const Spacer(),
+                  if (isHorizontal) ...[
+                    _buildLayoutDownloadControl(
+                      riwayahId: activeRiwayah.id,
+                      pageNumber: _currentPageNumber,
+                      palette: palette,
+                      isAr: isAr,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   IconButton(
                     icon: const Icon(
                       Icons.tune_rounded,
@@ -1415,6 +1424,90 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildLayoutDownloadControl({
+    required String riwayahId,
+    required int pageNumber,
+    required AppPalette palette,
+    required bool isAr,
+  }) {
+    return ValueListenableBuilder<QuranLayoutDownloadProgress>(
+      valueListenable: QuranLayoutService.instance.progressFor(riwayahId),
+      builder: (context, progress, _) {
+        final downloading =
+            progress.status == QuranLayoutDownloadStatus.downloading;
+        final paused = progress.status == QuranLayoutDownloadStatus.paused;
+        final failed = progress.status == QuranLayoutDownloadStatus.failed;
+        final complete = progress.status == QuranLayoutDownloadStatus.complete;
+        final icon = downloading
+            ? Icons.close_rounded
+            : complete
+                ? Icons.check_rounded
+                : paused || failed
+                    ? Icons.play_arrow_rounded
+                    : Icons.cloud_download_outlined;
+        final tooltip = downloading
+            ? (isAr ? 'إيقاف تنزيل التخطيطات مؤقتاً' : 'Pause layout download')
+            : paused
+                ? (isAr ? 'استئناف تنزيل التخطيطات' : 'Resume layout download')
+                : failed
+                    ? (isAr ? 'إعادة المحاولة' : 'Retry layouts')
+                    : complete
+                        ? (isAr ? 'اكتمل تنزيل التخطيطات' : 'Layouts downloaded')
+                        : (isAr ? 'تنزيل تخطيطات الصفحات' : 'Download page layouts');
+
+        return SizedBox(
+          width: 38,
+          height: 38,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (!complete)
+                SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: CircularProgressIndicator(
+                    value: progress.status == QuranLayoutDownloadStatus.idle
+                        ? 0
+                        : progress.fraction,
+                    strokeWidth: 2.4,
+                    color: palette.primary,
+                    backgroundColor: AppColors.borderLight,
+                  ),
+                ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                tooltip: tooltip,
+                icon: Icon(icon, size: 18, color: palette.primary),
+                onPressed: downloading
+                    ? () => QuranLayoutService.instance
+                        .pauseRiwayahLayoutsDownload(riwayahId)
+                    : complete
+                        ? null
+                        : () => unawaited(
+                              QuranLayoutService.instance
+                                  .resumeRiwayahLayoutsDownload(
+                                riwayahId,
+                                priorityPage: pageNumber,
+                              )
+                                  .catchError((error) {
+                                debugPrint('Layout retry failed: $error');
+                                return const QuranLayoutDownloadResult(
+                                  processedPages: 0,
+                                  availablePages: 0,
+                                  failedPages: [],
+                                  cancelled: false,
+                                );
+                              }),
+                            ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1526,7 +1619,34 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
                               height: 1.6,
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 8),
+                          InkWell(
+                            onTap: () async {
+                              HapticFeedback.selectionClick();
+                              await QuranLayoutService.instance.prioritizePageForHorizontal(
+                                riwayahId: riwayahId,
+                                pageNumber: pageNum,
+                              );
+                              if (!mounted) return;
+                              setState(() {
+                                _horizontalCanvasCache.remove(cacheKey);
+                                _horizontalCanvasInFlight.remove(cacheKey);
+                              });
+                            },
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+                              child: Text(
+                                isAr ? 'إعادة محاولة تخطيط هذه الصفحة' : 'Retry this page layout',
+                                style: TextStyle(
+                                  fontSize: 13.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
                           InkWell(
                             onTap: () {
                               HapticFeedback.selectionClick();

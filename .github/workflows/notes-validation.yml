@@ -25,6 +25,7 @@ on:
   pull_request:
     branches:
       - main
+      - research/codemirror6-integration-architecture-20261219
     paths:
       - 'lib/core/database/**'
       - 'lib/features/notes/**'

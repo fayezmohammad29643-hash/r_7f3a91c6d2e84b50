@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'ayah_mapping_service.dart';
+import 'ayah_mapping_result.dart';
 
 /// بيانات كتاب إعراب متاح للتنزيل.
 class QuranpediaE3rabBook {
@@ -355,23 +356,23 @@ class QuranpediaE3rabService {
     String riwayahId = 'hafs',
   }) async {
     await init();
-    final cacheKey = '$bookId|${riwayahId.toLowerCase()}|$surahNumber:$ayahNumber';
-    if (_ayahCache.containsKey(cacheKey)) {
-      final cached = _ayahCache.remove(cacheKey);
-      _ayahCache[cacheKey] = cached;
-      return cached;
-    }
-
-    final db = await _getDatabase(bookId);
-    if (db == null) return null;
-
     try {
-      final hafsAyahs = await AyahMappingService.instance.getHafsAyahs(
-        riwayahId: riwayahId.toLowerCase().trim(),
+      final cleanRiwayah = riwayahId.toLowerCase().trim();
+      final mapping = await AyahMappingService.instance.resolveHafsAyahs(
+        riwayahId: cleanRiwayah,
         surahNumber: surahNumber,
         ayahNumber: ayahNumber,
       );
-      if (hafsAyahs.isEmpty) return null;
+      final hafsAyahs = mapping.requireHafsAyahs();
+      final cacheKey =
+          '${mapping.cacheToken}|$bookId|$cleanRiwayah|$surahNumber:$ayahNumber';
+      if (_ayahCache.containsKey(cacheKey)) {
+        final cached = _ayahCache.remove(cacheKey);
+        _ayahCache[cacheKey] = cached;
+        return cached;
+      }
+      final db = await _getDatabase(bookId);
+      if (db == null) return null;
 
       final seenEntryIds = <int>{};
       final paragraphs = <String>[];
@@ -413,6 +414,8 @@ class QuranpediaE3rabService {
       }
       _ayahCache[cacheKey] = result;
       return result;
+    } on AyahMappingException {
+      rethrow;
     } catch (e, stack) {
       debugPrint('QuranpediaE3rabService.getE3rabForAyah($bookId, $surahNumber:$ayahNumber): $e\n$stack');
       return null;

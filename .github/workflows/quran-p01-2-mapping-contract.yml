@@ -1,0 +1,207 @@
+name: Quran P01 data contracts
+
+on:
+  push:
+    branches:
+      - work/quran-three-package-implementation-20261227
+    paths:
+      - lib/core/database/ayah_mapping_*.dart
+      - lib/core/database/quran_db_service.dart
+      - lib/core/database/quran_riwayah_package_validator.dart
+      - lib/core/database/quran_riwayah_juz_overrides.dart
+      - lib/core/database/quran_layout_package_validator.dart
+      - lib/core/database/tafsir_db_service.dart
+      - lib/core/database/quranpedia_tafsir_service.dart
+      - lib/core/database/quranpedia_e3rab_service.dart
+      - lib/core/database/asbab_db_service.dart
+      - lib/features/quran/models/quran_riwayah_model.dart
+      - lib/features/quran/screens/quran_index_screen.dart
+      - lib/features/quran/screens/mushaf_page_screen.dart
+      - lib/features/quran/screens/mushaf_settings_screen.dart
+      - lib/features/quran/models/quran_page_layout_model.dart
+      - lib/features/quran/widgets/ayah_attachments_dialog.dart
+      - test/core/database/ayah_mapping_result_test.dart
+      - test/core/database/ayah_mapping_service_test.dart
+      - test/core/database/quran_riwayah_package_validator_test.dart
+      - test/core/database/quran_riwayah_juz_overrides_test.dart
+      - test/core/database/quran_layout_package_validator_test.dart
+      - test/features/quran/quran_riwayah_model_test.dart
+      - test/features/quran/quran_download_progress_test.dart
+      - .github/workflows/quran-p01-2-mapping-contract.yml
+      - pubspec.yaml
+      - pubspec.lock
+      - assets/data/**
+  pull_request:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+    paths:
+      - lib/core/database/ayah_mapping_*.dart
+      - lib/core/database/quran_db_service.dart
+      - lib/core/database/quran_riwayah_package_validator.dart
+      - lib/core/database/quran_riwayah_juz_overrides.dart
+      - lib/core/database/quran_layout_package_validator.dart
+      - lib/core/database/tafsir_db_service.dart
+      - lib/core/database/quranpedia_tafsir_service.dart
+      - lib/core/database/quranpedia_e3rab_service.dart
+      - lib/core/database/asbab_db_service.dart
+      - lib/features/quran/models/quran_riwayah_model.dart
+      - lib/features/quran/screens/quran_index_screen.dart
+      - lib/features/quran/screens/mushaf_page_screen.dart
+      - lib/features/quran/screens/mushaf_settings_screen.dart
+      - lib/features/quran/models/quran_page_layout_model.dart
+      - lib/features/quran/widgets/ayah_attachments_dialog.dart
+      - test/core/database/ayah_mapping_result_test.dart
+      - test/core/database/ayah_mapping_service_test.dart
+      - test/core/database/quran_riwayah_package_validator_test.dart
+      - test/core/database/quran_riwayah_juz_overrides_test.dart
+      - test/core/database/quran_layout_package_validator_test.dart
+      - test/features/quran/quran_riwayah_model_test.dart
+      - test/features/quran/quran_download_progress_test.dart
+      - .github/workflows/quran-p01-2-mapping-contract.yml
+      - pubspec.yaml
+      - pubspec.lock
+      - assets/data/**
+
+permissions:
+  contents: read
+
+jobs:
+  data-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tool/codemirror6_spike/package-lock.json
+      - name: Build required offline CodeMirror assets
+        working-directory: tool/codemirror6_spike
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run verify:assets
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Verify bundled Hafs offline database and font
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s assets/data/quran.sqlite
+          test -s assets/data/uthmanic-hafs-v22.ttf
+          python - <<'PY'
+          import hashlib
+          import sqlite3
+          from pathlib import Path
+
+          database_path = Path("assets/data/quran.sqlite")
+          database_bytes = database_path.read_bytes()
+          digest = hashlib.sha256(database_bytes).hexdigest()
+          expected_database_hash = "8ce28bda7f67e4cd0d3e8372ef15e3545a7dfc6d86188cd0394c9b056b5e6ffc"
+          print(f"BUNDLED_HAFS_DATABASE_SHA256={digest}")
+          if digest != expected_database_hash:
+              raise SystemExit(
+                  f"Bundled Hafs database SHA-256 mismatch: expected "
+                  f"{expected_database_hash}, got {digest}"
+              )
+
+          connection = sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)
+          try:
+              integrity = connection.execute("PRAGMA integrity_check").fetchone()
+              if integrity != ("ok",):
+                  raise SystemExit(f"Bundled Hafs SQLite integrity_check failed: {integrity}")
+              columns = {
+                  row[1] for row in connection.execute("PRAGMA table_info(ayat)")
+              }
+              required = {"surah", "ayah", "page", "juz", "text"}
+              if not required.issubset(columns):
+                  raise SystemExit(f"Bundled Hafs schema missing columns: {sorted(required - columns)}")
+              count = connection.execute("SELECT COUNT(*) FROM ayat").fetchone()[0]
+              if count <= 0:
+                  raise SystemExit("Bundled Hafs database contains no ayat")
+              print(f"Bundled Hafs SQLite valid: {count} ayat")
+          finally:
+              connection.close()
+
+          font = Path("assets/data/uthmanic-hafs-v22.ttf").read_bytes()
+          font_hash = hashlib.sha256(font).hexdigest()
+          expected_font_hash = "a6e59510dcaf3ec99db49427321a035ed94af555ffc7d27e7f430b5fd5e179f8"
+          print(f"BUNDLED_HAFS_FONT_SHA256={font_hash}")
+          if font_hash != expected_font_hash:
+              raise SystemExit(
+                  f"Bundled Hafs font SHA-256 mismatch: expected "
+                  f"{expected_font_hash}, got {font_hash}"
+              )
+          if len(font) < 10_000 or font[:4] not in (
+              bytes.fromhex("00010000"), b"OTTO", b"true", b"ttcf"
+          ):
+              raise SystemExit("Bundled Hafs font is invalid or truncated")
+          print(f"Bundled Hafs font: {len(font)} bytes, SFNT signature valid")
+          PY
+      - name: Parse Dart sources
+        run: |
+          dart format --output=none \
+            lib/core/database/ayah_mapping_result.dart \
+            lib/core/database/ayah_mapping_service.dart \
+            lib/core/database/tafsir_db_service.dart \
+            lib/core/database/quranpedia_tafsir_service.dart \
+            lib/core/database/quranpedia_e3rab_service.dart \
+            lib/core/database/asbab_db_service.dart \
+            lib/core/database/quran_db_service.dart \
+            lib/core/database/quran_riwayah_package_validator.dart \
+            lib/core/database/quran_riwayah_juz_overrides.dart \
+            lib/core/database/quran_layout_package_validator.dart \
+            lib/features/quran/models/quran_riwayah_model.dart \
+            lib/features/quran/models/quran_page_layout_model.dart \
+            lib/features/quran/screens/quran_index_screen.dart \
+            lib/features/quran/screens/mushaf_page_screen.dart \
+            lib/features/quran/screens/mushaf_settings_screen.dart \
+            lib/features/quran/widgets/ayah_attachments_dialog.dart \
+            test/core/database/ayah_mapping_result_test.dart \
+            test/core/database/ayah_mapping_service_test.dart \
+            test/core/database/quran_riwayah_package_validator_test.dart \
+            test/core/database/quran_riwayah_juz_overrides_test.dart \
+            test/core/database/quran_layout_package_validator_test.dart \
+            test/features/quran/quran_riwayah_model_test.dart \
+            test/features/quran/quran_download_progress_test.dart
+      - name: Analyze Quran data contracts
+        run: |
+          flutter analyze --no-fatal-infos \
+            lib/core/database/ayah_mapping_result.dart \
+            lib/core/database/ayah_mapping_service.dart \
+            lib/core/database/tafsir_db_service.dart \
+            lib/core/database/quranpedia_tafsir_service.dart \
+            lib/core/database/quranpedia_e3rab_service.dart \
+            lib/core/database/asbab_db_service.dart \
+            lib/core/database/quran_db_service.dart \
+            lib/core/database/quran_riwayah_package_validator.dart \
+            lib/core/database/quran_riwayah_juz_overrides.dart \
+            lib/core/database/quran_layout_package_validator.dart \
+            lib/features/quran/models/quran_riwayah_model.dart \
+            lib/features/quran/models/quran_page_layout_model.dart \
+            lib/features/quran/screens/quran_index_screen.dart \
+            lib/features/quran/screens/mushaf_page_screen.dart \
+            lib/features/quran/screens/mushaf_settings_screen.dart \
+            lib/features/quran/widgets/ayah_attachments_dialog.dart \
+            test/core/database/ayah_mapping_result_test.dart \
+            test/core/database/ayah_mapping_service_test.dart \
+            test/core/database/quran_riwayah_package_validator_test.dart \
+            test/core/database/quran_riwayah_juz_overrides_test.dart \
+            test/core/database/quran_layout_package_validator_test.dart \
+            test/features/quran/quran_riwayah_model_test.dart \
+            test/features/quran/quran_download_progress_test.dart
+      - name: Run Quran data contract tests
+        run: |
+          dart run test/core/database/ayah_mapping_result_test.dart
+          flutter test --no-pub test/core/database/ayah_mapping_service_test.dart
+          dart run test/core/database/quran_riwayah_package_validator_test.dart
+          flutter test --no-pub test/core/database/quran_riwayah_juz_overrides_test.dart
+          dart run test/core/database/quran_layout_package_validator_test.dart
+          flutter test --no-pub test/features/quran/quran_riwayah_model_test.dart
+          flutter test --no-pub test/features/quran/quran_download_progress_test.dart

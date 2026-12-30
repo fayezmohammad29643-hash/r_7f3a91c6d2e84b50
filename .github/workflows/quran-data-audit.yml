@@ -1,0 +1,129 @@
+name: Quran data inventory and SQLite audit
+
+on:
+  push:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+      - work/quran-three-package-implementation-20261227
+    paths:
+      - assets/data/**
+      - assets/fonts/**
+      - pubspec.yaml
+      - pubspec.lock
+      - lib/core/database/**
+      - lib/core/services/quran_ayah_timing.dart
+      - lib/features/quran/models/**
+      - tool/**
+      - .github/workflows/quran-data-audit.yml
+  pull_request:
+    branches:
+      - research/codemirror6-integration-architecture-20261219
+    paths:
+      - assets/data/**
+      - assets/fonts/**
+      - pubspec.yaml
+      - pubspec.lock
+      - lib/core/database/**
+      - lib/core/services/quran_ayah_timing.dart
+      - lib/features/quran/models/**
+      - tool/**
+      - .github/workflows/quran-data-audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Inspect bundled Quran data contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test audit tooling
+        run: python -m unittest discover -s tool/tests -p '*_test.py' -v
+      - name: Audit bundled Quran data and SQLite schemas
+        run: python tool/quran_data_audit.py --output "$RUNNER_TEMP/quran-data-audit.json"
+      - name: Download and verify the published Quran package sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public"
+          layout_base="https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1"
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/other/ayah_mapping.sqlite" \
+            --output "$RUNNER_TEMP/ayah_mapping.sqlite"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$layout_base/input/hafs/quran.sqlite" \
+            --output "$RUNNER_TEMP/quran-hafs.sqlite"
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$layout_base/input/warsh/quran.sqlite" \
+            --output "$RUNNER_TEMP/quran-warsh.sqlite"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$layout_base/input/qalun/quran.sqlite" \
+            --output "$RUNNER_TEMP/quran-qalun.sqlite"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$layout_base/input/douri/quran.sqlite" \
+            --output "$RUNNER_TEMP/quran-douri.sqlite"
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://fonts.quran.ws/assets/fonts/uthmanic-hafs-v22.ttf" \
+            --output "$RUNNER_TEMP/font-hafs.ttf"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/uthmanic-warsh-v21.ttf" \
+            --output "$RUNNER_TEMP/font-warsh.ttf"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/uthmanic-qaloun-v21.ttf" \
+            --output "$RUNNER_TEMP/font-qalun.ttf"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/uthmanic-douri-v20.ttf" \
+            --output "$RUNNER_TEMP/font-douri.ttf"
+
+          cat > "$RUNNER_TEMP/quran-release.sha256" <<'EOF'
+          729f5aba7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255  $RUNNER_TEMP/ayah_mapping.sqlite
+          8ce28bda7f67e4cd0d3e8372ef15e3545a7dfc6d86188cd0394c9b056b5e6ffc  $RUNNER_TEMP/quran-hafs.sqlite
+          665b6c5274b3b92a3db42750b031f73412c764725487a7afc77a5aecd37994d4  $RUNNER_TEMP/quran-warsh.sqlite
+          1425607f7287cbfba3fb55c5182be20d4cc973d1d98f07e8c1959c7e49dda188  $RUNNER_TEMP/quran-qalun.sqlite
+          df332390de5bb659e8dad57db1ef4df29c5a185fadbbe9ddffe542a32c53bfdd  $RUNNER_TEMP/quran-douri.sqlite
+          EOF
+          sed "s|\$RUNNER_TEMP|$RUNNER_TEMP|g" "$RUNNER_TEMP/quran-release.sha256" > "$RUNNER_TEMP/quran-release-resolved.sha256"
+          sha256sum --check "$RUNNER_TEMP/quran-release-resolved.sha256"
+
+          python - <<'PY'
+          from pathlib import Path
+          for name in ("hafs", "warsh", "qalun", "douri"):
+              data = Path(f"{__import__('os').environ['RUNNER_TEMP']}/font-{name}.ttf").read_bytes()
+              if len(data) < 10_000 or data[:4] not in (bytes.fromhex("00010000"), b"OTTO", b"true", b"ttcf"):
+                  raise SystemExit(f"Invalid or truncated {name} TTF download")
+              print(f"{name} font: {len(data)} bytes, SFNT signature valid")
+          PY
+      - name: Audit published ayah-to-Hafs mapping database
+        run: |
+          python tool/ayah_mapping_audit.py \
+            --mapping "$RUNNER_TEMP/ayah_mapping.sqlite" \
+            --hafs "$RUNNER_TEMP/quran-hafs.sqlite" \
+            --warsh "$RUNNER_TEMP/quran-warsh.sqlite" \
+            --qalun "$RUNNER_TEMP/quran-qalun.sqlite" \
+            --douri "$RUNNER_TEMP/quran-douri.sqlite" \
+            --require-pinned-hashes \
+            --output "$RUNNER_TEMP/ayah-mapping-audit.json"
+      - name: Publish audit reports in job log
+        run: |
+          cat "$RUNNER_TEMP/quran-data-audit.json"
+          cat "$RUNNER_TEMP/ayah-mapping-audit.json"
+      - name: Upload machine-readable audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: quran-data-audit-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/quran-data-audit.json
+            ${{ runner.temp }}/ayah-mapping-audit.json
+          if-no-files-found: error
+          retention-days: 14
