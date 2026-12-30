@@ -105,6 +105,7 @@ flutter:
     - assets/notes_editor/codemirror6/generated/editor.css
     - assets/notes_editor/codemirror6/generated/chunks/dart-language.js
     - assets/data/ar.saddi.sqlite
+    - assets/data/quran.sqlite
     - assets/data/muslim_life.json
     - assets/data/reciters-index.json
     - assets/audio/
@@ -112,6 +113,9 @@ flutter:
 
   # خط واجهة التطبيق المتغير؛ ملف واحد يدعم الأوزان 100–800
   fonts:
+    - family: UthmanicHafs
+      fonts:
+        - asset: assets/data/uthmanic-hafs-v22.ttf
     - family: PlaypenSansArabic
       fonts:
         - asset: assets/fonts/PlaypenSansArabic.ttf
