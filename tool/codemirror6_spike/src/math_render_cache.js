@@ -81,6 +81,7 @@ export class MathRenderCache {
     this.queue = [];
     this.scheduledCancel = null;
     this.cacheBytes = 0;
+    this.generation = 0;
     this.disposed = false;
   }
 
@@ -121,6 +122,7 @@ export class MathRenderCache {
       this.cache.delete(oldestKey);
       this.cacheBytes -= oldest.bytes;
     }
+    return result;
   }
 
   request({ source, displayMode, theme = 'light', onComplete }) {
@@ -132,11 +134,19 @@ export class MathRenderCache {
       throw new TypeError('invalid_math_render_request');
     }
 
-    const key = this._key(source, displayMode, theme);
+    const baseKey = this._key(source, displayMode, theme);
+    let key = baseKey;
+    let collision = 0;
+    while ((this.cache.has(key) && this.cache.get(key).source !== source) ||
+        (this.pending.has(key) && this.pending.get(key).source !== source)) {
+      collision += 1;
+      key = baseKey + ':collision:' + collision;
+    }
+    const generation = this.generation;
     const cached = this._read(key, source);
     let active = true;
     const deliver = result => {
-      if (!active) return;
+      if (!active || this.disposed || generation !== this.generation) return;
       active = false;
       try { onComplete({ ...result }); } catch { /* Subscriber teardown is isolated. */ }
     };
@@ -188,7 +198,7 @@ export class MathRenderCache {
       }
       if (!job.cancelled && this.pending.get(job.key) === job) {
         this.pending.delete(job.key);
-        this._write(job.key, job.source, result);
+        result = this._write(job.key, job.source, result);
         for (const subscriber of [...job.subscribers]) subscriber(result);
         job.subscribers.clear();
       }
@@ -197,6 +207,7 @@ export class MathRenderCache {
   }
 
   clear() {
+    this.generation += 1;
     if (this.scheduledCancel) {
       this.scheduledCancel();
       this.scheduledCancel = null;

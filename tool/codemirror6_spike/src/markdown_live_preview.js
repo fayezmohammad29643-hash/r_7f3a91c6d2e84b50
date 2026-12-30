@@ -13,9 +13,9 @@ const MAX_MATH_SOURCE_LENGTH = 16_384;
 
 export const mathDocumentRevisionField = StateField.define({
   create: () => 0,
-  update(revision, transaction) => transaction.docChanged
-    ? revision + 1
-    : revision,
+  update(revision, transaction) {
+    return transaction.docChanged ? revision + 1 : revision;
+  },
 });
 
 const defaultMathRenderCache = new MathRenderCache();
