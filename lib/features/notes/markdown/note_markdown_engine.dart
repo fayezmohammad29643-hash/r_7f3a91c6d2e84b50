@@ -1668,16 +1668,1321 @@ class NoteMarkdownEngine {
         }
         if (close > index + 1) {
           final expression = input.substring(index + 1, close);
+          if (!expression.contains('\n') && expression.trim().isEmpty) {
+            // Keep an empty delimiter pair literal and consume it together.
+            // Otherwise its closing '
+      }
+
+      final superscript = isEscaped(index)
+          ? null
+          : _matchDelimited(input, index, '^');
+      if (superscript != null) {
+        flush(index);
+        final tokenRange = mappedRange(index, superscript.$2);
+        result.add(
+          NoteMarkdownNode(
+            type: NoteMarkdownNodeType.superscript,
+            range: tokenRange,
+            rawSource: _slice(source, tokenRange),
+            text: superscript.$1,
+          ),
+        );
+        index = superscript.$2;
+        plainStart = index;
+        continue;
+      }
+
+      final subscript = isEscaped(index)
+          ? null
+          : _matchDelimited(input, index, '~');
+      if (subscript != null && !input.startsWith('~~', index)) {
+        flush(index);
+        final tokenRange = mappedRange(index, subscript.$2);
+        result.add(
+          NoteMarkdownNode(
+            type: NoteMarkdownNodeType.subscript,
+            range: tokenRange,
+            rawSource: _slice(source, tokenRange),
+            text: subscript.$1,
+          ),
+        );
+        index = subscript.$2;
+        plainStart = index;
+        continue;
+      }
+
+      final tagEnd = isEscaped(index) ? index : _tagEnd(input, index);
+      if (tagEnd > index) {
+        flush(index);
+        final tokenRange = mappedRange(index, tagEnd);
+        final tag = input.substring(index + 1, tagEnd);
+        result.add(
+          NoteMarkdownNode(
+            type: NoteMarkdownNodeType.tag,
+            range: tokenRange,
+            rawSource: _slice(source, tokenRange),
+            text: tag,
+            label: '#' + tag,
+          ),
+        );
+        index = tagEnd;
+        plainStart = index;
+        continue;
+      }
+
+      buffer.write(input[index]);
+      index++;
+    }
+    flush(input.length);
+    return result;
+  }
+
+  List<NoteMarkdownNode> _attachAnchors(
+    List<NoteMarkdownNode> blocks,
+    List<NoteMarkdownDiagnostic> diagnostics,
+    String source,
+  ) {
+    final updated = <int, NoteMarkdownNode>{};
+    final markerNodes = <int>{};
+    final seen = <String>{};
+    final markerPattern = RegExp(r'^ {0,3}\^(.+?)\s*$');
+    final idPattern = RegExp(r'^[A-Za-z][A-Za-z0-9-]{0,63}$');
+
+    var lineStart = 0;
+    while (lineStart <= source.length) {
+      final newline = source.indexOf('\n', lineStart);
+      final rawLineEnd = newline < 0 ? source.length : newline;
+      final lineEnd =
+          rawLineEnd > lineStart && source.codeUnitAt(rawLineEnd - 1) == 13
+          ? rawLineEnd - 1
+          : rawLineEnd;
+      final line = source.substring(lineStart, lineEnd);
+      final marker = markerPattern.firstMatch(line);
+      if (marker != null) {
+        final markerRange = NoteMarkdownSourceRange(lineStart, lineEnd);
+        final id = marker.group(1)!.trim();
+        var markerNodeIndex = -1;
+
+        for (var index = 0; index < blocks.length; index++) {
+          final node = blocks[index];
+          if (node.type == NoteMarkdownNodeType.paragraph &&
+              node.range.start == lineStart &&
+              _plainText([node]).trim() == '^' + id) {
+            markerNodeIndex = index;
+            markerNodes.add(index);
+            break;
+          }
+        }
+
+        if (!idPattern.hasMatch(id)) {
+          diagnostics.add(
+            NoteMarkdownDiagnostic(
+              code: 'invalid-block-anchor',
+              message: 'The explicit anchor does not match the Observant anchor grammar.',
+              range: markerRange,
+            ),
+          );
+        } else if (!seen.add(id)) {
+          diagnostics.add(
+            NoteMarkdownDiagnostic(
+              code: 'duplicate-block-anchor',
+              message: 'Duplicate explicit anchor IDs are ambiguous.',
+              range: markerRange,
+              isError: true,
+            ),
+          );
+        } else {
+          var targetIndex = -1;
+
+          if (markerNodeIndex >= 0) {
+            for (var index = 0; index < blocks.length; index++) {
+              if (index == markerNodeIndex || markerNodes.contains(index)) {
+                continue;
+              }
+              final node = blocks[index];
+              if (node.range.start < lineStart &&
+                  (targetIndex < 0 ||
+                      node.range.start >= blocks[targetIndex].range.start)) {
+                targetIndex = index;
+              }
+            }
+          } else {
+            // Recover when Markdown merges the final anchor line into a paragraph.
+            for (var index = 0; index < blocks.length; index++) {
+              final node = blocks[index];
+              if (node.type == NoteMarkdownNodeType.paragraph &&
+                  node.range.start <= lineStart &&
+                  node.range.end >= lineEnd) {
+                targetIndex = index;
+                break;
+              }
+            }
+            if (targetIndex < 0) {
+              for (var index = 0; index < blocks.length; index++) {
+                final node = blocks[index];
+                if (node.range.start < lineStart &&
+                    (targetIndex < 0 ||
+                        node.range.start >= blocks[targetIndex].range.start)) {
+                  targetIndex = index;
+                }
+              }
+            }
+          }
+
+          if (targetIndex < 0 || targetIndex == markerNodeIndex) {
+            diagnostics.add(
+              NoteMarkdownDiagnostic(
+                code: 'orphan-block-anchor',
+                message: 'An explicit anchor must follow a supported block.',
+                range: markerRange,
+              ),
+            );
+          } else {
+            var target = updated[targetIndex] ?? blocks[targetIndex];
+            if (target.range.end >= markerRange.end &&
+                target.range.start < markerRange.start) {
+              target = _removeAnchorMarkerSuffix(
+                target,
+                id,
+                markerRange,
+                source,
+              );
+            }
+            updated[targetIndex] = target.copyWith(
+              anchorId: id,
+              anchorRange: markerRange,
+            );
+          }
+        }
+      }
+
+      if (newline < 0) break;
+      lineStart = newline + 1;
+    }
+
+    return [
+      for (var index = 0; index < blocks.length; index++)
+        if (!markerNodes.contains(index)) updated[index] ?? blocks[index],
+    ];
+  }
+
+  NoteMarkdownNode _removeAnchorMarkerSuffix(
+    NoteMarkdownNode node,
+    String id,
+    NoteMarkdownSourceRange markerRange,
+    String source,
+  ) {
+    final suffix = RegExp(r'\n?\^' + RegExp.escape(id) + r'\s*$');
+    final children = List<NoteMarkdownNode>.of(node.children);
+    for (var index = children.length - 1; index >= 0; index--) {
+      final child = children[index];
+      if (child.type == NoteMarkdownNodeType.text &&
+          suffix.hasMatch(child.text)) {
+        final cleaned = child.text.replaceFirst(suffix, '');
+        if (cleaned.isEmpty) {
+          children.removeAt(index);
+        } else {
+          final childEnd = markerRange.start
+              .clamp(child.range.start, child.range.end)
+              .toInt();
+          children[index] = child.copyWith(
+            text: cleaned,
+            rawSource: child.range.start <= markerRange.start
+                ? source.substring(child.range.start, childEnd)
+                : child.rawSource,
+            range: NoteMarkdownSourceRange(child.range.start, childEnd),
+          );
+        }
+        break;
+      }
+    }
+
+    final end = markerRange.start
+        .clamp(node.range.start, node.range.end)
+        .toInt();
+    return node.copyWith(
+      range: NoteMarkdownSourceRange(node.range.start, end),
+      rawSource: source.substring(node.range.start, end),
+      children: children,
+    );
+  }
+
+  List<NoteMarkdownReference> _extractReferences(
+    List<NoteMarkdownNode> blocks,
+  ) {
+    final result = <NoteMarkdownReference>[];
+    void visit(NoteMarkdownNode node, {bool ignoreTags = false}) {
+      if (node.anchorId.isNotEmpty) {
+        result.add(
+          NoteMarkdownReference(
+            type: NoteMarkdownReferenceType.anchor,
+            status: NoteMarkdownReferenceStatus.validSyntax,
+            uri: '',
+            targetId: node.anchorId,
+            label: node.anchorId,
+            range: node.anchorRange ?? node.range,
+          ),
+        );
+      }
+      if (node.type == NoteMarkdownNodeType.tag && !ignoreTags) {
+        result.add(
+          NoteMarkdownReference(
+            type: NoteMarkdownReferenceType.tag,
+            status: NoteMarkdownReferenceStatus.validSyntax,
+            uri: '',
+            targetId: node.text,
+            label: node.label,
+            range: node.range,
+          ),
+        );
+      }
+      if (node.type == NoteMarkdownNodeType.wikiLink) {
+        result.add(
+          NoteMarkdownReference(
+            type: NoteMarkdownReferenceType.legacyWikiLink,
+            status: NoteMarkdownReferenceStatus.unresolved,
+            uri: '',
+            targetId: node.referenceId,
+            label: node.label,
+            range: node.range,
+            isEmbed: node.attributes['embed'] == 'true',
+          ),
+        );
+      }
+      if (node.type == NoteMarkdownNodeType.link ||
+          node.type == NoteMarkdownNodeType.image) {
+        final validation = _validateDestination(node.destination);
+        final range = _rangeFromAttributes(node.attributes, node.range);
+        if (validation.type != NoteMarkdownReferenceType.externalLink ||
+            validation.isAllowed) {
+          final referenceType =
+              validation.type == NoteMarkdownReferenceType.note &&
+                  node.type == NoteMarkdownNodeType.image
+              ? NoteMarkdownReferenceType.noteEmbed
+              : validation.type;
+          result.add(
+            NoteMarkdownReference(
+              type: referenceType,
+              status: validation.status,
+              uri: node.destination,
+              targetId: validation.targetId,
+              anchorId: validation.anchorId,
+              label: node.label,
+              range: range,
+              isEmbed: node.type == NoteMarkdownNodeType.image,
+            ),
+          );
+        }
+      }
+
+      final skipTags =
+          ignoreTags ||
+          node.type == NoteMarkdownNodeType.heading ||
+          node.type == NoteMarkdownNodeType.codeBlock ||
+          node.type == NoteMarkdownNodeType.mathBlock ||
+          node.type == NoteMarkdownNodeType.mermaidBlock ||
+          node.type == NoteMarkdownNodeType.comment;
+      for (final child in node.children) {
+        visit(child, ignoreTags: skipTags);
+      }
+    }
+
+    for (final block in blocks) {
+      visit(block);
+    }
+    return result;
+  }
+
+  NoteMarkdownNode _parseHeaderlessHtmlTable(
+    _SpecialBlock special,
+    String source,
+    List<NoteMarkdownDiagnostic> diagnostics,
+  ) {
+    final outer = RegExp(
+      r'^\s*<table>\s*(?:<thead>([\s\S]*?)</thead>\s*)?<tbody>([\s\S]*?)</tbody>\s*</table>\s*$',
+      caseSensitive: false,
+    ).firstMatch(special.body);
+    if (outer == null) {
+      diagnostics.add(
+        NoteMarkdownDiagnostic(
+          code: 'invalid-html-table',
+          message: 'Only the safe table, thead, tbody, tr, th and td subset is supported.',
+          range: special.range,
+        ),
+      );
+      return _rawHtmlNode(special.range, _slice(source, special.range));
+    }
+
+    final tableRows = <NoteMarkdownNode>[];
+    final rowPattern = RegExp(
+      r'<tr\s*>([\s\S]*?)</tr\s*>',
+      caseSensitive: false,
+    );
+
+    List<NoteMarkdownNode>? parseRows(String segment, int segmentOffset) {
+      final rows = <NoteMarkdownNode>[];
+      var segmentCursor = 0;
+      final rowMatches = rowPattern.allMatches(segment).toList(growable: false);
+      if (rowMatches.isEmpty && segment.trim().isNotEmpty) return null;
+
+      for (final rowMatch in rowMatches) {
+        if (segment
+            .substring(segmentCursor, rowMatch.start)
+            .trim()
+            .isNotEmpty) {
+          return null;
+        }
+        final fullRow = rowMatch.group(0)!;
+        final rowText = rowMatch.group(1)!;
+        final fullRowStart = segment.indexOf(fullRow, segmentCursor);
+        if (fullRowStart < 0) return null;
+        final contentStartInRow = fullRow.indexOf(rowText);
+        if (contentStartInRow < 0) return null;
+        final rowTextOffset = segmentOffset + fullRowStart + contentStartInRow;
+        final lowerRow = rowText.toLowerCase();
+        final cellOpening = RegExp(r'<(th|td)([^>]*)>', caseSensitive: false);
+        final cells = <NoteMarkdownNode>[];
+        var cellCursor = 0;
+
+        for (final opening in cellOpening.allMatches(rowText)) {
+          if (rowText.substring(cellCursor, opening.start).trim().isNotEmpty) {
+            return null;
+          }
+
+          final tag = opening.group(1)!.toLowerCase();
+          final attributes = (opening.group(2) ?? '').trim();
+          var alignment = 'default';
+          if (attributes.isNotEmpty) {
+            final align = RegExp(
+              r'''^align\s*=\s*(["'])(left|center|right)\1$''',
+              caseSensitive: false,
+            ).firstMatch(attributes);
+            if (align == null) return null;
+            alignment = align.group(2)!.toLowerCase();
+          }
+
+          final closingTag = '</$tag>';
+          final closingStart = lowerRow.indexOf(closingTag, opening.end);
+          if (closingStart < opening.end) return null;
+          final closingEnd = closingStart + closingTag.length;
+          final cellText = rowText.substring(opening.end, closingStart);
+          final cellRange = NoteMarkdownSourceRange(
+            rowTextOffset + opening.start,
+            rowTextOffset + closingEnd,
+          );
+          final contentRange = NoteMarkdownSourceRange(
+            rowTextOffset + opening.end,
+            rowTextOffset + closingStart,
+          );
+
+          cells.add(
+            NoteMarkdownNode(
+              type: NoteMarkdownNodeType.tableCell,
+              range: cellRange,
+              rawSource: _slice(source, cellRange),
+              alignment: alignment,
+              attributes: {'header': tag == 'th' ? 'true' : 'false'},
+              children: _parseInlineText(
+                cellText,
+                contentRange,
+                source,
+                diagnostics,
+              ),
+            ),
+          );
+          cellCursor = closingEnd;
+        }
+
+        if (cells.isEmpty || rowText.substring(cellCursor).trim().isNotEmpty) {
+          return null;
+        }
+        final rowRange = NoteMarkdownSourceRange(
+          segmentOffset + fullRowStart,
+          segmentOffset + fullRowStart + fullRow.length,
+        );
+        rows.add(
+          NoteMarkdownNode(
+            type: NoteMarkdownNodeType.tableRow,
+            range: rowRange,
+            rawSource: _slice(source, rowRange),
+            children: cells,
+          ),
+        );
+        segmentCursor = rowMatch.end;
+      }
+
+      if (segment.substring(segmentCursor).trim().isNotEmpty) return null;
+      return rows;
+    }
+
+    final header = outer.group(1);
+    if (header != null) {
+      final headerStart = special.body.indexOf(header);
+      if (headerStart < 0) {
+        return _rawHtmlNode(special.range, _slice(source, special.range));
+      }
+      final headerRows = parseRows(header, special.bodyOffset + headerStart);
+      if (headerRows == null) {
+        diagnostics.add(
+          NoteMarkdownDiagnostic(
+            code: 'invalid-html-table',
+            message: 'The header contains unsupported HTML or attributes.',
+            range: special.range,
+          ),
+        );
+        return _rawHtmlNode(special.range, _slice(source, special.range));
+      }
+      tableRows.addAll(headerRows);
+    }
+
+    final body = outer.group(2)!;
+    final tbodyOpening = RegExp(
+      r'<tbody\s*>',
+      caseSensitive: false,
+    ).firstMatch(special.body);
+    if (tbodyOpening == null) {
+      return _rawHtmlNode(special.range, _slice(source, special.range));
+    }
+    final bodyStart = tbodyOpening.end;
+    final bodyRows = parseRows(body, special.bodyOffset + bodyStart);
+    if (bodyRows == null) {
+      diagnostics.add(
+        NoteMarkdownDiagnostic(
+          code: 'invalid-html-table',
+          message: 'The body contains unsupported HTML or attributes.',
+          range: special.range,
+        ),
+      );
+      return _rawHtmlNode(special.range, _slice(source, special.range));
+    }
+    tableRows.addAll(bodyRows);
+
+    return NoteMarkdownNode(
+      type: NoteMarkdownNodeType.table,
+      range: special.range,
+      rawSource: _slice(source, special.range),
+      children: tableRows,
+    );
+  }
+
+  void _validateFootnotes(
+    List<NoteMarkdownNode> blocks,
+    List<NoteMarkdownDiagnostic> diagnostics,
+  ) {
+    final definitions = <String, NoteMarkdownNode>{};
+    final references = <NoteMarkdownNode>[];
+
+    void collect(NoteMarkdownNode node) {
+      if (node.type == NoteMarkdownNodeType.footnoteDefinition) {
+        if (definitions.containsKey(node.referenceId)) {
+          diagnostics.add(
+            NoteMarkdownDiagnostic(
+              code: 'duplicate-footnote-definition',
+              message: 'A footnote label is defined more than once.',
+              range: node.range,
+              isError: true,
+            ),
+          );
+        } else {
+          definitions[node.referenceId] = node;
+        }
+      } else if (node.type == NoteMarkdownNodeType.footnoteReference) {
+        references.add(node);
+      }
+
+      if (node.type == NoteMarkdownNodeType.codeBlock ||
+          node.type == NoteMarkdownNodeType.inlineCode ||
+          node.type == NoteMarkdownNodeType.mermaidBlock ||
+          node.type == NoteMarkdownNodeType.comment ||
+          node.type == NoteMarkdownNodeType.rawHtml) {
+        return;
+      }
+      for (final child in node.children) {
+        collect(child);
+      }
+    }
+
+    for (final block in blocks) {
+      collect(block);
+    }
+    for (final reference in references) {
+      if (!definitions.containsKey(reference.referenceId)) {
+        diagnostics.add(
+          NoteMarkdownDiagnostic(
+            code: 'unresolved-footnote-reference',
+            message: 'A footnote reference has no matching definition.',
+            range: reference.range,
+          ),
+        );
+      }
+    }
+  }
+
+  void _addMermaidDiagnostics(
+    List<NoteMarkdownNode> blocks,
+    List<NoteMarkdownDiagnostic> diagnostics,
+  ) {
+    void visit(NoteMarkdownNode node) {
+      if (node.type == NoteMarkdownNodeType.mermaidBlock &&
+          !NoteMarkdownSafety.isSafeMermaidSource(node.text)) {
+        diagnostics.add(
+          NoteMarkdownDiagnostic(
+            code: 'unsafe-mermaid-source',
+            message: 'The diagram contains syntax disabled in safe preview.',
+            range: node.range,
+          ),
+        );
+      }
+      for (final child in node.children) {
+        visit(child);
+      }
+    }
+
+    for (final block in blocks) {
+      visit(block);
+    }
+  }
+
+  NoteMarkdownSourceRange _expandHtmlElementRange(
+    String source,
+    NoteMarkdownSourceRange contentRange,
+    String tag,
+  ) {
+    final escapedTag = RegExp.escape(tag);
+    final opening = RegExp(
+      '<\\s*' + escapedTag + r'\b[^>]*>',
+      caseSensitive: false,
+    );
+    final candidates = opening
+        .allMatches(source)
+        .where((match) => match.start <= contentRange.end)
+        .toList(growable: false);
+    if (candidates.isEmpty) return contentRange;
+
+    final open = candidates.last;
+    final closing = RegExp(
+      r'</\s*' + escapedTag + r'\s*>',
+      caseSensitive: false,
+    );
+    final close = closing.firstMatch(source.substring(open.end));
+    if (close != null) {
+      return NoteMarkdownSourceRange(open.start, open.end + close.end);
+    }
+
+    const voidElements = {
+      'area',
+      'base',
+      'br',
+      'col',
+      'embed',
+      'hr',
+      'img',
+      'input',
+      'link',
+      'meta',
+      'param',
+      'source',
+      'track',
+      'wbr',
+    };
+    if (voidElements.contains(tag.toLowerCase())) {
+      return NoteMarkdownSourceRange(open.start, open.end);
+    }
+    return NoteMarkdownSourceRange(open.start, source.length);
+  }
+
+  _Validation _validateDestination(String destination) {
+    if (destination.isEmpty ||
+        RegExp(r'%(?![0-9A-Fa-f]{2})').hasMatch(destination)) {
+      return _Validation.invalid('invalid-reference-uri');
+    }
+    if (destination.startsWith('#')) {
+      String fragment;
+      try {
+        fragment = Uri.decodeComponent(destination.substring(1));
+      } on FormatException {
+        return _Validation.invalid('invalid-local-anchor');
+      }
+      if (fragment.startsWith('^')) {
+        final anchor = fragment.substring(1);
+        if (!RegExp(r'^[A-Za-z][A-Za-z0-9-]{0,63}$').hasMatch(anchor)) {
+          return _Validation.invalid('invalid-local-anchor');
+        }
+        return _Validation(
+          type: NoteMarkdownReferenceType.anchor,
+          status: NoteMarkdownReferenceStatus.unresolved,
+          targetId: anchor,
+          anchorId: anchor,
+        );
+      }
+    }
+
+    Uri uri;
+    try {
+      uri = Uri.parse(destination);
+    } on FormatException {
+      return _Validation.invalid('invalid-reference-uri');
+    }
+
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'https' || scheme == 'http' || scheme == 'mailto') {
+      final safe = scheme == 'mailto'
+          ? uri.path.isNotEmpty && !uri.hasAuthority
+          : uri.host.isNotEmpty && uri.userInfo.isEmpty;
+      return safe
+          ? _Validation(
+              type: NoteMarkdownReferenceType.externalLink,
+              status: NoteMarkdownReferenceStatus.validSyntax,
+              targetId: destination,
+            )
+          : _Validation.invalid('invalid-external-link');
+    }
+    if (scheme == 'observant-attachment') {
+      final id = uri.host;
+      final safe =
+          id.isNotEmpty &&
+          uri.path.isEmpty &&
+          uri.query.isEmpty &&
+          uri.fragment.isEmpty &&
+          uri.userInfo.isEmpty &&
+          !uri.hasPort;
+      return safe
+          ? _Validation(
+              type: NoteMarkdownReferenceType.attachment,
+              status: NoteMarkdownReferenceStatus.unresolved,
+              targetId: id,
+            )
+          : _Validation.invalid('invalid-attachment-uri');
+    }
+    if (scheme == 'observant') {
+      if (uri.userInfo.isNotEmpty || uri.query.isNotEmpty || uri.hasPort) {
+        return _Validation.invalid('invalid-observant-uri');
+      }
+      final host = uri.host.toLowerCase();
+      final segments = uri.pathSegments;
+      if (host == 'note' && segments.length == 1 && _validId(segments.single)) {
+        var anchor = '';
+        if (uri.fragment.isNotEmpty) {
+          String fragment;
+          try {
+            fragment = Uri.decodeComponent(uri.fragment);
+          } on FormatException {
+            return _Validation.invalid('invalid-note-anchor');
+          }
+          if (!RegExp(r'^\^[A-Za-z][A-Za-z0-9-]{0,63}$').hasMatch(fragment)) {
+            return _Validation.invalid('invalid-note-anchor');
+          }
+          anchor = fragment.substring(1);
+        }
+        return _Validation(
+          type: NoteMarkdownReferenceType.note,
+          status: NoteMarkdownReferenceStatus.unresolved,
+          targetId: segments.single,
+          anchorId: anchor,
+        );
+      }
+      if (host == 'quran' && segments.length == 2 && segments.first == 'ayah') {
+        final id = segments.last;
+        if (NoteLinkReferenceCodec.parseQuranAyahId(id) == null) {
+          return _Validation.invalid('invalid-quran-reference');
+        }
+        return _Validation(
+          type: NoteMarkdownReferenceType.quranAyah,
+          status: NoteMarkdownReferenceStatus.unresolved,
+          targetId: id,
+        );
+      }
+      if (host == 'dhikr' && segments.length == 1) {
+        if (NoteLinkReferenceCodec.parseDhikrId(segments.single) == null) {
+          return _Validation.invalid('invalid-dhikr-reference');
+        }
+        return _Validation(
+          type: NoteMarkdownReferenceType.dhikr,
+          status: NoteMarkdownReferenceStatus.unresolved,
+          targetId: segments.single,
+        );
+      }
+      if (host == 'schedule' &&
+          segments.length == 2 &&
+          segments.first == 'task' &&
+          _validId(segments.last)) {
+        return _Validation(
+          type: NoteMarkdownReferenceType.scheduleTask,
+          status: NoteMarkdownReferenceStatus.unresolved,
+          targetId: segments.last,
+        );
+      }
+      if (host == 'project' &&
+          segments.length == 1 &&
+          _validId(segments.single)) {
+        return _Validation(
+          type: NoteMarkdownReferenceType.project,
+          status: NoteMarkdownReferenceStatus.reserved,
+          targetId: segments.single,
+        );
+      }
+      if (host == 'notes' &&
+          segments.length == 2 &&
+          segments.first == 'page' &&
+          _validId(segments.last)) {
+        return _Validation(
+          type: NoteMarkdownReferenceType.note,
+          status: NoteMarkdownReferenceStatus.unresolved,
+          targetId: segments.last,
+        );
+      }
+      return _Validation.invalid('invalid-observant-uri');
+    }
+    if (scheme == 'observant-note' &&
+        uri.host == 'page' &&
+        uri.pathSegments.length == 1 &&
+        _validId(uri.pathSegments.single)) {
+      return _Validation(
+        type: NoteMarkdownReferenceType.note,
+        status: NoteMarkdownReferenceStatus.unresolved,
+        targetId: uri.pathSegments.single,
+      );
+    }
+    if (scheme == 'observant-tag' &&
+        uri.host == 'tag' &&
+        uri.pathSegments.length == 1) {
+      return _Validation(
+        type: NoteMarkdownReferenceType.invalid,
+        status: NoteMarkdownReferenceStatus.inert,
+        targetId: uri.pathSegments.single,
+        code: 'legacy-tag-uri-inert',
+      );
+    }
+    return _Validation.invalid('unsafe-or-unsupported-link-scheme');
+  }
+
+  bool _validId(String value) =>
+      value.isNotEmpty &&
+      !value.contains('/') &&
+      !value.contains(r'\') &&
+      !value.contains(' ') &&
+      !value.contains('?') &&
+      !value.contains('#');
+
+  NoteMarkdownNode _rawHtmlNode(
+    NoteMarkdownSourceRange range,
+    String raw, [
+    String text = '',
+  ]) => NoteMarkdownNode(
+    type: NoteMarkdownNodeType.rawHtml,
+    range: range,
+    rawSource: raw,
+    text: text.isEmpty ? raw : text,
+  );
+
+  bool _isRawHtmlReference(
+    String source,
+    NoteMarkdownSourceRange range,
+    Map<String, String> attributes,
+  ) {
+    final destination = attributes['href'] ?? attributes['src'] ?? '';
+    final position = destination.isEmpty
+        ? range.start
+        : source.indexOf(destination, range.start);
+    if (position < 0 || position >= range.end) return false;
+    final prefixStart = (position - 32).clamp(range.start, source.length);
+    final prefix = source.substring(prefixStart, position).toLowerCase();
+    return prefix.contains('<a ') ||
+        prefix.contains('<a>') ||
+        prefix.contains('<img ') ||
+        prefix.contains('<img>');
+  }
+
+  bool _isSafeStructuralHtml(String tag, Map<String, String> attributes) {
+    if (tag == 'details') return attributes.keys.every((key) => key == 'open');
+    if (const {'summary', 'table', 'thead', 'tbody', 'tr'}.contains(tag)) {
+      return attributes.isEmpty;
+    }
+    if (tag == 'th' || tag == 'td') {
+      return attributes.keys.every((key) => key == 'align') &&
+          const {'left', 'center', 'right'}.contains(attributes['align']);
+    }
+    return false;
+  }
+
+  bool _isSafeInlineHtml(String tag, Map<String, String> attributes) =>
+      const {'u', 'sup', 'sub', 'br'}.contains(tag) && attributes.isEmpty;
+
+  List<NoteMarkdownNode> _removeCalloutHeader(
+    List<NoteMarkdownNode> nodes,
+    int chars,
+    String remainder,
+  ) {
+    var remaining = chars;
+    final result = <NoteMarkdownNode>[];
+    for (final node in nodes) {
+      if (remaining <= 0) {
+        result.add(node);
+      } else if (node.type == NoteMarkdownNodeType.text) {
+        final remove = remaining.clamp(0, node.text.length);
+        final left = node.text.substring(remove);
+        remaining -= remove;
+        if (left.isNotEmpty) result.add(node.copyWith(text: left));
+      } else {
+        final plain = _plainText([node]);
+        if (plain.length <= remaining) {
+          remaining -= plain.length;
+        } else {
+          result.add(node);
+          remaining = 0;
+        }
+      }
+    }
+    if (remainder.isNotEmpty) {
+      result.insert(
+        0,
+        NoteMarkdownNode(
+          type: NoteMarkdownNodeType.text,
+          range: nodes.isEmpty
+              ? const NoteMarkdownSourceRange(0, 0)
+              : nodes.first.range,
+          text: remainder,
+        ),
+      );
+    }
+    return result;
+  }
+
+  bool _isEscapedAtAbsolute(String source, int absolute) {
+    var cursor = absolute - 1;
+    var backslashes = 0;
+    while (cursor >= 0 && source.codeUnitAt(cursor) == 92) {
+      backslashes++;
+      cursor--;
+    }
+    return backslashes.isOdd;
+  }
+
+  List<int> _mapInlineSourceOffsets(
+    String input,
+    NoteMarkdownSourceRange range,
+    String source,
+  ) {
+    final start = range.start.clamp(0, source.length).toInt();
+    final end = range.end.clamp(start, source.length).toInt();
+    final offsets = List<int>.filled(input.length + 1, start);
+    var sourceCursor = start;
+
+    for (var index = 0; index < input.length; index++) {
+      final character = String.fromCharCode(input.codeUnitAt(index));
+      final found = source.indexOf(character, sourceCursor);
+      if (found < 0 || found >= end) {
+        offsets[index] = sourceCursor.clamp(start, end).toInt();
+        continue;
+      }
+      offsets[index] = found;
+      sourceCursor = found + character.length;
+    }
+
+    offsets[input.length] = sourceCursor.clamp(start, end).toInt();
+    return offsets;
+  }
+
+  NoteMarkdownSourceRange _rangeFromAttributes(
+    Map<String, String> attributes,
+    NoteMarkdownSourceRange fallback,
+  ) {
+    final start = int.tryParse(attributes['referenceRangeStart'] ?? '');
+    final end = int.tryParse(attributes['referenceRangeEnd'] ?? '');
+    if (start == null || end == null || end < start) return fallback;
+    return NoteMarkdownSourceRange(start, end);
+  }
+
+  Map<String, String> _referenceAttributes(
+    _Validation validation,
+    bool isImage,
+    NoteMarkdownSourceRange range,
+  ) => {
+    'referenceRangeStart': range.start.toString(),
+    'referenceRangeEnd': range.end.toString(),
+    'embed': isImage ? 'true' : 'false',
+  };
+
+  String _token(int index) =>
+      '\uE000OBSERVANT_MARKDOWN_BLOCK_' + index.toString() + '\uE001';
+
+  String _stripHtml(String value) =>
+      value.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+
+  int _matchingBracket(String text, int start) {
+    var depth = 1;
+    for (var i = start + 1; i < text.length; i++) {
+      if (text[i] == '[' && (i == 0 || text[i - 1] != r'\')) {
+        depth++;
+      } else if (text[i] == ']' && (i == 0 || text[i - 1] != r'\')) {
+        depth--;
+        if (depth == 0) return i;
+      }
+    }
+    return -1;
+  }
+
+  (String, int)? _matchDelimited(String text, int start, String delimiter) {
+    if (text[start] != delimiter || (start > 0 && _word(text[start - 1]))) {
+      return null;
+    }
+    final end = text.indexOf(delimiter, start + 1);
+    if (end <= start + 1) return null;
+    final value = text.substring(start + 1, end);
+    if (value.startsWith(' ') || value.endsWith(' ') || value.contains('\n')) {
+      return null;
+    }
+    return (value, end + 1);
+  }
+
+  bool _word(String value) =>
+      RegExp(r'[A-Za-z0-9_\u0600-\u06FF]').hasMatch(value);
+
+  int _tagEnd(String text, int start) {
+    if (text[start] != '#' || _isInsideUrlToken(text, start)) return start;
+    if (start > 0) {
+      final previous = text[start - 1];
+      if (_word(previous) || previous == '/' || previous == r'\') return start;
+    }
+    var cursor = start + 1;
+    while (cursor < text.length && _tagCharacter(text.codeUnitAt(cursor))) {
+      cursor++;
+    }
+    return cursor > start + 1 ? cursor : start;
+  }
+
+  bool _isInsideUrlToken(String text, int offset) {
+    var start = offset - 1;
+    while (start >= 0 && !RegExp(r'\s').hasMatch(text[start])) {
+      start--;
+    }
+    final token = text.substring(start + 1, offset).toLowerCase();
+    return token.contains('://') ||
+        token.startsWith('www.') ||
+        token.startsWith('mailto:');
+  }
+
+  bool _tagCharacter(int value) =>
+      (value >= 48 && value <= 57) ||
+      (value >= 65 && value <= 90) ||
+      (value >= 97 && value <= 122) ||
+      value == 95 ||
+      value == 45 ||
+      value == 47 ||
+      (value >= 0x00C0 && value <= 0x02FF) ||
+      (value >= 0x0370 && value <= 0x052F) ||
+      (value >= 0x0590 && value <= 0x08FF) ||
+      (value >= 0x0900 && value <= 0x1FFF);
+
+  String _plainText(List<NoteMarkdownNode> nodes) {
+    final buffer = StringBuffer();
+    for (final node in nodes) {
+      if (node.type == NoteMarkdownNodeType.comment) continue;
+      if (node.type == NoteMarkdownNodeType.text ||
+          node.type == NoteMarkdownNodeType.inlineCode ||
+          node.type == NoteMarkdownNodeType.tag ||
+          node.type == NoteMarkdownNodeType.inlineMath ||
+          node.type == NoteMarkdownNodeType.inlineFootnote ||
+          node.type == NoteMarkdownNodeType.rawHtml) {
+        buffer.write(node.text.isEmpty ? node.label : node.text);
+      } else if (node.type == NoteMarkdownNodeType.link ||
+          node.type == NoteMarkdownNodeType.image ||
+          node.type == NoteMarkdownNodeType.wikiLink) {
+        buffer.write(node.label);
+      } else if (node.type == NoteMarkdownNodeType.hardBreak) {
+        buffer.write('\n');
+      } else {
+        buffer.write(_plainText(node.children));
+      }
+    }
+    return buffer.toString();
+  }
+
+  String _slice(String source, NoteMarkdownSourceRange range) {
+    final start = range.start.clamp(0, source.length);
+    final end = range.end.clamp(start, source.length);
+    return source.substring(start, end);
+  }
+}
+
+class _PreparedMarkdown {
+  _PreparedMarkdown({
+    required this.text,
+    required this.offsetMap,
+    required this.specialBlocks,
+    this.baseOffset = 0,
+  });
+
+  factory _PreparedMarkdown.identity(String source, int baseOffset) {
+    return _PreparedMarkdown(
+      text: source,
+      offsetMap: List<int>.generate(
+        source.length + 1,
+        (index) => baseOffset + index,
+      ),
+      specialBlocks: const {},
+      baseOffset: baseOffset,
+    );
+  }
+
+  final String text;
+  final List<int> offsetMap;
+  final Map<String, _SpecialBlock> specialBlocks;
+  final int baseOffset;
+
+  NoteMarkdownSourceRange range(int start, int end) {
+    final safeStart = start.clamp(0, text.length);
+    final safeEnd = end.clamp(safeStart, text.length);
+    return NoteMarkdownSourceRange(offsetMap[safeStart], offsetMap[safeEnd]);
+  }
+}
+
+class _SourceMapper {
+  _SourceMapper(this.prepared, this.source);
+
+  final _PreparedMarkdown prepared;
+  final String source;
+  int _cursor = 0;
+  int _inlineCursor = 0;
+  final Map<String, int> _destinationCursors = {};
+
+  NoteMarkdownSourceRange blockRange(md.Node node) {
+    final content = node.textContent.trim();
+    final sourceHint = content.isNotEmpty ? content : _firstImageDestination(node);
+    final special = prepared.specialBlocks[content];
+    if (special != null) return special.range;
+    final needle = _firstToken(sourceHint);
+    if (needle.isEmpty) {
+      final start = _cursor.clamp(0, prepared.text.length);
+      return prepared.range(start, _lineEnd(prepared.text, start));
+    }
+    var found = prepared.text.indexOf(needle, _cursor);
+    if (found < 0) found = prepared.text.indexOf(needle);
+    if (found < 0) {
+      return prepared.range(0, prepared.text.length);
+    }
+
+    var start = found == 0 ? 0 : prepared.text.lastIndexOf('\n', found - 1) + 1;
+    var end = _lineEnd(prepared.text, found + needle.length);
+    final tag = node is md.Element ? node.tag.toLowerCase() : '';
+    if (const {
+      'p',
+      'blockquote',
+      'ul',
+      'ol',
+      'table',
+      'details',
+    }.contains(tag)) {
+      var cursor = end;
+      while (cursor < prepared.text.length) {
+        final nextStart = cursor + 1;
+        if (nextStart >= prepared.text.length) break;
+        final nextEnd = _lineEnd(prepared.text, nextStart);
+        if (prepared.text.substring(nextStart, nextEnd).trim().isEmpty) break;
+        cursor = nextEnd;
+      }
+      end = cursor;
+    }
+    if (tag == 'pre') {
+      final ticks = String.fromCharCode(96) * 3;
+      final backtick = prepared.text.lastIndexOf(ticks, found);
+      final tilde = prepared.text.lastIndexOf('~~~', found);
+      final open = backtick > tilde ? backtick : tilde;
+      if (open >= 0) start = prepared.text.lastIndexOf('\n', open) + 1;
+      final closeBacktick = prepared.text.indexOf(ticks, found + needle.length);
+      final closeTilde = prepared.text.indexOf('~~~', found + needle.length);
+      final close = closeBacktick < 0
+          ? closeTilde
+          : closeTilde < 0
+          ? closeBacktick
+          : closeBacktick < closeTilde
+          ? closeBacktick
+          : closeTilde;
+      if (close >= 0) end = _lineEnd(prepared.text, close + 3);
+    }
+    _cursor = end;
+    return prepared.range(start, end);
+  }
+
+  NoteMarkdownSourceRange destinationRange(
+    String destination,
+    NoteMarkdownSourceRange parent,
+    NoteMarkdownSourceRange hint,
+  ) {
+    if (destination.isEmpty) return hint;
+    final key = parent.start.toString() + ':' + parent.end.toString();
+    final cursor = _destinationCursors[key] ?? parent.start;
+    final preferred = hint.end.clamp(parent.start, parent.end);
+    final candidates = <String>[destination];
+    try {
+      final decoded = Uri.decodeComponent(destination);
+      if (decoded != destination) candidates.add(decoded);
+    } on FormatException {
+      // Keep the original destination as the only matching candidate.
+    }
+
+    for (final candidate in candidates) {
+      var found = preferred < parent.end
+          ? source.indexOf(candidate, preferred)
+          : -1;
+      if (found < parent.start || found + candidate.length > parent.end) {
+        found = source.indexOf(candidate, cursor);
+      }
+      if (found < parent.start || found + candidate.length > parent.end) {
+        continue;
+      }
+      _destinationCursors[key] = found + candidate.length;
+      return NoteMarkdownSourceRange(found, found + candidate.length);
+    }
+
+    // Parser-normalized destinations (for example, encoded URI fragments)
+    // may not appear verbatim in the original source. Retain the individual
+    // link node range instead of collapsing multiple references to the parent
+    // paragraph range, which would make distinct references conflict in the
+    // disposable reference index.
+    return hint;
+  }
+
+  NoteMarkdownSourceRange inlineRange(
+    String value,
+    NoteMarkdownSourceRange parent,
+  ) {
+    if (value.isEmpty) return parent;
+    final searchFrom = _inlineCursor < parent.start
+        ? parent.start
+        : _inlineCursor;
+    var exact = source.indexOf(value, searchFrom);
+    if (exact < parent.start || exact + value.length > parent.end) {
+      exact = source.indexOf(value, parent.start);
+    }
+    if (exact >= parent.start && exact + value.length <= parent.end) {
+      _inlineCursor = exact + value.length;
+      return NoteMarkdownSourceRange(exact, exact + value.length);
+    }
+    final needle = _firstToken(value);
+    if (needle.isEmpty) return parent;
+    var start = source.indexOf(needle, searchFrom);
+    if (start < parent.start || start >= parent.end) {
+      start = source.indexOf(needle, parent.start);
+    }
+    if (start < parent.start || start >= parent.end) return parent;
+    _inlineCursor = start + needle.length;
+    final lineStart = start == 0 ? 0 : source.lastIndexOf('\n', start - 1) + 1;
+    final lineEnd = source.indexOf('\n', start + needle.length);
+    final end = lineEnd < 0 ? source.length : lineEnd;
+    return NoteMarkdownSourceRange(
+      lineStart < parent.start ? parent.start : lineStart,
+      end > parent.end ? parent.end : end,
+    );
+  }
+
+  String _firstImageDestination(md.Node node) {
+    if (node is! md.Element) return '';
+    if (node.tag.toLowerCase() == 'img') {
+      return node.attributes['src'] ?? '';
+    }
+    for (final child in node.children ?? const <md.Node>[]) {
+      final destination = _firstImageDestination(child);
+      if (destination.isNotEmpty) return destination;
+    }
+    return '';
+  }
+
+  String _firstToken(String value) {
+    for (final item in value.split(RegExp(r'\s+'))) {
+      if (item.length >= 2 && item != 'true' && item != 'false') return item;
+    }
+    return value;
+  }
+
+  int _lineEnd(String value, int start) {
+    final newline = value.indexOf('\n', start);
+    return newline < 0 ? value.length : newline;
+  }
+}
+
+enum _SpecialKind { toggle, math, footnoteDefinition, anchor, htmlTable }
+
+class _SpecialBlock {
+  const _SpecialBlock({
+    required this.token,
+    required this.kind,
+    required this.range,
+    required this.body,
+    required this.bodyOffset,
+    this.title = '',
+    this.initiallyExpanded = false,
+  });
+
+  final String token;
+  final _SpecialKind kind;
+  final NoteMarkdownSourceRange range;
+  final String body;
+  final int bodyOffset;
+  final String title;
+  final bool initiallyExpanded;
+}
+
+class _Replacement {
+  const _Replacement({
+    required this.start,
+    required this.end,
+    required this.special,
+  });
+
+  final int start;
+  final int end;
+  final _SpecialBlock special;
+}
+
+class _Validation {
+  const _Validation({
+    required this.type,
+    required this.status,
+    this.targetId = '',
+    this.anchorId = '',
+    this.code = '',
+  });
+
+  factory _Validation.invalid(String code) => _Validation(
+    type: NoteMarkdownReferenceType.invalid,
+    status: NoteMarkdownReferenceStatus.inert,
+    code: code,
+  );
+
+  final NoteMarkdownReferenceType type;
+  final NoteMarkdownReferenceStatus status;
+  final String targetId;
+  final String anchorId;
+  final String code;
+
+  bool get isAllowed =>
+      status == NoteMarkdownReferenceStatus.validSyntax ||
+      status == NoteMarkdownReferenceStatus.unresolved ||
+      status == NoteMarkdownReferenceStatus.reserved;
+}
+ could be mistaken for a new opener
+            // and absorb unrelated prose up to a later math expression.
+            buffer.write(input.substring(index, close + 1));
+            index = close + 1;
+            continue;
+          }
           if (!expression.contains('\n') && expression.trim().isNotEmpty) {
             flush(index);
             final after = close + 1;
             final tokenRange = mappedRange(index, after);
+            final rawSource = _slice(source, tokenRange);
+            // CommonMark unescapes Markdown punctuation in md.Text. Math
+            // needs the original TeX payload, so derive it from source.
+            final rawExpression = rawSource.length >= 2
+                ? rawSource.substring(1, rawSource.length - 1)
+                : expression;
             result.add(
               NoteMarkdownNode(
                 type: NoteMarkdownNodeType.inlineMath,
                 range: tokenRange,
-                rawSource: _slice(source, tokenRange),
-                text: expression,
+                rawSource: rawSource,
+                text: rawExpression,
               ),
             );
             index = after;
