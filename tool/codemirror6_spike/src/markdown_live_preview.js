@@ -1,11 +1,127 @@
 import { foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
-import { Decoration, ViewPlugin } from '@codemirror/view';
+import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 
 import { MarkdownDecorationModel } from './markdown_decoration_model.js';
 import { appendCalloutDecorations } from './callout_decorations.js';
 
 const MARKED_NODES = new Set(['Emphasis', 'StrongEmphasis', 'InlineCode']);
 const LINK_NODE = 'Link';
+
+const MAX_MATH_SOURCE_LENGTH = 16_384;
+
+export class MathPreviewWidget extends WidgetType {
+  constructor({ source, rawSource, bodyFrom, displayMode }) {
+    super();
+    this.source = source;
+    this.rawSource = rawSource;
+    this.bodyFrom = bodyFrom;
+    this.displayMode = displayMode;
+  }
+
+  eq(other) {
+    return other instanceof MathPreviewWidget &&
+      other.source === this.source &&
+      other.rawSource === this.rawSource &&
+      other.bodyFrom === this.bodyFrom &&
+      other.displayMode === this.displayMode;
+  }
+
+  toDOM(view) {
+    const dom = document.createElement(this.displayMode ? 'div' : 'span');
+    dom.className = this.displayMode
+      ? 'cm-observant-math-widget cm-observant-display-math-widget'
+      : 'cm-observant-math-widget cm-observant-inline-math-widget';
+    dom.tabIndex = 0;
+    dom.setAttribute('data-observant-math-mode', this.displayMode ? 'display' : 'inline');
+    dom.setAttribute('title', 'Activate to edit the TeX source');
+
+    const revealSource = () => {
+      view.dispatch({
+        selection: { anchor: this.bodyFrom, head: this.bodyFrom },
+        scrollIntoView: true,
+      });
+      view.focus();
+    };
+    dom.addEventListener('click', revealSource);
+    dom.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      event.stopPropagation();
+      revealSource();
+    });
+    dom.addEventListener('copy', event => {
+      const clipboard = event.clipboardData;
+      if (!clipboard || typeof clipboard.setData !== 'function') return;
+      clipboard.setData('text/plain', this.source);
+      event.preventDefault();
+    });
+
+    try {
+      if (this.source.length > MAX_MATH_SOURCE_LENGTH) {
+        throw new RangeError('math_source_too_large');
+      }
+      dom.innerHTML = katex.renderToString(this.source, {
+        displayMode: this.displayMode,
+        output: 'htmlAndMathml',
+        throwOnError: true,
+        trust: false,
+        maxExpand: 1000,
+        maxSize: 20,
+        strict: 'warn',
+      });
+    } catch {
+      dom.textContent = this.rawSource;
+      dom.className += ' cm-observant-math-invalid';
+      dom.setAttribute('data-observant-math-invalid', 'true');
+    }
+    return dom;
+  }
+}
+
+function createMathPreviewWidget(state, node) {
+  const children = childNodes(node);
+  let bodyFrom;
+  let bodyTo;
+  const displayMode = node.name === 'DisplayMath';
+
+  if (node.name === 'InlineMath') {
+    const markers = children.filter(child => child.name === 'InlineMathMark');
+    if (markers.length !== 2) return null;
+    bodyFrom = markers[0].to;
+    bodyTo = markers[1].from;
+  } else if (displayMode) {
+    const sourceNode = children.find(child => child.name === 'DisplayMathSource');
+    if (!sourceNode) return null;
+    bodyFrom = sourceNode.from;
+    bodyTo = sourceNode.to;
+  } else {
+    return null;
+  }
+
+  if (bodyTo <= bodyFrom) return null;
+  const source = state.sliceDoc(bodyFrom, bodyTo);
+  if (source.trim().length === 0) return null;
+  return new MathPreviewWidget({
+    source,
+    rawSource: state.sliceDoc(node.from, node.to),
+    bodyFrom,
+    displayMode,
+  });
+}
+
+function appendMathDecoration(state, node, selection, visibleRange, decorations) {
+  if (node.from < visibleRange.from || node.to > visibleRange.to ||
+      intersectsSelection(node, selection)) return;
+  const widget = createMathPreviewWidget(state, node);
+  if (!widget) return;
+  decorations.push(Decoration.replace({
+    widget,
+    block: widget.displayMode,
+  }).range(node.from, node.to));
+}
+
 
 function childNodes(node) {
   const result = [];
@@ -295,6 +411,10 @@ export function buildLivePreviewDecorations(
     // of the syntax traversal stays restricted to the visible range below.
     const visited = new Set();
     const visit = node => {
+      if (node.name === 'InlineMath' || node.name === 'DisplayMath') {
+        appendMathDecoration(state, node, selection, range, decorations);
+        return;
+      }
       if (node.name === 'Table') {
         appendTableDecorations(
           state, node, range, decorations, alignmentsFor(node),
@@ -337,6 +457,9 @@ export function buildLivePreviewDecorations(
           return false;
         }
         visit(nodeRef.node);
+        if (nodeRef.name === 'InlineMath' || nodeRef.name === 'DisplayMath') {
+          return false;
+        }
       },
     });
   }

@@ -3005,3 +3005,15 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 أضيفت اختبارات آلية لاستمرار زخارف الجدول أثناء المؤشر/التحديد، وإخفاء فواصل Markdown داخل الخلايا، وربط النقر بالخلايا الفارغة وRTL والأنابيب المهروبة وحدود UTF-16، والتحرير ثم التراجع/الإعادة دون تغيير مصدر التخزين. اختبار WebView/Android على جهاز فعلي مطلوب للتحقق من اللمس الفعلي ولوحة المفاتيح وIME العربي/الإنجليزي. لا يُعد نجاح Node أو CI أو بناء APK وحده قبولاً ميدانياً.
 
 **الحالة عند اعتماد هذا التغيير:** تغيير UX جديد ضمن P12.6؛ قبول الجهاز الفعلي ينتظر إعادة التحقق على APK الناتج عن هذا التنفيذ. نتائج P12 وP12.5 القديمة تظل سجلاً تاريخياً لسلوك Source Reveal السابق ولا تُعاد تسميتها كقياس لتجربة التحرير الجديدة.
+
+
+## P13.3 — Math Widget & Source Mode (30 ديسمبر 2026)
+
+- أضيف Math Widget داخل Decorations الخاصة بـCodeMirror للـInline وDisplay Math باستخدام KaTeX المحلي؛ لا يوجد Editor منفصل للمعادلة.
+- النقر أو Enter/Space يكشف TeX في نفس EditorView، ونسخ Widget ينسخ مصدر TeX. تحديد المؤشر داخل نطاق المعادلة يعرض صيغة Markdown الأصلية.
+- فشل TeX أو تجاوزه حد 16,384 UTF-16 units يعرض النطاق الأصلي كنص خامل؛ لا يُحقن HTML من المصدر.
+- تُضمّن خطوط WOFF2 في CSS المحلي، مع السماح بـdata: داخل font-src فقط، دون إضافة URL أو ملف مورد جديد لقائمة WebView.
+- اختبارات Node تغطي Inline/Display، source reveal، viewport clipping، click/keyboard، raw TeX copy، invalid fallback وKaTeX trust boundary.
+- تقرير التنفيذ: docs/architecture/codemirror6-p13-3-math-widget-source-editing-ar.md.
+- لم تتغير Flutter Reader أو Bridge protocol أو SQLite/content_md أو Production routing. قياس cache/async والأداء على Android مؤجل إلى P13.4، وقبول TalkBack/long-press الفعلي ما زال بوابة جهاز.
+

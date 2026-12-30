@@ -93,6 +93,43 @@ body,
 }
 
 
+/* KaTeX math is a source-backed CodeMirror replacement widget. */
+.cm-observant-math-widget {
+  box-sizing: border-box;
+  max-width: 100%;
+  color: inherit;
+  direction: ltr;
+  unicode-bidi: isolate;
+  cursor: text;
+  border-radius: 0.2em;
+}
+.cm-observant-math-widget:focus-visible {
+  outline: 2px solid var(--cm-focus-indicator, var(--cm-accent));
+  outline-offset: 2px;
+}
+.cm-observant-inline-math-widget {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+}
+.cm-observant-display-math-widget {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-block: 0.65em;
+  padding: 0.35em 0.25em;
+  overflow-x: auto;
+}
+.cm-observant-display-math-widget .katex-display { margin: 0; }
+.cm-observant-math-invalid {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--cm-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: start;
+}
+
 /* Inline Markdown live preview. Syntax remains in EditorState and is revealed
    whenever the caret/selection enters the corresponding source construct. */
 .cm-observant-markdown-strong {

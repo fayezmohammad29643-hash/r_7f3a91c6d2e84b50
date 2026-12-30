@@ -33,7 +33,7 @@ export function validateContentSecurityPolicy(html) {
     'script-src': ["'self'"],
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'"],
-    'font-src': ["'self'"],
+    'font-src': ["'self'", 'data:'],
     'connect-src': ["'none'"],
     'frame-src': ["'none'"],
     'object-src': ["'none'"],

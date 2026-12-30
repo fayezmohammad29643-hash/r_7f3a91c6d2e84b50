@@ -44,6 +44,17 @@ if (!Number.isInteger(protocolVersion) || protocolVersion < 1) {
 
 await build({ configFile: resolve(workspace, 'vite.config.js') });
 
+const bundledCss = await readFile(resolve(assetRoot, 'generated/editor.css'), 'utf8');
+if (!bundledCss.includes('.katex')) {
+  throw new Error('The CodeMirror stylesheet is missing the KaTeX renderer styles');
+}
+if (!/url\(["']?data:font\/woff2;base64,/i.test(bundledCss)) {
+  throw new Error('KaTeX WOFF2 fonts must be embedded in the local editor stylesheet');
+}
+if (/url\(["']?https?:\/\//i.test(bundledCss)) {
+  throw new Error('The local editor stylesheet must not reference remote resources');
+}
+
 const assetPaths = [
   'index.html',
   'generated/editor.bundle.js',

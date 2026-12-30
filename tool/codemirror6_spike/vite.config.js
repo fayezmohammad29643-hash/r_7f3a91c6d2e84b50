@@ -21,6 +21,8 @@ export default defineConfig({
   build: {
     outDir: outputDirectory,
     emptyOutDir: true,
+    // Embed KaTeX WOFF2 fonts into the one allowlisted local stylesheet.
+    assetsInlineLimit: 1024 * 1024,
     lib: {
       entry: fileURLToPath(new URL('./src/main.js', import.meta.url)),
       name: 'ObservantCodeMirror',
