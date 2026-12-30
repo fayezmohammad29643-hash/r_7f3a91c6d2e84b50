@@ -5,6 +5,7 @@ import { EditorView } from '@codemirror/view';
 import { automaticLineDirection } from './bidi.js';
 import { mapTableCellPointerToSource, tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
 import './style.css';
+import 'katex/dist/katex.min.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
 import {

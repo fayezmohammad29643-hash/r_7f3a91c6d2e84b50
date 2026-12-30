@@ -1,7 +1,6 @@
 import { foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import katex from 'katex';
-import 'katex/dist/katex.min.css';
 
 import { MarkdownDecorationModel } from './markdown_decoration_model.js';
 import { appendCalloutDecorations } from './callout_decorations.js';
