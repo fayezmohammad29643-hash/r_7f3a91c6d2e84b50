@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url';
 const root=dirname(fileURLToPath(import.meta.url));
 const out=resolve(root,'.generated/math_renderer');
 const html=await readFile(resolve(out,'index.html'),'utf8');
-const match=html.match(/<meta\\s+http-equiv="Content-Security-Policy"\\s+content="([^"]+)"/i);
+const match=html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
 assert.ok(match,'missing CSP');
-const directives=new Map(match[1].split(';').map(x=>{const [k,...v]=x.trim().split(/\\s+/);return [k,v.sort().join(' ')];}));
+const directives=new Map(match[1].split(';').map(x=>{const [k,...v]=x.trim().split(/\s+/);return [k,v.sort().join(' ')];}));
 const expected={'default-src':"'none'",'script-src':"'self'",'style-src':"'self' 'unsafe-inline'",'font-src':"'self'",'img-src':"'self'",'connect-src':"'none'",'frame-src':"'none'",'object-src':"'none'",'base-uri':"'none'",'form-action':"'none'"};
 assert.equal(directives.size,Object.keys(expected).length);
 for(const [k,v] of Object.entries(expected)) assert.equal(directives.get(k),v,'CSP '+k);
-assert.doesNotMatch(html,/https?:\\/\\//i,'remote resource in HTML');
+assert.doesNotMatch(html,/https?:\/\//i,'remote resource in HTML');
 assert.doesNotMatch(html,/unsafe-eval/i);
 const files=[]; async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const p=resolve(dir,e.name);if(e.isDirectory())await walk(p);else files.push(p);}}
 await walk(out);
