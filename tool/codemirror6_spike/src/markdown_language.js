@@ -2,6 +2,8 @@ import { LanguageDescription, LanguageSupport, StreamLanguage } from '@codemirro
 import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
 
+import { observantMathSyntax } from './math_syntax.js';
+
 /**
  * Adapter used by CodeMirror's official language-data registry for legacy
  * StreamParser modes. Keep it local because @codemirror/language deliberately
@@ -52,6 +54,6 @@ export const OBSERVANT_CODE_LANGUAGES = Object.freeze([
  */
 export const observantMarkdownSupport = markdown({
   addKeymap: false,
-  extensions: [GFM],
+  extensions: [GFM, observantMathSyntax]
   codeLanguages: OBSERVANT_CODE_LANGUAGES,
 });

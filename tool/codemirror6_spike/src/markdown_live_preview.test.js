@@ -62,6 +62,18 @@ test('hides emphasis and inline-code delimiters outside the active syntax range'
   assert.equal(state.doc.toString(), source);
 });
 
+test('does not apply Markdown live-preview decorations inside inline Math', () => {
+  const source = 'Formula $*not emphasis* and [not a link](https://example.test)$';
+  const state = createState(source, source.indexOf('not emphasis') + 2);
+  const decorations = collectDecorations(state);
+  assert.equal(decorations.some(item =>
+    item.className === 'cm-observant-markdown-emphasis' ||
+    item.className === 'cm-observant-markdown-link' ||
+    item.className === 'cm-observant-markdown-inline-code'
+  ), false);
+  assert.equal(state.doc.toString(), source);
+});
+
 test('reveals source delimiters when the caret is inside the formatted segment', () => {
   const source = '**bold**';
   const state = createState(source, 3);

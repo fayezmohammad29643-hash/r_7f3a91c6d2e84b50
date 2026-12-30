@@ -479,6 +479,33 @@ void main() {
       },
     );
 
+    test('inline math treats escaped dollars as source and never crosses a line', () {
+      const source =
+          r'Cost \$5; valid $x + \alpha$; escaped close $price = \$5$; '
+          r'empty $ $; incomplete $a' +
+          '\n' +
+          r'b$.';
+      final document = engine.parse(source);
+      final formulas = <NoteMarkdownNode>[];
+
+      void collectMath(NoteMarkdownNode node) {
+        if (node.type == NoteMarkdownNodeType.inlineMath) formulas.add(node);
+        for (final child in node.children) {
+          collectMath(child);
+        }
+      }
+
+      for (final block in document.blocks) {
+        collectMath(block);
+      }
+
+      expect(
+        formulas.map((node) => node.text).toList(),
+        ['x + \\alpha', r'price = \$5'],
+      );
+      expect(document.source, source);
+    });
+
     test('preserves nested blockquote structure', () {
       const source = '> Outer level\n>\n> > Inner level\n> > > Deep level';
       final document = engine.parse(source);

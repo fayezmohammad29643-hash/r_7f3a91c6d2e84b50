@@ -47,7 +47,16 @@ function addHidden(ranges, node, visibleRange) {
   }
 }
 
+function isInsideInlineMath(node) {
+  for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor.name === 'InlineMath') return true;
+  }
+  return false;
+}
+
 function collectInlineDecorations(node, selection, ranges, visibleRange, concealWhileEditing = false) {
+  // TeX payload is opaque to Markdown live-preview decorations.
+  if (isInsideInlineMath(node)) return;
   const children = childNodes(node);
   const isLink = node.name === LINK_NODE;
   if (!isLink && !MARKED_NODES.has(node.name)) return;

@@ -1660,7 +1660,12 @@ class NoteMarkdownEngine {
       if (!isEscaped(index) &&
           input[index] == r'$' &&
           !input.startsWith(r'$$', index)) {
-        final close = input.indexOf(r'$', index + 1);
+        var close = input.indexOf(r'$', index + 1);
+        // An escaped dollar is TeX content, not the end of the Observant
+        // inline-math range. Match the opening delimiter's escape rule.
+        while (close >= 0 && isEscaped(close)) {
+          close = input.indexOf(r'$', close + 1);
+        }
         if (close > index + 1) {
           final expression = input.substring(index + 1, close);
           if (!expression.contains('\n') && expression.trim().isNotEmpty) {
