@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -8,6 +8,32 @@ const workspace = dirname(fileURLToPath(import.meta.url));
 const packageMetadata = JSON.parse(await readFile(resolve(workspace, 'package.json'), 'utf8'));
 const assetRoot = resolve(workspace, '../../assets/notes_editor/codemirror6');
 const protocolVersion = packageMetadata.observantProtocolVersion;
+
+// Fingerprint the exact editor sources and lockfile before bundling. This is
+// embedded in the runtime so a device report can prove which source build ran.
+async function collectJavaScriptFiles(directory, prefix = '') {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const relativePath = prefix ? prefix + '/' + entry.name : entry.name;
+    const absolutePath = resolve(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...await collectJavaScriptFiles(absolutePath, relativePath));
+    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+      files.push({ relativePath, absolutePath });
+    }
+  }
+  return files;
+}
+
+const fingerprint = createHash('sha256');
+fingerprint.update(await readFile(resolve(workspace, 'package.json')));
+fingerprint.update(await readFile(resolve(workspace, 'package-lock.json')));
+for (const source of await collectJavaScriptFiles(resolve(workspace, 'src'))) {
+  fingerprint.update(source.relativePath);
+  fingerprint.update(await readFile(source.absolutePath));
+}
+process.env.OBSERVANT_BUILD_FINGERPRINT = fingerprint.digest('hex').slice(0, 24);
 
 if (packageMetadata.name !== 'observant-notes-codemirror6-editor-assets') {
   throw new Error('Unexpected CodeMirror asset package name');
