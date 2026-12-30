@@ -98,8 +98,11 @@ void main() {
       final stored = jsonDecode(
         prefs.getString('quran_reading_bookmarks_v1')!,
       ) as Map<String, dynamic>;
-      expect(stored['version'], 1);
-      expect(stored['bookmarks'], {'2': 30, '3': 5});
+      expect(stored['version'], 2);
+      expect(
+        stored['riwayahs'],
+        {'hafs': {'2': 30, '3': 5}},
+      );
       expect(
         jsonDecode(prefs.getString('saved_mushaf_multi_bookmarks')!),
         {'2_30': ['reading'], '3_5': ['reading']},
@@ -112,14 +115,46 @@ void main() {
         2: 287,
         115: 1,
         3: 12,
-      });
+      }, riwayahId: 'hafs');
 
       expect(
-        await QuranReadingStateRepository.loadReadingBookmarks(),
+        await QuranReadingStateRepository.loadReadingBookmarks(
+          riwayahId: 'hafs',
+        ),
         {1: 7, 3: 12},
       );
     });
 
+
+    test('keeps reading bookmarks isolated by riwayah', () async {
+      await QuranReadingStateRepository.saveReadingBookmarks(
+        {2: 255},
+        riwayahId: 'hafs',
+      );
+      await QuranReadingStateRepository.saveReadingBookmarks(
+        {2: 286},
+        riwayahId: 'warsh',
+      );
+
+      expect(
+        await QuranReadingStateRepository.loadReadingBookmarks(
+          riwayahId: 'hafs',
+        ),
+        {2: 255},
+      );
+      expect(
+        await QuranReadingStateRepository.loadReadingBookmarks(
+          riwayahId: 'warsh',
+        ),
+        {2: 286},
+      );
+      expect(
+        await QuranReadingStateRepository.loadReadingBookmarks(
+          riwayahId: 'qaloun',
+        ),
+        isEmpty,
+      );
+    });
     test('does not allow an older asynchronous position write to overwrite a newer one',
         () async {
       const newer = QuranReadingPosition(

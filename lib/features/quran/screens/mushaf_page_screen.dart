@@ -24,13 +24,6 @@ import '../models/quran_surah_index.dart';
 import '../widgets/ayah_attachments_dialog.dart';
 import 'mushaf_settings_screen.dart';
 
-/// العلامة المرجعية الوحيدة المعتمدة: موضع استكمال القراءة.
-enum AyahBookmarkType { reading }
-
-class BookmarkColorResolver {
-  static Color getColor(int paletteId, AppPalette palette) => palette.primary;
-}
-
 /// رسام الشريط المتجهي النحيف للعلامات المرجعية
 class _BookmarkRibbonPainter extends CustomPainter {
   final Color color;
@@ -502,6 +495,7 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
 
   void _saveReadingSession() {
     _readingPositionSaveDebounce?.cancel();
+    _positionLookupGeneration++;
     final snapshot = _readingPositionSnapshot();
     _readingPositionSaveDebounce = Timer(
       const Duration(milliseconds: 350),
@@ -630,7 +624,9 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
 
   Future<void> _loadSavedBookmarks() async {
     try {
-      final bookmarks = await QuranReadingStateRepository.loadReadingBookmarks();
+      final bookmarks = await QuranReadingStateRepository.loadReadingBookmarks(
+        riwayahId: QuranDbService.instance.activeRiwayah.id,
+      );
       if (mounted) {
         setState(() {
           _activeBookmarks
@@ -653,7 +649,10 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
       if (surah != null && ayah != null) bookmarks[surah] = ayah;
     }
     try {
-      await QuranReadingStateRepository.saveReadingBookmarks(bookmarks);
+      await QuranReadingStateRepository.saveReadingBookmarks(
+        bookmarks,
+        riwayahId: QuranDbService.instance.activeRiwayah.id,
+      );
     } catch (error) {
       debugPrint('Unable to persist Quran reading bookmarks: $error');
     }
@@ -1877,7 +1876,7 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
                       height: 7.5,
                       child: CustomPaint(
                         painter: _BookmarkRibbonPainter(
-                          color: BookmarkColorResolver.getColor(paletteId, palette),
+                          color: palette.primary,
                         ),
                       ),
                     ),
@@ -1964,18 +1963,14 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
         final newSurahNumber = index + 1;
         final newMeta = widget.dynamicIndex.surahs[index];
 
-        int targetPage = newMeta.startPage;
-        final existingController = _surahScrollControllers[newSurahNumber];
-        if (existingController != null && existingController.hasClients) {
-          final cachedAyahs = _surahsAyatCache[newSurahNumber];
-          if (cachedAyahs != null && cachedAyahs.isNotEmpty) {
-            final maxScroll = existingController.position.maxScrollExtent;
-            if (maxScroll > 0) {
-              final ratio = (existingController.offset / maxScroll).clamp(0.0, 1.0);
-              final ayahIdx = (ratio * (cachedAyahs.length - 1)).round();
-              targetPage = cachedAyahs[ayahIdx].pageNumber;
-            }
-          }
+        var targetPage = newMeta.startPage;
+        final cachedAyahs = _surahsAyatCache[newSurahNumber];
+        if (cachedAyahs != null && cachedAyahs.isNotEmpty) {
+          final visibleAyah = _findFirstVisibleAyah(
+            newSurahNumber,
+            cachedAyahs,
+          );
+          if (visibleAyah != null) targetPage = visibleAyah.pageNumber;
         }
 
         // لا نعيد بناء الشاشة كلها عند تقليب سورة؛ نص السورة قد يحوي مئات الآيات.
@@ -2028,13 +2023,10 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
                     // تعطيل تحديث الصفحة المؤقت أثناء حركة التمرير البرمجي المستهدفة
                     if (_pendingScrollTargetAyah != null) return;
 
-                    final offset = controller.offset.clamp(0.0, maxScroll);
-                    final ratio = offset / maxScroll;
-                    final fallbackIndex = (ratio * (ayahs.length - 1))
-                        .round()
-                        .clamp(0, ayahs.length - 1);
-                    final visibleAyah = _findFirstVisibleAyah(surahNumber, ayahs);
-                    final currentAyah = visibleAyah ?? ayahs[fallbackIndex];
+                    // Only persist a position anchored to an actually visible ayah.
+                    // If the text anchors are not laid out yet, wait for the next scroll.
+                    final currentAyah = _findFirstVisibleAyah(surahNumber, ayahs);
+                    if (currentAyah == null) return;
 
                     if (currentAyah.ayahNumber != _currentAyahNumber ||
                         currentAyah.pageNumber != _currentPageNumber ||
@@ -2260,7 +2252,7 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
                   fontFamily: 'PlaypenSansArabic',
                   fontSize: 5.5,
                   height: 1.0,
-                  color: BookmarkColorResolver.getColor(paletteId, palette),
+                  color: palette.primary,
                 ),
               ),
             );

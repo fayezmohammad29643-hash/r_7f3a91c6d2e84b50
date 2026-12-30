@@ -49,14 +49,15 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   void initState() {
     super.initState();
     _loadIndexData();
-    _loadSavedBookmarks();
   }
 
   Future<void> _loadSavedBookmarks({
     bool validateAgainstDatabase = false,
   }) async {
     try {
-      final mapped = await QuranReadingStateRepository.loadReadingBookmarks();
+      final mapped = await QuranReadingStateRepository.loadReadingBookmarks(
+        riwayahId: QuranDbService.instance.activeRiwayah.id,
+      );
       if (validateAgainstDatabase && _dynamicIndex != null) {
         final valid = <int, int>{};
         for (final entry in mapped.entries) {
@@ -71,7 +72,10 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           }
         }
         if (valid.length != mapped.length) {
-          await QuranReadingStateRepository.saveReadingBookmarks(valid);
+          await QuranReadingStateRepository.saveReadingBookmarks(
+            valid,
+            riwayahId: QuranDbService.instance.activeRiwayah.id,
+          );
         }
         if (mounted) setState(() => _surahBookmarks = valid);
         return;
@@ -150,6 +154,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
         _dynamicIndex = newIndex;
         _isLoading = false;
       });
+      unawaited(_loadSavedBookmarks(validateAgainstDatabase: true));
       return true;
     } catch (error, stackTrace) {
       debugPrint('Failed to switch Quran riwayah: ' + error.toString() + '\n' + stackTrace.toString());
@@ -268,7 +273,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           dynamicIndex: _dynamicIndex!,
         ),
       ),
-    ).then((_) => _loadSavedBookmarks());
+    ).then((_) => _loadSavedBookmarks(validateAgainstDatabase: true));
   }
 
   /// فتح المصحف عند آية بعلامتها المرجعية مع إعادة تحديث العلامات عند العودة.
@@ -389,7 +394,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     final palette = settings.currentPalette;
-    final paletteId = settings.currentPaletteId;
     final isAr = settings.languageCode == 'ar';
     final isArabicDigits = settings.isArabicDigits;
     final activeRiwayah = QuranDbService.instance.activeRiwayah;
@@ -424,7 +428,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                           )
                         : _buildSurahList(
                             palette,
-                            paletteId,
                             isAr,
                             isArabicDigits,
                           ),
@@ -798,7 +801,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
 
   Widget _buildSurahList(
     AppPalette palette,
-    int paletteId,
     bool isAr,
     bool isArabicDigits,
   ) {

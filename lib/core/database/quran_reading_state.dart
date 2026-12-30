@@ -177,15 +177,30 @@ class QuranReadingStateRepository {
   /// Migration preference for legacy multi-type marks is reading first,
   /// then recitation, then attachments. This preserves the user's explicit
   /// reading marker when multiple old marker categories occupied one surah.
-  static Future<Map<int, int>> loadReadingBookmarks() async {
+  static Future<Map<int, int>> loadReadingBookmarks({
+    required String riwayahId,
+  }) async {
+    if (riwayahId.trim().isEmpty) return <int, int>{};
     final prefs = await SharedPreferences.getInstance();
     final currentJson = prefs.getString(readingBookmarksKey);
     if (currentJson != null && currentJson.isNotEmpty) {
       try {
         final decoded = jsonDecode(currentJson);
+        if (decoded is Map && decoded['version'] == 2 &&
+            decoded['riwayahs'] is Map) {
+          final editions = decoded['riwayahs'] as Map;
+          final editionBookmarks = editions[riwayahId];
+          return editionBookmarks is Map
+              ? _sanitizeBookmarkMap(editionBookmarks)
+              : <int, int>{};
+        }
         if (decoded is Map && decoded['version'] == 1 &&
             decoded['bookmarks'] is Map) {
-          return _sanitizeBookmarkMap(decoded['bookmarks'] as Map);
+          final legacyEdition =
+              prefs.getString('last_mushaf_riwayah') ?? riwayahId;
+          final migrated = _sanitizeBookmarkMap(decoded['bookmarks'] as Map);
+          await saveReadingBookmarks(migrated, riwayahId: legacyEdition);
+          return legacyEdition == riwayahId ? migrated : <int, int>{};
         }
       } catch (_) {
         // Fall back to the legacy data without overwriting it on parse failure.
@@ -214,23 +229,87 @@ class QuranReadingStateRepository {
         final candidateRank = _legacyBookmarkRank(types);
         if (candidateRank == 0) continue;
         final existingAyah = migrated[surah];
-        final existingTypes = existingAyah == null
-            ? <String>{}
-            : ((decoded['${surah}_${existingAyah}'] as List?)
-                    ?.whereType<String>()
-                    .toSet() ??
-                <String>{});
+        final existingRaw = existingAyah == null
+            ? null
+            : decoded['${surah}_${existingAyah}'];
+        final existingTypes = existingRaw is List
+            ? existingRaw.whereType<String>().toSet()
+            : <String>{};
         if (candidateRank > _legacyBookmarkRank(existingTypes)) {
           migrated[surah] = ayah;
         }
       }
-      await saveReadingBookmarks(migrated);
-      return migrated;
+
+      // Legacy bookmarks had no edition field. Associate them with the last
+      // edition that actually opened the Mushaf, never with a newly selected
+      // edition by assumption.
+      final legacyEdition =
+          prefs.getString('last_mushaf_riwayah') ?? riwayahId;
+      await saveReadingBookmarks(migrated, riwayahId: legacyEdition);
+      return legacyEdition == riwayahId ? migrated : <int, int>{};
     } catch (_) {
       return <int, int>{};
     }
   }
 
+  static Future<void> saveReadingBookmarks(
+    Map<int, int> bookmarks, {
+    required String riwayahId,
+  }) {
+    if (riwayahId.trim().isEmpty) {
+      return Future<void>.error(ArgumentError.value(riwayahId, 'riwayahId'));
+    }
+    final sanitized = _sanitizeBookmarkMap(bookmarks);
+    return _enqueue(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final editions = <String, Map<String, int>>{};
+      final existingJson = prefs.getString(readingBookmarksKey);
+      if (existingJson != null && existingJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(existingJson);
+          if (decoded is Map && decoded['version'] == 2 &&
+              decoded['riwayahs'] is Map) {
+            for (final entry in (decoded['riwayahs'] as Map).entries) {
+              if (entry.value is Map) {
+                final values = _sanitizeBookmarkMap(entry.value as Map);
+                editions[entry.key.toString()] = {
+                  for (final item in values.entries)
+                    item.key.toString(): item.value,
+                };
+              }
+            }
+          } else if (decoded is Map && decoded['version'] == 1 &&
+              decoded['bookmarks'] is Map) {
+            final legacyEdition =
+                prefs.getString('last_mushaf_riwayah') ?? riwayahId;
+            final values = _sanitizeBookmarkMap(decoded['bookmarks'] as Map);
+            editions[legacyEdition] = {
+              for (final item in values.entries)
+                item.key.toString(): item.value,
+            };
+          }
+        } catch (_) {
+          // Replace malformed storage with the current validated edition only.
+        }
+      }
+
+      final sortedSurahs = sanitized.keys.toList()..sort();
+      editions[riwayahId] = {
+        for (final surah in sortedSurahs)
+          surah.toString(): sanitized[surah]!,
+      };
+      final legacy = <String, List<String>>{
+        for (final surah in sortedSurahs)
+          '${surah}_${sanitized[surah]}': <String>['reading'],
+      };
+      await prefs.setString(
+        readingBookmarksKey,
+        jsonEncode({'version': 2, 'riwayahs': editions}),
+      );
+      await prefs.setString(legacyBookmarksKey, jsonEncode(legacy));
+      await prefs.setString('last_mushaf_riwayah', riwayahId);
+    });
+  }
   static int _legacyBookmarkRank(Set<String> types) {
     if (types.contains('reading')) return 3;
     if (types.contains('recitation')) return 2;

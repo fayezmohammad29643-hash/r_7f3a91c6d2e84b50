@@ -155,24 +155,27 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             final surahExists = index.surahs.any(
               (surah) => surah.number == savedPosition.surahNumber,
             );
-            final candidateSurah = surahExists
-                ? savedPosition.surahNumber
-                : index.surahs.first.number;
-            final ayahs = await quranDb.getAyahsBySurah(candidateSurah);
-            final exactAyah = ayahs
-                .where((ayah) => ayah.ayahNumber == savedPosition.ayahNumber)
-                .firstOrNull;
-            final pageAyah = ayahs
-                .where((ayah) => ayah.pageNumber == savedPosition.pageNumber)
-                .firstOrNull;
-            final target = exactAyah ?? pageAyah ?? ayahs.firstOrNull;
-            if (target != null) {
-              restoreSurah = target.surahNumber;
-              restoreAyah = target.ayahNumber;
-              restorePage = target.pageNumber;
-            } else {
+            if (!surahExists) {
               restoreNotice =
-                  'تعذر التحقق من موضع القراءة المحفوظ؛ فُتح المصحف عند بداية آمنة.';
+                  'السورة المحفوظة غير موجودة في الرواية الحالية؛ فُتح المصحف من بدايته.';
+            } else {
+              final ayahs =
+                  await quranDb.getAyahsBySurah(savedPosition.surahNumber);
+              final exactAyah = ayahs
+                  .where((ayah) => ayah.ayahNumber == savedPosition.ayahNumber)
+                  .firstOrNull;
+              final pageAyah = ayahs
+                  .where((ayah) => ayah.pageNumber == savedPosition.pageNumber)
+                  .firstOrNull;
+              final target = exactAyah ?? pageAyah ?? ayahs.firstOrNull;
+              if (target != null) {
+                restoreSurah = target.surahNumber;
+                restoreAyah = target.ayahNumber;
+                restorePage = target.pageNumber;
+              } else {
+                restoreNotice =
+                    'تعذر التحقق من موضع القراءة المحفوظ؛ فُتح المصحف عند بداية آمنة.';
+              }
             }
           } else if (savedPosition != null &&
               savedPosition.riwayahId != activeRiwayahId) {
