@@ -250,6 +250,31 @@ class QuranLayoutDownloadResult {
       processedPages == QuranLayoutPackageValidator.totalPages;
 }
 
+enum QuranLayoutDownloadStatus { idle, downloading, paused, complete, failed }
+
+@immutable
+class QuranLayoutDownloadProgress {
+  final QuranLayoutDownloadStatus status;
+  final int processedPages;
+  final int totalPages;
+  final int availablePages;
+  final List<int> failedPages;
+  final String? error;
+
+  const QuranLayoutDownloadProgress({
+    this.status = QuranLayoutDownloadStatus.idle,
+    this.processedPages = 0,
+    this.totalPages = QuranLayoutPackageValidator.totalPages,
+    this.availablePages = 0,
+    this.failedPages = const [],
+    this.error,
+  });
+
+  double get fraction => totalPages <= 0
+      ? 0.0
+      : (processedPages / totalPages).clamp(0.0, 1.0).toDouble();
+}
+
 /// خدمة إدارة وتجميع أسطر المصحف الشريف المستندة بالكامل إلى قاعدة بيانات SQLite
 class QuranLayoutService {
   QuranLayoutService._();
@@ -269,6 +294,7 @@ class QuranLayoutService {
   final Map<String, http.Client> _layoutDownloadClients = {};
   final Map<String, Future<QuranLayoutDownloadResult>> _layoutDownloadOperations = {};
   final Set<String> _cancelledLayoutDownloads = {};
+  final Map<String, ValueNotifier<QuranLayoutDownloadProgress>> _layoutProgress = {};
 
   // يسمح بإيقاف جدولة عمليات prefetch القديمة عند تغيّر الصفحة سريعاً.
   int _prefetchGeneration = 0;
@@ -494,12 +520,106 @@ class QuranLayoutService {
     }
   }
 
-  /// Downloads the active riwayah's full layout pack when explicitly invoked.
+  ValueListenable<QuranLayoutDownloadProgress> progressFor(String riwayahId) {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    return _layoutProgress.putIfAbsent(
+      slug,
+      () => ValueNotifier(const QuranLayoutDownloadProgress()),
+    );
+  }
+
+  void _publishLayoutProgress(
+    String riwayahId,
+    QuranLayoutDownloadProgress progress,
+  ) {
+    final notifier = progressFor(riwayahId);
+    if (notifier is ValueNotifier<QuranLayoutDownloadProgress>) {
+      notifier.value = progress;
+    }
+  }
+
+  bool isDownloading(String riwayahId) =>
+      _layoutDownloadClients.containsKey(_normalizeRiwayahSlug(riwayahId));
+
+  /// Pauses background transfer. Each completed, validated page remains on disk.
+  bool pauseRiwayahLayoutsDownload(String riwayahId) {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    final client = _layoutDownloadClients[slug];
+    if (client == null) return false;
+    _cancelledLayoutDownloads.add(slug);
+    final current = progressFor(slug).value;
+    _publishLayoutProgress(
+      slug,
+      QuranLayoutDownloadProgress(
+        status: QuranLayoutDownloadStatus.paused,
+        processedPages: current.processedPages,
+        totalPages: current.totalPages,
+        availablePages: current.availablePages,
+        failedPages: current.failedPages,
+      ),
+    );
+    client.close();
+    return true;
+  }
+
+  /// Legacy API now means pause; validated page files are never deleted.
+  bool cancelRiwayahLayoutsDownload(String riwayahId) =>
+      pauseRiwayahLayoutsDownload(riwayahId);
+
+  Future<QuranLayoutDownloadResult> resumeRiwayahLayoutsDownload(
+    String riwayahId, {
+    int? priorityPage,
+  }) async {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    final pending = _layoutDownloadOperations[slug];
+    if (pending != null) {
+      try {
+        await pending;
+      } catch (_) {}
+    }
+    return downloadAllRiwayahLayouts(
+      slug,
+      priorityPage: priorityPage,
+    );
+  }
+
+  /// A horizontal switch promotes its visible page ahead of the remaining pack.
+  /// If a background batch is active it is paused first; validated pages survive.
+  Future<void> prioritizePageForHorizontal({
+    required String riwayahId,
+    required int pageNumber,
+  }) async {
+    final slug = _normalizeRiwayahSlug(riwayahId);
+    final pending = _layoutDownloadOperations[slug];
+    if (pending != null) {
+      pauseRiwayahLayoutsDownload(slug);
+      try {
+        await pending;
+      } catch (_) {}
+    }
+    unawaited(
+      downloadAllRiwayahLayouts(
+        slug,
+        priorityPage: pageNumber,
+      ).catchError((error) {
+        debugPrint('Unable to resume the $slug layout pack: $error');
+        return const QuranLayoutDownloadResult(
+          processedPages: 0,
+          availablePages: 0,
+          failedPages: [],
+          cancelled: false,
+        );
+      }),
+    );
+  }
+
+  /// Downloads the active riwayah's full layout pack in the background.
   /// Repeated requests for the same edition join the existing operation.
   /// Page navigation fetches only the needed page and nearby prefetch window.
   Future<QuranLayoutDownloadResult> downloadAllRiwayahLayouts(
     String riwayahId, {
     void Function(int processed, int total)? onProgress,
+    int? priorityPage,
   }) {
     final slug = _normalizeRiwayahSlug(riwayahId);
     final existing = _layoutDownloadOperations[slug];
@@ -508,18 +628,22 @@ class QuranLayoutService {
     final operation = _downloadAllRiwayahLayouts(
       slug,
       onProgress: onProgress,
+      priorityPage: priorityPage,
     );
-    _layoutDownloadOperations[slug] = operation;
-    return operation.whenComplete(() {
-      if (identical(_layoutDownloadOperations[slug], operation)) {
+    late final Future<QuranLayoutDownloadResult> trackedOperation;
+    trackedOperation = operation.whenComplete(() {
+      if (identical(_layoutDownloadOperations[slug], trackedOperation)) {
         _layoutDownloadOperations.remove(slug);
       }
     });
+    _layoutDownloadOperations[slug] = trackedOperation;
+    return trackedOperation;
   }
 
   Future<QuranLayoutDownloadResult> _downloadAllRiwayahLayouts(
     String slug, {
     void Function(int processed, int total)? onProgress,
+    int? priorityPage,
   }) async {
     final activeSlug =
         _normalizeRiwayahSlug(QuranDbService.instance.activeRiwayah.id);
@@ -535,6 +659,12 @@ class QuranLayoutService {
     var available = 0;
     var processed = 0;
     final failedPages = <int>[];
+    _publishLayoutProgress(
+      slug,
+      const QuranLayoutDownloadProgress(
+        status: QuranLayoutDownloadStatus.downloading,
+      ),
+    );
 
     try {
       final databaseHash =
@@ -545,6 +675,12 @@ class QuranLayoutService {
         client: client,
       );
       if (_cancelledLayoutDownloads.contains(slug)) {
+        _publishLayoutProgress(
+          slug,
+          const QuranLayoutDownloadProgress(
+            status: QuranLayoutDownloadStatus.paused,
+          ),
+        );
         return const QuranLayoutDownloadResult(
           processedPages: 0,
           availablePages: 0,
@@ -560,13 +696,18 @@ class QuranLayoutService {
 
       final totalPages = manifest['total_pages'] as int;
       const batchSize = 3;
-      for (var firstPage = 1; firstPage <= totalPages; firstPage += batchSize) {
+      final pageOrder = <int>[];
+      if (priorityPage != null && priorityPage >= 1 && priorityPage <= totalPages) {
+        pageOrder.add(priorityPage);
+      }
+      pageOrder.addAll(
+        List<int>.generate(totalPages, (index) => index + 1)
+            .where((page) => !pageOrder.contains(page)),
+      );
+
+      for (var offset = 0; offset < pageOrder.length; offset += batchSize) {
         if (_cancelledLayoutDownloads.contains(slug)) break;
-        final lastPage = (firstPage + batchSize - 1).clamp(1, totalPages);
-        final pages = List<int>.generate(
-          lastPage - firstPage + 1,
-          (index) => firstPage + index,
-        );
+        final pages = pageOrder.skip(offset).take(batchSize).toList();
         final results = await Future.wait(pages.map((page) async {
           try {
             final specs = await _loadPageSpecs(
@@ -581,21 +722,67 @@ class QuranLayoutService {
           }
         }));
         for (final result in results) {
+          if (_cancelledLayoutDownloads.contains(slug) && !result.available) {
+            // A request interrupted by pause is not a completed/failed page.
+            continue;
+          }
           if (result.available) {
             available++;
-          } else if (!_cancelledLayoutDownloads.contains(slug)) {
+          } else {
             failedPages.add(result.page);
           }
           processed++;
         }
         onProgress?.call(processed, totalPages);
+        _publishLayoutProgress(
+          slug,
+          QuranLayoutDownloadProgress(
+            status: QuranLayoutDownloadStatus.downloading,
+            processedPages: processed,
+            totalPages: totalPages,
+            availablePages: available,
+            failedPages: List<int>.unmodifiable(failedPages),
+          ),
+        );
       }
-      return QuranLayoutDownloadResult(
+      final wasPaused = _cancelledLayoutDownloads.contains(slug);
+      final result = QuranLayoutDownloadResult(
         processedPages: processed,
         availablePages: available,
         failedPages: List<int>.unmodifiable(failedPages),
-        cancelled: _cancelledLayoutDownloads.contains(slug),
+        cancelled: wasPaused,
       );
+      _publishLayoutProgress(
+        slug,
+        QuranLayoutDownloadProgress(
+          status: wasPaused
+              ? QuranLayoutDownloadStatus.paused
+              : result.isComplete
+                  ? QuranLayoutDownloadStatus.complete
+                  : QuranLayoutDownloadStatus.failed,
+          processedPages: processed,
+          totalPages: totalPages,
+          availablePages: available,
+          failedPages: List<int>.unmodifiable(failedPages),
+        ),
+      );
+      return result;
+    } catch (error) {
+      final current = progressFor(slug).value;
+      _publishLayoutProgress(
+        slug,
+        QuranLayoutDownloadProgress(
+          status: _cancelledLayoutDownloads.contains(slug)
+              ? QuranLayoutDownloadStatus.paused
+              : QuranLayoutDownloadStatus.failed,
+          processedPages: current.processedPages,
+          totalPages: current.totalPages,
+          availablePages: current.availablePages,
+          failedPages: current.failedPages,
+          error: _cancelledLayoutDownloads.contains(slug) ? null : error.toString(),
+        ),
+      );
+      rethrow;
     } finally {
       _layoutDownloadClients.remove(slug);
       client.close();
@@ -603,14 +790,8 @@ class QuranLayoutService {
     }
   }
 
-  bool cancelRiwayahLayoutsDownload(String riwayahId) {
-    final slug = _normalizeRiwayahSlug(riwayahId);
-    final client = _layoutDownloadClients[slug];
-    if (client == null) return false;
-    _cancelledLayoutDownloads.add(slug);
-    client.close();
-    return true;
-  }
+  // Cancellation is intentionally retained as a pause-only compatibility alias.
+
 
   /// جلب مواصفات السطور مع مشاركة الطلبات الجارية وتخزين محدود للذاكرة.
   Future<List<QuranRawLineSpec>> _loadPageSpecs({

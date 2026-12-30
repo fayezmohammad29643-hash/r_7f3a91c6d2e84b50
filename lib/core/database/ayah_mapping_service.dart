@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -21,6 +22,7 @@ class AyahMappingService {
     Future<String> Function()? databasesPathProvider,
     Uri? downloadUrl,
     String? expectedSha256,
+    bool useBundledAsset = true,
   })  : _clientFactory = clientFactory ?? (() => http.Client()),
         _databasesPathProvider = databasesPathProvider ?? getDatabasesPath,
         _downloadUrl = downloadUrl ??
@@ -28,7 +30,8 @@ class AyahMappingService {
               'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/other/ayah_mapping.sqlite',
             ),
         _expectedSha256 = expectedSha256 ??
-            '729f5aba7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255';
+            '729f5aba7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255',
+        _useBundledAsset = useBundledAsset;
 
   static final AyahMappingService instance = AyahMappingService._();
 
@@ -43,6 +46,7 @@ class AyahMappingService {
           databasesPathProvider: databasesPathProvider,
           downloadUrl: downloadUrl,
           expectedSha256: expectedSha256,
+          useBundledAsset: false,
         );
 
   static const String _localDbFileName = 'ayah_mapping.sqlite';
@@ -66,6 +70,7 @@ class AyahMappingService {
   final Future<String> Function() _databasesPathProvider;
   final Uri _downloadUrl;
   final String _expectedSha256;
+  final bool _useBundledAsset;
 
   Database? _db;
   Completer<Database>? _dbInitCompleter;
@@ -120,17 +125,32 @@ class AyahMappingService {
         }
       }
 
-      client = _clientFactory();
-      final response = await client.get(_downloadUrl).timeout(
-        const Duration(seconds: 90),
-      );
-      if (response.statusCode != 200) {
-        throw HttpException(
-          'Ayah Mapping download returned HTTP ${response.statusCode}.',
-          uri: _downloadUrl,
-        );
+      List<int>? bytes;
+      if (_useBundledAsset) {
+        try {
+          final asset = await rootBundle.load('assets/data/ayah_mapping.sqlite');
+          bytes = asset.buffer.asUint8List(
+            asset.offsetInBytes,
+            asset.lengthInBytes,
+          );
+        } catch (error) {
+          debugPrint('Bundled Ayah Mapping asset unavailable; using network: $error');
+        }
       }
-      final bytes = response.bodyBytes;
+
+      if (bytes == null) {
+        client = _clientFactory();
+        final response = await client.get(_downloadUrl).timeout(
+          const Duration(seconds: 90),
+        );
+        if (response.statusCode != 200) {
+          throw HttpException(
+            'Ayah Mapping download returned HTTP ' + response.statusCode.toString() + '.',
+            uri: _downloadUrl,
+          );
+        }
+        bytes = response.bodyBytes;
+      }
       if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
         throw const FormatException('Ayah Mapping download size is invalid.');
       }

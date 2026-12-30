@@ -19,6 +19,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/database/quran_db_service.dart';
 import '../../../core/services/number_formatter_service.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../models/quran_page_layout_model.dart';
 import '../models/quran_riwayah_model.dart';
 import '../models/quran_surah_index.dart';
 import 'mushaf_page_screen.dart';
@@ -92,11 +93,27 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   Future<void> _loadIndexData() async {
     setState(() => _isLoading = true);
     try {
-      // Opening the index only requires the active SQLite database.
-      // Page layouts remain lazy-loaded by QuranLayoutService when a page opens.
+      // Core text/font/mapping readiness gates opening the index. The layout
+      // package resumes independently in the background after the index loads.
       await QuranDbService.instance.initActiveRiwayah();
       final index = await QuranDbService.instance.loadDynamicIndex();
+      final activeId = QuranDbService.instance.activeRiwayah.id;
       if (!mounted) return;
+      // Resume missing layout pages after process restart. The index is usable
+      // immediately; this job is intentionally not awaited.
+      unawaited(
+        QuranLayoutService.instance
+            .downloadAllRiwayahLayouts(activeId)
+            .catchError((error) {
+          debugPrint('Layout resume after index load failed: ' + error.toString());
+          return const QuranLayoutDownloadResult(
+            processedPages: 0,
+            availablePages: 0,
+            failedPages: [],
+            cancelled: false,
+          );
+        }),
+      );
       setState(() {
         _dynamicIndex = index;
         _isLoading = false;
@@ -113,31 +130,140 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     }
   }
 
-  Future<void> _changeRiwayah(QuranRiwayah riwayah) async {
+  Future<bool> _changeRiwayah(QuranRiwayah riwayah) async {
     final databaseService = QuranDbService.instance;
-    setState(() => _isLoading = true);
+    if (mounted) setState(() => _isLoading = true);
     try {
-      // Switch only the text database/font package. Layout pages are fetched
-      // individually when opened, with a small adjacent-page prefetch window.
-      // This path does not start a full offline layout-pack download.
+      // Only database/font/mapping readiness gates activation. Layouts are
+      // deliberately independent and continue in the background.
       final newIndex = await databaseService.switchRiwayah(riwayah);
-      if (!mounted) return;
+      // Start the full pack even if the picker is disposed while core resources
+      // finish downloading; page downloads are owned by the service.
+      unawaited(
+        QuranLayoutService.instance
+            .downloadAllRiwayahLayouts(riwayah.id)
+            .catchError((error) {
+          debugPrint('Background layout download failed for ' + riwayah.id + ': ' + error.toString());
+          return const QuranLayoutDownloadResult(
+            processedPages: 0,
+            availablePages: 0,
+            failedPages: [],
+            cancelled: false,
+          );
+        }),
+      );
+      if (!mounted) return false;
       setState(() {
         _dynamicIndex = newIndex;
         _isLoading = false;
       });
+      return true;
     } catch (error, stackTrace) {
-      debugPrint('Failed to switch Quran riwayah: $error\\n$stackTrace');
-      if (!mounted) return;
+      debugPrint('Failed to switch Quran riwayah: ' + error.toString() + '\n' + stackTrace.toString());
+      if (!mounted) return false;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تعذر تبديل الرواية؛ بقي المصحف على حالته السابقة.'),
-        ),
-      );
+      final progress = databaseService.downloadProgressFor(riwayah.id).value;
+      if (progress.status != QuranResourceDownloadStatus.paused) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تعذر تجهيز موارد الرواية؛ بقي المصحف على حالته السابقة.'),
+          ),
+        );
+      }
+      return false;
     }
   }
 
+  Future<void> _resumeAndActivateRiwayah(
+    QuranRiwayah riwayah,
+    BuildContext sheetContext,
+  ) async {
+    final resumed = await QuranDbService.instance.resumeRiwayahDownload(riwayah);
+    if (!mounted || !resumed) return;
+    final activated = await _changeRiwayah(riwayah);
+    if (activated && sheetContext.mounted) Navigator.pop(sheetContext);
+  }
+
+  Widget _buildRiwayahDownloadControl({
+    required QuranRiwayah riwayah,
+    required bool isDownloaded,
+    required bool isAr,
+    required AppPalette palette,
+  }) {
+    return ValueListenableBuilder<QuranResourceDownloadProgress>(
+      valueListenable: QuranDbService.instance.downloadProgressFor(riwayah.id),
+      builder: (context, progress, _) {
+        final isDownloading =
+            progress.status == QuranResourceDownloadStatus.downloading;
+        final isPaused =
+            progress.status == QuranResourceDownloadStatus.paused;
+        final isPreparing =
+            progress.status == QuranResourceDownloadStatus.preparing;
+        final isFailed =
+            progress.status == QuranResourceDownloadStatus.failed;
+        final isReady = isDownloaded ||
+            progress.status == QuranResourceDownloadStatus.complete;
+        final icon = isDownloading
+            ? Icons.close_rounded
+            : isPaused
+                ? Icons.play_arrow_rounded
+                : isPreparing
+                    ? Icons.sync_rounded
+                    : isFailed
+                    ? Icons.refresh_rounded
+                    : isReady
+                        ? Icons.check_circle_rounded
+                        : Icons.cloud_download_outlined;
+        final tooltip = isDownloading
+            ? (isAr ? 'إيقاف مؤقت' : 'Pause download')
+            : isPaused
+                ? (isAr ? 'استئناف التنزيل' : 'Resume download')
+                : isPreparing
+                    ? (isAr ? 'جارٍ تجهيز ملف المطابقة' : 'Preparing Ayah Mapping')
+                    : isFailed
+                    ? (isAr ? 'إعادة المحاولة' : 'Retry download')
+                    : (isAr ? 'تنزيل موارد الرواية' : 'Download edition resources');
+
+        return SizedBox(
+          width: 42,
+          height: 42,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (isDownloading || isPaused || isPreparing || isFailed)
+                SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: CircularProgressIndicator(
+                    value: isDownloading
+                        ? progress.fraction
+                        : (progress.fraction ?? 0),
+                    strokeWidth: 2.6,
+                    color: palette.primary,
+                    backgroundColor: AppColors.borderLight,
+                  ),
+                ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                tooltip: tooltip,
+                icon: Icon(icon, color: palette.primary, size: 20),
+                onPressed: isDownloading
+                    ? () {
+                        QuranDbService.instance.pauseRiwayahDownload(riwayah.id);
+                      }
+                    : isPreparing
+                        ? null
+                        : isPaused
+                        ? () => unawaited(_resumeAndActivateRiwayah(riwayah, context))
+                        : () => unawaited(_changeRiwayah(riwayah)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
   /// فتح المصحف مباشرة برقم السورة المحددة.
   void _openMushafAtSurah(int surahNumber) {
     if (_dynamicIndex == null) return;
@@ -527,7 +653,6 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                     const SizedBox(height: 6),
                     ...QuranRiwayah.allRiwayahs.map((riwayah) {
                       final isSelected = riwayah.id == activeId;
-                      final isDownloading = QuranDbService.instance.isDownloading(riwayah.id);
 
                       return FutureBuilder<bool>(
                         future: QuranDbService.instance.isRiwayahDownloaded(riwayah),
@@ -535,12 +660,12 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                           final isDownloaded = snap.data ?? false;
 
                           return InkWell(
-                            onTap: isDownloading
+                            onTap: isSelected
                                 ? null
                                 : () async {
-                                    if (riwayah.id == activeId) return;
-                                    Navigator.pop(ctx);
-                                    await _changeRiwayah(riwayah);
+                                    final activated = await _changeRiwayah(riwayah);
+                                    if (activated && ctx.mounted) Navigator.pop(ctx);
+                                    setSheetState(() {});
                                   },
                             borderRadius: BorderRadius.circular(8),
                             child: Padding(
@@ -561,44 +686,57 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          isAr ? 'عن القارئ: ${riwayah.readerNameAr}' : 'Reader: ${riwayah.readerNameEn}',
+                                          (isAr ? 'عن القارئ: ' : 'Reader: ') +
+                                              (isAr ? riwayah.readerNameAr : riwayah.readerNameEn),
                                           style: const TextStyle(
                                             fontSize: 12.0,
                                             color: AppColors.textSecondary,
                                           ),
                                         ),
-                                        Text(
-                                          isDownloaded
-                                              ? (isAr ? 'ملفات الرواية محفوظة على الجهاز' : 'Edition files are cached on this device')
-                                              : (isAr ? 'سيتم تنزيل الملفات عند اختيار الرواية' : 'Files download when this edition is selected'),
-                                          style: const TextStyle(
-                                            fontSize: 10.5,
-                                            color: AppColors.textSecondary,
-                                          ),
+                                        ValueListenableBuilder<QuranResourceDownloadProgress>(
+                                          valueListenable: QuranDbService.instance.downloadProgressFor(riwayah.id),
+                                          builder: (context, progress, _) {
+                                            final label = progress.status == QuranResourceDownloadStatus.downloading
+                                                ? ((isAr ? 'جارٍ تنزيل ' : 'Downloading ') +
+                                                    (progress.currentFile ?? (isAr ? 'الموارد' : 'resources')))
+                                                : progress.status == QuranResourceDownloadStatus.preparing
+                                                    ? (isAr ? 'جارٍ تجهيز Ayah Mapping' : 'Preparing Ayah Mapping')
+                                                    : progress.status == QuranResourceDownloadStatus.paused
+                                                    ? (isAr ? 'التنزيل متوقف مؤقتاً' : 'Download paused')
+                                                    : progress.status == QuranResourceDownloadStatus.failed
+                                                        ? (isAr ? 'تعذر التنزيل؛ اضغط لإعادة المحاولة' : 'Download failed; tap to retry')
+                                                        : (isDownloaded ||
+                                                            progress.status == QuranResourceDownloadStatus.complete)
+                                                            ? (isAr ? 'موارد الرواية جاهزة على الجهاز' : 'Edition resources are ready')
+                                                            : (isAr ? 'تنزيل قاعدة الرواية والخط وملف المطابقة عند الاختيار' : 'Downloads text, font, and mapping when selected');
+                                            return Text(
+                                              label,
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            );
+                                          },
                                         ),
                                       ],
                                     ),
                                   ),
                                   if (isSelected)
                                     Icon(Icons.check_rounded, color: palette.primary, size: 20)
-                                  else if (isDownloading)
-                                    IconButton(
-                                      icon: Icon(Icons.close_rounded, color: palette.primary, size: 20),
-                                      tooltip: isAr ? 'إلغاء التنزيل' : 'Cancel download',
-                                      onPressed: () {
-                                        QuranDbService.instance.cancelRiwayahDownload(riwayah.id);
-                                        setSheetState(() {});
-                                      },
-                                    )
-                                  else if (!isDownloaded)
-                                    Icon(Icons.cloud_download_outlined, color: palette.primary, size: 20),
+                                  else
+                                    _buildRiwayahDownloadControl(
+                                      riwayah: riwayah,
+                                      isDownloaded: isDownloaded,
+                                      isAr: isAr,
+                                      palette: palette,
+                                    ),
                                 ],
                               ),
                             ),
                           );
                         },
                       );
-                    }),
+                    })
                   ],
                 ),
               ),

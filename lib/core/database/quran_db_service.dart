@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../features/quran/models/quran_riwayah_model.dart';
+import 'ayah_mapping_service.dart';
 import 'quran_riwayah_package_validator.dart';
 import 'quran_riwayah_juz_overrides.dart';
 import '../../features/quran/models/quran_surah_index.dart';
@@ -60,6 +61,31 @@ class QuranSearchResult {
   });
 }
 
+enum QuranResourceDownloadStatus { idle, downloading, paused, preparing, complete, failed }
+
+@immutable
+class QuranResourceDownloadProgress {
+  final QuranResourceDownloadStatus status;
+  final String? currentFile;
+  final int receivedBytes;
+  final int? totalBytes;
+  final String? error;
+
+  const QuranResourceDownloadProgress({
+    this.status = QuranResourceDownloadStatus.idle,
+    this.currentFile,
+    this.receivedBytes = 0,
+    this.totalBytes,
+    this.error,
+  });
+
+  double? get fraction {
+    final total = totalBytes;
+    if (total == null || total <= 0) return null;
+    return (receivedBytes / total).clamp(0.0, 1.0).toDouble();
+  }
+}
+
 class QuranDbService {
   QuranDbService._();
   static final QuranDbService instance = QuranDbService._();
@@ -80,6 +106,8 @@ class QuranDbService {
   final Set<String> _downloadingRiwayahs = {};
   final Map<String, http.Client> _riwayahDownloadClients = {};
   final Map<String, Future<bool>> _riwayahDownloadOperations = {};
+  final Map<String, ValueNotifier<QuranResourceDownloadProgress>> _downloadProgress = {};
+  final Set<String> _pauseRequested = {};
   String? _cachedActiveDatabaseHash;
   String? _cachedActiveDatabaseHashRiwayahId;
 
@@ -87,13 +115,58 @@ class QuranDbService {
   DynamicQuranIndex? get cachedIndex => _cachedIndex;
   bool isDownloading(String riwayahId) => _downloadingRiwayahs.contains(riwayahId);
 
-  /// Cancels an in-flight pair download. The active package generation is
-  /// untouched because downloaded bytes are staged until validation succeeds.
-  bool cancelRiwayahDownload(String riwayahId) {
+  ValueListenable<QuranResourceDownloadProgress> downloadProgressFor(
+    String riwayahId,
+  ) {
+    return _downloadProgress.putIfAbsent(
+      riwayahId,
+      () => ValueNotifier(
+        const QuranResourceDownloadProgress(),
+      ),
+    );
+  }
+
+  void _publishDownloadProgress(
+    String riwayahId,
+    QuranResourceDownloadProgress progress,
+  ) {
+    final notifier = downloadProgressFor(riwayahId);
+    if (notifier is ValueNotifier<QuranResourceDownloadProgress>) {
+      notifier.value = progress;
+    }
+  }
+
+  /// Pauses the active transfer without deleting its staged partial files.
+  bool pauseRiwayahDownload(String riwayahId) {
     final client = _riwayahDownloadClients[riwayahId];
     if (client == null) return false;
+    _pauseRequested.add(riwayahId);
+    final current = downloadProgressFor(riwayahId).value;
+    _publishDownloadProgress(
+      riwayahId,
+      QuranResourceDownloadProgress(
+        status: QuranResourceDownloadStatus.paused,
+        currentFile: current.currentFile,
+        receivedBytes: current.receivedBytes,
+        totalBytes: current.totalBytes,
+      ),
+    );
     client.close();
     return true;
+  }
+
+  /// Backwards-compatible name; this operation is a pause, not a deletion.
+  bool cancelRiwayahDownload(String riwayahId) =>
+      pauseRiwayahDownload(riwayahId);
+
+  Future<bool> resumeRiwayahDownload(QuranRiwayah riwayah) async {
+    final pending = _riwayahDownloadOperations[riwayah.id];
+    if (pending != null) {
+      try {
+        await pending;
+      } catch (_) {}
+    }
+    return downloadRiwayah(riwayah);
   }
 
   Future<Directory> _getMushafsDirectory() async {
@@ -321,22 +394,150 @@ class QuranDbService {
   Future<void> _downloadToFile(
     http.Client client,
     String url,
-    File destination,
-  ) async {
+    File destination, {
+    required void Function(int receivedBytes, int? totalBytes) onProgress,
+  }) async {
+    await destination.parent.create(recursive: true);
+    final metadataFile = File(destination.path + '.meta');
+    var offset = await destination.exists() ? await destination.length() : 0;
+    String? resumeValidator;
+
+    if (offset > 0) {
+      // Resume only when the previous response supplied a validator. Without
+      // one, a changed remote object could be concatenated with old bytes.
+      if (await metadataFile.exists()) {
+        try {
+          final metadata = jsonDecode(await metadataFile.readAsString())
+              as Map<String, dynamic>;
+          final etag = metadata['etag'] as String?;
+          final lastModified = metadata['last_modified'] as String?;
+          resumeValidator = etag != null && !etag.startsWith('W/')
+              ? etag
+              : lastModified;
+        } catch (_) {
+          resumeValidator = null;
+        }
+      }
+      if (resumeValidator == null) {
+        await destination.delete();
+        if (await metadataFile.exists()) await metadataFile.delete();
+        offset = 0;
+      }
+    }
+
     final request = http.Request('GET', Uri.parse(url))
-      ..headers['User-Agent'] = 'Observant-App/1.0';
+      ..headers['User-Agent'] = 'Observant-App/1.0'
+      ..headers['Accept-Encoding'] = 'identity';
+    if (offset > 0) {
+      request.headers['Range'] = 'bytes=' + offset.toString() + '-';
+      request.headers['If-Range'] = resumeValidator!;
+    }
+
     final response = await client.send(request).timeout(
       const Duration(seconds: 90),
     );
-    if (response.statusCode != 200) {
+
+    if (response.statusCode == 416 && offset > 0) {
+      // Restart only this incomplete file; validated sibling files are retained.
+      await response.stream.drain<void>();
+      if (await destination.exists()) await destination.delete();
+      if (await metadataFile.exists()) await metadataFile.delete();
+      return _downloadToFile(
+        client,
+        url,
+        destination,
+        onProgress: onProgress,
+      );
+    }
+
+    final append = offset > 0 && response.statusCode == 206;
+    if (response.statusCode != 200 && !append) {
+      await response.stream.drain<void>();
       throw HttpException(
-        'Download returned HTTP ${response.statusCode}.',
+        'Download returned HTTP ' + response.statusCode.toString() + '.',
         uri: Uri.parse(url),
       );
     }
-    await response.stream
-        .timeout(const Duration(seconds: 90))
-        .pipe(destination.openWrite());
+
+    if (append) {
+      final contentRange = response.headers['content-range'];
+      final match = contentRange == null
+          ? null
+          : RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$').firstMatch(contentRange);
+      final returnedValidator = response.headers['etag'];
+      final returnedLastModified = response.headers['last-modified'];
+      final validatorChanged = resumeValidator != null &&
+          (resumeValidator.startsWith('"') ||
+                  resumeValidator.startsWith('W/'))
+              ? returnedValidator != null && returnedValidator != resumeValidator
+              : returnedLastModified != null &&
+                  returnedLastModified != resumeValidator;
+
+      if (match == null ||
+          int.parse(match.group(1)!) != offset ||
+          validatorChanged) {
+        // Never append a malformed or changed remote representation.
+        await response.stream.drain<void>();
+        if (await destination.exists()) await destination.delete();
+        if (await metadataFile.exists()) await metadataFile.delete();
+        return _downloadToFile(
+          client,
+          url,
+          destination,
+          onProgress: onProgress,
+        );
+      }
+    } else if (offset > 0 && await destination.exists()) {
+      // The server ignored If-Range/Range or the object changed: replace this
+      // incomplete file with the full response, never append it.
+      await destination.writeAsBytes(const <int>[], flush: true);
+    }
+
+    final etag = response.headers['etag'];
+    final lastModified = response.headers['last-modified'];
+    if (etag != null || lastModified != null) {
+      await metadataFile.writeAsString(jsonEncode({
+        'etag': etag,
+        'last_modified': lastModified,
+      }), flush: true);
+    } else if (await metadataFile.exists()) {
+      await metadataFile.delete();
+    }
+
+    final contentRange = response.headers['content-range'];
+    final rangeMatch = contentRange == null
+        ? null
+        : RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$').firstMatch(contentRange);
+    final totalBytes = rangeMatch != null && rangeMatch.group(3) != '*'
+        ? int.tryParse(rangeMatch.group(3)!)
+        : response.contentLength == null
+            ? null
+            : response.contentLength! + (append ? offset : 0);
+
+    var receivedBytes = append ? offset : 0;
+    onProgress(receivedBytes, totalBytes);
+    final sink = destination.openWrite(
+      mode: append ? FileMode.append : FileMode.write,
+    );
+    try {
+      await for (final chunk in response.stream.timeout(
+        const Duration(seconds: 90),
+      )) {
+        sink.add(chunk);
+        receivedBytes += chunk.length;
+        onProgress(receivedBytes, totalBytes);
+      }
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+
+    if (totalBytes != null && receivedBytes != totalBytes) {
+      throw HttpException(
+        'Download ended early ($receivedBytes of $totalBytes bytes).',
+        uri: Uri.parse(url),
+      );
+    }
   }
 
   /// Downloads and validates both files before atomically selecting an
@@ -347,12 +548,14 @@ class QuranDbService {
     final existing = _riwayahDownloadOperations[riwayah.id];
     if (existing != null) return existing;
     final operation = _downloadRiwayahPackage(riwayah);
-    _riwayahDownloadOperations[riwayah.id] = operation;
-    return operation.whenComplete(() {
-      if (identical(_riwayahDownloadOperations[riwayah.id], operation)) {
+    late final Future<bool> trackedOperation;
+    trackedOperation = operation.whenComplete(() {
+      if (identical(_riwayahDownloadOperations[riwayah.id], trackedOperation)) {
         _riwayahDownloadOperations.remove(riwayah.id);
       }
     });
+    _riwayahDownloadOperations[riwayah.id] = trackedOperation;
+    return trackedOperation;
   }
 
   Future<bool> _downloadRiwayahPackage(QuranRiwayah riwayah) async {
@@ -361,41 +564,147 @@ class QuranDbService {
         _downloadingRiwayahs.contains(riwayah.id)) {
       return false;
     }
+
     _downloadingRiwayahs.add(riwayah.id);
+    _pauseRequested.remove(riwayah.id);
     final client = http.Client();
     _riwayahDownloadClients[riwayah.id] = client;
     Directory? stagingDirectory;
+    var installed = false;
+
     try {
-      if (await isRiwayahDownloaded(riwayah)) return true;
+      if (await isRiwayahDownloaded(riwayah)) {
+        _publishDownloadProgress(
+          riwayah.id,
+          const QuranResourceDownloadProgress(
+            status: QuranResourceDownloadStatus.preparing,
+            currentFile: 'ayah_mapping.sqlite',
+          ),
+        );
+        return true;
+      }
+
       final directory = await _getRiwayahDirectory(riwayah);
-      stagingDirectory = Directory(p.join(
-        directory.path,
-        '.staging-${DateTime.now().microsecondsSinceEpoch}',
-      ));
+      // Stable staging survives a pause, process death, or network failure.
+      stagingDirectory = Directory(p.join(directory.path, '.staging-resume'));
       await stagingDirectory.create(recursive: true);
 
       final stagedDatabase = File(p.join(stagingDirectory.path, riwayah.dbFileName));
       final stagedFont = File(p.join(stagingDirectory.path, riwayah.fontFileName));
-      await _downloadToFile(client, riwayah.dbDownloadUrl!, stagedDatabase);
-      await _downloadToFile(client, riwayah.fontDownloadUrl!, stagedFont);
+      final databasePart = File(stagedDatabase.path + '.part');
+      final fontPart = File(stagedFont.path + '.part');
 
-      await QuranRiwayahPackageValidator.validateDatabaseFile(
-        stagedDatabase,
-        databaseFactory: databaseFactory,
-        riwayahId: riwayah.id,
-      );
-      final fontBytes = await stagedFont.readAsBytes();
-      QuranRiwayahPackageValidator.validateFontBytes(fontBytes);
+      var databaseReady = false;
+      if (await stagedDatabase.exists()) {
+        try {
+          await QuranRiwayahPackageValidator.validateDatabaseFile(
+            stagedDatabase,
+            databaseFactory: databaseFactory,
+            riwayahId: riwayah.id,
+          );
+          final hash = (await sha256.bind(stagedDatabase.openRead()).first).toString();
+          databaseReady = hash == riwayah.expectedDbSha256;
+        } catch (_) {}
+        if (!databaseReady) await stagedDatabase.delete();
+      }
+      if (!databaseReady) {
+        _publishDownloadProgress(
+          riwayah.id,
+          QuranResourceDownloadProgress(
+            status: QuranResourceDownloadStatus.downloading,
+            currentFile: riwayah.dbFileName,
+            receivedBytes: await databasePart.exists() ? await databasePart.length() : 0,
+          ),
+        );
+        await _downloadToFile(
+          client,
+          riwayah.dbDownloadUrl!,
+          databasePart,
+          onProgress: (received, total) {
+            _publishDownloadProgress(
+              riwayah.id,
+              QuranResourceDownloadProgress(
+                status: QuranResourceDownloadStatus.downloading,
+                currentFile: riwayah.dbFileName,
+                receivedBytes: received,
+                totalBytes: total,
+              ),
+            );
+          },
+        );
+        await QuranRiwayahPackageValidator.validateDatabaseFile(
+          databasePart,
+          databaseFactory: databaseFactory,
+          riwayahId: riwayah.id,
+        );
+        final hash = (await sha256.bind(databasePart.openRead()).first).toString();
+        if (hash != riwayah.expectedDbSha256) {
+          await databasePart.delete();
+          final databaseMetadata = File(databasePart.path + '.meta');
+          if (await databaseMetadata.exists()) await databaseMetadata.delete();
+          throw FormatException(
+            'Downloaded ' + riwayah.id + ' database SHA-256 mismatch: expected ' +
+            riwayah.expectedDbSha256 + ', got ' + hash + '.',
+          );
+        }
+        await databasePart.rename(stagedDatabase.path);
+        final databaseMetadata = File(databasePart.path + '.meta');
+        if (await databaseMetadata.exists()) await databaseMetadata.delete();
+      }
+
+      var fontReady = false;
+      if (await stagedFont.exists()) {
+        try {
+          QuranRiwayahPackageValidator.validateFontBytes(
+            await stagedFont.readAsBytes(),
+          );
+          fontReady = true;
+        } catch (_) {}
+        if (!fontReady) await stagedFont.delete();
+      }
+      if (!fontReady) {
+        _publishDownloadProgress(
+          riwayah.id,
+          QuranResourceDownloadProgress(
+            status: QuranResourceDownloadStatus.downloading,
+            currentFile: riwayah.fontFileName,
+            receivedBytes: await fontPart.exists() ? await fontPart.length() : 0,
+          ),
+        );
+        await _downloadToFile(
+          client,
+          riwayah.fontDownloadUrl!,
+          fontPart,
+          onProgress: (received, total) {
+            _publishDownloadProgress(
+              riwayah.id,
+              QuranResourceDownloadProgress(
+                status: QuranResourceDownloadStatus.downloading,
+                currentFile: riwayah.fontFileName,
+                receivedBytes: received,
+                totalBytes: total,
+              ),
+            );
+          },
+        );
+        try {
+          QuranRiwayahPackageValidator.validateFontBytes(
+            await fontPart.readAsBytes(),
+          );
+        } catch (_) {
+          if (await fontPart.exists()) await fontPart.delete();
+          final fontMetadata = File(fontPart.path + '.meta');
+          if (await fontMetadata.exists()) await fontMetadata.delete();
+          rethrow;
+        }
+        await fontPart.rename(stagedFont.path);
+        final fontMetadata = File(fontPart.path + '.meta');
+        if (await fontMetadata.exists()) await fontMetadata.delete();
+      }
 
       final dbHash = (await sha256.bind(stagedDatabase.openRead()).first).toString();
-      if (dbHash != riwayah.expectedDbSha256) {
-        throw FormatException(
-          'Downloaded ${riwayah.id} database SHA-256 mismatch: '
-          'expected ${riwayah.expectedDbSha256}, got $dbHash.',
-        );
-      }
       final fontHash = (await sha256.bind(stagedFont.openRead()).first).toString();
-      final generation = '${dbHash}-${fontHash}';
+      final generation = dbHash + '-' + fontHash;
       final generationDirectory = Directory(p.join(directory.path, generation));
       if (await generationDirectory.exists()) {
         final existingDatabase =
@@ -416,15 +725,13 @@ class QuranDbService {
             'An existing package generation does not match its content hash.',
           );
         }
-        await stagingDirectory.delete(recursive: true);
-        stagingDirectory = null;
       } else {
         await stagingDirectory.rename(generationDirectory.path);
         stagingDirectory = null;
       }
 
       final activeManifest = _activePackageManifest(riwayah, directory);
-      final pendingManifest = File(p.join(directory.path, '.active-${generation}.tmp'));
+      final pendingManifest = File(p.join(directory.path, '.active-' + generation + '.tmp'));
       await pendingManifest.writeAsString(jsonEncode({
         'schema_version': 1,
         'validator_version': 1,
@@ -446,16 +753,38 @@ class QuranDbService {
       }), flush: true);
       await pendingManifest.rename(activeManifest.path);
 
-      // The receipt records byte hashes and the owner's explicit catalog-level
-      // assertion. This is owner-attested, not an upstream signed manifest.
       _cachedActiveDatabaseHash = null;
       _cachedActiveDatabaseHashRiwayahId = null;
+      installed = true;
+      _publishDownloadProgress(
+        riwayah.id,
+        const QuranResourceDownloadProgress(
+          status: QuranResourceDownloadStatus.preparing,
+          currentFile: 'ayah_mapping.sqlite',
+        ),
+      );
       return true;
     } catch (error) {
+      final paused = _pauseRequested.contains(riwayah.id);
       debugPrint('downloadRiwayah rejected: $error');
+      final current = downloadProgressFor(riwayah.id).value;
+      _publishDownloadProgress(
+        riwayah.id,
+        QuranResourceDownloadProgress(
+          status: paused
+              ? QuranResourceDownloadStatus.paused
+              : QuranResourceDownloadStatus.failed,
+          currentFile: current.currentFile,
+          receivedBytes: current.receivedBytes,
+          totalBytes: current.totalBytes,
+          error: paused ? null : error.toString(),
+        ),
+      );
       return false;
     } finally {
-      if (stagingDirectory != null && await stagingDirectory.exists()) {
+      if (installed &&
+          stagingDirectory != null &&
+          await stagingDirectory.exists()) {
         await stagingDirectory.delete(recursive: true);
       }
       _downloadingRiwayahs.remove(riwayah.id);
@@ -478,21 +807,56 @@ class QuranDbService {
     _loadedFontFamilies.add(riwayah.fontFamily);
   }
 
+  Future<void> _ensureAyahMappingForRiwayah(String riwayahId) async {
+    _publishDownloadProgress(
+      riwayahId,
+      const QuranResourceDownloadProgress(
+        status: QuranResourceDownloadStatus.preparing,
+        currentFile: 'ayah_mapping.sqlite',
+      ),
+    );
+    try {
+      await AyahMappingService.instance.ensureReady();
+    } catch (error) {
+      _publishDownloadProgress(
+        riwayahId,
+        QuranResourceDownloadProgress(
+          status: QuranResourceDownloadStatus.failed,
+          currentFile: 'ayah_mapping.sqlite',
+          error: error.toString(),
+        ),
+      );
+      rethrow;
+    }
+    _publishDownloadProgress(
+      riwayahId,
+      const QuranResourceDownloadProgress(
+        status: QuranResourceDownloadStatus.complete,
+        currentFile: 'complete',
+        receivedBytes: 1,
+        totalBytes: 1,
+      ),
+    );
+  }
+
   Future<void> ensureRiwayahPackage(QuranRiwayah riwayah) async {
     if (riwayah.isDefaultAsset) {
       await _ensureBundledHafsDatabase();
+      await _ensureAyahMappingForRiwayah(riwayah.id);
       return;
     }
-    if (!await isRiwayahDownloaded(riwayah)) {
+    final packageDownloaded = await isRiwayahDownloaded(riwayah);
+    if (!packageDownloaded) {
       final downloaded = await downloadRiwayah(riwayah);
       if (!downloaded) {
-        throw StateError('Unable to download the ${riwayah.id} Quran database and font.');
+        throw StateError('Unable to download the ' + riwayah.id + ' Quran database and font.');
       }
     }
     if (!await isRiwayahReadyForActivation(riwayah)) {
-      throw StateError('The ${riwayah.id} Quran package has no valid activation receipt.');
+      throw StateError('The ' + riwayah.id + ' Quran package has no valid activation receipt.');
     }
     await _loadFontDynamically(riwayah);
+    await _ensureAyahMappingForRiwayah(riwayah.id);
   }
 
   Future<void> initActiveRiwayah() async {
