@@ -16,10 +16,17 @@ void main() {
         riwayah.dbDownloadUrl,
         startsWith('https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1/input/'),
       );
-      expect(
-        riwayah.fontDownloadUrl,
-        startsWith('https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/'),
-      );
+      if (riwayah.id == 'hafs') {
+        expect(
+          riwayah.fontDownloadUrl,
+          'https://fonts.quran.ws/assets/fonts/uthmanic-hafs-v22.ttf',
+        );
+      } else {
+        expect(
+          riwayah.fontDownloadUrl,
+          startsWith('https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/'),
+        );
+      }
       expect(riwayah.expectedDbSha256, expected[riwayah.id]);
       expect(riwayah.isDefaultAsset, isFalse);
     }

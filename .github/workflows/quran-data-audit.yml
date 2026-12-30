@@ -70,7 +70,7 @@ jobs:
             --output "$RUNNER_TEMP/quran-douri.sqlite"
 
           curl --fail --location --retry 3 --retry-delay 2 \
-            "$base/mushafs/uthmanic-hafs-v22.ttf" \
+            "https://fonts.quran.ws/assets/fonts/uthmanic-hafs-v22.ttf" \
             --output "$RUNNER_TEMP/font-hafs.ttf"
           curl --fail --location --retry 3 --retry-delay 2 \
             "$base/mushafs/uthmanic-warsh-v21.ttf" \
