@@ -48,13 +48,9 @@ class QuranRiwayah {
     fontFamily: 'UthmanicHafs',
     dbFileName: 'quran.sqlite',
     fontFileName: 'uthmanic-hafs-v22.ttf',
-    dbDownloadUrl:
-        'https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1/input/hafs/quran.sqlite',
-    fontDownloadUrl:
-        'https://fonts.quran.ws/assets/fonts/uthmanic-hafs-v22.ttf',
     expectedDbSha256:
         '8ce28bda7f67e4cd0d3e8372ef15e3545a7dfc6d86188cd0394c9b056b5e6ffc',
-    isDefaultAsset: false,
+    isDefaultAsset: true,
   );
 
   // --------------------------------------------------------------------------
