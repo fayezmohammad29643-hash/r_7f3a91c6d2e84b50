@@ -4,7 +4,6 @@
 // ============================================================================
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/database/quran_db_service.dart';
+import '../../../core/database/quran_reading_state.dart';
 import '../../../core/services/number_formatter_service.dart';
 import '../../../core/services/quran_audio_service.dart';
 import '../../../core/theme/app_text_scaler.dart';
@@ -24,83 +24,11 @@ import '../models/quran_surah_index.dart';
 import '../widgets/ayah_attachments_dialog.dart';
 import 'mushaf_settings_screen.dart';
 
-/// تصنيفات العلامات المرجعية الثلاثة
-enum AyahBookmarkType {
-  reading,
-  recitation,
-  attachments,
-}
+/// العلامة المرجعية الوحيدة المعتمدة: موضع استكمال القراءة.
+enum AyahBookmarkType { reading }
 
-/// مصفوفة الألوان المعتمدة للعلامات المرجعية
 class BookmarkColorResolver {
-  static (Color reading, Color recitation, Color attachments) getTriad(
-    int paletteId,
-    AppPalette palette,
-  ) {
-    switch (paletteId) {
-      case 1:
-        return (
-          palette.primary,
-          const Color(0xFF0F766E),
-          const Color(0xFF991B1B),
-        );
-      case 2:
-        return (
-          palette.primary,
-          const Color(0xFF1E40AF),
-          const Color(0xFF047857),
-        );
-      case 3:
-        return (
-          palette.primary,
-          const Color(0xFF1E3A8A),
-          const Color(0xFF15803D),
-        );
-      case 4:
-        return (
-          palette.primary,
-          const Color(0xFF1D4ED8),
-          const Color(0xFF991B1B),
-        );
-      case 5:
-        return (
-          palette.primary,
-          const Color(0xFF0284C7),
-          const Color(0xFF475569),
-        );
-      case 6:
-        return (
-          palette.primary,
-          const Color(0xFF7C5B73),
-          const Color(0xFF8A6D4B),
-        );
-      case 7:
-        return (
-          palette.primary,
-          const Color(0xFF607D5B),
-          const Color(0xFF9A7658),
-        );
-      case 0:
-      default:
-        return (
-          palette.primary,
-          const Color(0xFF1E40AF),
-          const Color(0xFF991B1B),
-        );
-    }
-  }
-
-  static Color getColor(AyahBookmarkType type, int paletteId, AppPalette palette) {
-    final triad = getTriad(paletteId, palette);
-    switch (type) {
-      case AyahBookmarkType.reading:
-        return triad.$1;
-      case AyahBookmarkType.recitation:
-        return triad.$2;
-      case AyahBookmarkType.attachments:
-        return triad.$3;
-    }
-  }
+  static Color getColor(int paletteId, AppPalette palette) => palette.primary;
 }
 
 /// رسام الشريط المتجهي النحيف للعلامات المرجعية
@@ -207,6 +135,7 @@ class MushafPageScreen extends StatefulWidget {
   final int? initialSurahNumber;
   final int? initialPage;
   final int? initialAyahNumber;
+  final String? initialNotice;
   final DynamicQuranIndex dynamicIndex;
 
   const MushafPageScreen({
@@ -214,6 +143,7 @@ class MushafPageScreen extends StatefulWidget {
     this.initialSurahNumber,
     this.initialPage,
     this.initialAyahNumber,
+    this.initialNotice,
     required this.dynamicIndex,
   });
 
@@ -239,7 +169,8 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   late int _currentSurahNumber;
   late DynamicSurahItem _currentSurahMeta;
   late int _currentPageNumber;
-  late int _currentJuzNumber;
+  late int _currentAyahNumber;
+  int? _currentJuzNumber;
 
   // هدف التمرير الرأسي المؤجل لضمان دقة التنقل في الوضع العامودي
   int? _pendingScrollTargetAyah;
@@ -255,7 +186,10 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   // تحديث مؤشرات الشريط العلوي دون إعادة بناء شجرة نص السورة كاملة.
   final ValueNotifier<int> _readingPositionRevision = ValueNotifier<int>(0);
 
-  Map<String, Set<AyahBookmarkType>> _activeBookmarks = {};
+  final Set<String> _activeBookmarks = {};
+  Timer? _readingPositionSaveDebounce;
+  int _positionLookupGeneration = 0;
+  bool _isExplicitExit = false;
 
   // مفاتيح مركبة فريدة ("${surah}_${ayah}") لحل مشكلة اختلاط السور جذرياً
   final Map<String, GlobalKey> _ayahKeys = {};
@@ -287,12 +221,6 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   int _rangeVerseRepeat = 1;
   int _rangeRangeRepeat = 1;
 
-  int _calculateJuzForPage(int page) {
-    if (page <= 1) return 1;
-    if (page >= 582) return 30;
-    return (((page - 2) ~/ 20) + 1).clamp(1, 30);
-  }
-
   @override
   void initState() {
     super.initState();
@@ -315,7 +243,8 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
       _currentPageNumber = _currentSurahMeta.startPage;
     }
 
-    _currentJuzNumber = _calculateJuzForPage(_currentPageNumber);
+    _currentAyahNumber = widget.initialAyahNumber ?? 1;
+    _currentJuzNumber = null;
 
     _horizontalPageController = PageController(
       initialPage: (_currentPageNumber - 1).clamp(0, widget.dynamicIndex.totalPages - 1),
@@ -355,9 +284,17 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
 
     QuranAudioService.instance.activeAyahNotifier.addListener(_onActiveAyahChanged);
     _loadSavedBookmarks();
-    _saveReadingSession();
+    unawaited(_resolveInitialReadingPosition());
 
     _triggerPrefetchForSurroundings(_currentPageNumber);
+    if (widget.initialNotice != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(widget.initialNotice!)),
+        );
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !context.read<SettingsProvider>().isHorizontalMushaf) return;
       QuranLayoutService.instance.prioritizePageForHorizontal(
@@ -543,57 +480,198 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
     });
   }
 
-  Future<void> _saveReadingSession() async {
+  QuranReadingPosition _readingPositionSnapshot() {
+    String? displayMode;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('last_active_screen', 'mushaf');
-      await prefs.setInt('last_mushaf_surah', _currentSurahNumber);
-      await prefs.setInt('last_mushaf_page', _currentPageNumber);
-    } catch (_) {}
+      displayMode = context.read<SettingsProvider>().isHorizontalMushaf
+          ? 'horizontal'
+          : 'vertical';
+    } catch (_) {
+      displayMode = null;
+    }
+    return QuranReadingPosition(
+      riwayahId: QuranDbService.instance.activeRiwayah.id,
+      surahNumber: _currentSurahNumber,
+      ayahNumber: _currentAyahNumber,
+      pageNumber: _currentPageNumber,
+      juzNumber: _currentJuzNumber,
+      displayMode: displayMode,
+      updatedAt: DateTime.now().microsecondsSinceEpoch,
+    );
+  }
+
+  void _saveReadingSession() {
+    _readingPositionSaveDebounce?.cancel();
+    final snapshot = _readingPositionSnapshot();
+    _readingPositionSaveDebounce = Timer(
+      const Duration(milliseconds: 350),
+      () => unawaited(
+        QuranReadingStateRepository.saveReadingPosition(snapshot).catchError(
+          (Object error, StackTrace stackTrace) {
+            debugPrint('Unable to persist Quran reading position: $error');
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _flushReadingSessionSave() async {
+    _readingPositionSaveDebounce?.cancel();
+    _readingPositionSaveDebounce = null;
+    await QuranReadingStateRepository.saveReadingPosition(
+      _readingPositionSnapshot(),
+    );
   }
 
   Future<void> _clearReadingSessionOnExit() async {
+    _isExplicitExit = true;
     try {
+      await _flushReadingSessionSave();
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('last_active_screen');
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('Unable to close Quran reading session: $error');
+    }
+  }
+
+  Future<void> _resolveInitialReadingPosition() async {
+    final generation = ++_positionLookupGeneration;
+    try {
+      final ayahs = await _getSurahAyahsFuture(_currentSurahNumber);
+      if (!mounted || generation != _positionLookupGeneration || ayahs.isEmpty) return;
+
+      AyahItem? target;
+      final initialAyah = widget.initialAyahNumber;
+      if (initialAyah != null) {
+        target = ayahs.where((ayah) => ayah.ayahNumber == initialAyah).firstOrNull;
+      }
+      if (target == null && widget.initialPage != null) {
+        target = ayahs.where((ayah) => ayah.pageNumber == widget.initialPage).firstOrNull ??
+            ayahs.where((ayah) => ayah.pageNumber > widget.initialPage!).firstOrNull;
+      }
+      target ??= ayahs.first;
+
+      _applyReadingAyah(target, persist: true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_horizontalPageController.hasClients &&
+            _horizontalPageController.page?.round() != target!.pageNumber - 1) {
+          _horizontalPageController.jumpToPage(target.pageNumber - 1);
+        }
+      });
+    } catch (error) {
+      debugPrint('Unable to resolve initial Quran reading position: $error');
+    }
+  }
+
+  void _applyReadingAyah(AyahItem ayah, {bool persist = true}) {
+    if (!mounted) return;
+    setState(() {
+      _currentSurahNumber = ayah.surahNumber;
+      _currentSurahMeta = widget.dynamicIndex.surahs.firstWhere(
+        (surah) => surah.number == ayah.surahNumber,
+        orElse: () => _currentSurahMeta,
+      );
+      _currentAyahNumber = ayah.ayahNumber;
+      _currentPageNumber = ayah.pageNumber;
+      _currentJuzNumber = ayah.juzNumber;
+    });
+    _readingPositionRevision.value++;
+    if (persist) _saveReadingSession();
+  }
+
+  Future<void> _updateReadingPositionFromPage(
+    int pageNumber, {
+    int? preferredSurah,
+  }) async {
+    final generation = ++_positionLookupGeneration;
+    try {
+      final ayahs = await QuranDbService.instance.getAyahsByPage(pageNumber);
+      if (!mounted || generation != _positionLookupGeneration || ayahs.isEmpty) return;
+      final target = (preferredSurah == null
+              ? null
+              : ayahs.where((ayah) => ayah.surahNumber == preferredSurah).firstOrNull) ??
+          ayahs.first;
+      _applyReadingAyah(target);
+    } catch (error) {
+      debugPrint('Unable to resolve Quran page position $pageNumber: $error');
+    }
+  }
+
+  AyahItem? _findFirstVisibleAyah(
+    int surahNumber,
+    List<AyahItem> ayahs,
+  ) {
+    final viewportTop = MediaQuery.paddingOf(context).top + 42.0;
+    final viewportBottom = MediaQuery.sizeOf(context).height;
+    AyahItem? firstBelowTop;
+    double? firstBelowTopY;
+    AyahItem? lastAboveTop;
+    double? lastAboveTopY;
+
+    for (final ayah in ayahs) {
+      final key = _ayahKeys['${surahNumber}_${ayah.ayahNumber}'];
+      final renderObject = key?.currentContext?.findRenderObject();
+      if (renderObject is! RenderBox || !renderObject.hasSize) continue;
+      final y = renderObject.localToGlobal(Offset.zero).dy;
+      if (y >= viewportTop && y <= viewportBottom) {
+        if (firstBelowTopY == null || y < firstBelowTopY) {
+          firstBelowTop = ayah;
+          firstBelowTopY = y;
+        }
+      } else if (y < viewportTop &&
+          (lastAboveTopY == null || y > lastAboveTopY)) {
+        lastAboveTop = ayah;
+        lastAboveTopY = y;
+      }
+    }
+    return firstBelowTop ?? lastAboveTop;
   }
 
   Future<void> _loadSavedBookmarks() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final jsonStr = prefs.getString('saved_mushaf_multi_bookmarks');
-      if (jsonStr != null && jsonStr.isNotEmpty) {
-        final decoded = json.decode(jsonStr) as Map<String, dynamic>;
-        final Map<String, Set<AyahBookmarkType>> loaded = {};
-        decoded.forEach((key, val) {
-          if (val is List) {
-            loaded[key] = val
-                .map((e) => AyahBookmarkType.values.where((t) => t.name == e).firstOrNull)
-                .whereType<AyahBookmarkType>()
-                .toSet();
-          }
+      final bookmarks = await QuranReadingStateRepository.loadReadingBookmarks();
+      if (mounted) {
+        setState(() {
+          _activeBookmarks
+            ..clear()
+            ..addAll(bookmarks.entries.map((entry) => '${entry.key}_${entry.value}'));
         });
-        if (mounted) {
-          setState(() {
-            _activeBookmarks = loaded;
-          });
-        }
       }
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('Unable to restore Quran reading bookmarks: $error');
+    }
   }
 
   Future<void> _persistBookmarks() async {
+    final bookmarks = <int, int>{};
+    for (final key in _activeBookmarks) {
+      final parts = key.split('_');
+      if (parts.length != 2) continue;
+      final surah = int.tryParse(parts[0]);
+      final ayah = int.tryParse(parts[1]);
+      if (surah != null && ayah != null) bookmarks[surah] = ayah;
+    }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final Map<String, List<String>> serialized = {};
-      _activeBookmarks.forEach((key, val) {
-        if (val.isNotEmpty) {
-          serialized[key] = val.map((e) => e.name).toList();
-        }
-      });
-      await prefs.setString('saved_mushaf_multi_bookmarks', json.encode(serialized));
-    } catch (_) {}
+      await QuranReadingStateRepository.saveReadingBookmarks(bookmarks);
+    } catch (error) {
+      debugPrint('Unable to persist Quran reading bookmarks: $error');
+    }
+  }
+
+  void _toggleReadingBookmark(int surahNumber, int ayahNumber) {
+    HapticFeedback.lightImpact();
+    final targetKey = '${surahNumber}_${ayahNumber}';
+    final surahPrefix = '${surahNumber}_';
+    setState(() {
+      if (_activeBookmarks.contains(targetKey)) {
+        _activeBookmarks.remove(targetKey);
+      } else {
+        _activeBookmarks.removeWhere((key) => key.startsWith(surahPrefix));
+        _activeBookmarks.add(targetKey);
+      }
+    });
+    unawaited(_persistBookmarks());
   }
 
   void _onActiveAyahChanged() {
@@ -673,6 +751,12 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   void dispose() {
     _longPressTimer?.cancel();
     _singleTapTimer?.cancel();
+    _readingPositionSaveDebounce?.cancel();
+    if (!_isExplicitExit) {
+      unawaited(_flushReadingSessionSave().catchError((error) {
+        debugPrint('Unable to flush Quran position on dispose: $error');
+      }));
+    }
     QuranAudioService.instance.activeAyahNotifier.removeListener(_onActiveAyahChanged);
     _disposeRecognizers();
     _horizontalPageController.dispose();
@@ -761,273 +845,6 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
     );
   }
 
-  int? _findExistingMarkedAyah(int surahNumber, AyahBookmarkType type) {
-    final prefix = '${surahNumber}_';
-    for (final entry in _activeBookmarks.entries) {
-      if (entry.key.startsWith(prefix) && entry.value.contains(type)) {
-        final parts = entry.key.split('_');
-        if (parts.length == 2) {
-          return int.tryParse(parts[1]);
-        }
-      }
-    }
-    return null;
-  }
-
-  void _showBookmarkOptionsSheet({
-    required int surahNumber,
-    required int ayahNumber,
-    required bool isAr,
-    required int paletteId,
-    required AppPalette palette,
-  }) {
-    HapticFeedback.lightImpact();
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final triad = BookmarkColorResolver.getTriad(paletteId, palette);
-
-            final markedReadingAyah = _findExistingMarkedAyah(surahNumber, AyahBookmarkType.reading);
-            final markedRecitationAyah = _findExistingMarkedAyah(surahNumber, AyahBookmarkType.recitation);
-            final markedAttachmentsAyah = _findExistingMarkedAyah(surahNumber, AyahBookmarkType.attachments);
-
-            return SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20.0, 12.0, 20.0, 24.0),
-                child: Column(
-                  mainAxisSize: minAxisSize(),
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                        color: AppColors.borderLight,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    Text(
-                      '${isAr ? "علامات سورة" : "Surah"} ${_currentSurahMeta.nameAr} • ${isAr ? "الآية" : "Ayah"} $ayahNumber',
-                      style: const TextStyle(
-                        fontSize: 15.0,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _buildSmartBookmarkOptionButton(
-                          type: AyahBookmarkType.reading,
-                          title: isAr ? 'علامة مرجعية' : 'Bookmark',
-                          defaultIcon: Icons.bookmark_rounded,
-                          color: triad.$1,
-                          currentAyah: ayahNumber,
-                          assignedAyah: markedReadingAyah,
-                          onAction: () => _handleSmartBookmarkAction(
-                            surahNumber: surahNumber,
-                            ayahNumber: ayahNumber,
-                            type: AyahBookmarkType.reading,
-                            setSheetState: setSheetState,
-                          ),
-                        ),
-                        _buildSmartBookmarkOptionButton(
-                          type: AyahBookmarkType.recitation,
-                          title: isAr ? 'تلاوة' : 'Recitation',
-                          defaultIcon: Icons.volume_up_rounded,
-                          color: triad.$2,
-                          currentAyah: ayahNumber,
-                          assignedAyah: markedRecitationAyah,
-                          onAction: () => _handleSmartBookmarkAction(
-                            surahNumber: surahNumber,
-                            ayahNumber: ayahNumber,
-                            type: AyahBookmarkType.recitation,
-                            setSheetState: setSheetState,
-                          ),
-                        ),
-                        _buildSmartBookmarkOptionButton(
-                          type: AyahBookmarkType.attachments,
-                          title: isAr ? 'ملحقات' : 'Attachments',
-                          defaultIcon: Icons.menu_book_rounded,
-                          color: triad.$3,
-                          currentAyah: ayahNumber,
-                          assignedAyah: markedAttachmentsAyah,
-                          onAction: () => _handleSmartBookmarkAction(
-                            surahNumber: surahNumber,
-                            ayahNumber: ayahNumber,
-                            type: AyahBookmarkType.attachments,
-                            setSheetState: setSheetState,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  MainAxisSize minAxisSize() => MainAxisSize.min;
-
-  Widget _buildSmartBookmarkOptionButton({
-    required AyahBookmarkType type,
-    required String title,
-    required IconData defaultIcon,
-    required Color color,
-    required int currentAyah,
-    required int? assignedAyah,
-    required VoidCallback onAction,
-  }) {
-    final bool isUnassigned = (assignedAyah == null);
-    final bool isAssignedToThis = (assignedAyah == currentAyah);
-    final bool isAssignedToOther = (!isUnassigned && !isAssignedToThis);
-
-    return GestureDetector(
-      onTap: onAction,
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: isAssignedToThis
-                      ? color
-                      : (isAssignedToOther ? color.withValues(alpha: 0.12) : const Color(0xFFF8FAFC)),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: (isAssignedToThis || isAssignedToOther) ? color : AppColors.borderLight,
-                    width: isAssignedToThis ? 2.0 : 1.5,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: isUnassigned
-                    ? Icon(defaultIcon, size: 24, color: color)
-                    : Text(
-                        NumberFormatterService.format(
-                          assignedAyah.toString(),
-                          isArabicDigits: true,
-                        ),
-                        style: TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.bold,
-                          color: isAssignedToThis ? Colors.white : color,
-                          fontFamily: 'PlaypenSansArabic',
-                        ),
-                      ),
-              ),
-              if (isAssignedToThis)
-                Positioned(
-                  top: -3,
-                  right: -3,
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.close_rounded,
-                      size: 13,
-                      color: Colors.white,
-                    ),
-                  ),
-                )
-              else if (isAssignedToOther)
-                Positioned(
-                  top: -3,
-                  right: -3,
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 12,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: (isAssignedToThis || isAssignedToOther) ? FontWeight.bold : FontWeight.w500,
-              color: (isAssignedToThis || isAssignedToOther) ? color : AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _handleSmartBookmarkAction({
-    required int surahNumber,
-    required int ayahNumber,
-    required AyahBookmarkType type,
-    required void Function(void Function()) setSheetState,
-  }) {
-    HapticFeedback.lightImpact();
-    final targetKey = '${surahNumber}_$ayahNumber';
-    final surahPrefix = '${surahNumber}_';
-
-    setState(() {
-      final currentSet = _activeBookmarks[targetKey] ?? {};
-      final isAssignedToThis = currentSet.contains(type);
-
-      if (isAssignedToThis) {
-        currentSet.remove(type);
-        if (currentSet.isEmpty) {
-          _activeBookmarks.remove(targetKey);
-        } else {
-          _activeBookmarks[targetKey] = currentSet;
-        }
-      } else {
-        for (final entry in _activeBookmarks.entries) {
-          if (entry.key.startsWith(surahPrefix) && entry.value.contains(type)) {
-            entry.value.remove(type);
-          }
-        }
-        _activeBookmarks.removeWhere((k, v) => v.isEmpty);
-
-        final newSet = _activeBookmarks[targetKey] ?? {};
-        newSet.add(type);
-        _activeBookmarks[targetKey] = newSet;
-      }
-    });
-
-    setSheetState(() {});
-    _persistBookmarks();
-  }
-
   void _onAyahTouchDown(int surahNumber, int ayahNumber) {
     _longPressTriggered = false;
     _longPressTimer?.cancel();
@@ -1107,7 +924,9 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   Future<void> _playEntireJuz() async {
     HapticFeedback.lightImpact();
     final riwayahId = QuranDbService.instance.activeRiwayah.id;
-    final juzAyat = await QuranDbService.instance.getAyahsByJuz(_currentJuzNumber);
+    final juzNumber = _currentJuzNumber;
+    if (juzNumber == null) return;
+    final juzAyat = await QuranDbService.instance.getAyahsByJuz(juzNumber);
     if (juzAyat.isEmpty) return;
 
     final queue = juzAyat.map((a) => AyahQueueTarget(
@@ -1256,19 +1075,22 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
                   const SizedBox(width: 8),
 
                   InkWell(
-                    onTap: _playEntireJuz,
+                    onTap: _currentJuzNumber == null ? null : _playEntireJuz,
                     borderRadius: BorderRadius.circular(4),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
                       child: ValueListenableBuilder<int>(
                         valueListenable: _readingPositionRevision,
                         builder: (context, _, __) {
-                          final juzStr = NumberFormatterService.format(
-                            _currentJuzNumber.toString(),
-                            isArabicDigits: isArabicDigits,
-                          );
+                          final juzNumber = _currentJuzNumber;
+                          final juzLabel = juzNumber == null
+                              ? '—'
+                              : NumberFormatterService.format(
+                                  juzNumber.toString(),
+                                  isArabicDigits: isArabicDigits,
+                                );
                           return Text(
-                            '${isAr ? "الجزء" : "Juz"} $juzStr',
+                            '${isAr ? "الجزء" : "Juz"} $juzLabel',
                             style: headerStyle,
                           );
                         },
@@ -1543,19 +1365,24 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
 
         setState(() {
           _currentPageNumber = pageNum;
+          _currentJuzNumber = null;
           if (surahFound != null) {
             _currentSurahNumber = surahFound.number;
             _currentSurahMeta = surahFound;
           }
-          _currentJuzNumber = _calculateJuzForPage(pageNum);
         });
+        _readingPositionRevision.value++;
 
-        // مزامنة متحكم السور العامودي في الخلفية دائماً
+        // A page may cross a juz boundary; use its first actual ayah as the
+        // displayed reading position instead of estimating from page number.
+        unawaited(_updateReadingPositionFromPage(
+          pageNum,
+          preferredSurah: surahFound?.number,
+        ));
+
         if (_verticalSurahsPageController.hasClients) {
           _verticalSurahsPageController.jumpToPage(_currentSurahNumber - 1);
         }
-
-        _saveReadingSession();
         _triggerPrefetchForSurroundings(pageNum);
       },
       itemBuilder: (context, pageIndex) {
@@ -2014,19 +1841,16 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
     for (final token in tokens) {
       final isAyahPlaying = (activeSurah == token.surahNumber && activeAyah == token.ayahNumber);
       final key = '${token.surahNumber}_${token.ayahNumber}';
-      final bookmarks = _activeBookmarks[key] ?? {};
+      final hasReadingBookmark = _activeBookmarks.contains(key);
 
       if (token.isAyahMarker) {
         final ayahNumStr = NumberFormatterService.format(token.text, isArabicDigits: true);
         widgets.add(
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => _showBookmarkOptionsSheet(
-              surahNumber: token.surahNumber,
-              ayahNumber: token.ayahNumber,
-              isAr: isAr,
-              paletteId: paletteId,
-              palette: palette,
+            onTap: () => _toggleReadingBookmark(
+              token.surahNumber,
+              token.ayahNumber,
             ),
             child: Stack(
               alignment: Alignment.center,
@@ -2045,25 +1869,17 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
                     ),
                   ),
                 ),
-                if (bookmarks.isNotEmpty)
+                if (hasReadingBookmark)
                   Positioned(
                     top: -5.0,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: bookmarks.map((type) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 0.5),
-                          child: SizedBox(
-                            width: 4.0,
-                            height: 7.5,
-                            child: CustomPaint(
-                              painter: _BookmarkRibbonPainter(
-                                color: BookmarkColorResolver.getColor(type, paletteId, palette),
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
+                    child: SizedBox(
+                      width: 4.0,
+                      height: 7.5,
+                      child: CustomPaint(
+                        painter: _BookmarkRibbonPainter(
+                          color: BookmarkColorResolver.getColor(paletteId, palette),
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -2167,15 +1983,17 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
         _currentSurahNumber = newSurahNumber;
         _currentSurahMeta = newMeta;
         _currentPageNumber = targetPage;
-        _currentJuzNumber = _calculateJuzForPage(targetPage);
+        _currentJuzNumber = null;
+        _pendingScrollTargetAyah = null;
         _readingPositionRevision.value++;
 
-        // مزامنة متحكم الصفحات الأفقي بالتبعية دائماً
         if (_horizontalPageController.hasClients) {
           _horizontalPageController.jumpToPage(targetPage - 1);
         }
-
-        _saveReadingSession();
+        unawaited(_updateReadingPositionFromPage(
+          targetPage,
+          preferredSurah: newSurahNumber,
+        ));
       },
       itemBuilder: (context, index) {
         final surahNumber = index + 1;
@@ -2212,20 +2030,23 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
 
                     final offset = controller.offset.clamp(0.0, maxScroll);
                     final ratio = offset / maxScroll;
+                    final fallbackIndex = (ratio * (ayahs.length - 1))
+                        .round()
+                        .clamp(0, ayahs.length - 1);
+                    final visibleAyah = _findFirstVisibleAyah(surahNumber, ayahs);
+                    final currentAyah = visibleAyah ?? ayahs[fallbackIndex];
 
-                    final ayahIndex = (ratio * (ayahs.length - 1)).round().clamp(0, ayahs.length - 1);
-                    final computedPage = ayahs[ayahIndex].pageNumber;
-
-                    if (computedPage != _currentPageNumber) {
-                      _currentPageNumber = computedPage;
-                      _currentJuzNumber = _calculateJuzForPage(computedPage);
-                      // تحديث أرقام الصفحة والجزء فقط، دون إعادة بناء النص الطويل للسورة.
+                    if (currentAyah.ayahNumber != _currentAyahNumber ||
+                        currentAyah.pageNumber != _currentPageNumber ||
+                        currentAyah.juzNumber != _currentJuzNumber) {
+                      _currentAyahNumber = currentAyah.ayahNumber;
+                      _currentPageNumber = currentAyah.pageNumber;
+                      _currentJuzNumber = currentAyah.juzNumber;
                       _readingPositionRevision.value++;
 
                       if (_horizontalPageController.hasClients) {
-                        _horizontalPageController.jumpToPage(computedPage - 1);
+                        _horizontalPageController.jumpToPage(currentAyah.pageNumber - 1);
                       }
-
                       _saveReadingSession();
                     }
                   });
@@ -2352,7 +2173,7 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
 
           // مفتاح مركب فريد يربط رقم السورة والآية معاً لضمان دقة التمرير والعلامات
           final keyStr = '${ayah.surahNumber}_${ayah.ayahNumber}';
-          final bookmarks = _activeBookmarks[keyStr] ?? {};
+          final hasReadingBookmark = _activeBookmarks.contains(keyStr);
           final anchorKey = _ayahKeys.putIfAbsent(keyStr, () => GlobalKey());
 
           final textRecognizer = _textRecognizers.putIfAbsent(
@@ -2411,12 +2232,9 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
           final markerRecognizer = _markerRecognizers.putIfAbsent(
             keyStr,
             () => TapGestureRecognizer(),
-          )..onTap = () => _showBookmarkOptionsSheet(
-                surahNumber: ayah.surahNumber,
-                ayahNumber: ayah.ayahNumber,
-                isAr: isAr,
-                paletteId: paletteId,
-                palette: palette,
+          )..onTap = () => _toggleReadingBookmark(
+                ayah.surahNumber,
+                ayah.ayahNumber,
               );
 
           spans.add(
@@ -2434,7 +2252,7 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
 
           // Keep bookmark state visible without introducing another inline
           // widget placeholder into the right-to-left verse-number sequence.
-          for (final type in bookmarks) {
+          if (hasReadingBookmark) {
             spans.add(
               TextSpan(
                 text: '•',
@@ -2442,7 +2260,7 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
                   fontFamily: 'PlaypenSansArabic',
                   fontSize: 5.5,
                   height: 1.0,
-                  color: BookmarkColorResolver.getColor(type, paletteId, palette),
+                  color: BookmarkColorResolver.getColor(paletteId, palette),
                 ),
               ),
             );

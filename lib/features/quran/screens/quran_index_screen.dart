@@ -5,7 +5,6 @@
 // ============================================================================
 
 import 'dart:async';
-import 'dart:convert';
 // This screen still uses the Flutter Material API; migration to the newer
 // material_ui package is a separate UI-wide change.
  // ignore: deprecated_member_use
@@ -13,10 +12,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/database/quran_db_service.dart';
+import '../../../core/database/quran_reading_state.dart';
 import '../../../core/services/number_formatter_service.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/quran_page_layout_model.dart';
@@ -44,7 +43,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
 
   DynamicQuranIndex? _dynamicIndex;
   bool _isLoading = true;
-  Map<int, List<({int ayah, AyahBookmarkType type})>> _surahBookmarks = {};
+  Map<int, int> _surahBookmarks = {};
 
   @override
   void initState() {
@@ -53,41 +52,33 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     _loadSavedBookmarks();
   }
 
-  Future<void> _loadSavedBookmarks() async {
+  Future<void> _loadSavedBookmarks({
+    bool validateAgainstDatabase = false,
+  }) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final jsonStr = prefs.getString('saved_mushaf_multi_bookmarks');
-      final Map<int, List<({int ayah, AyahBookmarkType type})>> mapped = {};
-
-      if (jsonStr != null && jsonStr.isNotEmpty) {
-        final decoded = json.decode(jsonStr) as Map<String, dynamic>;
-        decoded.forEach((key, val) {
-          final parts = key.split('_');
-          if (parts.length != 2 || val is! List) return;
-          final surahNumber = int.tryParse(parts[0]);
-          final ayahNumber = int.tryParse(parts[1]);
-          if (surahNumber == null || ayahNumber == null) return;
-
-          for (final typeName in val) {
-            if (typeName is! String) continue;
-            final type = AyahBookmarkType.values
-                .where((item) => item.name == typeName)
-                .firstOrNull;
-            if (type != null) {
-              mapped.putIfAbsent(surahNumber, () => []).add((
-                ayah: ayahNumber,
-                type: type,
-              ));
-            }
+      final mapped = await QuranReadingStateRepository.loadReadingBookmarks();
+      if (validateAgainstDatabase && _dynamicIndex != null) {
+        final valid = <int, int>{};
+        for (final entry in mapped.entries) {
+          if (!_dynamicIndex!.surahs.any((surah) => surah.number == entry.key)) {
+            continue;
           }
-        });
+          final ayahs = await QuranDbService.instance.getAyahsBySurah(entry.key);
+          // An empty result can mean a database read failure; preserve the saved
+          // marker rather than deleting user data when validity is unknown.
+          if (ayahs.isEmpty || ayahs.any((ayah) => ayah.ayahNumber == entry.value)) {
+            valid[entry.key] = entry.value;
+          }
+        }
+        if (valid.length != mapped.length) {
+          await QuranReadingStateRepository.saveReadingBookmarks(valid);
+        }
+        if (mounted) setState(() => _surahBookmarks = valid);
+        return;
       }
-
-      if (mounted) {
-        setState(() => _surahBookmarks = mapped);
-      }
+      if (mounted) setState(() => _surahBookmarks = mapped);
     } catch (error) {
-      debugPrint('Unable to restore Quran bookmarks in index: $error');
+      debugPrint('Unable to restore Quran reading bookmarks in index: $error');
     }
   }
 
@@ -119,6 +110,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
         _dynamicIndex = index;
         _isLoading = false;
       });
+      unawaited(_loadSavedBookmarks(validateAgainstDatabase: true));
     } catch (error, stackTrace) {
       debugPrint('Failed to load Quran index: $error\\n$stackTrace');
       if (!mounted) return;
@@ -287,10 +279,27 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     int? targetPage;
     try {
       final ayahs = await QuranDbService.instance.getAyahsBySurah(surahNumber);
+      if (ayahs.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تعذر التحقق من موضع العلامة في قاعدة الرواية الحالية.')),
+          );
+        }
+        return;
+      }
       final match = ayahs.where((ayah) => ayah.ayahNumber == ayahNumber).firstOrNull;
-      targetPage = match?.pageNumber;
+      if (match == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('موضع العلامة غير موجود في الرواية الحالية.')),
+          );
+        }
+        return;
+      }
+      targetPage = match.pageNumber;
     } catch (error) {
       debugPrint('Unable to resolve bookmark page $surahNumber:$ayahNumber: $error');
+      return;
     }
 
     if (!mounted) return;
@@ -759,33 +768,15 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
 
   Widget _buildSurahBookmarkIcon({
     required int surahNumber,
-    required ({int ayah, AyahBookmarkType type}) mark,
-    required int paletteId,
+    required int ayahNumber,
     required AppPalette palette,
     required bool isAr,
   }) {
-    final color = BookmarkColorResolver.getColor(mark.type, paletteId, palette);
-    late final IconData icon;
-    late final String label;
-    switch (mark.type) {
-      case AyahBookmarkType.reading:
-        icon = Icons.bookmark_rounded;
-        label = isAr ? 'علامة القراءة' : 'Reading bookmark';
-        break;
-      case AyahBookmarkType.recitation:
-        icon = Icons.volume_up_rounded;
-        label = isAr ? 'علامة التلاوة' : 'Recitation bookmark';
-        break;
-      case AyahBookmarkType.attachments:
-        icon = Icons.menu_book_rounded;
-        label = isAr ? 'علامة الملحقات' : 'Attachments bookmark';
-        break;
-    }
-
+    final color = palette.primary;
     return Tooltip(
-      message: '$label • ${mark.ayah}',
+      message: '${isAr ? "موضع استكمال القراءة" : "Reading position"} • $ayahNumber',
       child: InkWell(
-        onTap: () => _openMushafAtSpecificAyah(surahNumber, mark.ayah),
+        onTap: () => _openMushafAtSpecificAyah(surahNumber, ayahNumber),
         borderRadius: BorderRadius.circular(12),
         child: Container(
           width: 22,
@@ -799,7 +790,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
               width: 0.8,
             ),
           ),
-          child: Icon(icon, size: 12.5, color: color),
+          child: Icon(Icons.bookmark_rounded, size: 12.5, color: color),
         ),
       ),
     );
@@ -819,7 +810,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
       itemBuilder: (context, index) {
         final item = surahs[index];
         final expanded = _expandedSurahNumber == item.number;
-        final surahMarks = _surahBookmarks[item.number] ?? [];
+        final surahBookmark = _surahBookmarks[item.number];
         final pageCount = item.endPage - item.startPage + 1;
         final pageLabel = NumberFormatterService.format(
           item.startPage.toString(),
@@ -859,22 +850,13 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                                     ),
                                   ),
                                 ),
-                                if (surahMarks.isNotEmpty) ...[
+                                if (surahBookmark != null) ...[
                                   const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Wrap(
-                                      spacing: 3,
-                                      runSpacing: 2,
-                                      children: surahMarks
-                                          .map((mark) => _buildSurahBookmarkIcon(
-                                                surahNumber: item.number,
-                                                mark: mark,
-                                                paletteId: paletteId,
-                                                palette: palette,
-                                                isAr: isAr,
-                                              ))
-                                          .toList(),
-                                    ),
+                                  _buildSurahBookmarkIcon(
+                                    surahNumber: item.number,
+                                    ayahNumber: surahBookmark,
+                                    palette: palette,
+                                    isAr: isAr,
                                   ),
                                 ],
                               ],

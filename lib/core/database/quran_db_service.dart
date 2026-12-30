@@ -1049,7 +1049,7 @@ class QuranDbService {
 
   int? _effectiveJuzNumber(Map<String, dynamic> row) {
     final storedJuz = (row['juz'] as num?)?.toInt();
-    if (storedJuz != 0) return storedJuz;
+    if (storedJuz != null && storedJuz > 0) return storedJuz;
     final surah = (row['surah'] as num?)?.toInt();
     final ayah = (row['ayah'] as num?)?.toInt();
     if (surah == null || ayah == null) return null;
@@ -1138,9 +1138,10 @@ class QuranDbService {
 
     try {
       final db = await _getOrOpenDatabase();
+      if (juzNumber < 1 || juzNumber > 30) return <AyahItem>[];
       final List<Map<String, dynamic>> rows = await db.query(
         'ayat',
-        where: 'juz = ? OR juz = 0',
+        where: 'juz = ? OR juz = 0 OR juz IS NULL',
         whereArgs: [juzNumber],
         orderBy: 'surah ASC, ayah ASC',
       );

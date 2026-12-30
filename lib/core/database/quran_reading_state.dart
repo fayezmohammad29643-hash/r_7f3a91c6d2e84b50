@@ -44,9 +44,10 @@ class QuranReadingPosition {
     final updatedAt = value['updatedAt'];
     final displayMode = value['displayMode'];
 
-    if (riwayahId is! String || riwayahId.trim().isEmpty ||
+    if (value['version'] != 1 ||
+        riwayahId is! String || riwayahId.trim().isEmpty ||
         surah is! num || ayah is! num || page is! num ||
-        updatedAt is! num) {
+        updatedAt is! num || updatedAt.toInt() <= 0) {
       return null;
     }
 
@@ -210,15 +211,17 @@ class QuranReadingStateRepository {
           continue;
         }
         final types = (entry.value as List).whereType<String>().toSet();
-        final hasReading = types.contains('reading');
-        final hasRecitation = types.contains('recitation');
-        final hasAttachments = types.contains('attachments');
-        if (hasReading || hasRecitation || hasAttachments) {
-          final existing = migrated[surah];
-          if (existing == null ||
-              (hasReading && !_legacyHasReadingMarker(decoded, surah, existing))) {
-            migrated[surah] = ayah;
-          }
+        final candidateRank = _legacyBookmarkRank(types);
+        if (candidateRank == 0) continue;
+        final existingAyah = migrated[surah];
+        final existingTypes = existingAyah == null
+            ? <String>{}
+            : ((decoded['${surah}_${existingAyah}'] as List?)
+                    ?.whereType<String>()
+                    .toSet() ??
+                <String>{});
+        if (candidateRank > _legacyBookmarkRank(existingTypes)) {
+          migrated[surah] = ayah;
         }
       }
       await saveReadingBookmarks(migrated);
@@ -228,9 +231,11 @@ class QuranReadingStateRepository {
     }
   }
 
-  static bool _legacyHasReadingMarker(Map legacy, int surah, int ayah) {
-    final value = legacy['${surah}_${ayah}'];
-    return value is List && value.contains('reading');
+  static int _legacyBookmarkRank(Set<String> types) {
+    if (types.contains('reading')) return 3;
+    if (types.contains('recitation')) return 2;
+    if (types.contains('attachments')) return 1;
+    return 0;
   }
 
   static Map<int, int> _sanitizeBookmarkMap(Map source) {

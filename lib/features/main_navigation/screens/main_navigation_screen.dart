@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/database/quran_db_service.dart';
+import '../../../core/database/quran_reading_state.dart';
 import '../../notes/screens/notes_library_screen.dart';
 import 'ai_chat_screen.dart';
 import '../../qibla/screens/qibla_screen.dart';
@@ -37,9 +38,6 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   static const String _keyActiveTabIndex = 'saved_main_nav_tab_index';
   static const String _keyLastActiveScreen = 'last_active_screen';
-  static const String _keyLastMushafSurah = 'last_mushaf_surah';
-  static const String _keyLastMushafPage = 'last_mushaf_page';
-  static const String _keyLastMushafAyah = 'last_mushaf_ayah';
   static const String _keyLibraryTabMigration = 'main_nav_two_tab_migration_v1';
   static const String _keyScheduleTabMigration =
       'main_nav_schedule_tab_migration_v1';
@@ -138,12 +136,51 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           lastScreen != '/') {
         // أ. إذا كانت الشاشة هي المصحف الشريف
         if (lastScreen == 'mushaf' || lastScreen == '/mushaf') {
-          final lastSurah = prefs.getInt(_keyLastMushafSurah) ?? 1;
-          final lastPage = prefs.getInt(_keyLastMushafPage);
-          final lastAyah = prefs.getInt(_keyLastMushafAyah);
-
           await QuranDbService.instance.initActiveRiwayah();
-          final index = await QuranDbService.instance.loadDynamicIndex();
+          final quranDb = QuranDbService.instance;
+          final index = await quranDb.loadDynamicIndex();
+          final activeRiwayahId = quranDb.activeRiwayah.id;
+          final savedPosition =
+              await QuranReadingStateRepository.loadReadingPosition(
+            fallbackRiwayahId: activeRiwayahId,
+          );
+
+          var restoreSurah = index.surahs.first.number;
+          var restoreAyah = 1;
+          var restorePage = index.surahs.first.startPage;
+          String? restoreNotice;
+
+          if (savedPosition != null &&
+              savedPosition.riwayahId == activeRiwayahId) {
+            final surahExists = index.surahs.any(
+              (surah) => surah.number == savedPosition.surahNumber,
+            );
+            final candidateSurah = surahExists
+                ? savedPosition.surahNumber
+                : index.surahs.first.number;
+            final ayahs = await quranDb.getAyahsBySurah(candidateSurah);
+            final exactAyah = ayahs
+                .where((ayah) => ayah.ayahNumber == savedPosition.ayahNumber)
+                .firstOrNull;
+            final pageAyah = ayahs
+                .where((ayah) => ayah.pageNumber == savedPosition.pageNumber)
+                .firstOrNull;
+            final target = exactAyah ?? pageAyah ?? ayahs.firstOrNull;
+            if (target != null) {
+              restoreSurah = target.surahNumber;
+              restoreAyah = target.ayahNumber;
+              restorePage = target.pageNumber;
+            } else {
+              restoreNotice =
+                  'تعذر التحقق من موضع القراءة المحفوظ؛ فُتح المصحف عند بداية آمنة.';
+            }
+          } else if (savedPosition != null &&
+              savedPosition.riwayahId != activeRiwayahId) {
+            // Ayah numbering is not assumed to be interchangeable across riwayahs.
+            // Start from a known-valid opening position instead of guessing a mapping.
+            restoreNotice =
+                'تغيّرت الرواية منذ آخر جلسة؛ فُتح المصحف من بدايته لتجنب استعادة آية غير مطابقة.';
+          }
 
           if (mounted) {
             Navigator.push(
@@ -151,9 +188,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               MaterialPageRoute(
                 settings: const RouteSettings(name: '/mushaf'),
                 builder: (_) => MushafPageScreen(
-                  initialSurahNumber: lastSurah,
-                  initialPage: lastPage,
-                  initialAyahNumber: lastAyah,
+                  initialSurahNumber: restoreSurah,
+                  initialPage: restorePage,
+                  initialAyahNumber: restoreAyah,
+                  initialNotice: restoreNotice,
                   dynamicIndex: index,
                 ),
               ),
