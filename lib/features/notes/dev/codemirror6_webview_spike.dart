@@ -254,6 +254,7 @@ P12 performance fixtures load only after startup.
           bridge: typeof window.ObservantBridge,
           runtime: typeof window.ObservantCodeMirror,
           protocolVersion: window.ObservantCodeMirrorProtocolVersion ?? null,
+          buildFingerprint: window.ObservantCodeMirrorBuildFingerprint ?? null,
           scripts: Array.from(document.scripts).map((script) => ({
             type: script.type,
             src: script.src,
