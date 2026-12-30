@@ -294,6 +294,28 @@ def audit(
                        OR typeof(text) != 'text' OR length(trim(text)) = 0
                     """
                 ).fetchone()[0]
+                invalid_juz_values = [
+                    {"sqlite_type": row[0], "value": row[1], "rows": row[2]}
+                    for row in source_db.execute(
+                        """
+                        SELECT typeof(juz), quote(juz), COUNT(*)
+                        FROM ayat
+                        WHERE typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
+                        GROUP BY typeof(juz), quote(juz)
+                        ORDER BY COUNT(*) DESC
+                        """
+                    )
+                ]
+                invalid_juz_samples = [
+                    dict(row) for row in source_db.execute(
+                        """
+                        SELECT surah, ayah, page, juz, typeof(juz) AS juz_type
+                        FROM ayat
+                        WHERE typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
+                        ORDER BY surah, ayah LIMIT 20
+                        """
+                    )
+                ]
                 invalid_source_fields = {
                     "surah": source_db.execute(
                         "SELECT COUNT(*) FROM ayat WHERE typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114"
@@ -352,6 +374,8 @@ def audit(
                     "sample_unexpected_mapping_coordinates": unexpected_mapping[:20],
                     "invalid_source_rows": invalid_source_rows,
                     "invalid_source_fields": invalid_source_fields,
+                    "invalid_juz_values": invalid_juz_values,
+                    "invalid_juz_samples": invalid_juz_samples,
                     "duplicate_source_coordinates": duplicate_source_coordinates,
                     "integrity_check": source_integrity,
                     "foreign_key_violations": len(source_fk),
