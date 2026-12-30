@@ -117,8 +117,9 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     final databaseService = QuranDbService.instance;
     setState(() => _isLoading = true);
     try {
-      // Switch the text database/font package only. Layout pages are fetched
-      // on demand and a full offline layout pack remains an explicit action.
+      // Switch only the text database/font package. Layout pages are fetched
+      // individually when opened, with a small adjacent-page prefetch window.
+      // This path does not start a full offline layout-pack download.
       final newIndex = await databaseService.switchRiwayah(riwayah);
       if (!mounted) return;
       setState(() {

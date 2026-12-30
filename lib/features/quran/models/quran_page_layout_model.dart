@@ -494,9 +494,9 @@ class QuranLayoutService {
     }
   }
 
-  /// Downloads the active riwayah's full layout pack after a riwayah switch.
+  /// Downloads the active riwayah's full layout pack when explicitly invoked.
   /// Repeated requests for the same edition join the existing operation.
-  /// Page navigation itself only fetches the needed page and nearby prefetch window.
+  /// Page navigation fetches only the needed page and nearby prefetch window.
   Future<QuranLayoutDownloadResult> downloadAllRiwayahLayouts(
     String riwayahId, {
     void Function(int processed, int total)? onProgress,

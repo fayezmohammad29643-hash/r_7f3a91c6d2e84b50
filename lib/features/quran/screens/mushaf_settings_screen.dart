@@ -442,8 +442,8 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                       child: InkWell(
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          // Layout packages are prepared automatically when
-                          // the user switches riwayah, not when display mode changes.
+                          // Page layouts are loaded on demand; changing the
+                          // display mode does not start a bulk download.
                           settings.setMushafDisplayMode('horizontal');
                         },
                         borderRadius: BorderRadius.circular(10),

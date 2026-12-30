@@ -102,3 +102,18 @@
 كل قاعدة وخط يُنزّل إلى generation الرواية بعد التحقق. قاعدة النص تتطلب SHA-256 المطابق للمانيفست المثبت؛ والخط يمر بفحص SFNT ثم يسجل SHA-256 الفعلي في إيصال generation. اقتران الخط بالرواية يبقى owner-attested كما هو موضح في القرار السابق، وليس توقيع ناشر مستقل.
 
 Workflow تنزيل الموارد `52694379261` نزّل Mapping وقواعد SQLite الأربع والخطوط الأربعة، واجتازت قواعد النص البصمات المنشورة واجتازت الخطوط فحص SFNT.
+
+
+---
+
+## تصحيح التنفيذ الفعلي لحزم الروايات على HEAD `6e62320004815ae8d2d988cc719364d5bca275fb` — 30 ديسمبر 2026
+
+هذا التصحيح يحل محل العبارة في ملحق «تحديث تنزيل حزم الروايات الأربع» التي قررت إزالة قاعدة حفص وخط حفص من assets وتحميل الروايات الأربع ديناميكياً. تلك العبارة لا تصف HEAD الحالي.
+
+- **حفص افتراضية محلية:** `QuranRiwayah.hafs` تعلن `isDefaultAsset: true`، وتحدد `quran.sqlite` و`uthmanic-hafs-v22.ttf`، ولا تعرّف `dbDownloadUrl` أو `fontDownloadUrl`. قاعدة النص مضمنة في `assets/data/quran.sqlite`، والخط مسجل في `pubspec.yaml`. `QuranDbService._ensureBundledHafsDatabase()` ينسخ القاعدة بعد SHA-256 وفحص عقد SQLite. لا يحتاج Hafs إلى تنزيل قاعدة أو خط.
+- **الروايات الخارجية:** Warsh وQalun وDouri فقط لديها روابط تنزيل قاعدة SQLite من commit `b46129ff162422fc162384755371dce7a8de91d1` وروابط خطوط من Supabase `mushafs`. يتم تنزيل الزوج إلى staging/generation والتحقق قبل التفعيل.
+- **Mapping مورد منفصل:** Ayah Mapping مشتركة من Supabase كما يحدد ADR P01.2، وليست جزءاً من زوج قاعدة/خط حفص.
+- **اقتران الخطوط:** تأكيد المالك يبقى `owner-attested` ولا يتحول إلى توقيع ناشر أو إثبات حقوق.
+- **CI:** [Quran P01 data contracts run 52706008421](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52706008421) تحقق من SHA وSQLite لقاعدة حفص المضمنة ومن SHA/SFNT لخطها، ثم شغّل تحليل Dart واختبارات عقود البيانات. [Quran data inventory and SQLite audit run 52706008382](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52706008382) تحقق من موارد المصدر الخارجية.
+
+**الحالة التنفيذية:** يثبت HEAD الحالي المسار المحلي لحفص والمسار المنزّل للروايات الثلاث الأخرى. تبقى مراجعة التراخيص وE2E على جهاز فعلي بوابات ما قبل الإنتاج.
