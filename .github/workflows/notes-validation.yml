@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - research/codemirror6-integration-architecture-20261219
+      - dev/quran-main-20261230
     paths:
       - 'lib/core/database/**'
       - 'lib/features/notes/**'

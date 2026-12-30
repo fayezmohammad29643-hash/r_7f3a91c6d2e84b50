@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/quran-three-package-implementation-20261227
+      - dev/quran-main-20261230
     paths:
       - lib/core/database/ayah_mapping_*.dart
       - lib/core/database/quran_db_service.dart
