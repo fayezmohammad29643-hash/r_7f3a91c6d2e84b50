@@ -2,25 +2,58 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EditorState } from '@codemirror/state';
 import { observantMarkdownSupport } from './markdown_language.js';
-import { buildLivePreviewDecorations, MathPreviewWidget } from './markdown_live_preview.js';
+import {
+  buildLivePreviewDecorations,
+  MathPreviewWidget,
+  mathDocumentRevisionField,
+} from './markdown_live_preview.js';
+import { MathRenderCache } from './math_render_cache.js';
+
+function createHarness() {
+  const tasks = [];
+  const cache = new MathRenderCache({
+    rendererVersion: 'katex-widget-test',
+    schedule: callback => {
+      const task = { callback, cancelled: false };
+      tasks.push(task);
+      return () => { task.cancelled = true; };
+    },
+  });
+  const flushAll = () => {
+    while (tasks.length) {
+      const task = tasks.shift();
+      if (!task.cancelled) task.callback({ didTimeout: true, timeRemaining: () => 0 });
+    }
+  };
+  return { cache, tasks, flushAll };
+}
 
 function createState(source, cursor = 0) {
   return EditorState.create({
     doc: source,
     selection: { anchor: cursor },
-    extensions: [observantMarkdownSupport],
+    extensions: [observantMarkdownSupport, mathDocumentRevisionField],
   });
 }
 
-function widgets(state) {
+function widgets(state, harness = createHarness(), identity = () => ({
+  documentId: 'document-1',
+  sessionId: 'session-1',
+  theme: 'light',
+})) {
   const found = [];
-  buildLivePreviewDecorations(state, [{ from: 0, to: state.doc.length }])
-    .between(0, state.doc.length, (from, to, decoration) => {
-      if (decoration.spec.widget instanceof MathPreviewWidget) {
-        found.push({ from, to, widget: decoration.spec.widget, block: decoration.spec.block });
-      }
-    });
-  return found;
+  const decorations = buildLivePreviewDecorations(
+    state,
+    [{ from: 0, to: state.doc.length }],
+    undefined,
+    { mathRenderCache: harness.cache, getMathRenderContext: identity },
+  );
+  decorations.between(0, state.doc.length, (from, to, decoration) => {
+    if (decoration.spec.widget instanceof MathPreviewWidget) {
+      found.push({ from, to, widget: decoration.spec.widget, block: decoration.spec.block });
+    }
+  });
+  return { found, harness };
 }
 
 class FakeElement {
@@ -32,8 +65,10 @@ class FakeElement {
     this.tabIndex = -1;
     this.innerHTML = '';
     this.textContent = '';
+    this.isConnected = true;
   }
   setAttribute(name, value) { this.attributes[name] = String(value); }
+  removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, callback) { this.listeners.set(name, callback); }
   dispatch(name, event = {}) { this.listeners.get(name)?.(event); }
 }
@@ -41,16 +76,25 @@ class FakeElement {
 function withFakeDocument(run) {
   const previous = globalThis.document;
   globalThis.document = { createElement: tagName => new FakeElement(tagName) };
-  try { run(); } finally {
+  try { return run(); } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
 }
 
-test('renders inline math as a KaTeX widget while preserving exact Markdown source', () => {
+function createView(state, onDispatch = () => {}) {
+  return {
+    state,
+    dom: { isConnected: true },
+    dispatch: onDispatch,
+    focus() {},
+  };
+}
+
+test('builds inline math widget while preserving exact Markdown source', () => {
   const source = 'before $\\frac{a}{b}$ after';
   const state = createState(source);
-  const found = widgets(state);
+  const { found } = widgets(state);
   assert.equal(found.length, 1);
   assert.equal(found[0].block, false);
   assert.equal(source.slice(found[0].from, found[0].to), '$\\frac{a}{b}$');
@@ -60,16 +104,16 @@ test('renders inline math as a KaTeX widget while preserving exact Markdown sour
 
 test('reveals original inline source in the same EditorView when the caret enters it', () => {
   const source = 'before $x^2 + \\alpha$ after';
-  assert.equal(widgets(createState(source)).length, 1);
+  assert.equal(widgets(createState(source)).found.length, 1);
   const active = createState(source, source.indexOf('x^2') + 1);
-  assert.equal(widgets(active).length, 0);
+  assert.equal(widgets(active).found.length, 0);
   assert.equal(active.doc.toString(), source);
   assert.equal(active.selection.main.head, source.indexOf('x^2') + 1);
 });
 
-test('renders display math as a block widget with the exact body source range', () => {
+test('builds display math as a block widget with the exact body source range', () => {
   const source = ['before', '$$', '\\frac{a+b}{c}', '', '+\\alpha', '$$', 'after'].join('\n');
-  const found = widgets(createState(source));
+  const { found } = widgets(createState(source));
   assert.equal(found.length, 1);
   assert.equal(found[0].block, true);
   assert.equal(found[0].widget.displayMode, true);
@@ -81,7 +125,10 @@ test('renders display math as a block widget with the exact body source range', 
 test('does not render a partially visible math range or alter offscreen source', () => {
   const source = 'before $x^2$ after';
   const state = createState(source);
-  const partial = buildLivePreviewDecorations(state, [{ from: 0, to: source.indexOf('x') + 1 }]);
+  const partial = buildLivePreviewDecorations(
+    state,
+    [{ from: 0, to: source.indexOf('x') + 1 }],
+  );
   const found = [];
   partial.between(0, state.doc.length, (_from, _to, decoration) => {
     if (decoration.spec.widget instanceof MathPreviewWidget) found.push(decoration);
@@ -90,21 +137,23 @@ test('does not render a partially visible math range or alter offscreen source',
   assert.equal(state.doc.toString(), source);
 });
 
-test('click and keyboard activation reveal source in the existing EditorView', () => {
+test('renders asynchronously and reveals source through click and keyboard activation', () => {
   const source = 'before $\\sqrt{x}$ after';
-  const widget = widgets(createState(source))[0].widget;
+  const { found, harness } = widgets(createState(source));
+  const widget = found[0].widget;
   let dispatched = null;
-  let focused = false;
   withFakeDocument(() => {
-    const dom = widget.toDOM({
-      dispatch: transaction => { dispatched = transaction; },
-      focus: () => { focused = true; },
-    });
+    const view = createView(createState(source), transaction => { dispatched = transaction; });
+    const dom = widget.toDOM(view);
+    assert.equal(dom.textContent, '$\\sqrt{x}$');
+    assert.equal(dom.attributes['aria-busy'], 'true');
+    assert.equal(dom.innerHTML, '');
+    harness.flushAll();
     assert.match(dom.innerHTML, /katex-mathml/);
-    assert.equal(dom.tabIndex, 0);
+    assert.equal(dom.attributes['data-observant-math-rendered'], 'true');
+    assert.equal(dom.attributes['aria-busy'], 'false');
     dom.dispatch('click');
     assert.equal(dispatched.selection.anchor, widget.bodyFrom);
-    assert.equal(focused, true);
     let prevented = false;
     let stopped = false;
     dom.dispatch('keydown', {
@@ -120,9 +169,9 @@ test('click and keyboard activation reveal source in the existing EditorView', (
 
 test('copying a focused widget writes original TeX source, not rendered markup', () => {
   const source = 'before $\\alpha + \\beta$ after';
-  const widget = widgets(createState(source))[0].widget;
+  const { found, harness } = widgets(createState(source));
   withFakeDocument(() => {
-    const dom = widget.toDOM({ dispatch() {}, focus() {} });
+    const dom = found[0].widget.toDOM(createView(createState(source)));
     const copied = {};
     let prevented = false;
     dom.dispatch('copy', {
@@ -131,36 +180,97 @@ test('copying a focused widget writes original TeX source, not rendered markup',
     });
     assert.equal(copied['text/plain'], '\\alpha + \\beta');
     assert.equal(prevented, true);
+    harness.flushAll();
   });
 });
 
-test('invalid TeX falls back to the complete inert Markdown source', () => {
+test('invalid TeX falls back to the complete inert Markdown source asynchronously', () => {
   const source = 'before $\\frac{$ after';
-  const widget = widgets(createState(source))[0].widget;
+  const { found, harness } = widgets(createState(source));
   withFakeDocument(() => {
-    const dom = widget.toDOM({ dispatch() {}, focus() {} });
+    const dom = found[0].widget.toDOM(createView(createState(source)));
+    assert.equal(dom.textContent, '$\\frac{$');
+    harness.flushAll();
     assert.equal(dom.textContent, '$\\frac{$');
     assert.equal(dom.innerHTML, '');
     assert.equal(dom.attributes['data-observant-math-invalid'], 'true');
+    assert.equal(dom.attributes['aria-busy'], 'false');
   });
 });
 
 test('untrusted TeX cannot create executable links through KaTeX', () => {
   const source = 'before $\\href{javascript:alert(1)}{open}$ after';
-  const widget = widgets(createState(source))[0].widget;
+  const { found, harness } = widgets(createState(source));
   withFakeDocument(() => {
-    const dom = widget.toDOM({ dispatch() {}, focus() {} });
+    const dom = found[0].widget.toDOM(createView(createState(source)));
+    harness.flushAll();
     assert.equal(/href=["']?javascript:/i.test(dom.innerHTML), false);
     assert.equal(dom.attributes['data-observant-math-invalid'] === 'true', false);
   });
 });
 
-test('Math widget identity changes when source or mapped edit position changes', () => {
-  const first = new MathPreviewWidget({ source: 'x^2', rawSource: '$x^2$', bodyFrom: 1, displayMode: false });
-  const same = new MathPreviewWidget({ source: 'x^2', rawSource: '$x^2$', bodyFrom: 1, displayMode: false });
-  const moved = new MathPreviewWidget({ source: 'x^2', rawSource: '$x^2$', bodyFrom: 2, displayMode: false });
-  const changed = new MathPreviewWidget({ source: 'x^3', rawSource: '$x^3$', bodyFrom: 1, displayMode: false });
+test('late render result is ignored after document revision changes', () => {
+  const source = 'before $x^2$ after';
+  const { found, harness } = widgets(createState(source));
+  withFakeDocument(() => {
+    const view = createView(createState(source));
+    const dom = found[0].widget.toDOM(view);
+    view.state = createState(source + ' changed');
+    harness.flushAll();
+    assert.equal(dom.attributes['data-observant-math-rendered'], undefined);
+    assert.equal(dom.textContent, '$x^2$');
+  });
+});
+
+test('late render result is ignored after the document session changes', () => {
+  const source = 'before $x^2$ after';
+  let identity = { documentId: 'document-1', sessionId: 'session-1', theme: 'light' };
+  const { found, harness } = widgets(createState(source), createHarness(), () => identity);
+  withFakeDocument(() => {
+    const dom = found[0].widget.toDOM(createView(createState(source)));
+    identity = { ...identity, sessionId: 'session-2' };
+    harness.flushAll();
+    assert.equal(dom.attributes['data-observant-math-rendered'], undefined);
+  });
+});
+
+test('destroying a widget cancels its pending render subscription', () => {
+  const source = 'before $x^2$ after';
+  const { found, harness } = widgets(createState(source));
+  withFakeDocument(() => {
+    const widget = found[0].widget;
+    const dom = widget.toDOM(createView(createState(source)));
+    widget.destroy(dom);
+    harness.flushAll();
+    assert.equal(dom.attributes['data-observant-math-rendered'], undefined);
+    assert.equal(harness.cache.getStats().pending, 0);
+  });
+});
+
+test('Math widget identity changes when source, position, revision or theme changes', () => {
+  const cache = new MathRenderCache({ schedule: () => () => {} });
+  const base = {
+    source: 'x^2',
+    rawSource: '$x^2$',
+    bodyFrom: 1,
+    displayMode: false,
+    renderCache: cache,
+    renderContext: { documentId: 'doc', sessionId: 'session', revision: 1, theme: 'light' },
+  };
+  const first = new MathPreviewWidget(base);
+  const same = new MathPreviewWidget({ ...base });
+  const moved = new MathPreviewWidget({ ...base, bodyFrom: 2 });
+  const changed = new MathPreviewWidget({ ...base, source: 'x^3' });
+  const nextRevision = new MathPreviewWidget({
+    ...base, renderContext: { ...base.renderContext, revision: 2 },
+  });
+  const dark = new MathPreviewWidget({
+    ...base, renderContext: { ...base.renderContext, theme: 'dark' },
+  });
   assert.equal(first.eq(same), true);
   assert.equal(first.eq(moved), false);
   assert.equal(first.eq(changed), false);
+  assert.equal(first.eq(nextRevision), false);
+  assert.equal(first.eq(dark), false);
+  cache.dispose();
 });

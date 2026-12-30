@@ -10,7 +10,8 @@
     "test": "node --test",
     "bench:tables": "node benchmarks/table-performance.mjs",
     "build:math-prototype": "node build-math-prototype.mjs",
-    "verify:math-prototype": "node verify-math-prototype.mjs"
+    "verify:math-prototype": "node verify-math-prototype.mjs",
+    "bench:math-renderer": "node benchmarks/math-renderer.mjs"
   },
   "dependencies": {
     "@codemirror/language": "^6.13.1",
