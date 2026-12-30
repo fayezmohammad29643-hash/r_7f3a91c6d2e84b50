@@ -40,6 +40,53 @@ class AyahMappingAuditTests(unittest.TestCase):
         mapping.commit()
         mapping.close()
 
+    def _source_fixture(self, path: Path, coordinates: list[tuple[int, int]]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(path)
+        db.execute(
+            "CREATE TABLE ayat (surah INTEGER, ayah INTEGER, page INTEGER, juz INTEGER, text TEXT, PRIMARY KEY(surah, ayah))"
+        )
+        db.executemany(
+            "INSERT INTO ayat VALUES (?, ?, 1, 1, 'text')",
+            coordinates,
+        )
+        db.commit()
+        db.close()
+
+    def test_source_databases_prove_full_edition_coordinate_coverage(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            source_files = {}
+            for edition_id in (2, 3, 4):
+                path = root / f"source-{edition_id}.sqlite"
+                self._source_fixture(path, [(1, 1)])
+                source_files[edition_id] = path
+            result = audit(root, source_files=source_files)
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual(len(result["source_coverage"]), 3)
+            self.assertTrue(
+                all(item["source_ayahs_missing_mapping"] == 0 for item in result["source_coverage"])
+            )
+            self.assertTrue(
+                all(item["mapping_ayahs_absent_from_source"] == 0 for item in result["source_coverage"])
+            )
+
+    def test_source_coordinate_without_mapping_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            source_files = {}
+            for edition_id in (2, 3, 4):
+                path = root / f"source-{edition_id}.sqlite"
+                coordinates = [(1, 1), (1, 2)] if edition_id == 2 else [(1, 1)]
+                self._source_fixture(path, coordinates)
+                source_files[edition_id] = path
+            result = audit(root, source_files=source_files)
+            self.assertEqual(result["status"], "fail")
+            warsh = next(item for item in result["source_coverage"] if item["edition_id"] == 2)
+            self.assertEqual(warsh["source_ayahs_missing_mapping"], 1)
+
     def test_valid_mapping_and_hafs_targets_pass(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

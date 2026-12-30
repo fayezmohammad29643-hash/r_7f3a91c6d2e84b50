@@ -105,6 +105,9 @@ jobs:
           python tool/ayah_mapping_audit.py \
             --mapping "$RUNNER_TEMP/ayah_mapping.sqlite" \
             --hafs "$RUNNER_TEMP/quran-hafs.sqlite" \
+            --warsh "$RUNNER_TEMP/quran-warsh.sqlite" \
+            --qalun "$RUNNER_TEMP/quran-qalun.sqlite" \
+            --douri "$RUNNER_TEMP/quran-douri.sqlite" \
             --require-pinned-hashes \
             --output "$RUNNER_TEMP/ayah-mapping-audit.json"
       - name: Publish audit reports in job log

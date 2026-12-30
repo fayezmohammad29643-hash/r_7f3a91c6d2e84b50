@@ -42,6 +42,7 @@ def audit(
     root: Path = ROOT,
     mapping_file: Path | None = None,
     hafs_file: Path | None = None,
+    source_files: dict[int, Path] | None = None,
     require_pinned_hashes: bool = False,
 ) -> dict[str, Any]:
     root = root.resolve()
@@ -247,6 +248,124 @@ def audit(
                     "expected_reference": "hafs-kufi",
                     "actual_reference": row.get("reference"),
                 })
+        source_coverage = []
+        supplied_sources = source_files or {}
+        source_specs = {
+            2: ("warsh", 6214),
+            3: ("qalun", 6214),
+            4: ("douri", 6217),
+        }
+        for edition_id, (rawi, expected_ayah_count) in source_specs.items():
+            source_file = supplied_sources.get(edition_id)
+            if source_file is None:
+                continue
+            source_file = source_file.resolve()
+            if not source_file.is_file():
+                errors.append(f"missing {rawi} source SQLite database: {source_file}")
+                continue
+            source_uri = source_file.as_uri() + "?mode=ro"
+            source_db = sqlite3.connect(source_uri, uri=True)
+            try:
+                source_integrity = [row[0] for row in source_db.execute("PRAGMA integrity_check")]
+                source_fk = list(source_db.execute("PRAGMA foreign_key_check"))
+                source_tables = {
+                    row[0] for row in source_db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+                if source_integrity != ["ok"] or source_fk:
+                    errors.append(f"{rawi} source SQLite integrity/FK validation failed")
+                if "ayat" not in source_tables:
+                    errors.append(f"{rawi} source database is missing table ayat")
+                    continue
+                source_columns = {
+                    row[1] for row in source_db.execute('PRAGMA table_info("ayat")')
+                }
+                required_source_columns = {"surah", "ayah", "page", "juz", "text"}
+                if not required_source_columns.issubset(source_columns):
+                    errors.append(
+                        f"{rawi} source ayat schema is missing columns: "
+                        + ", ".join(sorted(required_source_columns - source_columns))
+                    )
+                    continue
+                invalid_source_rows = source_db.execute(
+                    """
+                    SELECT COUNT(*) FROM ayat
+                    WHERE typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114
+                       OR typeof(ayah) != 'integer' OR ayah < 1
+                       OR typeof(page) != 'integer' OR page NOT BETWEEN 1 AND 604
+                       OR typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
+                       OR typeof(text) != 'text' OR length(trim(text)) = 0
+                    """
+                ).fetchone()[0]
+                duplicate_source_coordinates = source_db.execute(
+                    """
+                    SELECT COUNT(*) FROM (
+                      SELECT surah, ayah FROM ayat
+                      GROUP BY surah, ayah HAVING COUNT(*) > 1
+                    )
+                    """
+                ).fetchone()[0]
+                source_coords = {
+                    (int(row[0]), int(row[1]))
+                    for row in source_db.execute("SELECT surah, ayah FROM ayat")
+                }
+                mapping_coords = {
+                    (int(row[0]), int(row[1]))
+                    for row in con.execute(
+                        "SELECT DISTINCT surah, ayah FROM ayah_hafs_map WHERE edition_id = ?",
+                        (edition_id,),
+                    )
+                }
+                missing_mapping = sorted(source_coords - mapping_coords)
+                unexpected_mapping = sorted(mapping_coords - source_coords)
+                catalog = catalog_by_id.get(edition_id)
+                catalog_ayah_count = (
+                    int(catalog.get("ayah_count", -1)) if catalog is not None else None
+                )
+                item = {
+                    "edition_id": edition_id,
+                    "rawi": rawi,
+                    "source_path": str(source_file),
+                    "source_rows": source_db.execute("SELECT COUNT(*) FROM ayat").fetchone()[0],
+                    "distinct_source_ayahs": len(source_coords),
+                    "expected_catalog_ayah_count": catalog_ayah_count,
+                    "expected_release_ayah_count": expected_ayah_count,
+                    "mapping_source_ayahs": len(mapping_coords),
+                    "source_ayahs_missing_mapping": len(missing_mapping),
+                    "mapping_ayahs_absent_from_source": len(unexpected_mapping),
+                    "sample_missing_source_coordinates": missing_mapping[:20],
+                    "sample_unexpected_mapping_coordinates": unexpected_mapping[:20],
+                    "invalid_source_rows": invalid_source_rows,
+                    "duplicate_source_coordinates": duplicate_source_coordinates,
+                    "integrity_check": source_integrity,
+                    "foreign_key_violations": len(source_fk),
+                }
+                source_coverage.append(item)
+                if len(source_coords) != expected_ayah_count:
+                    errors.append(
+                        f"{rawi} source has {len(source_coords)} distinct ayahs; "
+                        f"expected {expected_ayah_count}"
+                    )
+                if catalog_ayah_count != len(source_coords):
+                    errors.append(
+                        f"{rawi} edition catalog ayah_count does not match source SQLite"
+                    )
+                if missing_mapping:
+                    errors.append(
+                        f"{rawi} mapping is missing {len(missing_mapping)} source ayah coordinate(s)"
+                    )
+                if unexpected_mapping:
+                    errors.append(
+                        f"{rawi} mapping contains {len(unexpected_mapping)} coordinate(s) "
+                        "absent from source SQLite"
+                    )
+                if invalid_source_rows or duplicate_source_coordinates:
+                    errors.append(f"{rawi} source ayat rows contain invalid/duplicate data")
+            finally:
+                source_db.close()
+
+        result["source_coverage"] = source_coverage
         identity_mismatches = con.execute(
             "SELECT COUNT(*) FROM ayah_hafs_map "
             "WHERE edition_id = 1 AND (surah < 1 OR ayah <> hafs_ayah)"
@@ -289,7 +408,10 @@ def audit(
         if identity_mismatches:
             errors.append(f"found {identity_mismatches} non-identity Hafs mappings")
         result["coverage_limitations"] = [
-            "The four source-riwayah SQLite databases were not included in this checkout; source-side missing ayahs and source-number bounds cannot be verified.",
+            "Source-side coordinate coverage is cross-checked only for source databases supplied through --warsh/--qalun/--douri.",
+            "Multiple Hafs targets per source ayah are reported, not rejected, because the consumer explicitly supports multi-target mappings.",
+            "Edition IDs 1–4 are compared with the current Dart consumer constants; this does not independently establish the identity or provenance of each edition.",
+        ] if len(source_coverage) != 3 else [
             "Multiple Hafs targets per source ayah are reported, not rejected, because the consumer explicitly supports multi-target mappings.",
             "Edition IDs 1–4 are compared with the current Dart consumer constants; this does not independently establish the identity or provenance of each edition.",
         ]
@@ -308,6 +430,9 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--mapping", type=Path, help="downloaded Ayah Mapping SQLite file")
     parser.add_argument("--hafs", type=Path, help="downloaded Hafs Quran SQLite file")
+    parser.add_argument("--warsh", type=Path, help="downloaded Warsh source Quran SQLite file")
+    parser.add_argument("--qalun", type=Path, help="downloaded Qalun source Quran SQLite file")
+    parser.add_argument("--douri", type=Path, help="downloaded Douri source Quran SQLite file")
     parser.add_argument("--require-pinned-hashes", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -315,6 +440,15 @@ def main() -> int:
         args.root,
         mapping_file=args.mapping,
         hafs_file=args.hafs,
+        source_files={
+            edition_id: path
+            for edition_id, path in {
+                2: args.warsh,
+                3: args.qalun,
+                4: args.douri,
+            }.items()
+            if path is not None
+        },
         require_pinned_hashes=args.require_pinned_hashes,
     )
     rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
