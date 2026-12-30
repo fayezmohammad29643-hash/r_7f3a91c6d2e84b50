@@ -341,7 +341,10 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     }
     _searchDebounce = Timer(const Duration(milliseconds: 220), () async {
       if (!mounted) return;
-      setState(() => _isSearching = true);
+      setState(() {
+        _isSearching = true;
+        _searchError = null;
+      });
       try {
         final results = await QuranDbService.instance.searchAyahs(query.trim());
         if (!mounted || generation != _searchGeneration) return;
@@ -368,6 +371,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     setState(() {
       _searchResults = [];
       _isSearching = false;
+      _searchError = null;
       _isSearchMode = false;
     });
   }

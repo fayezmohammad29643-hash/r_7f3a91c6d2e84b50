@@ -3,9 +3,13 @@
 class QuranSearchNormalizer {
   QuranSearchNormalizer._();
 
-  static const List<String> _removedMarks = [
+  static final List<String> _removedMarks = [
     'ً', 'ٌ', 'ٍ', 'َ', 'ُ', 'ِ', 'ّ', 'ْ', 'ٓ', 'ٔ', 'ٕ',
-    'ٰ', 'ۖ', 'ۗ', 'ۘ', 'ۙ', 'ۚ', 'ۛ', 'ۜ', '۞', '۩', 'ـ',
+    'ٰ', '۩', 'ـ',
+    ...List.generate(
+      0x06ED - 0x06D6 + 1,
+      (index) => String.fromCharCode(0x06D6 + index),
+    ),
   ];
 
   static String normalize(String value) {

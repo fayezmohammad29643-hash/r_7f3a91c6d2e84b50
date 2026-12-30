@@ -1011,7 +1011,7 @@ class QuranDbService {
         SELECT surah, ayah, page, text
         FROM ayat
         WHERE ${QuranSearchNormalizer.normalizedSqlExpression('text')}
-          LIKE ? ESCAPE '\\'
+          LIKE ? ESCAPE '\'
         ORDER BY surah ASC, ayah ASC
         LIMIT 80
         ''',
