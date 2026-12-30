@@ -54,6 +54,6 @@ export const OBSERVANT_CODE_LANGUAGES = Object.freeze([
  */
 export const observantMarkdownSupport = markdown({
   addKeymap: false,
-  extensions: [GFM, observantMathSyntax]
+  extensions: [GFM, observantMathSyntax],
   codeLanguages: OBSERVANT_CODE_LANGUAGES,
 });
