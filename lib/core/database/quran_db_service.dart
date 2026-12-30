@@ -467,11 +467,9 @@ class QuranDbService {
       final returnedValidator = response.headers['etag'];
       final returnedLastModified = response.headers['last-modified'];
       final validatorChanged = resumeValidator != null &&
-          (resumeValidator.startsWith('"') ||
-                  resumeValidator.startsWith('W/'))
-              ? returnedValidator != null && returnedValidator != resumeValidator
-              : returnedLastModified != null &&
-                  returnedLastModified != resumeValidator;
+          (resumeValidator.startsWith('"')
+              ? returnedValidator != resumeValidator
+              : returnedLastModified != resumeValidator);
 
       if (match == null ||
           int.parse(match.group(1)!) != offset ||
