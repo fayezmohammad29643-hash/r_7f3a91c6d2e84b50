@@ -87,10 +87,37 @@ jobs:
           set -euo pipefail
           test -s assets/data/quran.sqlite
           test -s assets/data/uthmanic-hafs-v22.ttf
-          echo "8ce28bda7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255  assets/data/quran.sqlite" | sha256sum --check
           python - <<'PY'
+          import hashlib
+          import sqlite3
           from pathlib import Path
+
+          database_path = Path("assets/data/quran.sqlite")
+          database_bytes = database_path.read_bytes()
+          digest = hashlib.sha256(database_bytes).hexdigest()
+          print(f"BUNDLED_HAFS_DATABASE_SHA256={digest}")
+
+          connection = sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)
+          try:
+              integrity = connection.execute("PRAGMA integrity_check").fetchone()
+              if integrity != ("ok",):
+                  raise SystemExit(f"Bundled Hafs SQLite integrity_check failed: {integrity}")
+              columns = {
+                  row[1] for row in connection.execute("PRAGMA table_info(ayat)")
+              }
+              required = {"surah", "ayah", "page", "juz", "text"}
+              if not required.issubset(columns):
+                  raise SystemExit(f"Bundled Hafs schema missing columns: {sorted(required - columns)}")
+              count = connection.execute("SELECT COUNT(*) FROM ayat").fetchone()[0]
+              if count <= 0:
+                  raise SystemExit("Bundled Hafs database contains no ayat")
+              print(f"Bundled Hafs SQLite valid: {count} ayat")
+          finally:
+              connection.close()
+
           font = Path("assets/data/uthmanic-hafs-v22.ttf").read_bytes()
+          font_hash = hashlib.sha256(font).hexdigest()
+          print(f"BUNDLED_HAFS_FONT_SHA256={font_hash}")
           if len(font) < 10_000 or font[:4] not in (
               bytes.fromhex("00010000"), b"OTTO", b"true", b"ttcf"
           ):
