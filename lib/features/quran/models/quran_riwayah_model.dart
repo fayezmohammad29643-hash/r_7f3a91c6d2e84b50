@@ -72,7 +72,7 @@ class QuranRiwayah {
     expectedDbSha256:
         '665b6c5274b3b92a3db42750b031f73412c764725487a7afc77a5aecd37994d4',
     dbDownloadUrl:
-        'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran_warsh.sqlite',
+        'https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1/input/warsh/quran.sqlite',
     fontDownloadUrl:
         'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/uthmanic-warsh-v21.ttf',
     isDefaultAsset: false,
@@ -93,7 +93,7 @@ class QuranRiwayah {
     expectedDbSha256:
         '1425607f7287cbfba3fb55c5182be20d4cc973d1d98f07e8c1959c7e49dda188',
     dbDownloadUrl:
-        'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran_Qaloun.sqlite',
+        'https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1/input/qalun/quran.sqlite',
     fontDownloadUrl:
         'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/uthmanic-qaloun-v21.ttf',
     isDefaultAsset: false,
@@ -114,7 +114,7 @@ class QuranRiwayah {
     expectedDbSha256:
         'df332390de5bb659e8dad57db1ef4df29c5a185fadbbe9ddffe542a32c53bfdd',
     dbDownloadUrl:
-        'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran_Al-Douri.sqlite',
+        'https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1/input/douri/quran.sqlite',
     fontDownloadUrl:
         'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/uthmanic-douri-v20.ttf',
     isDefaultAsset: false,

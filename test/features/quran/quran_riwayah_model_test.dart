@@ -12,17 +12,10 @@ void main() {
 
     expect(QuranRiwayah.allRiwayahs, hasLength(4));
     for (final riwayah in QuranRiwayah.allRiwayahs) {
-      if (riwayah.id == 'hafs') {
-        expect(
-          riwayah.dbDownloadUrl,
-          startsWith('https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1/'),
-        );
-      } else {
-        expect(
-          riwayah.dbDownloadUrl,
-          startsWith('https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/'),
-        );
-      }
+      expect(
+        riwayah.dbDownloadUrl,
+        startsWith('https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1/input/'),
+      );
       expect(
         riwayah.fontDownloadUrl,
         startsWith('https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/'),

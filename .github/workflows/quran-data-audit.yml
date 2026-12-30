@@ -60,13 +60,13 @@ jobs:
             --output "$RUNNER_TEMP/quran-hafs.sqlite"
 
           curl --fail --location --retry 3 --retry-delay 2 \
-            "$base/mushafs/quran_warsh.sqlite" \
+            "$layout_base/input/warsh/quran.sqlite" \
             --output "$RUNNER_TEMP/quran-warsh.sqlite"
           curl --fail --location --retry 3 --retry-delay 2 \
-            "$base/mushafs/quran_Qaloun.sqlite" \
+            "$layout_base/input/qalun/quran.sqlite" \
             --output "$RUNNER_TEMP/quran-qalun.sqlite"
           curl --fail --location --retry 3 --retry-delay 2 \
-            "$base/mushafs/quran_Al-Douri.sqlite" \
+            "$layout_base/input/douri/quran.sqlite" \
             --output "$RUNNER_TEMP/quran-douri.sqlite"
 
           curl --fail --location --retry 3 --retry-delay 2 \
