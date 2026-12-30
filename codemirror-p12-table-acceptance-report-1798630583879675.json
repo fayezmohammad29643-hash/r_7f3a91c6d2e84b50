@@ -1,0 +1,2020 @@
+{
+  "supported": true,
+  "passed": true,
+  "cases": [
+    {
+      "name": "small_table_gfm_parser_and_round_trip",
+      "status": "PASS",
+      "elapsedMs": 109.8,
+      "details": {
+        "rows": 4,
+        "sourceBytes": 184
+      }
+    },
+    {
+      "name": "empty_cells_inline_markdown_rtl_emoji_and_escaped_pipes",
+      "status": "PASS",
+      "elapsedMs": 49.5,
+      "details": {
+        "emptyCells": 1,
+        "rtlEmoji": true,
+        "escapedPipe": true,
+        "inlineMarkdown": true,
+        "multilineCell": true
+      }
+    },
+    {
+      "name": "table_decorations_and_source_reveal",
+      "status": "PASS",
+      "elapsedMs": 188.1,
+      "details": {
+        "renderedRows": 4,
+        "renderedCells": 11,
+        "sourceVisible": true
+      }
+    },
+    {
+      "name": "cell_edit_undo_redo_and_exact_source_restore",
+      "status": "PASS",
+      "elapsedMs": 113.9,
+      "details": {
+        "undo": true,
+        "redo": true,
+        "exactRestore": true
+      }
+    },
+    {
+      "name": "tab_and_shift_tab_navigation_including_empty_cells",
+      "status": "PASS",
+      "elapsedMs": 62.1,
+      "details": {
+        "emptyCellVisited": true,
+        "tab": true,
+        "shiftTab": true,
+        "sourceUnchanged": true
+      }
+    },
+    {
+      "name": "enter_inserts_row_and_history_is_atomic",
+      "status": "PASS",
+      "elapsedMs": 112.3,
+      "details": {
+        "insertedRows": 1,
+        "undo": true,
+        "redo": true
+      }
+    },
+    {
+      "name": "insert_column_preserves_all_rows_and_alignment",
+      "status": "PASS",
+      "elapsedMs": 143.8,
+      "details": {
+        "rowsAndCellsPreserved": true,
+        "alignmentPreserved": true,
+        "undoRedo": true
+      }
+    },
+    {
+      "name": "delete_column_merges_content_without_data_loss",
+      "status": "PASS",
+      "elapsedMs": 125.4,
+      "details": {
+        "contentMerged": true,
+        "noDataLoss": true,
+        "undoRedo": true
+      }
+    },
+    {
+      "name": "delete_row_merges_cells_and_preserves_source_order",
+      "status": "PASS",
+      "elapsedMs": 93.1,
+      "details": {
+        "mergedInSourceOrder": true,
+        "undoRedo": true
+      }
+    },
+    {
+      "name": "incomplete_and_malformed_tables_keep_raw_markdown",
+      "status": "PASS",
+      "elapsedMs": 87.9,
+      "details": {
+        "incompleteHeaderRaw": true,
+        "partialBodyRetainsTableContext": true,
+        "malformedSeparatorRaw": true
+      }
+    },
+    {
+      "name": "performance_small_4x3",
+      "status": "PASS",
+      "elapsedMs": 1009.4,
+      "details": {
+        "rows": 4,
+        "columns": 3,
+        "sourceBytes": 217,
+        "warmupIterations": 2,
+        "measuredIterations": 9,
+        "parseAndProbeP50Ms": 77.2,
+        "parseAndProbeP95Ms": 107.5,
+        "previewFrameP50Ms": 39.3,
+        "previewFrameP95Ms": 41.9,
+        "sourceRevealFrameP50Ms": 29.6,
+        "sourceRevealFrameP95Ms": 33.1,
+        "domNodeCountP50": 36,
+        "jsHeapUsedBytesP50": 10000000,
+        "jsHeapMeasurementSupported": true
+      }
+    },
+    {
+      "name": "performance_medium_40x8",
+      "status": "PASS",
+      "elapsedMs": 875.7,
+      "details": {
+        "rows": 40,
+        "columns": 8,
+        "sourceBytes": 3644,
+        "warmupIterations": 2,
+        "measuredIterations": 9,
+        "parseAndProbeP50Ms": 65,
+        "parseAndProbeP95Ms": 74.8,
+        "previewFrameP50Ms": 29.3,
+        "previewFrameP95Ms": 42.3,
+        "sourceRevealFrameP50Ms": 19.2,
+        "sourceRevealFrameP95Ms": 21.3,
+        "domNodeCountP50": 22,
+        "jsHeapUsedBytesP50": 10000000,
+        "jsHeapMeasurementSupported": true
+      }
+    },
+    {
+      "name": "performance_large_1000x8",
+      "status": "PASS",
+      "elapsedMs": 1214.3,
+      "details": {
+        "rows": 1000,
+        "columns": 8,
+        "sourceBytes": 94878,
+        "warmupIterations": 2,
+        "measuredIterations": 9,
+        "parseAndProbeP50Ms": 60.8,
+        "parseAndProbeP95Ms": 69,
+        "previewFrameP50Ms": 28.8,
+        "previewFrameP95Ms": 40.1,
+        "sourceRevealFrameP50Ms": 19.7,
+        "sourceRevealFrameP95Ms": 21.5,
+        "domNodeCountP50": 22,
+        "jsHeapUsedBytesP50": 10000000,
+        "jsHeapMeasurementSupported": true
+      }
+    },
+    {
+      "name": "performance_dense_250x48",
+      "status": "PASS",
+      "elapsedMs": 2638.5,
+      "details": {
+        "rows": 250,
+        "columns": 48,
+        "sourceBytes": 153262,
+        "warmupIterations": 2,
+        "measuredIterations": 9,
+        "parseAndProbeP50Ms": 173.3,
+        "parseAndProbeP95Ms": 182.2,
+        "previewFrameP50Ms": 105.7,
+        "previewFrameP95Ms": 106.7,
+        "sourceRevealFrameP50Ms": 58.5,
+        "sourceRevealFrameP95Ms": 60,
+        "domNodeCountP50": 102,
+        "jsHeapUsedBytesP50": 10000000,
+        "jsHeapMeasurementSupported": true
+      }
+    },
+    {
+      "name": "document_source_restored_after_all_table_tests",
+      "status": "PASS",
+      "elapsedMs": 77,
+      "details": {
+        "restoredExactly": true,
+        "sourceBytes": 185
+      }
+    }
+  ],
+  "tableProbes": [
+    {
+      "name": "small",
+      "rows": 4,
+      "columns": 3,
+      "parseAndProbeMs": 77.2,
+      "performance": {
+        "warmupIterations": 2,
+        "measuredIterations": 9,
+        "parseAndProbe": {
+          "sampleCount": 9,
+          "p50": 77.2,
+          "p95": 107.5,
+          "max": 107.5
+        },
+        "sampleCount": 9,
+        "preview": {
+          "frameMs": 39.3,
+          "frameMsP50": 39.3,
+          "frameMsP95": 41.9,
+          "frameMsMax": 41.9,
+          "layoutReadMsP50": 0.1,
+          "layoutReadMsP95": 0.1,
+          "mutationRecordsP50": 148,
+          "mutationRecordsP95": 148,
+          "mutatedNodesP50": 120,
+          "mutatedNodesP95": 120
+        },
+        "sourceReveal": {
+          "frameMs": 29.6,
+          "frameMsP50": 29.6,
+          "frameMsP95": 33.1,
+          "frameMsMax": 33.1,
+          "layoutReadMsP50": 0.1,
+          "layoutReadMsP95": 0.2,
+          "mutationRecordsP50": 144,
+          "mutationRecordsP95": 144,
+          "mutatedNodesP50": 121,
+          "mutatedNodesP95": 121
+        },
+        "domNodeCountP50": 36,
+        "domNodeCountP95": 36,
+        "jsHeapUsedBytesP50": 10000000,
+        "jsHeapUsedBytesP95": 10000000,
+        "jsHeapTotalBytesP50": 10000000,
+        "jsHeapTotalBytesP95": 10000000,
+        "jsHeapMeasurementSupported": true
+      },
+      "samples": [
+        {
+          "sample": 1,
+          "parseAndProbeMs": 76.1,
+          "preview": {
+            "frameMs": 39.3,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 29.6,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 2,
+          "parseAndProbeMs": 77.2,
+          "preview": {
+            "frameMs": 36.6,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 32.1,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 3,
+          "parseAndProbeMs": 107.5,
+          "preview": {
+            "frameMs": 41.9,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 33.1,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 4,
+          "parseAndProbeMs": 82.1,
+          "preview": {
+            "frameMs": 41.2,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 27.9,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 5,
+          "parseAndProbeMs": 74.2,
+          "preview": {
+            "frameMs": 39.5,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 28.2,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 6,
+          "parseAndProbeMs": 97.1,
+          "preview": {
+            "frameMs": 41,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 30.2,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 7,
+          "parseAndProbeMs": 78.6,
+          "preview": {
+            "frameMs": 39.3,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 30.9,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 8,
+          "parseAndProbeMs": 72.6,
+          "preview": {
+            "frameMs": 36.6,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 28.9,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 9,
+          "parseAndProbeMs": 77.1,
+          "preview": {
+            "frameMs": 38.7,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 1065,
+            "mutationRecords": 148,
+            "mutatedNodes": 120
+          },
+          "sourceReveal": {
+            "frameMs": 28,
+            "layoutReadMs": 0.2,
+            "editorWidth": 320,
+            "contentHeight": 478,
+            "mutationRecords": 144,
+            "mutatedNodes": 121
+          },
+          "domNodeCount": 36,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        }
+      ],
+      "sampleCount": 9,
+      "preview": {
+        "frameMs": 39.3,
+        "frameMsP50": 39.3,
+        "frameMsP95": 41.9,
+        "frameMsMax": 41.9,
+        "layoutReadMsP50": 0.1,
+        "layoutReadMsP95": 0.1,
+        "mutationRecordsP50": 148,
+        "mutationRecordsP95": 148,
+        "mutatedNodesP50": 120,
+        "mutatedNodesP95": 120
+      },
+      "sourceReveal": {
+        "frameMs": 29.6,
+        "frameMsP50": 29.6,
+        "frameMsP95": 33.1,
+        "frameMsMax": 33.1,
+        "layoutReadMsP50": 0.1,
+        "layoutReadMsP95": 0.2,
+        "mutationRecordsP50": 144,
+        "mutationRecordsP95": 144,
+        "mutatedNodesP50": 121,
+        "mutatedNodesP95": 121
+      },
+      "domNodeCountP50": 36,
+      "domNodeCountP95": 36,
+      "jsHeapUsedBytesP50": 10000000,
+      "jsHeapUsedBytesP95": 10000000,
+      "jsHeapTotalBytesP50": 10000000,
+      "jsHeapTotalBytesP95": 10000000,
+      "jsHeapMeasurementSupported": true
+    },
+    {
+      "name": "medium",
+      "rows": 40,
+      "columns": 8,
+      "parseAndProbeMs": 65,
+      "performance": {
+        "warmupIterations": 2,
+        "measuredIterations": 9,
+        "parseAndProbe": {
+          "sampleCount": 9,
+          "p50": 65,
+          "p95": 74.8,
+          "max": 74.8
+        },
+        "sampleCount": 9,
+        "preview": {
+          "frameMs": 29.3,
+          "frameMsP50": 29.3,
+          "frameMsP95": 42.3,
+          "frameMsMax": 42.3,
+          "layoutReadMsP50": 0.1,
+          "layoutReadMsP95": 0.2,
+          "mutationRecordsP50": 68,
+          "mutationRecordsP95": 68,
+          "mutatedNodesP50": 59,
+          "mutatedNodesP95": 59
+        },
+        "sourceReveal": {
+          "frameMs": 19.2,
+          "frameMsP50": 19.2,
+          "frameMsP95": 21.3,
+          "frameMsMax": 21.3,
+          "layoutReadMsP50": 0.1,
+          "layoutReadMsP95": 0.2,
+          "mutationRecordsP50": 65,
+          "mutationRecordsP95": 65,
+          "mutatedNodesP50": 58,
+          "mutatedNodesP95": 58
+        },
+        "domNodeCountP50": 22,
+        "domNodeCountP95": 22,
+        "jsHeapUsedBytesP50": 10000000,
+        "jsHeapUsedBytesP95": 10000000,
+        "jsHeapTotalBytesP50": 10000000,
+        "jsHeapTotalBytesP95": 10000000,
+        "jsHeapMeasurementSupported": true
+      },
+      "samples": [
+        {
+          "sample": 1,
+          "parseAndProbeMs": 65,
+          "preview": {
+            "frameMs": 29.8,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 18.5,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 2,
+          "parseAndProbeMs": 71.3,
+          "preview": {
+            "frameMs": 29.3,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 18,
+            "layoutReadMs": 0.2,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 3,
+          "parseAndProbeMs": 56.1,
+          "preview": {
+            "frameMs": 28.1,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 19.2,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 4,
+          "parseAndProbeMs": 62.1,
+          "preview": {
+            "frameMs": 27.9,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 19.4,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 5,
+          "parseAndProbeMs": 59.2,
+          "preview": {
+            "frameMs": 27.8,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 21.3,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 6,
+          "parseAndProbeMs": 74.8,
+          "preview": {
+            "frameMs": 39.8,
+            "layoutReadMs": 0.2,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 21.3,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 7,
+          "parseAndProbeMs": 68.1,
+          "preview": {
+            "frameMs": 42.3,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 18.8,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 8,
+          "parseAndProbeMs": 67.7,
+          "preview": {
+            "frameMs": 27.4,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 20.2,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 9,
+          "parseAndProbeMs": 64.4,
+          "preview": {
+            "frameMs": 29.9,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 7778,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 18.3,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 6788,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        }
+      ],
+      "sampleCount": 9,
+      "preview": {
+        "frameMs": 29.3,
+        "frameMsP50": 29.3,
+        "frameMsP95": 42.3,
+        "frameMsMax": 42.3,
+        "layoutReadMsP50": 0.1,
+        "layoutReadMsP95": 0.2,
+        "mutationRecordsP50": 68,
+        "mutationRecordsP95": 68,
+        "mutatedNodesP50": 59,
+        "mutatedNodesP95": 59
+      },
+      "sourceReveal": {
+        "frameMs": 19.2,
+        "frameMsP50": 19.2,
+        "frameMsP95": 21.3,
+        "frameMsMax": 21.3,
+        "layoutReadMsP50": 0.1,
+        "layoutReadMsP95": 0.2,
+        "mutationRecordsP50": 65,
+        "mutationRecordsP95": 65,
+        "mutatedNodesP50": 58,
+        "mutatedNodesP95": 58
+      },
+      "domNodeCountP50": 22,
+      "domNodeCountP95": 22,
+      "jsHeapUsedBytesP50": 10000000,
+      "jsHeapUsedBytesP95": 10000000,
+      "jsHeapTotalBytesP50": 10000000,
+      "jsHeapTotalBytesP95": 10000000,
+      "jsHeapMeasurementSupported": true
+    },
+    {
+      "name": "large",
+      "rows": 1000,
+      "columns": 8,
+      "parseAndProbeMs": 60.8,
+      "performance": {
+        "warmupIterations": 2,
+        "measuredIterations": 9,
+        "parseAndProbe": {
+          "sampleCount": 9,
+          "p50": 60.8,
+          "p95": 69,
+          "max": 69
+        },
+        "sampleCount": 9,
+        "preview": {
+          "frameMs": 28.8,
+          "frameMsP50": 28.8,
+          "frameMsP95": 40.1,
+          "frameMsMax": 40.1,
+          "layoutReadMsP50": 0.1,
+          "layoutReadMsP95": 0.3,
+          "mutationRecordsP50": 68,
+          "mutationRecordsP95": 68,
+          "mutatedNodesP50": 59,
+          "mutatedNodesP95": 59
+        },
+        "sourceReveal": {
+          "frameMs": 19.7,
+          "frameMsP50": 19.7,
+          "frameMsP95": 21.5,
+          "frameMsMax": 21.5,
+          "layoutReadMsP50": 0.1,
+          "layoutReadMsP95": 0.1,
+          "mutationRecordsP50": 65,
+          "mutationRecordsP95": 65,
+          "mutatedNodesP50": 58,
+          "mutatedNodesP95": 58
+        },
+        "domNodeCountP50": 22,
+        "domNodeCountP95": 22,
+        "jsHeapUsedBytesP50": 10000000,
+        "jsHeapUsedBytesP95": 10000000,
+        "jsHeapTotalBytesP50": 10000000,
+        "jsHeapTotalBytesP95": 10000000,
+        "jsHeapMeasurementSupported": true
+      },
+      "samples": [
+        {
+          "sample": 1,
+          "parseAndProbeMs": 54.8,
+          "preview": {
+            "frameMs": 28.5,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 19.7,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 2,
+          "parseAndProbeMs": 60.8,
+          "preview": {
+            "frameMs": 28,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 21.5,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 3,
+          "parseAndProbeMs": 69,
+          "preview": {
+            "frameMs": 40.1,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 19.6,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 4,
+          "parseAndProbeMs": 53.3,
+          "preview": {
+            "frameMs": 28,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 18.5,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 5,
+          "parseAndProbeMs": 62.1,
+          "preview": {
+            "frameMs": 28.4,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 19.9,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 6,
+          "parseAndProbeMs": 63,
+          "preview": {
+            "frameMs": 31.3,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 19.3,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 7,
+          "parseAndProbeMs": 66.7,
+          "preview": {
+            "frameMs": 29,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 18.7,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 8,
+          "parseAndProbeMs": 56.3,
+          "preview": {
+            "frameMs": 29.2,
+            "layoutReadMs": 0.3,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 19.8,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 9,
+          "parseAndProbeMs": 60.8,
+          "preview": {
+            "frameMs": 28.8,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 132869,
+            "mutationRecords": 68,
+            "mutatedNodes": 59
+          },
+          "sourceReveal": {
+            "frameMs": 19.8,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 131879,
+            "mutationRecords": 65,
+            "mutatedNodes": 58
+          },
+          "domNodeCount": 22,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        }
+      ],
+      "sampleCount": 9,
+      "preview": {
+        "frameMs": 28.8,
+        "frameMsP50": 28.8,
+        "frameMsP95": 40.1,
+        "frameMsMax": 40.1,
+        "layoutReadMsP50": 0.1,
+        "layoutReadMsP95": 0.3,
+        "mutationRecordsP50": 68,
+        "mutationRecordsP95": 68,
+        "mutatedNodesP50": 59,
+        "mutatedNodesP95": 59
+      },
+      "sourceReveal": {
+        "frameMs": 19.7,
+        "frameMsP50": 19.7,
+        "frameMsP95": 21.5,
+        "frameMsMax": 21.5,
+        "layoutReadMsP50": 0.1,
+        "layoutReadMsP95": 0.1,
+        "mutationRecordsP50": 65,
+        "mutationRecordsP95": 65,
+        "mutatedNodesP50": 58,
+        "mutatedNodesP95": 58
+      },
+      "domNodeCountP50": 22,
+      "domNodeCountP95": 22,
+      "jsHeapUsedBytesP50": 10000000,
+      "jsHeapUsedBytesP95": 10000000,
+      "jsHeapTotalBytesP50": 10000000,
+      "jsHeapTotalBytesP95": 10000000,
+      "jsHeapMeasurementSupported": true
+    },
+    {
+      "name": "dense",
+      "rows": 250,
+      "columns": 48,
+      "parseAndProbeMs": 173.3,
+      "performance": {
+        "warmupIterations": 2,
+        "measuredIterations": 9,
+        "parseAndProbe": {
+          "sampleCount": 9,
+          "p50": 173.3,
+          "p95": 182.2,
+          "max": 182.2
+        },
+        "sampleCount": 9,
+        "preview": {
+          "frameMs": 105.7,
+          "frameMsP50": 105.7,
+          "frameMsP95": 106.7,
+          "frameMsMax": 106.7,
+          "layoutReadMsP50": 0.1,
+          "layoutReadMsP95": 0.1,
+          "mutationRecordsP50": 308,
+          "mutationRecordsP95": 308,
+          "mutatedNodesP50": 299,
+          "mutatedNodesP95": 299
+        },
+        "sourceReveal": {
+          "frameMs": 58.5,
+          "frameMsP50": 58.5,
+          "frameMsP95": 60,
+          "frameMsMax": 60,
+          "layoutReadMsP50": 0.1,
+          "layoutReadMsP95": 0.1,
+          "mutationRecordsP50": 305,
+          "mutationRecordsP95": 305,
+          "mutatedNodesP50": 298,
+          "mutatedNodesP95": 298
+        },
+        "domNodeCountP50": 102,
+        "domNodeCountP95": 102,
+        "jsHeapUsedBytesP50": 10000000,
+        "jsHeapUsedBytesP95": 10000000,
+        "jsHeapTotalBytesP50": 10000000,
+        "jsHeapTotalBytesP95": 10000000,
+        "jsHeapMeasurementSupported": true
+      },
+      "samples": [
+        {
+          "sample": 1,
+          "parseAndProbeMs": 177.2,
+          "preview": {
+            "frameMs": 105.8,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 58.9,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 2,
+          "parseAndProbeMs": 182.2,
+          "preview": {
+            "frameMs": 104.9,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 59.1,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 3,
+          "parseAndProbeMs": 177.1,
+          "preview": {
+            "frameMs": 105.7,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 58.5,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 4,
+          "parseAndProbeMs": 171.7,
+          "preview": {
+            "frameMs": 105.7,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 57.8,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 5,
+          "parseAndProbeMs": 167.4,
+          "preview": {
+            "frameMs": 103,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 56.6,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 6,
+          "parseAndProbeMs": 173.2,
+          "preview": {
+            "frameMs": 106.5,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 58.9,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 7,
+          "parseAndProbeMs": 171.9,
+          "preview": {
+            "frameMs": 104.2,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 60,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 8,
+          "parseAndProbeMs": 176.5,
+          "preview": {
+            "frameMs": 106.7,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 58,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        },
+        {
+          "sample": 9,
+          "parseAndProbeMs": 173.3,
+          "preview": {
+            "frameMs": 105.1,
+            "layoutReadMs": 0.1,
+            "editorWidth": 320,
+            "contentHeight": 208268,
+            "mutationRecords": 308,
+            "mutatedNodes": 299
+          },
+          "sourceReveal": {
+            "frameMs": 57.4,
+            "layoutReadMs": 0,
+            "editorWidth": 320,
+            "contentHeight": 196710,
+            "mutationRecords": 305,
+            "mutatedNodes": 298
+          },
+          "domNodeCount": 102,
+          "jsHeapUsedBytes": 10000000,
+          "jsHeapTotalBytes": 10000000,
+          "jsHeapMeasurementSupported": true
+        }
+      ],
+      "sampleCount": 9,
+      "preview": {
+        "frameMs": 105.7,
+        "frameMsP50": 105.7,
+        "frameMsP95": 106.7,
+        "frameMsMax": 106.7,
+        "layoutReadMsP50": 0.1,
+        "layoutReadMsP95": 0.1,
+        "mutationRecordsP50": 308,
+        "mutationRecordsP95": 308,
+        "mutatedNodesP50": 299,
+        "mutatedNodesP95": 299
+      },
+      "sourceReveal": {
+        "frameMs": 58.5,
+        "frameMsP50": 58.5,
+        "frameMsP95": 60,
+        "frameMsMax": 60,
+        "layoutReadMsP50": 0.1,
+        "layoutReadMsP95": 0.1,
+        "mutationRecordsP50": 305,
+        "mutationRecordsP95": 305,
+        "mutatedNodesP50": 298,
+        "mutatedNodesP95": 298
+      },
+      "domNodeCountP50": 102,
+      "domNodeCountP95": 102,
+      "jsHeapUsedBytesP50": 10000000,
+      "jsHeapUsedBytesP95": 10000000,
+      "jsHeapTotalBytesP50": 10000000,
+      "jsHeapTotalBytesP95": 10000000,
+      "jsHeapMeasurementSupported": true
+    }
+  ],
+  "diagnostics": {
+    "tableDecorationsBeforeEdit": {
+      "phase": "caret_outside_table",
+      "runtimeBuild": {
+        "protocolVersion": 1,
+        "buildFingerprint": "180cc0a2d536bc86e771e006",
+        "calloutsEnabled": true
+      },
+      "foldingEffectDiagnostics": [
+        {
+          "transactionIndex": 0,
+          "effectIndex": 0,
+          "effectConstructor": "J",
+          "effectTypeName": null,
+          "effectTypeConstructor": "Xp",
+          "effectTypeMatchesFold": false,
+          "effectTypeMatchesUnfold": false,
+          "effectIsMethodType": "function",
+          "effectKeys": [
+            "type",
+            "value"
+          ],
+          "typeKeys": [
+            "map"
+          ]
+        },
+        {
+          "transactionIndex": 0,
+          "effectIndex": 0,
+          "effectConstructor": "J",
+          "effectTypeName": null,
+          "effectTypeConstructor": "Xp",
+          "effectTypeMatchesFold": false,
+          "effectTypeMatchesUnfold": false,
+          "effectIsMethodType": "function",
+          "effectKeys": [
+            "type",
+            "value"
+          ],
+          "typeKeys": [
+            "map"
+          ]
+        }
+      ],
+      "documentLength": 178,
+      "selection": {
+        "anchor": 178,
+        "head": 178,
+        "empty": true
+      },
+      "expectedTable": {
+        "from": 0,
+        "to": 153,
+        "rowCount": 4
+      },
+      "editorVisibleRanges": [
+        {
+          "from": 0,
+          "to": 178
+        }
+      ],
+      "syntaxTree": {
+        "current": {
+          "available": true,
+          "treeLength": 178,
+          "tableFound": true,
+          "tableRows": 4,
+          "rowNodes": [
+            {
+              "name": "TableHeader",
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "TableRow",
+              "from": 50,
+              "to": 74
+            },
+            {
+              "name": "TableRow",
+              "from": 75,
+              "to": 114
+            },
+            {
+              "name": "TableRow",
+              "from": 115,
+              "to": 153
+            }
+          ],
+          "directChildren": [
+            {
+              "name": "TableHeader",
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "TableDelimiter",
+              "from": 26,
+              "to": 49
+            },
+            {
+              "name": "TableRow",
+              "from": 50,
+              "to": 74
+            },
+            {
+              "name": "TableRow",
+              "from": 75,
+              "to": 114
+            },
+            {
+              "name": "TableRow",
+              "from": 115,
+              "to": 153
+            }
+          ]
+        },
+        "ensured": {
+          "available": true,
+          "treeLength": 178,
+          "tableFound": true,
+          "tableRows": 4,
+          "rowNodes": [
+            {
+              "name": "TableHeader",
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "TableRow",
+              "from": 50,
+              "to": 74
+            },
+            {
+              "name": "TableRow",
+              "from": 75,
+              "to": 114
+            },
+            {
+              "name": "TableRow",
+              "from": 115,
+              "to": 153
+            }
+          ],
+          "directChildren": [
+            {
+              "name": "TableHeader",
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "TableDelimiter",
+              "from": 26,
+              "to": 49
+            },
+            {
+              "name": "TableRow",
+              "from": 50,
+              "to": 74
+            },
+            {
+              "name": "TableRow",
+              "from": 75,
+              "to": 114
+            },
+            {
+              "name": "TableRow",
+              "from": 115,
+              "to": 153
+            }
+          ]
+        }
+      },
+      "directDecorationBuild": {
+        "currentSyntaxTree": {
+          "available": true,
+          "error": null,
+          "counts": {
+            "total": 35,
+            "rows": 4,
+            "cells": 11,
+            "headers": 1,
+            "delimiters": 1,
+            "available": true
+          }
+        },
+        "ensuredSyntaxTree": {
+          "available": true,
+          "error": null,
+          "counts": {
+            "total": 35,
+            "rows": 4,
+            "cells": 11,
+            "headers": 1,
+            "delimiters": 1,
+            "available": true
+          }
+        }
+      },
+      "viewPlugin": {
+        "lookup": "available",
+        "lookupError": null,
+        "model": {
+          "visibleRanges": [
+            {
+              "from": 0,
+              "to": 178
+            }
+          ],
+          "decorations": {
+            "total": 35,
+            "rows": 4,
+            "cells": 11,
+            "headers": 1,
+            "delimiters": 1,
+            "available": true
+          }
+        }
+      },
+      "editorExtensionExceptions": [],
+      "dom": {
+        "rowCount": 4,
+        "cellCount": 11,
+        "rows": [
+          {
+            "className": "cm-line cm-observant-table-row cm-observant-table-header",
+            "text": "NameEmptyDetail"
+          },
+          {
+            "className": "cm-line cm-observant-table-row",
+            "text": "عربي 🙂bold"
+          },
+          {
+            "className": "cm-line cm-observant-table-row",
+            "text": "alphaescaped\\|pipeinline-code"
+          },
+          {
+            "className": "cm-line cm-observant-table-row",
+            "text": "betaline one<br>line twodone"
+          }
+        ],
+        "lineSamples": [
+          {
+            "className": "cm-line cm-observant-table-row cm-observant-table-header",
+            "text": "NameEmptyDetail"
+          },
+          {
+            "className": "cm-line cm-observant-table-row",
+            "text": "عربي 🙂bold"
+          },
+          {
+            "className": "cm-line cm-observant-table-row",
+            "text": "alphaescaped\\|pipeinline-code"
+          },
+          {
+            "className": "cm-line cm-observant-table-row",
+            "text": "betaline one<br>line twodone"
+          }
+        ],
+        "editorClassName": "cm-editor ͼ1 ͼ2 ͼn"
+      }
+    },
+    "tableDecorationsWhileEditing": {
+      "phase": "caret_inside_table",
+      "runtimeBuild": {
+        "protocolVersion": 1,
+        "buildFingerprint": "180cc0a2d536bc86e771e006",
+        "calloutsEnabled": true
+      },
+      "foldingEffectDiagnostics": [
+        {
+          "transactionIndex": 0,
+          "effectIndex": 0,
+          "effectConstructor": "J",
+          "effectTypeName": null,
+          "effectTypeConstructor": "Xp",
+          "effectTypeMatchesFold": false,
+          "effectTypeMatchesUnfold": false,
+          "effectIsMethodType": "function",
+          "effectKeys": [
+            "type",
+            "value"
+          ],
+          "typeKeys": [
+            "map"
+          ]
+        },
+        {
+          "transactionIndex": 0,
+          "effectIndex": 0,
+          "effectConstructor": "J",
+          "effectTypeName": null,
+          "effectTypeConstructor": "Xp",
+          "effectTypeMatchesFold": false,
+          "effectTypeMatchesUnfold": false,
+          "effectIsMethodType": "function",
+          "effectKeys": [
+            "type",
+            "value"
+          ],
+          "typeKeys": [
+            "map"
+          ]
+        }
+      ],
+      "documentLength": 178,
+      "selection": {
+        "anchor": 2,
+        "head": 2,
+        "empty": true
+      },
+      "expectedTable": {
+        "from": 0,
+        "to": 153,
+        "rowCount": 4
+      },
+      "editorVisibleRanges": [
+        {
+          "from": 0,
+          "to": 178
+        }
+      ],
+      "syntaxTree": {
+        "current": {
+          "available": true,
+          "treeLength": 178,
+          "tableFound": true,
+          "tableRows": 4,
+          "rowNodes": [
+            {
+              "name": "TableHeader",
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "TableRow",
+              "from": 50,
+              "to": 74
+            },
+            {
+              "name": "TableRow",
+              "from": 75,
+              "to": 114
+            },
+            {
+              "name": "TableRow",
+              "from": 115,
+              "to": 153
+            }
+          ],
+          "directChildren": [
+            {
+              "name": "TableHeader",
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "TableDelimiter",
+              "from": 26,
+              "to": 49
+            },
+            {
+              "name": "TableRow",
+              "from": 50,
+              "to": 74
+            },
+            {
+              "name": "TableRow",
+              "from": 75,
+              "to": 114
+            },
+            {
+              "name": "TableRow",
+              "from": 115,
+              "to": 153
+            }
+          ]
+        },
+        "ensured": {
+          "available": true,
+          "treeLength": 178,
+          "tableFound": true,
+          "tableRows": 4,
+          "rowNodes": [
+            {
+              "name": "TableHeader",
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "TableRow",
+              "from": 50,
+              "to": 74
+            },
+            {
+              "name": "TableRow",
+              "from": 75,
+              "to": 114
+            },
+            {
+              "name": "TableRow",
+              "from": 115,
+              "to": 153
+            }
+          ],
+          "directChildren": [
+            {
+              "name": "TableHeader",
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "TableDelimiter",
+              "from": 26,
+              "to": 49
+            },
+            {
+              "name": "TableRow",
+              "from": 50,
+              "to": 74
+            },
+            {
+              "name": "TableRow",
+              "from": 75,
+              "to": 114
+            },
+            {
+              "name": "TableRow",
+              "from": 115,
+              "to": 153
+            }
+          ]
+        }
+      },
+      "directDecorationBuild": {
+        "currentSyntaxTree": {
+          "available": true,
+          "error": null,
+          "counts": {
+            "total": 3,
+            "rows": 0,
+            "cells": 0,
+            "headers": 0,
+            "delimiters": 0,
+            "available": true
+          }
+        },
+        "ensuredSyntaxTree": {
+          "available": true,
+          "error": null,
+          "counts": {
+            "total": 3,
+            "rows": 0,
+            "cells": 0,
+            "headers": 0,
+            "delimiters": 0,
+            "available": true
+          }
+        }
+      },
+      "viewPlugin": {
+        "lookup": "available",
+        "lookupError": null,
+        "model": {
+          "visibleRanges": [
+            {
+              "from": 0,
+              "to": 178
+            }
+          ],
+          "decorations": {
+            "total": 3,
+            "rows": 0,
+            "cells": 0,
+            "headers": 0,
+            "delimiters": 0,
+            "available": true
+          }
+        }
+      },
+      "editorExtensionExceptions": [],
+      "dom": {
+        "rowCount": 0,
+        "cellCount": 0,
+        "rows": [],
+        "lineSamples": [
+          {
+            "className": "cm-line cm-activeLine",
+            "text": "| Name | Empty | Detail |"
+          },
+          {
+            "className": "cm-line",
+            "text": "| عربي 🙂 | | bold |"
+          }
+        ],
+        "editorClassName": "cm-editor ͼ1 ͼ2 ͼn"
+      }
+    },
+    "runtimeBuild": {
+      "protocolVersion": 1,
+      "buildFingerprint": "180cc0a2d536bc86e771e006",
+      "calloutsEnabled": true
+    },
+    "foldingEffectDiagnostics": [
+      {
+        "transactionIndex": 0,
+        "effectIndex": 0,
+        "effectConstructor": "J",
+        "effectTypeName": null,
+        "effectTypeConstructor": "Xp",
+        "effectTypeMatchesFold": false,
+        "effectTypeMatchesUnfold": false,
+        "effectIsMethodType": "function",
+        "effectKeys": [
+          "type",
+          "value"
+        ],
+        "typeKeys": [
+          "map"
+        ]
+      },
+      {
+        "transactionIndex": 0,
+        "effectIndex": 0,
+        "effectConstructor": "J",
+        "effectTypeName": null,
+        "effectTypeConstructor": "Xp",
+        "effectTypeMatchesFold": false,
+        "effectTypeMatchesUnfold": false,
+        "effectIsMethodType": "function",
+        "effectKeys": [
+          "type",
+          "value"
+        ],
+        "typeKeys": [
+          "map"
+        ]
+      }
+    ],
+    "editorExtensionExceptions": [],
+    "runtimeErrors": []
+  },
+  "summary": {
+    "passed": true,
+    "fixture_rows": 250,
+    "fixture_columns": 48,
+    "fixture_characters": 179,
+    "test_case_count": 15,
+    "failed_case_count": 0,
+    "table_probe_count": 4,
+    "performance_warmup_samples_per_fixture": 2,
+    "performance_measured_samples_per_fixture": 9,
+    "performance_samples_complete": true,
+    "performance_by_fixture": [
+      {
+        "name": "small",
+        "rows": 4,
+        "columns": 3,
+        "sample_count": 9,
+        "parse_p50_ms": 77.2,
+        "parse_p95_ms": 107.5,
+        "preview_p50_ms": 39.3,
+        "preview_p95_ms": 41.9,
+        "source_reveal_p50_ms": 29.6,
+        "source_reveal_p95_ms": 33.1,
+        "dom_node_count_p50": 36,
+        "js_heap_used_bytes_p50": 10000000,
+        "js_heap_measurement_supported": true
+      },
+      {
+        "name": "medium",
+        "rows": 40,
+        "columns": 8,
+        "sample_count": 9,
+        "parse_p50_ms": 65,
+        "parse_p95_ms": 74.8,
+        "preview_p50_ms": 29.3,
+        "preview_p95_ms": 42.3,
+        "source_reveal_p50_ms": 19.2,
+        "source_reveal_p95_ms": 21.3,
+        "dom_node_count_p50": 22,
+        "js_heap_used_bytes_p50": 10000000,
+        "js_heap_measurement_supported": true
+      },
+      {
+        "name": "large",
+        "rows": 1000,
+        "columns": 8,
+        "sample_count": 9,
+        "parse_p50_ms": 60.8,
+        "parse_p95_ms": 69,
+        "preview_p50_ms": 28.8,
+        "preview_p95_ms": 40.1,
+        "source_reveal_p50_ms": 19.7,
+        "source_reveal_p95_ms": 21.5,
+        "dom_node_count_p50": 22,
+        "js_heap_used_bytes_p50": 10000000,
+        "js_heap_measurement_supported": true
+      },
+      {
+        "name": "dense",
+        "rows": 250,
+        "columns": 48,
+        "sample_count": 9,
+        "parse_p50_ms": 173.3,
+        "parse_p95_ms": 182.2,
+        "preview_p50_ms": 105.7,
+        "preview_p95_ms": 106.7,
+        "source_reveal_p50_ms": 58.5,
+        "source_reveal_p95_ms": 60,
+        "dom_node_count_p50": 102,
+        "js_heap_used_bytes_p50": 10000000,
+        "js_heap_measurement_supported": true
+      }
+    ],
+    "js_heap_measurement": "Point-in-time performance.memory samples; not a retained-size or peak-memory measurement.",
+    "source_restored_exactly": true,
+    "host_rss_at_editor_ready_bytes": 386596864,
+    "js_heap_used_bytes": 10000000,
+    "viewport": "320x667@2.25",
+    "build_mode": "qa_debug",
+    "performance_timing_semantics": "Repeated selection-to-next-animation-frame latency; not isolated paint duration or end-to-end keypress latency."
+  },
+  "completedAt": "2026-12-30T11:35:59.724Z",
+  "completed_at_utc": "2026-12-30T11:35:59.862285Z",
+  "editor_session": "codemirror-stress-session-1"
+}
