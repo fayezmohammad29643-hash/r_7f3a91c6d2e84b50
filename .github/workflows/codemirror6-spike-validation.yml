@@ -247,3 +247,11 @@ jobs:
           npm run verify:assets
           npm run build
           npm run verify:assets
+
+      - name: Verify the independent Math-disabled asset build
+        working-directory: tool/codemirror6_spike
+        run: |
+          OBSERVANT_ENABLE_MATH=false npm run build
+          npm run verify:assets
+          npm run build
+          npm run verify:assets

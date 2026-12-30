@@ -10,6 +10,49 @@ const MARKED_NODES = new Set(['Emphasis', 'StrongEmphasis', 'InlineCode']);
 const LINK_NODE = 'Link';
 
 const MAX_MATH_SOURCE_LENGTH = 16_384;
+const MAX_MATH_RENDER_DIAGNOSTICS = 40;
+const mathRenderDiagnostics = [];
+const MATH_FALLBACK_CODES = new Set([
+  'source_too_large',
+  'render_failed',
+  'output_too_large',
+  'cache_unavailable',
+  'identity_unavailable',
+]);
+
+function recordMathRenderDiagnostic(code, displayMode, sourceLength) {
+  const safeCode = MATH_FALLBACK_CODES.has(code) ? code : 'render_failed';
+  mathRenderDiagnostics.push(Object.freeze({
+    code: safeCode,
+    mode: displayMode ? 'display' : 'inline',
+    sourceLength,
+  }));
+  if (mathRenderDiagnostics.length > MAX_MATH_RENDER_DIAGNOSTICS) {
+    mathRenderDiagnostics.shift();
+  }
+}
+
+/** Returns bounded metadata only; TeX source and renderer exception text are never retained. */
+export function readMathRenderDiagnostics() {
+  return mathRenderDiagnostics.map(item => ({ ...item }));
+}
+
+function markMathFallback(dom, rawSource, displayMode, sourceLength, code) {
+  const safeCode = MATH_FALLBACK_CODES.has(code) ? code : 'render_failed';
+  dom.textContent = rawSource;
+  if (!dom.className.includes('cm-observant-math-invalid')) {
+    dom.className += ' cm-observant-math-invalid';
+  }
+  dom.setAttribute('data-observant-math-pending', 'false');
+  dom.setAttribute('data-observant-math-invalid', 'true');
+  dom.setAttribute('data-observant-math-fallback', 'true');
+  dom.setAttribute('data-observant-math-error', safeCode);
+  dom.setAttribute('aria-busy', 'false');
+  dom.setAttribute('aria-label',
+    'Math preview unavailable. The original formula source follows.');
+  dom.setAttribute('title',
+    'Math preview unavailable; activate to edit the original TeX source.');
+}
 
 export const mathDocumentRevisionField = StateField.define({
   create: () => 0,
@@ -30,13 +73,8 @@ function readMathDocumentRevision(state) {
 
 export class MathPreviewWidget extends WidgetType {
   constructor({
-    source,
-    rawSource,
-    bodyFrom,
-    displayMode,
-    renderCache = defaultMathRenderCache,
-    renderContext = {},
-    getCurrentIdentity = null,
+    source, rawSource, bodyFrom, displayMode,
+    renderCache = defaultMathRenderCache, renderContext = {}, getCurrentIdentity = null,
   }) {
     super();
     this.source = source;
@@ -108,16 +146,18 @@ export class MathPreviewWidget extends WidgetType {
           dom.isConnected === false ||
           view.dom?.isConnected === false) return false;
       if (typeof this.getCurrentIdentity !== 'function') return true;
-      const identity = this.getCurrentIdentity() ?? {};
-      return (identity.documentId ?? null) === this.renderContext.documentId &&
-        (identity.sessionId ?? null) === this.renderContext.sessionId;
+      try {
+        const identity = this.getCurrentIdentity() ?? {};
+        return (identity.documentId ?? null) === this.renderContext.documentId &&
+          (identity.sessionId ?? null) === this.renderContext.sessionId;
+      } catch {
+        return 'identity_unavailable';
+      }
     };
 
     if (this.source.length > MAX_MATH_SOURCE_LENGTH) {
-      dom.className += ' cm-observant-math-invalid';
-      dom.setAttribute('data-observant-math-pending', 'false');
-      dom.setAttribute('aria-busy', 'false');
-      dom.setAttribute('data-observant-math-invalid', 'true');
+      markMathFallback(dom, this.rawSource, this.displayMode,
+        this.source.length, 'source_too_large');
       return dom;
     }
 
@@ -127,32 +167,52 @@ export class MathPreviewWidget extends WidgetType {
         displayMode: this.displayMode,
         theme: this.renderContext.theme,
         onComplete: result => {
-          if (!isCurrent()) return;
-          dom.setAttribute('data-observant-math-pending', 'false');
-          dom.setAttribute('aria-busy', 'false');
-          if (result.html === null) {
-            dom.textContent = this.rawSource;
-            dom.className += ' cm-observant-math-invalid';
-            dom.setAttribute('data-observant-math-invalid', 'true');
+          const current = isCurrent();
+          if (current === false) return;
+          if (current === 'identity_unavailable') {
+            markMathFallback(dom, this.rawSource, this.displayMode,
+              this.source.length, 'identity_unavailable');
             return;
           }
-          dom.textContent = '';
-          dom.innerHTML = result.html;
-          dom.setAttribute('data-observant-math-rendered', 'true');
+          if (!result || (result.html !== null && typeof result.html !== 'string')) {
+            markMathFallback(dom, this.rawSource, this.displayMode,
+              this.source.length, 'render_failed');
+            return;
+          }
+          if (result.html === null) {
+            const code = result.error === 'render_output_too_large'
+              ? 'output_too_large'
+              : 'render_failed';
+            markMathFallback(dom, this.rawSource, this.displayMode,
+              this.source.length, code);
+            return;
+          }
+          try {
+            dom.textContent = '';
+            dom.innerHTML = result.html;
+            dom.setAttribute('data-observant-math-pending', 'false');
+            dom.setAttribute('aria-busy', 'false');
+            dom.setAttribute('data-observant-math-rendered', 'true');
+          } catch {
+            markMathFallback(dom, this.rawSource, this.displayMode,
+              this.source.length, 'render_failed');
+          }
         },
       });
-      this.pendingByDom.set(dom, cancel);
+      if (typeof cancel === 'function') this.pendingByDom.set(dom, cancel);
     } catch {
-      dom.className += ' cm-observant-math-invalid';
-      dom.setAttribute('data-observant-math-pending', 'false');
-      dom.setAttribute('aria-busy', 'false');
-      dom.setAttribute('data-observant-math-invalid', 'true');
+      markMathFallback(dom, this.rawSource, this.displayMode,
+        this.source.length, 'cache_unavailable');
     }
     return dom;
   }
 
   destroy(dom) {
-    this.pendingByDom.get(dom)?.();
+    try {
+      this.pendingByDom.get(dom)?.();
+    } catch {
+      // Teardown must not escape into CodeMirror's view lifecycle.
+    }
     this.pendingByDom.delete(dom);
   }
 }
@@ -500,7 +560,9 @@ export function buildLivePreviewDecorations(
     const visited = new Set();
     const visit = node => {
       if (node.name === 'InlineMath' || node.name === 'DisplayMath') {
-        appendMathDecoration(state, node, selection, range, decorations, options);
+        if (options.mathEnabled !== false) {
+          appendMathDecoration(state, node, selection, range, decorations, options);
+        }
         return;
       }
       if (node.name === 'Table') {
@@ -607,8 +669,9 @@ export function hasFoldingEffect(update) {
 }
 
 class LivePreviewView {
-  constructor(view, calloutsEnabled = true, getMathRenderContext = null) {
-    this.mathRenderCache = new MathRenderCache();
+  constructor(view, calloutsEnabled = true, mathEnabled = true, getMathRenderContext = null) {
+    this.mathEnabled = mathEnabled;
+    this.mathRenderCache = mathEnabled ? new MathRenderCache() : null;
     this.getMathRenderContext = getMathRenderContext;
     this.lastMathTheme = this.readMathTheme();
     this.model = new MarkdownDecorationModel({
@@ -617,6 +680,7 @@ class LivePreviewView {
       buildDecorations: (state, ranges, tree) =>
         buildLivePreviewDecorations(state, ranges, tree, {
           calloutsEnabled,
+          mathEnabled: this.mathEnabled,
           mathRenderCache: this.mathRenderCache,
           getMathRenderContext: this.getMathRenderContext,
         }),
@@ -624,10 +688,14 @@ class LivePreviewView {
   }
 
   readMathTheme() {
-    const context = typeof this.getMathRenderContext === 'function'
-      ? this.getMathRenderContext() ?? {}
-      : {};
-    return context.theme === 'dark' ? 'dark' : 'light';
+    try {
+      const context = typeof this.getMathRenderContext === 'function'
+        ? this.getMathRenderContext() ?? {}
+        : {};
+      return context.theme === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
   }
 
   update(update) {
@@ -642,16 +710,18 @@ class LivePreviewView {
   }
 
   destroy() {
-    this.mathRenderCache.dispose();
+    this.mathRenderCache?.dispose();
   }
 }
 
 /** A transaction-driven, visible-range Markdown decoration model. */
 export function createLivePreviewExtension({
   calloutsEnabled = true,
+  mathEnabled = true,
   getMathRenderContext = null,
 } = {}) {
   if (typeof calloutsEnabled !== 'boolean' ||
+      typeof mathEnabled !== 'boolean' ||
       (getMathRenderContext !== null && typeof getMathRenderContext !== 'function')) {
     throw new TypeError('invalid_live_preview_extension_options');
   }
@@ -659,7 +729,7 @@ export function createLivePreviewExtension({
     mathDocumentRevisionField,
     ViewPlugin.fromClass(class extends LivePreviewView {
       constructor(view) {
-        super(view, calloutsEnabled, getMathRenderContext);
+        super(view, calloutsEnabled, mathEnabled, getMathRenderContext);
       }
     }, {
       decorations: plugin => plugin.model.decorations,

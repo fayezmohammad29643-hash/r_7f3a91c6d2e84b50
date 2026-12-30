@@ -6,6 +6,11 @@ if (calloutsValue !== undefined && calloutsValue !== 'true' && calloutsValue !==
   throw new Error('OBSERVANT_ENABLE_CALLOUTS must be true or false');
 }
 const calloutsEnabled = calloutsValue !== 'false';
+const mathValue = process.env.OBSERVANT_ENABLE_MATH;
+if (mathValue !== undefined && mathValue !== 'true' && mathValue !== 'false') {
+  throw new Error('OBSERVANT_ENABLE_MATH must be true or false');
+}
+const mathEnabled = mathValue !== 'false';
 
 const outputDirectory = fileURLToPath(
   new URL('../../assets/notes_editor/codemirror6/generated/', import.meta.url),
@@ -14,6 +19,7 @@ const outputDirectory = fileURLToPath(
 export default defineConfig({
   define: {
     __OBSERVANT_CALLOUTS_ENABLED__: JSON.stringify(calloutsEnabled),
+    __OBSERVANT_MATH_ENABLED__: JSON.stringify(mathEnabled),
     __OBSERVANT_BUILD_FINGERPRINT__: JSON.stringify(
       process.env.OBSERVANT_BUILD_FINGERPRINT ?? 'unfingerprinted-development-build',
     ),

@@ -6,13 +6,15 @@ import {
   buildLivePreviewDecorations,
   MathPreviewWidget,
   mathDocumentRevisionField,
+  readMathRenderDiagnostics,
 } from './markdown_live_preview.js';
 import { MathRenderCache } from './math_render_cache.js';
 
-function createHarness() {
+function createHarness(cacheOptions = {}) {
   const tasks = [];
   const cache = new MathRenderCache({
     rendererVersion: 'katex-widget-test',
+    ...cacheOptions,
     schedule: callback => {
       const task = { callback, cancelled: false };
       tasks.push(task);
@@ -40,13 +42,13 @@ function widgets(state, harness = createHarness(), identity = () => ({
   documentId: 'document-1',
   sessionId: 'session-1',
   theme: 'light',
-})) {
+}), options = {}) {
   const found = [];
   const decorations = buildLivePreviewDecorations(
     state,
     [{ from: 0, to: state.doc.length }],
     undefined,
-    { mathRenderCache: harness.cache, getMathRenderContext: identity },
+    { mathRenderCache: harness.cache, getMathRenderContext: identity, ...options },
   );
   decorations.between(0, state.doc.length, (from, to, decoration) => {
     if (decoration.spec.widget instanceof MathPreviewWidget) {
@@ -273,4 +275,90 @@ test('Math widget identity changes when source, position, revision or theme chan
   assert.equal(first.eq(nextRevision), false);
   assert.equal(first.eq(dark), false);
   cache.dispose();
+});
+
+
+test('Math-disabled preview keeps exact inline and display source without creating widgets', () => {
+  const source = 'before $x^2$ after\\n\\n$$\\n\\frac{a}{b}\\n$$';
+  const state = createState(source);
+  const harness = createHarness();
+  const { found } = widgets(state, harness, undefined, { mathEnabled: false });
+  assert.equal(found.length, 0);
+  assert.equal(state.doc.toString(), source);
+  assert.equal(harness.cache.getStats().pending, 0);
+  assert.equal(harness.cache.getStats().entries, 0);
+  harness.cache.dispose();
+});
+
+test('renderer exceptions retain the raw source and expose only a bounded diagnostic code', () => {
+  const source = 'before $\\\\unsupportedcommand{x}$ after';
+  const harness = createHarness({ render: () => { throw new Error('sensitive renderer detail'); } });
+  const { found } = widgets(createState(source), harness);
+  withFakeDocument(() => {
+    const dom = found[0].widget.toDOM(createView(createState(source)));
+    harness.flushAll();
+    assert.equal(dom.textContent, '$\\\\unsupportedcommand{x}$');
+    assert.equal(dom.innerHTML, '');
+    assert.equal(dom.attributes['data-observant-math-fallback'], 'true');
+    assert.equal(dom.attributes['data-observant-math-error'], 'render_failed');
+    assert.equal(dom.attributes['aria-busy'], 'false');
+    const diagnostic = readMathRenderDiagnostics().at(-1);
+    assert.deepEqual(Object.keys(diagnostic).sort(), ['code', 'mode', 'sourceLength']);
+    assert.equal(JSON.stringify(diagnostic).includes('sensitive renderer detail'), false);
+  });
+  harness.cache.dispose();
+});
+
+test('oversized renderer output falls back to raw TeX without injecting partial HTML', () => {
+  const source = 'before $x^2$ after';
+  const harness = createHarness({ render: () => '<span>too large</span>', maxOutputLength: 8 });
+  const { found } = widgets(createState(source), harness);
+  withFakeDocument(() => {
+    const dom = found[0].widget.toDOM(createView(createState(source)));
+    harness.flushAll();
+    assert.equal(dom.textContent, '$x^2$');
+    assert.equal(dom.innerHTML, '');
+    assert.equal(dom.attributes['data-observant-math-error'], 'output_too_large');
+  });
+  harness.cache.dispose();
+});
+
+test('synchronous cache request failure is contained by the widget', () => {
+  const source = 'before $x^2$ after';
+  const { found } = widgets(createState(source));
+  const original = found[0].widget;
+  const widget = new MathPreviewWidget({
+    source: original.source,
+    rawSource: original.rawSource,
+    bodyFrom: original.bodyFrom,
+    displayMode: original.displayMode,
+    renderCache: { request() { throw new Error('private cache failure'); } },
+  });
+  withFakeDocument(() => {
+    const dom = widget.toDOM(createView(createState(source)));
+    assert.equal(dom.textContent, '$x^2$');
+    assert.equal(dom.innerHTML, '');
+    assert.equal(dom.attributes['data-observant-math-error'], 'cache_unavailable');
+    assert.equal(dom.attributes['aria-busy'], 'false');
+  });
+});
+
+test('Math failure diagnostics remain bounded and never retain formula source', () => {
+  for (let index = 0; index < 45; index += 1) {
+    const source = 'before $x_' + index + '$ after';
+    const harness = createHarness({ render: () => { throw new Error('renderer detail'); } });
+    const { found } = widgets(createState(source), harness);
+    withFakeDocument(() => {
+      found[0].widget.toDOM(createView(createState(source)));
+      harness.flushAll();
+    });
+    harness.cache.dispose();
+  }
+  const diagnostics = readMathRenderDiagnostics();
+  assert.equal(diagnostics.length, 40);
+  assert.ok(diagnostics.every(item =>
+    item.code === 'render_failed' &&
+    (item.mode === 'inline' || item.mode === 'display') &&
+    Number.isSafeInteger(item.sourceLength)));
+  assert.equal(JSON.stringify(diagnostics).includes('before $x_'), false);
 });

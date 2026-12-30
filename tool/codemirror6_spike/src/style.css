@@ -128,6 +128,8 @@ body,
   color: var(--cm-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   text-align: start;
+  border-inline-start: 2px solid var(--cm-muted);
+  padding-inline-start: 0.35em;
 }
 
 /* Inline Markdown live preview. Syntax remains in EditorState and is revealed

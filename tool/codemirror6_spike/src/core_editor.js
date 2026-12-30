@@ -131,6 +131,7 @@ export function createCoreEditorExtensions({
   automaticLineDirection,
   readOnly = false,
   calloutsEnabled = true,
+  mathEnabled = true,
   getMathRenderContext = null,
 }) {
   if (!presentationCompartment ||
@@ -146,13 +147,16 @@ export function createCoreEditorExtensions({
   if (typeof calloutsEnabled !== 'boolean') {
     throw new TypeError('editor_callouts_enabled_must_be_boolean');
   }
+  if (typeof mathEnabled !== 'boolean') {
+    throw new TypeError('editor_math_enabled_must_be_boolean');
+  }
 
   const activeKeymap = calloutsEnabled
     ? CORE_EDITOR_KEYMAP
     : Object.freeze([...TABLE_KEYMAP, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
   const calloutExtensions = calloutsEnabled ? [calloutInteractionExtension] : [];
-  const previewExtension = getMathRenderContext
-    ? createLivePreviewExtension({ calloutsEnabled, getMathRenderContext })
+  const previewExtension = getMathRenderContext || !mathEnabled
+    ? createLivePreviewExtension({ calloutsEnabled, mathEnabled, getMathRenderContext })
     : calloutsEnabled
       ? livePreviewExtension
       : livePreviewWithoutCalloutsExtension;
