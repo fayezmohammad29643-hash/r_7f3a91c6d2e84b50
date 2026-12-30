@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'quran_riwayah_juz_overrides.dart';
+
 /// Structural validation for downloaded riwayah text and font files.
 ///
 /// This validates file integrity and the schema consumed by QuranDbService.
@@ -17,6 +19,7 @@ class QuranRiwayahPackageValidator {
   static Future<void> validateDatabaseFile(
     File file, {
     required DatabaseFactory databaseFactory,
+    required String riwayahId,
   }) async {
     if (!await file.exists() || await file.length() == 0) {
       throw const FormatException('Quran SQLite file is missing or empty.');
@@ -66,13 +69,31 @@ class QuranRiwayahPackageValidator {
             WHEN typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114
               OR typeof(ayah) != 'integer' OR ayah < 1
               OR typeof(page) != 'integer' OR page < 1
-              OR typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
+              OR typeof(juz) != 'integer'
+              OR (juz != 0 AND juz NOT BETWEEN 1 AND 30)
               OR typeof(text) != 'text' OR length(trim(text)) = 0
             THEN 1 ELSE 0 END) AS invalid
         FROM ayat
       ''');
       final total = (aggregateRows.single['total'] as num?)?.toInt() ?? 0;
-      final invalid = (aggregateRows.single['invalid'] as num?)?.toInt() ?? 0;
+      var invalid = (aggregateRows.single['invalid'] as num?)?.toInt() ?? 0;
+      final zeroJuzRows = await database.rawQuery(
+        'SELECT surah, ayah FROM ayat WHERE juz = 0',
+      );
+      for (final row in zeroJuzRows) {
+        final surah = (row['surah'] as num?)?.toInt();
+        final ayah = (row['ayah'] as num?)?.toInt();
+        if (surah == null ||
+            ayah == null ||
+            QuranRiwayahJuzOverrides.resolve(
+                  riwayahId: riwayahId,
+                  surah: surah,
+                  ayah: ayah,
+                ) ==
+                null) {
+          invalid++;
+        }
+      }
       if (total == 0 || invalid != 0) {
         throw FormatException('The ayat table has $total rows and $invalid invalid rows.');
       }

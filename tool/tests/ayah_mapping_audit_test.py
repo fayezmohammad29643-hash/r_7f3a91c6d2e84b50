@@ -15,8 +15,8 @@ class AyahMappingAuditTests(unittest.TestCase):
         data = root / "assets" / "data"
         data.mkdir(parents=True)
         hafs = sqlite3.connect(data / "quran.sqlite")
-        hafs.execute("CREATE TABLE ayat (surah INTEGER, ayah INTEGER, text TEXT, PRIMARY KEY(surah, ayah))")
-        hafs.executemany("INSERT INTO ayat VALUES (?, ?, ?)", [(1, 1, "a"), (1, 2, "b")])
+        hafs.execute("CREATE TABLE ayat (surah INTEGER, ayah INTEGER, text TEXT, juz INTEGER, PRIMARY KEY(surah, ayah))")
+        hafs.executemany("INSERT INTO ayat VALUES (?, ?, ?, ?)", [(1, 1, "a", 1), (1, 2, "b", 2)])
         hafs.commit()
         hafs.close()
         mapping = sqlite3.connect(data / "ayah_mapping.sqlite")
@@ -40,15 +40,24 @@ class AyahMappingAuditTests(unittest.TestCase):
         mapping.commit()
         mapping.close()
 
-    def _source_fixture(self, path: Path, coordinates: list[tuple[int, int]]) -> None:
+    def _source_fixture(
+        self,
+        path: Path,
+        coordinates: list[tuple[int, int]],
+        zero_juz_coordinates: set[tuple[int, int]] | None = None,
+    ) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(path)
         db.execute(
             "CREATE TABLE ayat (surah INTEGER, ayah INTEGER, page INTEGER, juz INTEGER, text TEXT, PRIMARY KEY(surah, ayah))"
         )
+        zero_juz_coordinates = zero_juz_coordinates or set()
         db.executemany(
-            "INSERT INTO ayat VALUES (?, ?, 1, 1, 'text')",
-            coordinates,
+            "INSERT INTO ayat VALUES (?, ?, 1, ?, 'text')",
+            [
+                (surah, ayah, 0 if (surah, ayah) in zero_juz_coordinates else 1)
+                for surah, ayah in coordinates
+            ],
         )
         db.commit()
         db.close()
@@ -71,6 +80,40 @@ class AyahMappingAuditTests(unittest.TestCase):
             self.assertTrue(
                 all(item["mapping_ayahs_absent_from_source"] == 0 for item in result["source_coverage"])
             )
+
+    def test_zero_juz_is_resolved_from_a_unique_hafs_crosswalk(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            source_files = {}
+            for edition_id in (2, 3, 4):
+                path = root / f"source-{edition_id}.sqlite"
+                self._source_fixture(path, [(1, 1)], zero_juz_coordinates={(1, 1)})
+                source_files[edition_id] = path
+            result = audit(root, source_files=source_files)
+            self.assertEqual(result["status"], "pass")
+            for item in result["source_coverage"]:
+                self.assertEqual(item["juz_sentinel_rows"], 1)
+                self.assertEqual(item["juz_sentinel_resolved"], 1)
+                self.assertEqual(item["juz_sentinel_unresolved"], [])
+
+    def test_zero_juz_with_ambiguous_hafs_juz_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            db = sqlite3.connect(root / "assets/data/ayah_mapping.sqlite")
+            db.execute("INSERT INTO ayah_hafs_map VALUES (2, 1, 1, 2)")
+            db.commit()
+            db.close()
+            source_files = {}
+            for edition_id in (2, 3, 4):
+                path = root / f"source-{edition_id}.sqlite"
+                self._source_fixture(path, [(1, 1)], zero_juz_coordinates={(1, 1)})
+                source_files[edition_id] = path
+            result = audit(root, source_files=source_files)
+            self.assertEqual(result["status"], "fail")
+            warsh = next(item for item in result["source_coverage"] if item["edition_id"] == 2)
+            self.assertEqual(warsh["juz_sentinel_unresolved"][0]["mapped_juz_count"], 2)
 
     def test_source_coordinate_without_mapping_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

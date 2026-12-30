@@ -21,6 +21,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../features/quran/models/quran_riwayah_model.dart';
 import 'quran_riwayah_package_validator.dart';
+import 'quran_riwayah_juz_overrides.dart';
 import '../../features/quran/models/quran_surah_index.dart';
 
 /// نموذج بيانات الآية الكريمة
@@ -312,6 +313,7 @@ class QuranDbService {
       await QuranRiwayahPackageValidator.validateDatabaseFile(
         stagedDatabase,
         databaseFactory: databaseFactory,
+        riwayahId: riwayah.id,
       );
       final fontBytes = await stagedFont.readAsBytes();
       QuranRiwayahPackageValidator.validateFontBytes(fontBytes);
@@ -510,7 +512,7 @@ class QuranDbService {
              COUNT(*) as total_verses, 
              MIN(page) as start_page, 
              MAX(page) as end_page, 
-             MIN(juz) as start_juz
+             MIN(NULLIF(juz, 0)) as start_juz
       FROM ayat
       GROUP BY surah
       ORDER BY surah ASC
@@ -650,6 +652,19 @@ class QuranDbService {
     return results;
   }
 
+  int? _effectiveJuzNumber(Map<String, dynamic> row) {
+    final storedJuz = (row['juz'] as num?)?.toInt();
+    if (storedJuz != 0) return storedJuz;
+    final surah = (row['surah'] as num?)?.toInt();
+    final ayah = (row['ayah'] as num?)?.toInt();
+    if (surah == null || ayah == null) return null;
+    return QuranRiwayahJuzOverrides.resolve(
+      riwayahId: _activeRiwayah.id,
+      surah: surah,
+      ayah: ayah,
+    );
+  }
+
   Future<List<AyahItem>> getAyahsBySurah(int surahNumber) async {
     if (_surahCache.containsKey(surahNumber)) {
       return _surahCache[surahNumber]!;
@@ -669,7 +684,7 @@ class QuranDbService {
           surahNumber: (row['surah'] as num?)?.toInt() ?? surahNumber,
           ayahNumber: (row['ayah'] as num?)?.toInt() ?? 1,
           pageNumber: (row['page'] as num?)?.toInt() ?? 1,
-          juzNumber: (row['juz'] as num?)?.toInt(),
+          juzNumber: _effectiveJuzNumber(row),
           text: (row['text'] as String?)?.trim() ?? '',
         );
       }).toList();
@@ -700,7 +715,7 @@ class QuranDbService {
         final surah = (row['surah'] as num?)?.toInt() ?? 1;
         final ayah = (row['ayah'] as num?)?.toInt() ?? 1;
         final page = (row['page'] as num?)?.toInt() ?? pageNumber;
-        final juz = (row['juz'] as num?)?.toInt();
+        final juz = _effectiveJuzNumber(row);
         final text = (row['text'] as String?)?.trim() ?? '';
 
         return AyahItem(
@@ -730,16 +745,18 @@ class QuranDbService {
       final db = await _getOrOpenDatabase();
       final List<Map<String, dynamic>> rows = await db.query(
         'ayat',
-        where: 'juz = ?',
+        where: 'juz = ? OR juz = 0',
         whereArgs: [juzNumber],
         orderBy: 'surah ASC, ayah ASC',
       );
 
-      final List<AyahItem> ayahs = rows.map((row) {
+      final List<AyahItem> ayahs = rows
+          .where((row) => _effectiveJuzNumber(row) == juzNumber)
+          .map((row) {
         final surah = (row['surah'] as num?)?.toInt() ?? 1;
         final ayah = (row['ayah'] as num?)?.toInt() ?? 1;
         final page = (row['page'] as num?)?.toInt() ?? 1;
-        final juz = (row['juz'] as num?)?.toInt() ?? juzNumber;
+        final juz = _effectiveJuzNumber(row) ?? juzNumber;
         final text = (row['text'] as String?)?.trim() ?? '';
 
         return AyahItem(

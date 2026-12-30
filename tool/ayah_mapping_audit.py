@@ -290,50 +290,27 @@ def audit(
                     WHERE typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114
                        OR typeof(ayah) != 'integer' OR ayah < 1
                        OR typeof(page) != 'integer' OR page < 1
-                       OR typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
+                       OR typeof(juz) != 'integer'
+                       OR (juz != 0 AND juz NOT BETWEEN 1 AND 30)
                        OR typeof(text) != 'text' OR length(trim(text)) = 0
                     """
                 ).fetchone()[0]
-                invalid_juz_values = [
+                juz_sentinel_values = [
                     {"sqlite_type": row[0], "value": row[1], "rows": row[2]}
                     for row in source_db.execute(
                         """
                         SELECT typeof(juz), quote(juz), COUNT(*)
                         FROM ayat
-                        WHERE typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
+                        WHERE juz = 0
                         GROUP BY typeof(juz), quote(juz)
                         ORDER BY COUNT(*) DESC
                         """
                     )
                 ]
-                invalid_juz_samples = [
-                    {
-                        "surah": row[0],
-                        "ayah": row[1],
-                        "page": row[2],
-                        "juz": row[3],
-                        "juz_type": row[4],
-                    }
-                    for row in source_db.execute(
-                        """
-                        SELECT surah, ayah, page, juz, typeof(juz) AS juz_type
-                        FROM ayat
-                        WHERE typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
-                        ORDER BY surah, ayah LIMIT 20
-                        """
-                    )
-                ]
-                invalid_juz_mapped_samples = []
-                for bad_row in source_db.execute(
-                    """
-                    SELECT surah, ayah, page, juz
-                    FROM ayat
-                    WHERE typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
-                    ORDER BY surah, ayah
-                    LIMIT 100
-                    """
+                juz_sentinel_resolutions = []
+                for source_surah, source_ayah, source_page in source_db.execute(
+                    "SELECT surah, ayah, page FROM ayat WHERE juz = 0 ORDER BY surah, ayah"
                 ):
-                    source_surah, source_ayah, source_page, source_juz = bad_row
                     mapped_targets = [
                         {
                             "hafs_ayah": row[0],
@@ -354,17 +331,22 @@ def audit(
                     derived_juz = sorted({
                         int(row["hafs_juz"])
                         for row in mapped_targets
-                        if row["hafs_juz"] is not None
+                        if row["hafs_juz"] is not None and 1 <= int(row["hafs_juz"]) <= 30
                     })
-                    invalid_juz_mapped_samples.append({
+                    juz_sentinel_resolutions.append({
                         "surah": source_surah,
                         "ayah": source_ayah,
                         "page": source_page,
-                        "stored_juz": source_juz,
                         "mapped_hafs_targets": mapped_targets,
                         "derived_hafs_juz": derived_juz,
+                        "resolved_juz": derived_juz[0] if len(derived_juz) == 1 else None,
                         "mapped_juz_count": len(derived_juz),
                     })
+                unresolved_juz_sentinels = [
+                    row for row in juz_sentinel_resolutions
+                    if row["resolved_juz"] is None
+                ]
+                invalid_source_rows += len(unresolved_juz_sentinels)
                 invalid_source_fields = {
                     "surah": source_db.execute(
                         "SELECT COUNT(*) FROM ayat WHERE typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114"
@@ -376,8 +358,8 @@ def audit(
                         "SELECT COUNT(*) FROM ayat WHERE typeof(page) != 'integer' OR page < 1"
                     ).fetchone()[0],
                     "juz": source_db.execute(
-                        "SELECT COUNT(*) FROM ayat WHERE typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30"
-                    ).fetchone()[0],
+                        "SELECT COUNT(*) FROM ayat WHERE typeof(juz) != 'integer' OR (juz != 0 AND juz NOT BETWEEN 1 AND 30)"
+                    ).fetchone()[0] + len(unresolved_juz_sentinels),
                     "text": source_db.execute(
                         "SELECT COUNT(*) FROM ayat WHERE typeof(text) != 'text' OR length(trim(text)) = 0"
                     ).fetchone()[0],
@@ -423,9 +405,11 @@ def audit(
                     "sample_unexpected_mapping_coordinates": unexpected_mapping[:20],
                     "invalid_source_rows": invalid_source_rows,
                     "invalid_source_fields": invalid_source_fields,
-                    "invalid_juz_values": invalid_juz_values,
-                    "invalid_juz_samples": invalid_juz_samples,
-                    "invalid_juz_mapped_samples": invalid_juz_mapped_samples,
+                    "juz_sentinel_values": juz_sentinel_values,
+                    "juz_sentinel_rows": len(juz_sentinel_resolutions),
+                    "juz_sentinel_resolved": len(juz_sentinel_resolutions) - len(unresolved_juz_sentinels),
+                    "juz_sentinel_unresolved": unresolved_juz_sentinels,
+                    "juz_sentinel_resolutions": juz_sentinel_resolutions,
                     "duplicate_source_coordinates": duplicate_source_coordinates,
                     "integrity_check": source_integrity,
                     "foreign_key_violations": len(source_fk),

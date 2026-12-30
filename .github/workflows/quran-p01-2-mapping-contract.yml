@@ -8,6 +8,7 @@ on:
       - lib/core/database/ayah_mapping_*.dart
       - lib/core/database/quran_db_service.dart
       - lib/core/database/quran_riwayah_package_validator.dart
+      - lib/core/database/quran_riwayah_juz_overrides.dart
       - lib/core/database/quran_layout_package_validator.dart
       - lib/core/database/tafsir_db_service.dart
       - lib/core/database/quranpedia_tafsir_service.dart
@@ -22,6 +23,7 @@ on:
       - test/core/database/ayah_mapping_result_test.dart
       - test/core/database/ayah_mapping_service_test.dart
       - test/core/database/quran_riwayah_package_validator_test.dart
+      - test/core/database/quran_riwayah_juz_overrides_test.dart
       - test/core/database/quran_layout_package_validator_test.dart
       - test/features/quran/quran_riwayah_model_test.dart
       - .github/workflows/quran-p01-2-mapping-contract.yml
@@ -32,6 +34,7 @@ on:
       - lib/core/database/ayah_mapping_*.dart
       - lib/core/database/quran_db_service.dart
       - lib/core/database/quran_riwayah_package_validator.dart
+      - lib/core/database/quran_riwayah_juz_overrides.dart
       - lib/core/database/quran_layout_package_validator.dart
       - lib/core/database/tafsir_db_service.dart
       - lib/core/database/quranpedia_tafsir_service.dart
@@ -46,6 +49,7 @@ on:
       - test/core/database/ayah_mapping_result_test.dart
       - test/core/database/ayah_mapping_service_test.dart
       - test/core/database/quran_riwayah_package_validator_test.dart
+      - test/core/database/quran_riwayah_juz_overrides_test.dart
       - test/core/database/quran_layout_package_validator_test.dart
       - test/features/quran/quran_riwayah_model_test.dart
       - .github/workflows/quran-p01-2-mapping-contract.yml
@@ -88,6 +92,7 @@ jobs:
             lib/core/database/asbab_db_service.dart \
             lib/core/database/quran_db_service.dart \
             lib/core/database/quran_riwayah_package_validator.dart \
+            lib/core/database/quran_riwayah_juz_overrides.dart \
             lib/core/database/quran_layout_package_validator.dart \
             lib/features/quran/models/quran_riwayah_model.dart \
             lib/features/quran/models/quran_page_layout_model.dart \
@@ -98,6 +103,7 @@ jobs:
             test/core/database/ayah_mapping_result_test.dart \
             test/core/database/ayah_mapping_service_test.dart \
             test/core/database/quran_riwayah_package_validator_test.dart \
+            test/core/database/quran_riwayah_juz_overrides_test.dart \
             test/core/database/quran_layout_package_validator_test.dart \
             test/features/quran/quran_riwayah_model_test.dart
       - name: Analyze Quran data contracts
@@ -111,6 +117,7 @@ jobs:
             lib/core/database/asbab_db_service.dart \
             lib/core/database/quran_db_service.dart \
             lib/core/database/quran_riwayah_package_validator.dart \
+            lib/core/database/quran_riwayah_juz_overrides.dart \
             lib/core/database/quran_layout_package_validator.dart \
             lib/features/quran/models/quran_riwayah_model.dart \
             lib/features/quran/models/quran_page_layout_model.dart \
@@ -121,6 +128,7 @@ jobs:
             test/core/database/ayah_mapping_result_test.dart \
             test/core/database/ayah_mapping_service_test.dart \
             test/core/database/quran_riwayah_package_validator_test.dart \
+            test/core/database/quran_riwayah_juz_overrides_test.dart \
             test/core/database/quran_layout_package_validator_test.dart \
             test/features/quran/quran_riwayah_model_test.dart
       - name: Run Quran data contract tests
@@ -128,5 +136,6 @@ jobs:
           dart run test/core/database/ayah_mapping_result_test.dart
           flutter test --no-pub test/core/database/ayah_mapping_service_test.dart
           dart run test/core/database/quran_riwayah_package_validator_test.dart
+          flutter test --no-pub test/core/database/quran_riwayah_juz_overrides_test.dart
           dart run test/core/database/quran_layout_package_validator_test.dart
           flutter test --no-pub test/features/quran/quran_riwayah_model_test.dart

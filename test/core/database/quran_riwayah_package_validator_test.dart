@@ -40,6 +40,9 @@ Future<File> _createDatabase(
   bool duplicateAyah = false,
   bool invalidJuz = false,
   bool missingTextColumn = false,
+  int surah = 1,
+  int ayah = 1,
+  int juz = 1,
 }) async {
   final file = File('${directory.path}/quran.sqlite');
   final database = await databaseFactoryFfi.openDatabase(file.path);
@@ -48,10 +51,10 @@ Future<File> _createDatabase(
         ? 'CREATE TABLE ayat (surah INTEGER, ayah INTEGER, page INTEGER, juz INTEGER)'
         : 'CREATE TABLE ayat (surah INTEGER, ayah INTEGER, page INTEGER, juz INTEGER, text TEXT)');
     final row = <String, Object>{
-      'surah': 1,
-      'ayah': 1,
+      'surah': surah,
+      'ayah': ayah,
       'page': 1,
-      'juz': invalidJuz ? 31 : 1,
+      'juz': invalidJuz ? 31 : juz,
       if (!missingTextColumn) 'text': 'بسم الله',
     };
     await database.insert('ayat', row);
@@ -67,13 +70,21 @@ Future<void> main() async {
   final temp = await Directory.systemTemp.createTemp('riwayah-validator-');
   try {
     final validDb = await _createDatabase(temp);
-    await QuranRiwayahPackageValidator.validateDatabaseFile(validDb, databaseFactory: databaseFactoryFfi);
+    await QuranRiwayahPackageValidator.validateDatabaseFile(
+      validDb,
+      databaseFactory: databaseFactoryFfi,
+      riwayahId: 'hafs',
+    );
 
     final missingDir = await Directory('${temp.path}/missing').create();
     final missing = await _createDatabase(missingDir, missingTextColumn: true);
     var rejected = false;
     try {
-      await QuranRiwayahPackageValidator.validateDatabaseFile(missing, databaseFactory: databaseFactoryFfi);
+      await QuranRiwayahPackageValidator.validateDatabaseFile(
+        missing,
+        databaseFactory: databaseFactoryFfi,
+        riwayahId: 'hafs',
+      );
     } on FormatException {
       rejected = true;
     }
@@ -83,7 +94,11 @@ Future<void> main() async {
     final duplicate = await _createDatabase(duplicateDir, duplicateAyah: true);
     rejected = false;
     try {
-      await QuranRiwayahPackageValidator.validateDatabaseFile(duplicate, databaseFactory: databaseFactoryFfi);
+      await QuranRiwayahPackageValidator.validateDatabaseFile(
+        duplicate,
+        databaseFactory: databaseFactoryFfi,
+        riwayahId: 'hafs',
+      );
     } on FormatException {
       rejected = true;
     }
@@ -93,11 +108,47 @@ Future<void> main() async {
     final invalidJuz = await _createDatabase(invalidJuzDir, invalidJuz: true);
     rejected = false;
     try {
-      await QuranRiwayahPackageValidator.validateDatabaseFile(invalidJuz, databaseFactory: databaseFactoryFfi);
+      await QuranRiwayahPackageValidator.validateDatabaseFile(
+        invalidJuz,
+        databaseFactory: databaseFactoryFfi,
+        riwayahId: 'warsh',
+      );
     } on FormatException {
       rejected = true;
     }
     _expect(rejected, 'Out-of-range juz must be rejected.');
+
+    final sentinelDir = await Directory('${temp.path}/mapped-juz-sentinel').create();
+    final sentinelDb = await _createDatabase(
+      sentinelDir,
+      surah: 5,
+      ayah: 121,
+      juz: 0,
+    );
+    await QuranRiwayahPackageValidator.validateDatabaseFile(
+      sentinelDb,
+      databaseFactory: databaseFactoryFfi,
+      riwayahId: 'warsh',
+    );
+
+    final unknownSentinelDir = await Directory('${temp.path}/unknown-juz-sentinel').create();
+    final unknownSentinelDb = await _createDatabase(
+      unknownSentinelDir,
+      surah: 1,
+      ayah: 1,
+      juz: 0,
+    );
+    rejected = false;
+    try {
+      await QuranRiwayahPackageValidator.validateDatabaseFile(
+        unknownSentinelDb,
+        databaseFactory: databaseFactoryFfi,
+        riwayahId: 'warsh',
+      );
+    } on FormatException {
+      rejected = true;
+    }
+    _expect(rejected, 'Unmapped juz=0 source coordinate must be rejected.');
 
     QuranRiwayahPackageValidator.validateFontBytes(_fontBytes());
     rejected = false;
