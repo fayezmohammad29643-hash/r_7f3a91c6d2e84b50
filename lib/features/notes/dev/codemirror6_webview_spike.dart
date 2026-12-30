@@ -666,7 +666,8 @@ P12 performance fixtures load only after startup.
           finalSnapshot['sequence'] == baseline['sequence'];
       final tableProbes = rawReport['tableProbes'];
       final cases = rawReport['cases'];
-      final performanceSamplesComplete = tableProbes is List &&
+      final performanceSamplesComplete =
+          tableProbes is List &&
           tableProbes.length == 4 &&
           tableProbes.every((item) {
             if (item is! Map) return false;
@@ -720,13 +721,22 @@ P12 performance fixtures load only after startup.
                   'sample_count': performance['sampleCount'],
                   'parse_p50_ms': parse is Map ? parse['p50'] : null,
                   'parse_p95_ms': parse is Map ? parse['p95'] : null,
-                  'preview_p50_ms': preview is Map ? preview['frameMsP50'] : null,
-                  'preview_p95_ms': preview is Map ? preview['frameMsP95'] : null,
-                  'source_reveal_p50_ms': reveal is Map ? reveal['frameMsP50'] : null,
-                  'source_reveal_p95_ms': reveal is Map ? reveal['frameMsP95'] : null,
+                  'preview_p50_ms': preview is Map
+                      ? preview['frameMsP50']
+                      : null,
+                  'preview_p95_ms': preview is Map
+                      ? preview['frameMsP95']
+                      : null,
+                  'source_reveal_p50_ms': reveal is Map
+                      ? reveal['frameMsP50']
+                      : null,
+                  'source_reveal_p95_ms': reveal is Map
+                      ? reveal['frameMsP95']
+                      : null,
                   'dom_node_count_p50': performance['domNodeCountP50'],
                   'js_heap_used_bytes_p50': performance['jsHeapUsedBytesP50'],
-                  'js_heap_measurement_supported': performance['jsHeapMeasurementSupported'],
+                  'js_heap_measurement_supported':
+                      performance['jsHeapMeasurementSupported'],
                 };
               }).toList()
             : <Map<String, Object?>>[],
