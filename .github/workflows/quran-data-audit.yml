@@ -65,48 +65,62 @@ jobs:
               print("Supabase publishable key is not configured; skipping Storage listing.")
               raise SystemExit(0)
 
-          endpoint = "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/list/mushafs"
-          payload = json.dumps({
-              "prefix": "",
-              "limit": 1000,
-              "offset": 0,
-              "sortBy": {"column": "name", "order": "asc"},
-          }).encode()
-          request = urllib.request.Request(
-              endpoint,
-              data=payload,
-              headers={
-                  "apikey": key,
-                  "Authorization": "Bearer " + key,
-                  "Content-Type": "application/json",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  objects = json.loads(response.read())
-          except urllib.error.HTTPError as error:
-              print(f"Supabase Storage listing unavailable: HTTP {error.code}")
-              print(error.read(300).decode("utf-8", errors="replace"))
-              raise SystemExit(0)
-          except Exception as error:
-              print(f"Supabase Storage listing unavailable: {type(error).__name__}")
-              raise SystemExit(0)
+          endpoint_base = "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/list/"
+          headers = {
+              "apikey": key,
+              "Authorization": "Bearer " + key,
+              "Content-Type": "application/json",
+          }
 
-          names = []
-          for item in objects if isinstance(objects, list) else []:
-              name = item.get("name", "")
-              metadata = item.get("metadata")
-              if name and isinstance(metadata, dict):
-                  names.append(name)
-          matches = [name for name in names if "hafs" in name.lower() or name.lower().endswith(".sqlite")]
-          print("Published mushafs objects matching Quran/Hafs:")
-          for name in matches:
-              print(name)
-          if not matches:
-              print("No top-level SQLite/Hafs object was listed.")
-          Path("mushafs-objects.json").write_text(json.dumps(names), encoding="utf-8")
-          PY
+          def list_prefix(bucket, prefix):
+              request = urllib.request.Request(
+                  endpoint_base + bucket,
+                  data=json.dumps({
+                      "prefix": prefix,
+                      "limit": 1000,
+                      "offset": 0,
+                      "sortBy": {"column": "name", "order": "asc"},
+                  }).encode(),
+                  headers=headers,
+                  method="POST",
+              )
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  payload = json.loads(response.read())
+              return payload if isinstance(payload, list) else []
+
+          discovered = {}
+          for bucket in ("mushafs", "other"):
+              paths = []
+              pending = [""]
+              visited = set()
+              while pending:
+                  prefix = pending.pop(0)
+                  if prefix in visited:
+                      continue
+                  visited.add(prefix)
+                  try:
+                      entries = list_prefix(bucket, prefix)
+                  except urllib.error.HTTPError as error:
+                      print(f"Storage listing for {bucket}/{prefix}: HTTP {error.code}")
+                      continue
+                  for item in entries:
+                      name = item.get("name", "")
+                      if not name:
+                          continue
+                      relative = prefix + name
+                      if item.get("id") is None and item.get("metadata") is None:
+                          pending.append(relative + "/")
+                      else:
+                          paths.append(relative)
+              discovered[bucket] = paths
+              print(f"Supabase bucket {bucket}: {len(paths)} files")
+              for path in paths:
+                  if path.lower().endswith((".sqlite", ".db", ".ttf")) or "hafs" in path.lower():
+                      print(f"  {path}")
+
+          Path("supabase-object-index.json").write_text(
+              json.dumps(discovered), encoding="utf-8"
+          )
       - name: Download published Ayah Mapping and locate Hafs SQLite
         shell: bash
         run: |
