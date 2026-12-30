@@ -96,7 +96,7 @@ jobs:
           from pathlib import Path
           for name in ("hafs", "warsh", "qalun", "douri"):
               data = Path(f"{__import__('os').environ['RUNNER_TEMP']}/font-{name}.ttf").read_bytes()
-              if len(data) < 10_000 or data[:4] not in (b"\\x00\\x01\\x00\\x00", b"OTTO", b"true", b"ttcf"):
+              if len(data) < 10_000 or data[:4] not in (bytes.fromhex("00010000"), b"OTTO", b"true", b"ttcf"):
                   raise SystemExit(f"Invalid or truncated {name} TTF download")
               print(f"{name} font: {len(data)} bytes, SFNT signature valid")
           PY
