@@ -15,7 +15,7 @@ import { markdownKeymap } from '@codemirror/lang-markdown';
 import { createPresentationExtensions } from './presentation.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
 import { observantMarkdownSupport } from './markdown_language.js';
-import { createLivePreviewExtension } from './markdown_live_preview.js';
+import { createLivePreviewExtension, livePreviewExtension } from './markdown_live_preview.js';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 import { TABLE_KEYMAP, tableCellPointerExtension } from './table_editing.js';
 import {
