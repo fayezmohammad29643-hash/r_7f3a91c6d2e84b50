@@ -45,8 +45,21 @@ jobs:
         run: python -m unittest discover -s tool/tests -p '*_test.py' -v
       - name: Audit bundled Quran data and SQLite schemas
         run: python tool/quran_data_audit.py --output "$RUNNER_TEMP/quran-data-audit.json"
-      - name: Audit ayah-to-Hafs mapping database
-        run: python tool/ayah_mapping_audit.py --output "$RUNNER_TEMP/ayah-mapping-audit.json"
+      - name: Download published Ayah Mapping and Hafs databases
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/other/ayah_mapping.sqlite" \
+            --output "$RUNNER_TEMP/ayah_mapping.sqlite"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran.sqlite" \
+            --output "$RUNNER_TEMP/quran-hafs.sqlite"
+      - name: Audit published ayah-to-Hafs mapping database
+        run: |
+          python tool/ayah_mapping_audit.py \
+            --mapping "$RUNNER_TEMP/ayah_mapping.sqlite" \
+            --hafs "$RUNNER_TEMP/quran-hafs.sqlite" \
+            --require-pinned-hashes \
+            --output "$RUNNER_TEMP/ayah-mapping-audit.json"
       - name: Publish audit reports in job log
         run: |
           cat "$RUNNER_TEMP/quran-data-audit.json"

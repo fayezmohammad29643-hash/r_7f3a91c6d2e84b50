@@ -18,6 +18,7 @@ class QuranRiwayah {
   final String fontFileName;
   final String? dbDownloadUrl;
   final String? fontDownloadUrl;
+  final String expectedDbSha256;
   final bool isDefaultAsset;
 
   const QuranRiwayah({
@@ -31,6 +32,7 @@ class QuranRiwayah {
     required this.fontFileName,
     this.dbDownloadUrl,
     this.fontDownloadUrl,
+    required this.expectedDbSha256,
     this.isDefaultAsset = false,
   });
 
@@ -46,7 +48,13 @@ class QuranRiwayah {
     fontFamily: 'UthmanicHafs',
     dbFileName: 'quran.sqlite',
     fontFileName: 'uthmanic-hafs-v22.ttf',
-    isDefaultAsset: true,
+    dbDownloadUrl:
+        'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran.sqlite',
+    fontDownloadUrl:
+        'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/uthmanic-hafs-v22.ttf',
+    expectedDbSha256:
+        '8ce28bda7f67e4cd0d3e8372ef15e3545a7dfc6d86188cd0394c9b056b5e6ffc',
+    isDefaultAsset: false,
   );
 
   // --------------------------------------------------------------------------
@@ -61,6 +69,8 @@ class QuranRiwayah {
     fontFamily: 'UthmanicWarsh',
     dbFileName: 'quran_warsh.sqlite',
     fontFileName: 'uthmanic-warsh-v21.ttf',
+    expectedDbSha256:
+        '665b6c5274b3b92a3db42750b031f73412c764725487a7afc77a5aecd37994d4',
     dbDownloadUrl:
         'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran_warsh.sqlite',
     fontDownloadUrl:
@@ -80,6 +90,8 @@ class QuranRiwayah {
     fontFamily: 'UthmanicQaloun',
     dbFileName: 'quran_Qaloun.sqlite',
     fontFileName: 'uthmanic-qaloun-v21.ttf',
+    expectedDbSha256:
+        '1425607f7287cbfba3fb55c5182be20d4cc973d1d98f07e8c1959c7e49dda188',
     dbDownloadUrl:
         'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran_Qaloun.sqlite',
     fontDownloadUrl:
@@ -99,6 +111,8 @@ class QuranRiwayah {
     fontFamily: 'UthmanicDouri',
     dbFileName: 'quran_Al-Douri.sqlite',
     fontFileName: 'uthmanic-douri-v20.ttf',
+    expectedDbSha256:
+        'df332390de5bb659e8dad57db1ef4df29c5a185fadbbe9ddffe542a32c53bfdd',
     dbDownloadUrl:
         'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran_Al-Douri.sqlite',
     fontDownloadUrl:

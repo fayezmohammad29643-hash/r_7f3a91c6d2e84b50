@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only semantic audit for the checked-in ayah-to-Hafs mapping database."""
+"""Read-only semantic audit for the Supabase-distributed ayah-to-Hafs database."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 MAPPING = "assets/data/ayah_mapping.sqlite"
 HAFS = "assets/data/quran.sqlite"
+EXPECTED_MAPPING_SHA256 = "729f5aba7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255"
+EXPECTED_HAFS_SHA256 = "8ce28bda7f67e4cd0d3e8372ef15e3545a7dfc6d86188cd0394c9b056b5e6ffc"
 REQUIRED = {"edition_id", "surah", "ayah", "hafs_ayah"}
 EXPECTED_EDITION_IDS = {1, 2, 3, 4}
 EXPECTED_EDITIONS = {
@@ -36,25 +38,42 @@ def qi(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
 
-def audit(root: Path = ROOT) -> dict[str, Any]:
+def audit(
+    root: Path = ROOT,
+    mapping_file: Path | None = None,
+    hafs_file: Path | None = None,
+    require_pinned_hashes: bool = False,
+) -> dict[str, Any]:
     root = root.resolve()
-    mapping_path = root / MAPPING
-    hafs_path = root / HAFS
+    mapping_path = (mapping_file or (root / MAPPING)).resolve()
+    hafs_path = (hafs_file or (root / HAFS)).resolve()
     errors: list[str] = []
     result: dict[str, Any] = {
-        "mapping_path": MAPPING,
+        "mapping_path": str(mapping_path),
+        "hafs_path": str(hafs_path),
         "expected_consumer_columns": sorted(REQUIRED),
         "expected_consumer_edition_ids": sorted(EXPECTED_EDITION_IDS),
     }
     if not mapping_path.is_file():
-        return {"status": "fail", "errors": [f"missing {MAPPING}"]}
+        return {"status": "fail", "errors": [f"missing mapping database: {mapping_path}"]}
     if not hafs_path.is_file():
-        return {"status": "fail", "errors": [f"missing {HAFS}"]}
+        return {"status": "fail", "errors": [f"missing Hafs database: {hafs_path}"]}
 
+    mapping_sha256 = digest(mapping_path)
+    hafs_sha256 = digest(hafs_path)
     result["file"] = {
         "size_bytes": mapping_path.stat().st_size,
-        "sha256": digest(mapping_path),
+        "sha256": mapping_sha256,
     }
+    result["hafs_file"] = {
+        "size_bytes": hafs_path.stat().st_size,
+        "sha256": hafs_sha256,
+    }
+    if require_pinned_hashes:
+        if mapping_sha256 != EXPECTED_MAPPING_SHA256:
+            errors.append("Supabase Ayah Mapping SHA-256 does not match the pinned release")
+        if hafs_sha256 != EXPECTED_HAFS_SHA256:
+            errors.append("Supabase Hafs database SHA-256 does not match the pinned layout release")
     uri = mapping_path.resolve().as_uri() + "?mode=ro"
     con = sqlite3.connect(uri, uri=True)
     con.row_factory = sqlite3.Row
@@ -287,9 +306,17 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--mapping", type=Path, help="downloaded Ayah Mapping SQLite file")
+    parser.add_argument("--hafs", type=Path, help="downloaded Hafs Quran SQLite file")
+    parser.add_argument("--require-pinned-hashes", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = audit(args.root)
+    report = audit(
+        args.root,
+        mapping_file=args.mapping,
+        hafs_file=args.hafs,
+        require_pinned_hashes=args.require_pinned_hashes,
+    )
     rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

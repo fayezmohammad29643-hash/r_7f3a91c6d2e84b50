@@ -64,7 +64,6 @@ class QuranDbService {
   static final QuranDbService instance = QuranDbService._();
 
   static const String _keySelectedRiwayah = 'selected_quran_riwayah_id';
-  static const String _hafsAssetDbPath = 'assets/data/quran.sqlite';
   static const String _ownerFontPairingAttestationId =
       'owner-confirmed-riwayah-font-pairing-2026-12-28';
 
@@ -78,6 +77,7 @@ class QuranDbService {
   final Set<String> _loadedFontFamilies = {};
   final Set<String> _downloadingRiwayahs = {};
   final Map<String, http.Client> _riwayahDownloadClients = {};
+  final Map<String, Future<bool>> _riwayahDownloadOperations = {};
   String? _cachedActiveDatabaseHash;
   String? _cachedActiveDatabaseHashRiwayahId;
 
@@ -153,6 +153,7 @@ class QuranDbService {
         !RegExp(r'^[a-f0-9]{64}-[a-f0-9]{64}$').hasMatch(generation) ||
         dbHash is! String ||
         !hashPattern.hasMatch(dbHash) ||
+        dbHash != riwayah.expectedDbSha256 ||
         fontHash is! String ||
         !hashPattern.hasMatch(fontHash)) {
       return null;
@@ -204,19 +205,11 @@ class QuranDbService {
       return _cachedActiveDatabaseHash!;
     }
 
-    late final String hash;
-    if (riwayah.isDefaultAsset) {
-      await _getOrOpenDatabase();
-      final databasesPath = await getDatabasesPath();
-      final databaseFile = File(p.join(databasesPath, 'quran.sqlite'));
-      hash = (await sha256.bind(databaseFile.openRead()).first).toString();
-    } else {
-      final manifest = await _readActivePackage(riwayah);
-      if (manifest == null) {
-        throw StateError('The active riwayah package receipt is invalid.');
-      }
-      hash = manifest['db_sha256'] as String;
+    final manifest = await _readActivePackage(riwayah);
+    if (manifest == null) {
+      throw StateError('The active riwayah package receipt is invalid.');
     }
+    final hash = manifest['db_sha256'] as String;
 
     _cachedActiveDatabaseHashRiwayahId = riwayah.id;
     _cachedActiveDatabaseHash = hash;
@@ -226,7 +219,6 @@ class QuranDbService {
   /// True when the selected package generation and both content hashes match.
   /// This is a byte-integrity check, not an upstream compatibility assertion.
   Future<bool> isRiwayahDownloaded(QuranRiwayah riwayah) async {
-    if (riwayah.isDefaultAsset) return true;
     try {
       return await _readActivePackage(riwayah) != null;
     } catch (error) {
@@ -238,7 +230,6 @@ class QuranDbService {
   /// External riwayah packages remain inactive until a trusted release
   /// attestation binds the exact database and font hashes.
   Future<bool> isRiwayahReadyForActivation(QuranRiwayah riwayah) async {
-    if (riwayah.isDefaultAsset) return true;
     try {
       final manifest = await _readActivePackage(riwayah);
       final status = manifest?['compatibility_status'];
@@ -282,9 +273,20 @@ class QuranDbService {
   /// immutable generation. The receipt proves byte identity, not upstream
   /// typography compatibility; no authoritative compatibility manifest is
   /// currently part of the repository contract.
-  Future<bool> downloadRiwayah(QuranRiwayah riwayah) async {
-    if (riwayah.isDefaultAsset ||
-        riwayah.dbDownloadUrl == null ||
+  Future<bool> downloadRiwayah(QuranRiwayah riwayah) {
+    final existing = _riwayahDownloadOperations[riwayah.id];
+    if (existing != null) return existing;
+    final operation = _downloadRiwayahPackage(riwayah);
+    _riwayahDownloadOperations[riwayah.id] = operation;
+    return operation.whenComplete(() {
+      if (identical(_riwayahDownloadOperations[riwayah.id], operation)) {
+        _riwayahDownloadOperations.remove(riwayah.id);
+      }
+    });
+  }
+
+  Future<bool> _downloadRiwayahPackage(QuranRiwayah riwayah) async {
+    if (riwayah.dbDownloadUrl == null ||
         riwayah.fontDownloadUrl == null ||
         _downloadingRiwayahs.contains(riwayah.id)) {
       return false;
@@ -315,6 +317,12 @@ class QuranDbService {
       QuranRiwayahPackageValidator.validateFontBytes(fontBytes);
 
       final dbHash = (await sha256.bind(stagedDatabase.openRead()).first).toString();
+      if (dbHash != riwayah.expectedDbSha256) {
+        throw FormatException(
+          'Downloaded ${riwayah.id} database SHA-256 mismatch: '
+          'expected ${riwayah.expectedDbSha256}, got $dbHash.',
+        );
+      }
       final fontHash = (await sha256.bind(stagedFont.openRead()).first).toString();
       final generation = '${dbHash}-${fontHash}';
       final generationDirectory = Directory(p.join(directory.path, generation));
@@ -386,8 +394,7 @@ class QuranDbService {
   }
 
   Future<void> _loadFontDynamically(QuranRiwayah riwayah) async {
-    if (riwayah.isDefaultAsset ||
-        _loadedFontFamilies.contains(riwayah.fontFamily)) {
+    if (_loadedFontFamilies.contains(riwayah.fontFamily)) {
       return;
     }
     final fontFile = await _installedFontFile(riwayah);
@@ -399,20 +406,32 @@ class QuranDbService {
     _loadedFontFamilies.add(riwayah.fontFamily);
   }
 
+  Future<void> ensureRiwayahPackage(QuranRiwayah riwayah) async {
+    if (!await isRiwayahDownloaded(riwayah)) {
+      final downloaded = await downloadRiwayah(riwayah);
+      if (!downloaded) {
+        throw StateError('Unable to download the ${riwayah.id} Quran database and font.');
+      }
+    }
+    if (!await isRiwayahReadyForActivation(riwayah)) {
+      throw StateError('The ${riwayah.id} Quran package has no valid activation receipt.');
+    }
+    await _loadFontDynamically(riwayah);
+  }
+
   Future<void> initActiveRiwayah() async {
     final prefs = await SharedPreferences.getInstance();
     final savedId = prefs.getString(_keySelectedRiwayah) ?? 'hafs';
-    _activeRiwayah = QuranRiwayah.fromId(savedId);
-
-    if (!await isRiwayahReadyForActivation(_activeRiwayah)) {
-      _activeRiwayah = QuranRiwayah.hafs;
-    }
-
+    final requestedRiwayah = QuranRiwayah.fromId(savedId);
+    _activeRiwayah = requestedRiwayah;
     try {
-      await _loadFontDynamically(_activeRiwayah);
+      await ensureRiwayahPackage(requestedRiwayah);
     } catch (error) {
-      debugPrint('Unable to activate saved riwayah font; using Hafs: $error');
+      if (requestedRiwayah.id == QuranRiwayah.hafs.id) rethrow;
+      debugPrint('Unable to restore saved riwayah; falling back to Hafs: $error');
       _activeRiwayah = QuranRiwayah.hafs;
+      await ensureRiwayahPackage(_activeRiwayah);
+      await prefs.setString(_keySelectedRiwayah, _activeRiwayah.id);
     }
   }
 
@@ -421,31 +440,12 @@ class QuranDbService {
       return _activeDatabase!;
     }
 
-    String dbPath;
-    if (_activeRiwayah.isDefaultAsset) {
-      final databasesPath = await getDatabasesPath();
-      dbPath = p.join(databasesPath, 'quran.sqlite');
-
-      final exists = await databaseExists(dbPath);
-      if (!exists) {
-        try {
-          await Directory(p.dirname(dbPath)).create(recursive: true);
-          final byteData = await rootBundle.load(_hafsAssetDbPath);
-          final bytes = byteData.buffer.asUint8List();
-          await File(dbPath).writeAsBytes(bytes, flush: true);
-        } catch (e) {
-          debugPrint('Failed to copy hafs asset DB: $e');
-          rethrow;
-        }
-      }
-    } else {
-      if (!await isRiwayahReadyForActivation(_activeRiwayah)) {
-        throw StateError(
-          'The selected ${_activeRiwayah.id} Quran package has no trusted compatibility attestation.',
-        );
-      }
-      dbPath = (await _installedDatabaseFile(_activeRiwayah)).path;
+    if (!await isRiwayahReadyForActivation(_activeRiwayah)) {
+      throw StateError(
+        'The selected ${_activeRiwayah.id} Quran package is not installed safely.',
+      );
     }
+    final dbPath = (await _installedDatabaseFile(_activeRiwayah)).path;
 
     _activeDatabase = await openDatabase(dbPath, readOnly: true);
     return _activeDatabase!;
@@ -455,12 +455,7 @@ class QuranDbService {
     if (_activeRiwayah.id == newRiwayah.id && _cachedIndex != null) {
       return _cachedIndex!;
     }
-    if (!await isRiwayahReadyForActivation(newRiwayah)) {
-      throw StateError(
-        'Cannot activate ${newRiwayah.id}: no trusted database/font compatibility attestation is installed.',
-      );
-    }
-    await _loadFontDynamically(newRiwayah);
+    await ensureRiwayahPackage(newRiwayah);
 
     if (_activeDatabase != null) {
       try {

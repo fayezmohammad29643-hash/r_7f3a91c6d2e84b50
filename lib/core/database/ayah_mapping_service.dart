@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -15,8 +16,34 @@ class _MappingContractException implements Exception {
 }
 
 class AyahMappingService {
-  AyahMappingService._();
+  AyahMappingService._({
+    http.Client Function()? clientFactory,
+    Future<String> Function()? databasesPathProvider,
+    Uri? downloadUrl,
+    String? expectedSha256,
+  })  : _clientFactory = clientFactory ?? (() => http.Client()),
+        _databasesPathProvider = databasesPathProvider ?? getDatabasesPath,
+        _downloadUrl = downloadUrl ??
+            Uri.parse(
+              'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/other/ayah_mapping.sqlite',
+            ),
+        _expectedSha256 = expectedSha256 ??
+            '729f5aba7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255';
+
   static final AyahMappingService instance = AyahMappingService._();
+
+  @visibleForTesting
+  AyahMappingService.forTesting({
+    required http.Client client,
+    required Future<String> Function() databasesPathProvider,
+    required Uri downloadUrl,
+    required String expectedSha256,
+  }) : this._(
+          clientFactory: () => client,
+          databasesPathProvider: databasesPathProvider,
+          downloadUrl: downloadUrl,
+          expectedSha256: expectedSha256,
+        );
 
   static const String _localDbFileName = 'ayah_mapping.sqlite';
   static const int _maxCacheSize = 100;
@@ -35,6 +62,11 @@ class AyahMappingService {
     19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6,
   ];
 
+  final http.Client Function() _clientFactory;
+  final Future<String> Function() _databasesPathProvider;
+  final Uri _downloadUrl;
+  final String _expectedSha256;
+
   Database? _db;
   Completer<Database>? _dbInitCompleter;
   String? _mappingContractVersion;
@@ -51,6 +83,14 @@ class AyahMappingService {
     }
   }
 
+  /// Downloads the shared mapping once and persists it in the app-private DB directory.
+  Future<void> ensureReady() async {
+    await _getOrOpenDatabase();
+  }
+
+  Future<String> _sha256File(File file) async =>
+      (await sha256.bind(file.openRead()).first).toString();
+
   Future<Database> _getOrOpenDatabase() async {
     if (_db != null && _db!.isOpen) return _db!;
     final pending = _dbInitCompleter;
@@ -58,41 +98,71 @@ class AyahMappingService {
 
     final completer = Completer<Database>();
     _dbInitCompleter = completer;
+    http.Client? client;
+    File? stagedFile;
     try {
-      final databasesPath = await getDatabasesPath();
+      final databasesPath = await _databasesPathProvider();
       await Directory(databasesPath).create(recursive: true);
       final dbPath = p.join(databasesPath, _localDbFileName);
+      final localFile = File(dbPath);
 
-      // The mapping database is a bundled, version-controlled asset. Copy it
-      // locally before opening so first use works without network/Supabase.
-      // Validate the staged copy before replacing any previous local version.
-      final asset = await rootBundle.load('assets/data/ayah_mapping.sqlite');
-      final bytes = asset.buffer.asUint8List(
-        asset.offsetInBytes,
-        asset.lengthInBytes,
-      );
-      final stagedPath = '$dbPath.staging';
-      final stagedFile = File(stagedPath);
-      try {
-        await stagedFile.writeAsBytes(bytes, flush: true);
-        await _validateMappingDatabase(stagedPath);
-        final localFile = File(dbPath);
-        if (await localFile.exists()) await localFile.delete();
-        await stagedFile.rename(dbPath);
-      } catch (_) {
-        if (await stagedFile.exists()) await stagedFile.delete();
-        rethrow;
+      if (await localFile.exists()) {
+        try {
+          if (await _sha256File(localFile) == _expectedSha256) {
+            await _validateMappingDatabase(dbPath);
+            final opened = await openDatabase(dbPath, readOnly: true);
+            _db = opened;
+            completer.complete(opened);
+            return opened;
+          }
+        } catch (error) {
+          debugPrint('Ignoring invalid cached Ayah Mapping database: $error');
+        }
       }
+
+      client = _clientFactory();
+      final response = await client.get(_downloadUrl).timeout(
+        const Duration(seconds: 90),
+      );
+      if (response.statusCode != 200) {
+        throw HttpException(
+          'Ayah Mapping download returned HTTP ${response.statusCode}.',
+          uri: _downloadUrl,
+        );
+      }
+      final bytes = response.bodyBytes;
+      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+        throw const FormatException('Ayah Mapping download size is invalid.');
+      }
+      final actualSha256 = sha256.convert(bytes).toString();
+      if (actualSha256 != _expectedSha256) {
+        throw FormatException(
+          'Ayah Mapping SHA-256 mismatch: expected $_expectedSha256, got $actualSha256.',
+        );
+      }
+
+      stagedFile = File('$dbPath.staging');
+      await stagedFile.writeAsBytes(bytes, flush: true);
+      await _validateMappingDatabase(stagedFile.path);
+
+      // Replace the previous local copy only after exact hash and schema validation.
+      if (await localFile.exists()) await localFile.delete();
+      await stagedFile.rename(dbPath);
+      stagedFile = null;
 
       final opened = await openDatabase(dbPath, readOnly: true);
       _db = opened;
       completer.complete(opened);
       return opened;
     } catch (error, stackTrace) {
-      completer.completeError(error, stackTrace);
+      if (!completer.isCompleted) completer.completeError(error, stackTrace);
       debugPrint('AyahMappingService database initialization failed: $error');
       rethrow;
     } finally {
+      if (stagedFile != null && await stagedFile.exists()) {
+        await stagedFile.delete();
+      }
+      client?.close();
       _dbInitCompleter = null;
     }
   }

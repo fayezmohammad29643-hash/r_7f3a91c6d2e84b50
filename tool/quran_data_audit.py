@@ -374,6 +374,10 @@ def run_audit(root: Path) -> dict[str, Any]:
     for relative_path in sorted(DATABASE_CONTRACTS):
         path = root / relative_path
         if not path.is_file():
+            # Quran reading databases are downloaded from Supabase and intentionally
+            # are not required in the application's asset bundle.
+            if relative_path == "assets/data/quran.sqlite":
+                continue
             errors.append(f"required checked-in database is missing: {relative_path}")
             continue
         try:
@@ -405,6 +409,7 @@ def run_audit(root: Path) -> dict[str, Any]:
         "databases": databases,
         "external_resource_presence": {
             "mapping_database_asset_present": "assets/data/ayah_mapping.sqlite" in asset_paths,
+            "quran_database_asset_present": "assets/data/quran.sqlite" in asset_paths,
             "layout_assets_directory_present": (root / "assets/data/layouts").is_dir(),
         },
         "errors": errors,
@@ -412,7 +417,7 @@ def run_audit(root: Path) -> dict[str, Any]:
         "limitations": [
             "External Supabase, Quranpedia, MP3Quran and layout-repository resources are not downloaded or validated by this audit.",
             "A structurally valid SQLite database does not establish textual authenticity, riwayah correctness, licensing or source provenance.",
-            "Only the checked-in Hafs Quran and Saadi tafsir databases are introspected; additional riwayah and scholarly databases require controlled source evidence.",
+            "Hafs and additional riwayah Quran databases are distributed from Supabase; this inventory inspects an explicitly supplied local copy but does not require bundled Quran text assets.",
         ],
     }
 

@@ -104,7 +104,9 @@ flutter:
     - assets/notes_editor/codemirror6/generated/editor.bundle.js
     - assets/notes_editor/codemirror6/generated/editor.css
     - assets/notes_editor/codemirror6/generated/chunks/dart-language.js
-    - assets/data/
+    - assets/data/ar.saddi.sqlite
+    - assets/data/muslim_life.json
+    - assets/data/reciters-index.json
     - assets/audio/
     - assets/icons/
 
@@ -113,8 +115,3 @@ flutter:
     - family: PlaypenSansArabic
       fonts:
         - asset: assets/fonts/PlaypenSansArabic.ttf
-
-  # تسجيل خط الرسم العثماني المعتمد لحفص بشكل مستقل عن خط الواجهة
-    - family: UthmanicHafs
-      fonts:
-        - asset: assets/data/uthmanic-hafs-v22.ttf

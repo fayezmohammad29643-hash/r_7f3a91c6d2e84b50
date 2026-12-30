@@ -52,6 +52,14 @@ class AyahMappingAuditTests(unittest.TestCase):
             self.assertEqual(result["summary"]["catalog_count_mismatches"], [])
             self.assertEqual(result["summary"]["hafs_targets_missing_from_quran_database"], 0)
 
+    def test_pinned_release_hashes_are_enforced_for_remote_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._fixture(root)
+            result = audit(root, require_pinned_hashes=True)
+            self.assertEqual(result["status"], "fail")
+            self.assertTrue(any("pinned release" in error for error in result["errors"]))
+
     def test_missing_hafs_target_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

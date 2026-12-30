@@ -13,6 +13,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/database/ayah_mapping_service.dart';
 import '../../../core/database/quran_db_service.dart';
 import '../../../core/services/number_formatter_service.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -60,34 +61,28 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   }
 
   Future<void> _changeRiwayah(QuranRiwayah riwayah) async {
+    final databaseService = QuranDbService.instance;
+    final previousRiwayah = databaseService.activeRiwayah;
+    var switched = false;
     setState(() => _isLoading = true);
     try {
-      final newIndex = await QuranDbService.instance.switchRiwayah(riwayah);
+      // One shared mapping database serves all editions and is cached once.
+      await AyahMappingService.instance.ensureReady();
 
-      // Prepare this riwayah's offline page layouts as part of the riwayah
-      // switch, independently of display mode and this screen's lifecycle.
-      unawaited(
-        QuranLayoutService.instance
-            .downloadAllRiwayahLayouts(riwayah.id)
-            .then<void>(
-          (result) {
-            if (!result.isComplete) {
-              debugPrint(
-                'Quran layouts for ${riwayah.id}: '
-                '${result.availablePages}/604 available; '
-                '${result.failedPages.length} failed; '
-                'cancelled=${result.cancelled}.',
-              );
-            }
-          },
-          onError: (Object error, StackTrace stackTrace) {
-            debugPrint(
-              'Quran layout preparation failed for ${riwayah.id}: '
-              '$error\n$stackTrace',
-            );
-          },
-        ),
-      );
+      // Download the chosen edition's database and font if they are not cached.
+      final newIndex = await databaseService.switchRiwayah(riwayah);
+      switched = previousRiwayah.id != riwayah.id;
+
+      // All 604 page layouts are part of the selected edition's offline package.
+      final layoutResult = await QuranLayoutService.instance
+          .downloadAllRiwayahLayouts(riwayah.id);
+      if (!layoutResult.isComplete) {
+        throw StateError(
+          'Layout package incomplete for ${riwayah.id}: '
+          '${layoutResult.availablePages}/604 pages available; '
+          '${layoutResult.failedPages.length} failed.',
+        );
+      }
 
       if (!mounted) return;
       setState(() {
@@ -95,12 +90,19 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
         _isLoading = false;
       });
     } catch (error) {
-      debugPrint('Failed to switch Quran riwayah: $error');
+      debugPrint('Failed to prepare complete Quran riwayah package: $error');
+      if (switched) {
+        try {
+          await databaseService.switchRiwayah(previousRiwayah);
+        } catch (rollbackError) {
+          debugPrint('Unable to restore previous Quran riwayah: $rollbackError');
+        }
+      }
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تعذر تفعيل الرواية؛ بقي المصحف على حالته السابقة.'),
+          content: Text('تعذر تجهيز ملفات الرواية كاملة؛ بقي المصحف على حالته السابقة.'),
         ),
       );
     }
@@ -470,18 +472,15 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                       return FutureBuilder<bool>(
                         future: QuranDbService.instance.isRiwayahDownloaded(riwayah),
                         builder: (context, snap) {
-                          final isDownloaded = snap.data ?? riwayah.isDefaultAsset;
+                          final isDownloaded = snap.data ?? false;
 
                           return InkWell(
                             onTap: isDownloading
                                 ? null
                                 : () async {
-                                    if (isDownloaded) {
-                                      Navigator.pop(ctx);
-                                      if (riwayah.id != activeId) {
-                                        await _changeRiwayah(riwayah);
-                                      }
-                                    }
+                                    if (riwayah.id == activeId) return;
+                                    Navigator.pop(ctx);
+                                    await _changeRiwayah(riwayah);
                                   },
                             borderRadius: BorderRadius.circular(8),
                             child: Padding(
@@ -508,16 +507,15 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                                             color: AppColors.textSecondary,
                                           ),
                                         ),
-                                        if (!riwayah.isDefaultAsset && isDownloaded)
-                                          Text(
-                                            isAr
-                                                ? 'سلامة الملفات مفحوصة؛ توافق الخط مع الرواية مؤكد من مالك المشروع'
-                                                : 'Files validated; font pairing is owner-attested',
-                                            style: const TextStyle(
-                                              fontSize: 10.5,
-                                              color: AppColors.textSecondary,
-                                            ),
+                                        Text(
+                                          isDownloaded
+                                              ? (isAr ? 'ملفات الرواية محفوظة على الجهاز' : 'Edition files are cached on this device')
+                                              : (isAr ? 'سيتم تنزيل الملفات عند اختيار الرواية' : 'Files download when this edition is selected'),
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: AppColors.textSecondary,
                                           ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -533,27 +531,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                                       },
                                     )
                                   else if (!isDownloaded)
-                                    IconButton(
-                                      icon: Icon(Icons.download_rounded, color: palette.primary, size: 20),
-                                      tooltip: isAr ? 'تحميل الرواية' : 'Download',
-                                      onPressed: () async {
-                                        setSheetState(() {});
-                                        final ok = await QuranDbService.instance.downloadRiwayah(riwayah);
-                                        setSheetState(() {});
-                                        if (ok && context.mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                isAr
-                                                    ? 'تم تنزيل ملفات ${riwayah.nameAr} وفحصها بنيوياً؛ اقتران الخط بالرواية معتمد بتأكيد مالك المشروع.'
-                                                    : '${riwayah.nameEn} files passed structural checks; font pairing is owner-attested.',
-                                              ),
-                                              duration: const Duration(seconds: 2),
-                                            ),
-                                          );
-                                        }
-                                      },
-                                    ),
+                                    Icon(Icons.cloud_download_outlined, color: palette.primary, size: 20),
                                 ],
                               ),
                             ),

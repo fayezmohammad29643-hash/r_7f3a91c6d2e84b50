@@ -295,7 +295,7 @@ class QuranLayoutService {
 
   // الروابط المباشرة لمستودع التخطيطات على GitHub لكل رواية
   static const String _layoutSourceCommit =
-      'b33eb9354f572e38d7440397ce7c1a24dc75605a';
+      'b46129ff162422fc162384755371dce7a8de91d1';
   static const String _githubBaseUrl =
       'https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/'
       '$_layoutSourceCommit/output';

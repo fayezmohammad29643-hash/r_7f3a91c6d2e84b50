@@ -130,6 +130,7 @@ class QuranDataAuditTests(unittest.TestCase):
             )
             self.assertEqual(tafsir_report["relationships"][0]["orphan_count"], 0)
             self.assertFalse(report["external_resource_presence"]["mapping_database_asset_present"])
+            self.assertTrue(report["external_resource_presence"]["quran_database_asset_present"])
             self.assertFalse(report["external_resource_presence"]["layout_assets_directory_present"])
             assets_by_path = {asset["path"]: asset for asset in report["assets"]}
             self.assertEqual(assets_by_path["assets/fonts/example.ttf"]["size_bytes"], 12)
@@ -143,7 +144,7 @@ class QuranDataAuditTests(unittest.TestCase):
             report = run_audit(root)
 
             self.assertEqual(report["status"], "fail")
-            self.assertTrue(
+            self.assertFalse(
                 any("assets/data/quran.sqlite" in error for error in report["errors"])
             )
             self.assertTrue(
