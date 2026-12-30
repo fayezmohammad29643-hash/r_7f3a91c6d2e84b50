@@ -325,6 +325,18 @@ export function buildLivePreviewDecorations(
     : Decoration.none;
 }
 
+/**
+ * CodeMirror exposes the type check on each StateEffect instance
+ * (effect.is(type)), not on StateEffectType (type.is(effect)).
+ */
+export function hasFoldingEffect(update) {
+  return update.transactions.some(transaction =>
+    transaction.effects.some(effect =>
+      effect.is(foldEffect) || effect.is(unfoldEffect),
+    ),
+  );
+}
+
 class LivePreviewView {
   constructor(view, calloutsEnabled = true) {
     this.model = new MarkdownDecorationModel({
@@ -336,9 +348,7 @@ class LivePreviewView {
   }
 
   update(update) {
-    const foldingChanged = update.transactions.some(transaction =>
-      transaction.effects.some(effect => foldEffect.is(effect) || unfoldEffect.is(effect)),
-    );
+    const foldingChanged = hasFoldingEffect(update);
     if (update.docChanged || update.selectionSet || update.viewportChanged || foldingChanged) {
       this.model.update(update, update.view.visibleRanges);
     }

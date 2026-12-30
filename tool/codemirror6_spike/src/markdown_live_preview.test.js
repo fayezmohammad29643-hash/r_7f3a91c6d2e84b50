@@ -3,11 +3,12 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { EditorState } from '@codemirror/state';
-import { codeFolding, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { codeFolding, ensureSyntaxTree, foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
 
 import { observantMarkdownSupport } from './markdown_language.js';
 import {
   buildLivePreviewDecorations,
+  hasFoldingEffect,
   livePreviewExtension,
 } from './markdown_live_preview.js';
 
@@ -232,6 +233,24 @@ test('exports a CodeMirror ViewPlugin for viewport and selection-driven updates'
   assert.ok(livePreviewExtension);
 });
 
+
+test('detects fold and unfold effects through the StateEffect instance API', () => {
+  const state = createState('fold this range');
+  const foldTransaction = state.update({
+    effects: foldEffect.of({ from: 0, to: 4 }),
+  });
+  const unfoldTransaction = state.update({
+    effects: unfoldEffect.of({ from: 0, to: 4 }),
+  });
+  const ordinaryTransaction = state.update({
+    selection: { anchor: 2 },
+  });
+
+  assert.equal(hasFoldingEffect({ transactions: [foldTransaction] }), true);
+  assert.equal(hasFoldingEffect({ transactions: [unfoldTransaction] }), true);
+  assert.equal(hasFoldingEffect({ transactions: [ordinaryTransaction] }), false);
+  assert.equal(hasFoldingEffect({ transactions: [ordinaryTransaction, foldTransaction] }), true);
+});
 
 test('renders a source-backed Callout card and keeps its syntax hidden while the caret is inside', () => {
   const source = '> [!WARNING]- مراجعة 🙂\n> Body **bold**\n> Second line';
