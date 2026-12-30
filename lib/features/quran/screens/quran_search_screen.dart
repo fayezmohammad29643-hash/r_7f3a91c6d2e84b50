@@ -32,36 +32,51 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
 
   List<QuranSearchResult> _results = [];
   bool _isSearching = false;
+  int _searchGeneration = 0;
+  String? _searchError;
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _searchGeneration++;
     _searchController.dispose();
     super.dispose();
   }
 
   void _onSearchChanged(String query) {
     _debounceTimer?.cancel();
+    final generation = ++_searchGeneration;
     final trimmed = query.trim();
 
     if (trimmed.isEmpty) {
       setState(() {
         _results = [];
         _isSearching = false;
+        _searchError = null;
       });
       return;
     }
 
-    _debounceTimer = Timer(const Duration(milliseconds: 180), () async {
-      if (!mounted) return;
-      setState(() => _isSearching = true);
+    _debounceTimer = Timer(const Duration(milliseconds: 220), () async {
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _isSearching = true;
+        _searchError = null;
+      });
 
-      final results = await QuranDbService.instance.searchAyahs(trimmed);
-
-      if (mounted) {
+      try {
+        final results = await QuranDbService.instance.searchAyahs(trimmed);
+        if (!mounted || generation != _searchGeneration) return;
         setState(() {
           _results = results;
           _isSearching = false;
+        });
+      } catch (error) {
+        if (!mounted || generation != _searchGeneration) return;
+        setState(() {
+          _results = [];
+          _isSearching = false;
+          _searchError = error.toString();
         });
       }
     });
@@ -159,7 +174,9 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
     if (_results.isEmpty) {
       return Center(
         child: Text(
-          isAr ? 'لم يتم العثور على أي نتائج مطابقة' : 'No matching verses found',
+          _searchError != null
+              ? (isAr ? 'تعذر تنفيذ البحث. حاول مرة أخرى.' : 'Search failed. Please try again.')
+              : (isAr ? 'لم يتم العثور على أي نتائج مطابقة' : 'No matching verses found'),
           style: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
         ),
       );

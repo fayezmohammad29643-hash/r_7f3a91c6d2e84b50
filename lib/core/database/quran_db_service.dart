@@ -21,6 +21,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../features/quran/models/quran_riwayah_model.dart';
 import 'ayah_mapping_service.dart';
+import 'quran_search_normalizer.dart';
 import 'quran_riwayah_package_validator.dart';
 import 'quran_riwayah_juz_overrides.dart';
 import '../../features/quran/models/quran_surah_index.dart';
@@ -994,99 +995,56 @@ class QuranDbService {
     return _cachedIndex!;
   }
 
-  static String normalizeArabic(String text) {
-    var out = text.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'), '');
-    out = out.replaceAll(RegExp(r'[إأآٱ]'), 'ا');
-    out = out.replaceAll('ى', 'ي');
-    out = out.replaceAll('ة', 'ه');
-    out = out.replaceAll(RegExp(r'[\{\}\(\)﴿﴾]'), '');
-    return out.toLowerCase().trim();
-  }
+  /// Kept as a compatibility facade for existing Quran callers.
+  static String normalizeArabic(String text) =>
+      QuranSearchNormalizer.normalize(text);
 
   Future<List<QuranSearchResult>> searchAyahs(String rawQuery) async {
-    final queryWithTashkeel = rawQuery.trim();
-    final cleanQuery = normalizeArabic(rawQuery);
-    if (cleanQuery.isEmpty) return [];
-
-    final List<QuranSearchResult> results = [];
-    final index = await loadDynamicIndex();
+    final cleanQuery = QuranSearchNormalizer.normalize(rawQuery);
+    if (cleanQuery.isEmpty) return const [];
 
     try {
+      final index = await loadDynamicIndex();
       final db = await _getOrOpenDatabase();
-
-      final List<Map<String, dynamic>> rows = await db.query(
-        'ayat',
-        columns: ['surah', 'ayah', 'page', 'text'],
-        where: 'text LIKE ?',
-        whereArgs: ['%$queryWithTashkeel%'],
-        orderBy: 'surah ASC, ayah ASC',
-        limit: 80,
+      final rows = await db.rawQuery(
+        '''
+        SELECT surah, ayah, page, text
+        FROM ayat
+        WHERE ${QuranSearchNormalizer.normalizedSqlExpression('text')}
+          LIKE ? ESCAPE '\\'
+        ORDER BY surah ASC, ayah ASC
+        LIMIT 80
+        ''',
+        [QuranSearchNormalizer.toLikePattern(cleanQuery)],
       );
 
-      for (final r in rows) {
-        final fullText = (r['text'] as String?)?.trim() ?? '';
-        final sNum = (r['surah'] as num).toInt();
-        final aNum = (r['ayah'] as num).toInt();
-        final pageNum = (r['page'] as num).toInt();
-
-        final surahItem = index.surahs.firstWhere(
-          (s) => s.number == sNum,
-          orElse: () => index.surahs.first,
-        );
-
-        results.add(
-          QuranSearchResult(
-            surahNumber: sNum,
-            surahNameAr: surahItem.nameAr,
-            surahNameEn: surahItem.nameEn,
-            ayahNumber: aNum,
-            pageNumber: pageNum,
-            text: fullText,
-          ),
-        );
-      }
-
-      if (results.isEmpty) {
-        final List<Map<String, dynamic>> fallbackRows = await db.query(
-          'ayat',
-          columns: ['surah', 'ayah', 'page', 'text'],
-          orderBy: 'surah ASC, ayah ASC',
-        );
-
-        for (final r in fallbackRows) {
-          final fullText = (r['text'] as String?)?.trim() ?? '';
-          final normText = normalizeArabic(fullText);
-
-          if (normText.contains(cleanQuery)) {
-            final sNum = (r['surah'] as num).toInt();
-            final aNum = (r['ayah'] as num).toInt();
-            final pageNum = (r['page'] as num).toInt();
-
-            final surahItem = index.surahs.firstWhere(
-              (s) => s.number == sNum,
-              orElse: () => index.surahs.first,
-            );
-
-            results.add(
-              QuranSearchResult(
-                surahNumber: sNum,
-                surahNameAr: surahItem.nameAr,
-                surahNameEn: surahItem.nameEn,
-                ayahNumber: aNum,
-                pageNumber: pageNum,
-                text: fullText,
-              ),
-            );
-
-            if (results.length >= 80) break;
-          }
+      final surahsByNumber = {
+        for (final surah in index.surahs) surah.number: surah,
+      };
+      return rows.map((row) {
+        final surahNumber = (row['surah'] as num).toInt();
+        final surah = surahsByNumber[surahNumber];
+        if (surah == null) {
+          throw FormatException(
+            'Search result references unknown surah $surahNumber.',
+          );
         }
-      }
-    } catch (e) {
-      debugPrint('QuranDbService searchAyahs error: $e');
+        return QuranSearchResult(
+          surahNumber: surahNumber,
+          surahNameAr: surah.nameAr,
+          surahNameEn: surah.nameEn,
+          ayahNumber: (row['ayah'] as num).toInt(),
+          pageNumber: (row['page'] as num).toInt(),
+          text: (row['text'] as String?)?.trim() ?? '',
+        );
+      }).toList(growable: false);
+    } catch (error, stackTrace) {
+      debugPrint('QuranDbService searchAyahs failed: $error');
+      Error.throwWithStackTrace(
+        StateError('تعذر البحث في آيات القرآن الكريم: $error'),
+        stackTrace,
+      );
     }
-
-    return results;
   }
 
   int? _effectiveJuzNumber(Map<String, dynamic> row) {

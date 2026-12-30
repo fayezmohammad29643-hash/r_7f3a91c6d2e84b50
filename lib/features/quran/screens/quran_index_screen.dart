@@ -37,6 +37,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   int _searchGeneration = 0;
   List<QuranSearchResult> _searchResults = [];
   bool _isSearching = false;
+  String? _searchError;
   bool _isSearchMode = false;
   int? _expandedSurahNumber;
   bool _showAllExpandedPages = false;
@@ -334,6 +335,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
       setState(() {
         _searchResults = [];
         _isSearching = false;
+        _searchError = null;
       });
       return;
     }
@@ -346,12 +348,14 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
         setState(() {
           _searchResults = results;
           _isSearching = false;
+          _searchError = null;
         });
       } catch (error) {
         if (!mounted || generation != _searchGeneration) return;
         setState(() {
           _searchResults = [];
           _isSearching = false;
+          _searchError = error.toString();
         });
       }
     });
@@ -550,7 +554,9 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
         child: Text(
           _searchController.text.trim().isEmpty
               ? (isAr ? 'اكتب كلمة أو آية للبحث عنها' : 'Type to search')
-              : (isAr ? 'لم يتم العثور على نتائج' : 'No results found'),
+              : (_searchError != null
+                  ? (isAr ? 'تعذر تنفيذ البحث. حاول مرة أخرى.' : 'Search failed. Please try again.')
+                  : (isAr ? 'لم يتم العثور على نتائج' : 'No results found')),
           style: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
         ),
       );
