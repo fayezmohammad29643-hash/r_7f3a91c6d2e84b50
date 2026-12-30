@@ -91,7 +91,9 @@ void main() {
       });
 
       final bookmarks =
-          await QuranReadingStateRepository.loadReadingBookmarks();
+          await QuranReadingStateRepository.loadReadingBookmarks(
+            riwayahId: 'hafs',
+          );
 
       expect(bookmarks, {2: 30, 3: 5});
       final prefs = await SharedPreferences.getInstance();

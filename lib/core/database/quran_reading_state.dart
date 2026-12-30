@@ -331,23 +331,4 @@ class QuranReadingStateRepository {
     return result;
   }
 
-  static Future<void> saveReadingBookmarks(Map<int, int> bookmarks) {
-    final sanitized = _sanitizeBookmarkMap(bookmarks);
-    return _enqueue(() async {
-      final prefs = await SharedPreferences.getInstance();
-      final sortedSurahs = sanitized.keys.toList()..sort();
-      final serialized = <String, int>{
-        for (final surah in sortedSurahs) surah.toString(): sanitized[surah]!,
-      };
-      final legacy = <String, List<String>>{
-        for (final surah in sortedSurahs)
-          '${surah}_${sanitized[surah]}': <String>['reading'],
-      };
-      await prefs.setString(
-        readingBookmarksKey,
-        jsonEncode({'version': 1, 'bookmarks': serialized}),
-      );
-      await prefs.setString(legacyBookmarksKey, jsonEncode(legacy));
-    });
-  }
 }

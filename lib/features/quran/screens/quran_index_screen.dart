@@ -318,7 +318,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           dynamicIndex: _dynamicIndex!,
         ),
       ),
-    ).then((_) => _loadSavedBookmarks());
+    ).then((_) => _loadSavedBookmarks(validateAgainstDatabase: true));
   }
 
   /// فتح المصحف برقم الصفحة عند اختيارها من تبويب الصفحات.
@@ -332,7 +332,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           dynamicIndex: _dynamicIndex!,
         ),
       ),
-    ).then((_) => _loadSavedBookmarks());
+    ).then((_) => _loadSavedBookmarks(validateAgainstDatabase: true));
   }
 
   @override
@@ -596,7 +596,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                   dynamicIndex: _dynamicIndex!,
                 ),
               ),
-            ).then((_) => _loadSavedBookmarks());
+            ).then((_) => _loadSavedBookmarks(validateAgainstDatabase: true));
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 11),
