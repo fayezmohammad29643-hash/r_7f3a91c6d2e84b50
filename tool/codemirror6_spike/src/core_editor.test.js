@@ -19,12 +19,15 @@ import {
   createReadOnlyExtensions,
   readOnlyCompartment,
   CODE_SYNTAX_HIGHLIGHTING,
+  TABLE_STRUCTURE_COMMANDS,
+  readEditorExtensionExceptions,
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 import { observantMarkdownSupport } from './markdown_language.js';
 import { livePreviewExtension } from './markdown_live_preview.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
+import { TABLE_KEYMAP, tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
 
 import { DEFAULT_PRESENTATION } from './presentation.js';
 
@@ -73,10 +76,15 @@ test('provides standard Enter, deletion, cursor, selection, undo and redo key bi
   assert.strictEqual(CALLOUT_KEYMAP[0].run, calloutEnterCommand);
   assert.strictEqual(CALLOUT_KEYMAP[1].run, calloutBackspaceCommand);
   assert.deepEqual(
-    CORE_EDITOR_KEYMAP.slice(CALLOUT_KEYMAP.length, CALLOUT_KEYMAP.length + markdownKeymap.length),
+    CORE_EDITOR_KEYMAP.slice(TABLE_KEYMAP.length + CALLOUT_KEYMAP.length, TABLE_KEYMAP.length + CALLOUT_KEYMAP.length + markdownKeymap.length),
     markdownKeymap,
   );
-  assert.strictEqual(CORE_EDITOR_KEYMAP[0].run, calloutEnterCommand);
+  assert.deepEqual(CORE_EDITOR_KEYMAP.slice(0, TABLE_KEYMAP.length), TABLE_KEYMAP);
+  assert.deepEqual(TABLE_KEYMAP.map(binding => binding.key), ['Tab', 'Shift-Tab', 'Enter']);
+  assert.strictEqual(TABLE_KEYMAP[0].run, tableNextCellCommand);
+  assert.strictEqual(TABLE_KEYMAP[1].run, tablePreviousCellCommand);
+  assert.strictEqual(TABLE_KEYMAP[2].run, tableInsertRowCommand);
+  assert.strictEqual(CORE_EDITOR_KEYMAP[TABLE_KEYMAP.length].run, calloutEnterCommand);
   assert.strictEqual(
     CORE_EDITOR_KEYMAP.find(binding => binding.key === 'Backspace').run,
     calloutBackspaceCommand,
@@ -203,6 +211,14 @@ test('installs the Observant Markdown language support in the core editor', () =
   assert.ok(extensions.includes(calloutInteractionExtension));
   assert.ok(extensions.includes(CODE_SYNTAX_HIGHLIGHTING));
   assert.ok(extensions.includes(livePreviewExtension));
+});
+
+test('registers a structured exception sink for deactivated CodeMirror view plugins', () => {
+  const state = createState('table preview diagnostics');
+  const sinks = state.facet(EditorView.exceptionSink);
+  assert.equal(sinks.length, 1);
+  assert.equal(typeof sinks[0], 'function');
+  assert.deepEqual(readEditorExtensionExceptions(), []);
 });
 
 test('rejects invalid ReadOnly and incomplete core-editor configuration', () => {
@@ -346,4 +362,29 @@ test('rejects invalid independent Callout feature settings', () => {
     }),
     /editor_callouts_enabled_must_be_boolean/,
   );
+});
+
+
+test('keeps table commands installed when Callout interactions are disabled', () => {
+  const extensions = createCoreEditorExtensions({
+    presentationCompartment: new Compartment(),
+    presentation: DEFAULT_PRESENTATION,
+    automaticLineDirection,
+    calloutsEnabled: false,
+  });
+  assert.ok(extensions.some(extension => extension));
+  const source = '| A | B |\n| --- | --- |\n| one | two |';
+  const view = {
+    state: EditorState.create({ doc: source, selection: { anchor: source.indexOf('one') }, extensions }),
+    dispatch(spec) { this.state = this.state.update(spec).state; },
+  };
+  assert.equal(tableNextCellCommand(view), true);
+  assert.equal(view.state.selection.main.head, source.indexOf('two'));
+});
+
+
+test('exposes structural table commands through the shared Core Editor API', () => {
+  assert.equal(typeof TABLE_STRUCTURE_COMMANDS.insertColumn, 'function');
+  assert.equal(typeof TABLE_STRUCTURE_COMMANDS.deleteColumn, 'function');
+  assert.equal(typeof TABLE_STRUCTURE_COMMANDS.deleteRow, 'function');
 });

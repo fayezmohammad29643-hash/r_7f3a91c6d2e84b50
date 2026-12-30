@@ -462,6 +462,16 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Starts disk persistence outside the caller's zone.
+  ///
+  /// Widget lifecycle callbacks can execute inside Flutter's FakeAsync zone;
+  /// starting an unawaited file write there can strand its Future continuations
+  /// until fake time is pumped. Diagnostics persistence is independent of UI
+  /// scheduling, so its background flush always runs in the root zone.
+  void _flushInBackground() {
+    unawaited(Zone.root.run<Future<void>>(flush));
+  }
+
   /// Starts a correlated editor session. The page reference is a salted
   /// pseudonym, not the database page ID or title.
   String startSession({
@@ -501,7 +511,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
           'note_ref': privateReference('note', noteReference),
       },
     );
-    unawaited(flush());
+    _flushInBackground();
     return sessionId;
   }
 
@@ -535,7 +545,17 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       _activeSessionStartedAtMicros =
           _sessionStartedAtMicros[_activeSessionId];
     }
-    unawaited(flush());
+    _flushInBackground();
+  }
+
+  /// Flushes pending diagnostics and returns the privacy-filtered JSONL file.
+  /// Note content and raw editor text are never recorded by this service.
+  Future<File?> getLogFileForExport() async {
+    if (!_initialized) await initialize();
+    await flush();
+    final file = _logFile;
+    if (file == null || !await file.exists()) return null;
+    return file;
   }
 
   Future<void> setDetailedTracingEnabled(bool enabled) async {
@@ -690,7 +710,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      unawaited(flush());
+      _flushInBackground();
     }
   }
 
@@ -869,7 +889,12 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       _enqueuePersistBatch();
       return;
     }
-    _persistTimer ??= Timer(_persistInterval, _enqueuePersistBatch);
+    // Diagnostics persistence must never inherit a WidgetTest/FakeAsync zone.
+    // The timer is process-level background work, not part of the editor frame
+    // lifecycle; capturing it in FakeAsync can keep a widget test alive forever.
+    Zone.root.run<void>(() {
+      _persistTimer ??= Timer(_persistInterval, _enqueuePersistBatch);
+    });
   }
 
   void _enqueuePersistBatch() {
@@ -879,46 +904,56 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
 
     final batch = List<NoteLogEntry>.of(_pendingEntries);
     _pendingEntries.clear();
-    _writeQueue = _writeQueue.then((_) async {
-      if (!_initialized) await initialize();
-      final file = _logFile;
-      if (file == null) throw StateError('diagnostics_storage_unavailable');
-final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
-      await file.writeAsString(
-        '$contents\n',
-        mode: FileMode.append,
-        flush: false,
-      );
-      _persistedEntriesSinceStart += batch.length;
-      _lastPersistAt = DateTime.now().toUtc();
-      _persistenceFailureCount = 0;
-      if (_storageError != null) {
-        _storageError = null;
-        _scheduleNotify();
-      }
-      try {
-        if (await file.length() > _maxFileBytes) {
-          await _trimLogFile(file);
+    // File writes must not inherit a FakeAsync/UI zone from a lifecycle or
+    // timer callback. Keep the serialized persistence queue on the root zone.
+    Zone.root.run<void>(() {
+      _writeQueue = _writeQueue.then((_) async {
+        if (!_initialized) await initialize();
+        final file = _logFile;
+        if (file == null) throw StateError('diagnostics_storage_unavailable');
+        final contents = batch
+            .map((entry) => jsonEncode(entry.toJson()))
+            .join('\n');
+        await file.writeAsString(
+          '$contents\n',
+          mode: FileMode.append,
+          flush: false,
+        );
+        _persistedEntriesSinceStart += batch.length;
+        _lastPersistAt = DateTime.now().toUtc();
+        _persistenceFailureCount = 0;
+        if (_storageError != null) {
+          _storageError = null;
+          _scheduleNotify();
         }
-      } catch (error, stackTrace) {
-        // Compaction is maintenance; a completed append must never be replayed.
-        log(level: 'warning', scope: 'diagnostics.storage',
-            event: 'diagnostics_log_trim_failed', error: error,
-            stackTrace: stackTrace);
-      }
-    }).catchError((Object error, StackTrace stackTrace) {
-      _persistenceFailureCount++;
-      _storageError =
-          'تعذرت كتابة سجل الملاحظات (${error.runtimeType}).';
-      _pendingEntries.insertAll(0, batch);
-      if (_pendingEntries.length > _maxPendingEntries) {
-        final overflow = _pendingEntries.length - _maxPendingEntries;
-        _pendingEntries.removeRange(0, overflow);
-        _droppedPendingEvents += overflow;
-        _droppedEntriesTotal += overflow;
-      }
-      _schedulePersistenceRetry();
-      _scheduleNotify();
+        try {
+          if (await file.length() > _maxFileBytes) {
+            await _trimLogFile(file);
+          }
+        } catch (error, stackTrace) {
+          // Compaction is maintenance; a completed append must never be replayed.
+          log(
+            level: 'warning',
+            scope: 'diagnostics.storage',
+            event: 'diagnostics_log_trim_failed',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }).catchError((Object error, StackTrace stackTrace) {
+        _persistenceFailureCount++;
+        _storageError =
+            'تعذرت كتابة سجل الملاحظات (${error.runtimeType}).';
+        _pendingEntries.insertAll(0, batch);
+        if (_pendingEntries.length > _maxPendingEntries) {
+          final overflow = _pendingEntries.length - _maxPendingEntries;
+          _pendingEntries.removeRange(0, overflow);
+          _droppedPendingEvents += overflow;
+          _droppedEntriesTotal += overflow;
+        }
+        _schedulePersistenceRetry();
+        _scheduleNotify();
+      });
     });
   }
 
@@ -927,9 +962,13 @@ final contents = batch.map((entry) => jsonEncode(entry.toJson())).join('\n');
     final exponent = (_persistenceFailureCount - 1).clamp(0, 5);
     final seconds =
         (1 << exponent).clamp(1, _maximumPersistenceRetrySeconds).toInt();
-    _persistTimer = Timer(Duration(seconds: seconds), () {
-      _persistTimer = null;
-      unawaited(_retryDiagnosticsPersistence());
+    // Retry timers are process-level background work for the same reason as
+    // the normal persistence timer: they must not be captured by FakeAsync.
+    Zone.root.run<void>(() {
+      _persistTimer = Timer(Duration(seconds: seconds), () {
+        _persistTimer = null;
+        unawaited(_retryDiagnosticsPersistence());
+      });
     });
   }
 

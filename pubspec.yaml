@@ -80,6 +80,7 @@ dependencies:
   webview_flutter: 4.10.0
 
 dev_dependencies:
+  fake_async: ^1.3.3
   flutter_test:
     sdk: flutter
   integration_test:
@@ -103,9 +104,9 @@ flutter:
     - assets/notes_editor/codemirror6/manifest.json
     - assets/notes_editor/codemirror6/generated/editor.bundle.js
     - assets/notes_editor/codemirror6/generated/editor.css
-    - assets/notes_editor/codemirror6/generated/chunks/dart-language.js
     - assets/data/ar.saddi.sqlite
     - assets/data/quran.sqlite
+    - assets/data/ayah_mapping.sqlite
     - assets/data/muslim_life.json
     - assets/data/reciters-index.json
     - assets/audio/
@@ -113,9 +114,11 @@ flutter:
 
   # خط واجهة التطبيق المتغير؛ ملف واحد يدعم الأوزان 100–800
   fonts:
-    - family: UthmanicHafs
-      fonts:
-        - asset: assets/data/uthmanic-hafs-v22.ttf
     - family: PlaypenSansArabic
       fonts:
         - asset: assets/fonts/PlaypenSansArabic.ttf
+
+  # تسجيل خط الرسم العثماني المعتمد لحفص بشكل مستقل عن خط الواجهة
+    - family: UthmanicHafs
+      fonts:
+        - asset: assets/data/uthmanic-hafs-v22.ttf

@@ -631,7 +631,10 @@ class FakeNoteEditorHost implements NoteEditorHost {
     _ready = false;
     _readOnly = false;
     _isComposing = false;
-    await _events.close();
+    // Closing a broadcast controller can wait for listeners to drain. The
+    // Fake Host must not hold WidgetTest/FakeAsync teardown open; _disposed
+    // already prevents any further event emission.
+    unawaited(_events.close());
   }
 
   void _emit(

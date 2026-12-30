@@ -7,7 +7,8 @@
   "scripts": {
     "build": "node build.mjs",
     "verify:assets": "node verify-assets.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "bench:tables": "node benchmarks/table-performance.mjs"
   },
   "dependencies": {
     "@codemirror/language": "^6.13.1",

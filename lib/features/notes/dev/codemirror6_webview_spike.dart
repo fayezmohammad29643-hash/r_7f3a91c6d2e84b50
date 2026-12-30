@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show ProcessInfo;
+import 'dart:io' show File, ProcessInfo;
 
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../services/note_log_service.dart';
 
 import 'codemirror6_bridge_protocol.dart';
 import 'codemirror6_lifecycle_diagnostics.dart';
@@ -20,13 +24,19 @@ class CodeMirror6WebViewSpike extends StatefulWidget {
 
 class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     with WidgetsBindingObserver {
-  static const _initialSource =
-      '# اختبار CodeMirror 6\n\n'
-      'نص عربي مع English و emoji 🙂\n\n'
-      'This English paragraph should start at the left edge.\n\n'
-      '- [ ] تحرير المصدر\n'
-      'فقرة عربية طويلة لاختبار التحديد والنسخ واللصق وتحريك مقابض التحديد.\n\n'
-      'Mixed text: العربية 123 https://example.com';
+  // Keep the editor's bootstrap document deliberately small. The large
+  // performance fixtures are created only after the WebView reports ready;
+  // parsing a 250x48 GFM table during startup can starve the UI thread.
+  static String _buildStartupFixture() => '''
+# P12 Table QA bootstrap
+
+| State | Language | Symbol |
+| --- | --- | --- |
+| Ready | عربي | 🙂 |
+| Empty cell |  | Preserved |
+
+P12 performance fixtures load only after startup.
+''';
 
   static const _heartbeatTimeout = Duration(seconds: 4);
 
@@ -38,10 +48,18 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
   late WebViewController _webView;
   late String _editorId;
   Timer? _heartbeatWatchdog;
+  Timer? _startupWatchdog;
 
-  String _mirror = _initialSource;
+  String _mirror = _buildStartupFixture();
+  String _editorSessionId = 'codemirror-stress-session-1';
+  bool _stressRunning = false;
+  String? _stressStatus;
+  Map<String, dynamic>? _stressReport;
+  Completer<Map<String, dynamic>>? _pendingStressReport;
   String _status = 'Loading local editor assets…';
   String? _viewportLabel;
+  String? _lastWebViewDiagnostic;
+  String? _lastJavaScriptConsoleError;
   int _lastSequence = 0;
   int _selectionAnchor = 0;
   int _selectionHead = 0;
@@ -85,9 +103,18 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
 
   Future<void> _startWebViewSession() async {
     final generation = _lifecycle.beginSession();
+    _startupWatchdog?.cancel();
+    _startupWatchdog = Timer(const Duration(seconds: 20), () {
+      if (!mounted || !_isCurrentSession(generation) || _ready) return;
+      unawaited(_captureStartupDiagnostics(generation));
+      setState(() {
+        _status = 'WebView startup timed out after 20 seconds; CodeMirror did not become ready.';
+      });
+    });
     final controller = WebViewController();
     final editorId =
         'spike-${DateTime.now().microsecondsSinceEpoch}-$generation';
+    _editorSessionId = 'codemirror-stress-session-$generation';
     _sessionStopwatches.removeWhere((key, _) => key < generation);
     final stopwatch = Stopwatch()..start();
     _sessionStopwatches[generation] = stopwatch;
@@ -119,6 +146,56 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     }
 
     try {
+      await controller.setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (url) {
+            if (!mounted || !_isCurrentSession(generation)) return;
+            setState(() {
+              _lastWebViewDiagnostic = 'Main frame started: $url';
+            });
+          },
+          onPageFinished: (url) {
+            if (!mounted || !_isCurrentSession(generation)) return;
+            setState(() {
+              _lastWebViewDiagnostic = 'Main frame finished: $url';
+              if (!_ready)
+                _status =
+                    'HTML loaded; checking CodeMirror JavaScript startup…';
+            });
+            unawaited(_captureStartupDiagnostics(generation));
+          },
+          onWebResourceError: (error) {
+            if (!mounted || !_isCurrentSession(generation)) return;
+            final detail =
+                'Resource error ${error.errorCode} '
+                '(${error.errorType}): ${error.description}; '
+                'mainFrame=${error.isForMainFrame}; url=${error.url}';
+            setState(() => _lastWebViewDiagnostic = detail);
+            NoteLogService.instance.log(
+              level: 'error',
+              scope: 'codemirror.webview',
+              event: 'web_resource_error',
+              metadata: {
+                'errorCode': error.errorCode,
+                'errorType': error.errorType.toString(),
+                'mainFrame': error.isForMainFrame,
+                'description': error.description.length > 300
+                    ? error.description.substring(0, 300)
+                    : error.description,
+              },
+            );
+          },
+          onHttpError: (error) {
+            if (!mounted || !_isCurrentSession(generation)) return;
+            setState(
+              () => _lastWebViewDiagnostic =
+                  'HTTP error ${error.response?.statusCode}: ${error.request?.uri}',
+            );
+          },
+        ),
+      );
+      if (!_isCurrentSession(generation)) return;
+
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       if (!_isCurrentSession(generation)) return;
 
@@ -132,6 +209,25 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       );
       if (!_isCurrentSession(generation)) return;
 
+      await controller.setOnConsoleMessage((message) {
+        final isError = message.level.toString().toLowerCase().contains(
+          'error',
+        );
+        final detail = message.message.length > 700
+            ? message.message.substring(0, 700)
+            : message.message;
+        if (isError && mounted && _isCurrentSession(generation)) {
+          setState(() => _lastJavaScriptConsoleError = detail);
+        }
+        NoteLogService.instance.log(
+          level: isError ? 'error' : 'warning',
+          scope: 'codemirror.webview',
+          event: 'javascript_console_message',
+          metadata: {'level': message.level.toString(), 'message': detail},
+        );
+      });
+      if (!_isCurrentSession(generation)) return;
+
       await controller.loadFlutterAsset(
         'assets/notes_editor/codemirror6/index.html',
       );
@@ -143,6 +239,40 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       if (!_isCurrentSession(generation) || !mounted) return;
       setState(() {
         _status = 'WebView session #$generation failed to load: $error';
+      });
+    }
+  }
+
+  Future<void> _captureStartupDiagnostics(int generation) async {
+    if (!mounted || !_isCurrentSession(generation)) return;
+    try {
+      final result = await _webView.runJavaScriptReturningResult('''
+        JSON.stringify({
+          readyState: document.readyState,
+          url: location.href,
+          origin: location.origin,
+          bridge: typeof window.ObservantBridge,
+          runtime: typeof window.ObservantCodeMirror,
+          protocolVersion: window.ObservantCodeMirrorProtocolVersion ?? null,
+          scripts: Array.from(document.scripts).map((script) => ({
+            type: script.type,
+            src: script.src,
+            async: script.async,
+            defer: script.defer
+          })),
+          resources: performance.getEntriesByType('resource')
+            .filter((entry) => /editor\\.bundle|dart-language|editor\\.css/.test(entry.name))
+            .map((entry) => ({name: entry.name, duration: Math.round(entry.duration), transferSize: entry.transferSize ?? null}))
+        })
+      ''');
+      if (!mounted || !_isCurrentSession(generation)) return;
+      setState(() {
+        _lastWebViewDiagnostic = 'Startup probe: $result';
+      });
+    } catch (error) {
+      if (!mounted || !_isCurrentSession(generation)) return;
+      setState(() {
+        _lastWebViewDiagnostic = 'Startup probe failed: $error';
       });
     }
   }
@@ -174,6 +304,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           if (decoded['editorId'] != _editorId) {
             throw const FormatException('initialized_editor_mismatch');
           }
+          _startupWatchdog?.cancel();
+          _startupWatchdog = null;
           final jsHeapUsed = decoded['jsHeapUsedBytes'];
           final jsHeapTotal = decoded['jsHeapTotalBytes'];
           final editorReadyMs = _elapsedForSession(generation);
@@ -226,7 +358,23 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
           _handleSnapshot(decoded);
           break;
         case 'error':
+          NoteLogService.instance.log(
+            level: 'error',
+            scope: 'codemirror.webview',
+            event: 'javascript_bridge_error',
+            metadata: {'code': decoded['code']?.toString() ?? 'unknown'},
+          );
           setState(() => _status = 'JavaScript error: ${decoded['code']}');
+          break;
+        case 'tableAcceptanceReport':
+        case 'stressReport':
+          final report = decoded['report'];
+          final pending = _pendingStressReport;
+          if (report is Map<String, dynamic> &&
+              pending != null &&
+              !pending.isCompleted) {
+            pending.complete(report);
+          }
           break;
         default:
           throw const FormatException('unknown_message_type');
@@ -265,6 +413,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     final controller = _webView;
     final payload = jsonEncode({
       'editorId': _editorId,
+      'documentId': 'codemirror-stress-document',
+      'sessionId': _editorSessionId,
       'document': _mirror,
       'revision': _lastSequence,
     });
@@ -274,6 +424,8 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       );
     } catch (error) {
       if (!_isCurrentSession(generation) || !mounted) return;
+      _startupWatchdog?.cancel();
+      _startupWatchdog = null;
       setState(() => _status = 'CodeMirror initialization failed: $error');
     }
   }
@@ -284,13 +436,16 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     if (!_ready) return null;
 
     final generation = _sessionGeneration;
-    final requestId = 'snapshot-${DateTime.now().microsecondsSinceEpoch}';
+    final requestId = 'host-snapshot-${DateTime.now().microsecondsSinceEpoch}';
     final completer = Completer<Map<String, dynamic>>();
     _pendingSnapshots[requestId] = completer;
 
     try {
       await _webView.runJavaScript(
-        'window.ObservantCodeMirror.requestSnapshot(${jsonEncode(requestId)});',
+        'window.ObservantCodeMirror.requestSnapshot('
+        '${jsonEncode(requestId)}, '
+        '${jsonEncode('codemirror-stress-document')}, '
+        '${jsonEncode(_editorSessionId)});',
       );
       if (!_isCurrentSession(generation)) return null;
       return await completer.future.timeout(timeout);
@@ -460,8 +615,211 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       ? 'N/A'
       : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
 
+  double? _percentile(List<double> values, double percentile) {
+    if (values.isEmpty) return null;
+    final sorted = List<double>.of(values)..sort();
+    return sorted[((sorted.length - 1) * percentile).ceil()];
+  }
+
+  Future<void> _runStressSuite() async {
+    if (!_ready || _stressRunning || _closeInProgress) return;
+    final logger = NoteLogService.instance;
+    final sessionId = logger.startSession(scope: 'codemirror.p12.table_qa');
+    final span = logger.beginSpan(
+      scope: 'codemirror.p12.table_qa',
+      operation: 'codemirror_p12_table_acceptance_suite',
+      sessionId: sessionId,
+      metadata: {
+        'fixture_rows': 250,
+        'fixture_columns': 48,
+        'expected_performance_fixtures': 4,
+      },
+    );
+    setState(() {
+      _stressRunning = true;
+      _stressStatus = 'جارٍ التحقق من المستند المرجعي…';
+      _stressReport = null;
+    });
+    try {
+      final baseline = await _requestSnapshot(
+        timeout: const Duration(seconds: 10),
+      );
+      if (baseline == null || baseline['document'] != _mirror) {
+        throw StateError('baseline_snapshot_mismatch');
+      }
+      final pending = Completer<Map<String, dynamic>>();
+      _pendingStressReport = pending;
+      await _webView.runJavaScript(
+        'window.ObservantCodeMirror.runTableAcceptanceSuite();',
+      );
+      final rawReport = await pending.future.timeout(
+        const Duration(seconds: 120),
+      );
+      _pendingStressReport = null;
+
+      final finalSnapshot = await _requestSnapshot(
+        timeout: const Duration(seconds: 10),
+      );
+      final sourceRestored =
+          finalSnapshot != null &&
+          finalSnapshot['document'] == baseline['document'] &&
+          finalSnapshot['sequence'] == baseline['sequence'];
+      final tableProbes = rawReport['tableProbes'];
+      final cases = rawReport['cases'];
+      final previewSamples = <double>[];
+      final revealSamples = <double>[];
+      if (tableProbes is List) {
+        for (final item in tableProbes) {
+          if (item is! Map) continue;
+          final preview = item['preview'];
+          final reveal = item['sourceReveal'];
+          if (preview is Map && preview['frameMs'] is num) {
+            previewSamples.add((preview['frameMs'] as num).toDouble());
+          }
+          if (reveal is Map && reveal['frameMs'] is num) {
+            revealSamples.add((reveal['frameMs'] as num).toDouble());
+          }
+        }
+      }
+      final caseCount = cases is List ? cases.length : 0;
+      final failedCases = cases is List
+          ? cases
+                .where((item) => item is Map && item['status'] != 'PASS')
+                .length
+          : caseCount;
+      final tableCount = tableProbes is List ? tableProbes.length : 0;
+      final passed =
+          rawReport['passed'] == true &&
+          rawReport['supported'] == true &&
+          caseCount >= 10 &&
+          failedCases == 0 &&
+          tableCount == 4 &&
+          sourceRestored;
+      final summary = <String, dynamic>{
+        'passed': passed,
+        'fixture_rows': 250,
+        'fixture_columns': 48,
+        'fixture_characters': (baseline['document'] as String).length,
+        'test_case_count': caseCount,
+        'failed_case_count': failedCases,
+        'table_probe_count': tableCount,
+        'preview_frame_p50_ms': _percentile(previewSamples, 0.50),
+        'preview_frame_p95_ms': _percentile(previewSamples, 0.95),
+        'source_reveal_frame_p50_ms': _percentile(revealSamples, 0.50),
+        'source_reveal_frame_p95_ms': _percentile(revealSamples, 0.95),
+        'source_restored_exactly': sourceRestored,
+        'host_rss_bytes': _hostRssBytes,
+        'js_heap_used_bytes': _jsHeapUsedBytes,
+        'viewport': _viewportLabel,
+        'build_mode': 'qa_debug',
+      };
+      final completeReport = <String, dynamic>{
+        ...rawReport,
+        'summary': summary,
+        'completed_at_utc': DateTime.now().toUtc().toIso8601String(),
+        'editor_session': _editorSessionId,
+      };
+      logger.log(
+        level: passed ? 'info' : 'error',
+        scope: 'codemirror.p12.table_qa',
+        event: 'codemirror_p12_table_acceptance_suite_completed',
+        sessionId: sessionId,
+        metadata: summary,
+      );
+      if (passed) {
+        span.succeed(metadata: summary);
+      } else {
+        span.fail(
+          StateError('codemirror_stress_assertion_failed'),
+          StackTrace.current,
+          metadata: summary,
+        );
+      }
+      logger.endSession(
+        sessionId,
+        result: passed ? 'passed' : 'failed',
+        scope: 'codemirror.p12.table_qa',
+      );
+      if (!mounted) return;
+      setState(() {
+        _stressReport = completeReport;
+        _stressStatus = passed
+            ? 'اكتملت الاختبارات بنجاح، وتمت استعادة المستند دون تغيير.'
+            : 'اكتملت الجولة مع إخفاقات؛ راجع التقرير والسجلات.';
+      });
+    } catch (error, stackTrace) {
+      logger.log(
+        level: 'error',
+        scope: 'codemirror.p12.table_qa',
+        event: 'codemirror_p12_table_acceptance_suite_failed',
+        sessionId: sessionId,
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'error_type': error.runtimeType.toString()},
+      );
+      span.fail(error, stackTrace);
+      logger.endSession(
+        sessionId,
+        result: 'failed',
+        scope: 'codemirror.p12.table_qa',
+      );
+      if (mounted) {
+        setState(() {
+          _stressStatus = 'فشل الاختبار: ' + error.runtimeType.toString();
+          _stressReport = {
+            'summary': {
+              'passed': false,
+              'error_type': error.runtimeType.toString(),
+            },
+          };
+        });
+      }
+    } finally {
+      _pendingStressReport = null;
+      if (mounted) setState(() => _stressRunning = false);
+    }
+  }
+
+  Future<void> _shareStressReport() async {
+    final report = _stressReport;
+    if (report == null) return;
+    try {
+      final files = <XFile>[];
+      final logFile = await NoteLogService.instance.getLogFileForExport();
+      if (logFile != null) files.add(XFile(logFile.path));
+      final directory = await getTemporaryDirectory();
+      final reportFile = File(
+        directory.path +
+            '/codemirror-p12-table-acceptance-report-' +
+            DateTime.now().microsecondsSinceEpoch.toString() +
+            '.json',
+      );
+      await reportFile.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(report),
+        flush: true,
+      );
+      files.add(XFile(reportFile.path));
+      await Share.shareXFiles(
+        files,
+        text: 'Observant P12 CodeMirror table acceptance report and diagnostics logs',
+      );
+    } catch (error, stackTrace) {
+      NoteLogService.instance.log(
+        level: 'error',
+        scope: 'codemirror.p12.table_qa',
+        event: 'codemirror_p12_table_report_export_failed',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'error_type': error.runtimeType.toString()},
+      );
+      if (mounted)
+        setState(() => _stressStatus = 'تعذر تصدير التقرير والسجلات.');
+    }
+  }
+
   Future<void> _verifyAndClose() async {
     if (_closeInProgress || _allowRoutePop) return;
+    final statusBeforeClose = _status;
     setState(() {
       _closeInProgress = true;
       _status = 'Taking final editor snapshot before closing…';
@@ -530,7 +888,9 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
     } else {
       setState(() {
         _closeInProgress = false;
-        _status = 'Returned to the editor after the final snapshot check.';
+        _status = snapshotValid
+            ? 'Returned to the editor after the final snapshot check.'
+            : 'Returned to editor, but CodeMirror was not ready. Previous status: $statusBeforeClose';
       });
     }
   }
@@ -539,6 +899,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _heartbeatWatchdog?.cancel();
+    _startupWatchdog?.cancel();
     _lifecycle.dispose();
     _retirePendingSnapshots();
     super.dispose();
@@ -560,7 +921,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('CodeMirror 6 — isolated spike'),
+          title: const Text('CodeMirror 6 — P12 Tables QA'),
           leading: IconButton(
             tooltip: 'Verify and close test screen',
             onPressed: _verifyAndClose,
@@ -572,6 +933,65 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
               child: Text(_status, textAlign: TextAlign.center),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _ready && !_stressRunning
+                          ? _runStressSuite
+                          : null,
+                      icon: _stressRunning
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.speed),
+                      label: Text(
+                        _stressRunning
+                            ? 'الاختبارات المكثفة قيد التشغيل…'
+                            : 'تشغيل اختبارات قبول الجداول بالكامل',
+                      ),
+                    ),
+                  ),
+                  if (_stressStatus != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(_stressStatus!, textAlign: TextAlign.center),
+                    ),
+                  if (_stressReport != null) ...[
+                    Text(
+                      'النتيجة: ' +
+                          (((_stressReport!['summary'] as Map?)?['passed'] ==
+                                  true)
+                              ? 'PASS'
+                              : 'CHECK LOGS') +
+                          ' • معاينة p95: ' +
+                          (((_stressReport!['summary']
+                                      as Map?)?['preview_frame_p95_ms'] ??
+                                  'N/A')
+                              .toString()) +
+                          ' ms • كشف المصدر p95: ' +
+                          (((_stressReport!['summary']
+                                      as Map?)?['source_reveal_frame_p95_ms'] ??
+                                  'N/A')
+                              .toString()) +
+                          ' ms',
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.ltr,
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _shareStressReport,
+                      icon: const Icon(Icons.share),
+                      label: const Text('تصدير التقرير وملفات Logs'),
+                    ),
+                  ],
+                ],
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -661,6 +1081,31 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
+                  if (_lastWebViewDiagnostic != null ||
+                      _lastJavaScriptConsoleError != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 104),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            if (_lastWebViewDiagnostic != null)
+                              SelectableText(
+                                _lastWebViewDiagnostic!,
+                                textDirection: TextDirection.ltr,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            if (_lastJavaScriptConsoleError != null)
+                              SelectableText(
+                                'JavaScript console: $_lastJavaScriptConsoleError',
+                                textDirection: TextDirection.ltr,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (_viewportLabel != null)
                     Text(
                       'Viewport: $_viewportLabel',
@@ -708,12 +1153,23 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(12),
                 child: SelectableText(
-                  'Dart mirror (read-only)\n\n$_mirror',
+                  'Dart mirror (read-only): ${_mirror.length} characters; '
+                  'revision $_lastSequence',
                   textDirection: TextDirection.rtl,
                 ),
               ),
             ),
-            if (!_ready) const LinearProgressIndicator(),
+            if (!_ready) ...[
+              const LinearProgressIndicator(),
+              if (_status.contains('timed out') ||
+                  _status.contains('failed to load') ||
+                  _status.contains('initialization failed'))
+                TextButton.icon(
+                  onPressed: _startWebViewSession,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('إعادة محاولة تحميل محرر الاختبار'),
+                ),
+            ],
           ],
         ),
       ),

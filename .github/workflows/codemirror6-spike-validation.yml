@@ -98,6 +98,10 @@ jobs:
         working-directory: tool/codemirror6_spike
         run: npm test
 
+      - name: Benchmark GFM table preview and structural editing
+        working-directory: tool/codemirror6_spike
+        run: npm run bench:tables
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:

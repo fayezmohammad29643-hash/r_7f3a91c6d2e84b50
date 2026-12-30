@@ -25,23 +25,20 @@ test('generated local asset manifest matches package version, protocol and SHA-2
     [
       'generated/editor.bundle.js',
       'generated/editor.css',
-      'generated/chunks/dart-language.js',
       'index.html',
     ].sort(),
   );
 });
 
-test('entry module references the local Dart chunk instead of embedding it in the initial bundle', async () => {
+test('editor entry is a self-contained classic script compatible with Android file assets', async () => {
+  const html = await readFile(join(assetRoot, 'index.html'), 'utf8');
   const bundle = await readFile(join(assetRoot, 'generated/editor.bundle.js'), 'utf8');
-  const dartChunk = await readFile(
-    join(assetRoot, 'generated/chunks/dart-language.js'),
-    'utf8',
-  );
 
-  assert.ok(bundle.includes('chunks/dart-language.js'));
-  assert.ok(dartChunk.length > 0);
-  assert.equal(dartChunk.includes('https://'), false);
-  assert.equal(dartChunk.includes('http://'), false);
+  assert.match(html, /<script src=["']generated\/editor\.bundle\.js["']><\/script>/);
+  assert.doesNotMatch(html, /<script\s+type=["']module["']/i);
+  assert.ok(bundle.includes('ObservantCodeMirrorProtocolVersion'));
+  assert.doesNotMatch(bundle, /^\s*(?:import|export)\s/m);
+  assert.doesNotMatch(bundle, /\bimport\s*\(/);
 });
 
 test('asset verifier rejects modified bundle bytes', async (t) => {

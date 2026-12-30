@@ -10,6 +10,11 @@
   </head>
   <body>
     <main id="editor" aria-label="Observant Markdown editor"></main>
-    <script type="module" src="generated/editor.bundle.js"></script>
+    <!--
+      Use a classic, self-contained script. Android WebView's loadFlutterAsset
+      serves this page from file:///android_asset/flutter_assets; ES modules
+      require CORS fetches and are rejected for that opaque file origin.
+    -->
+    <script src="generated/editor.bundle.js"></script>
   </body>
 </html>

@@ -17,6 +17,66 @@ import { normalizeClipboardInput } from './clipboard_input.js';
 import { observantMarkdownSupport } from './markdown_language.js';
 import { createLivePreviewExtension, livePreviewExtension } from './markdown_live_preview.js';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
+import { TABLE_KEYMAP } from './table_editing.js';
+import {
+  tableDeleteColumnCommand,
+  tableDeleteRowCommand,
+  tableInsertColumnCommand,
+} from './table_structure.js';
+
+
+const MAX_EDITOR_EXTENSION_EXCEPTIONS = 20;
+const editorExtensionExceptions = [];
+
+/**
+ * CodeMirror deactivates a ViewPlugin when its constructor or update method
+ * throws. Keep the original exception because view.plugin(plugin) then
+ * returns null and a DOM-only acceptance report otherwise loses the cause.
+ */
+export function readEditorExtensionExceptions() {
+  return editorExtensionExceptions.map(exception => ({ ...exception }));
+}
+
+function recordEditorExtensionException(exception) {
+  const detail = {
+    timestamp: new Date().toISOString(),
+    name: exception instanceof Error ? exception.name : typeof exception,
+    message: exception instanceof Error ? exception.message : String(exception),
+    stack: exception instanceof Error ? exception.stack ?? null : null,
+  };
+  editorExtensionExceptions.push(detail);
+  if (editorExtensionExceptions.length > MAX_EDITOR_EXTENSION_EXCEPTIONS) {
+    editorExtensionExceptions.shift();
+  }
+
+  // Preserve the host's normal error-reporting path while retaining a
+  // structured copy for the P12 report, including errors thrown at startup.
+  if (typeof window !== 'undefined' && typeof window.onerror === 'function') {
+    try {
+      const handled = window.onerror(
+        detail.message,
+        'CodeMirror plugin crashed',
+        undefined,
+        undefined,
+        exception,
+      );
+      if (handled) return;
+    } catch {
+      // A host error handler must not hide the original extension exception.
+    }
+  }
+  if (typeof console !== 'undefined' && typeof console.error === 'function') {
+    console.error('CodeMirror plugin crashed:', exception);
+  }
+}
+
+export const livePreviewWithoutCalloutsExtension = createLivePreviewExtension({ calloutsEnabled: false });
+
+export const TABLE_STRUCTURE_COMMANDS = Object.freeze({
+  insertColumn: tableInsertColumnCommand,
+  deleteColumn: tableDeleteColumnCommand,
+  deleteRow: tableDeleteRowCommand,
+});
 
 export const readOnlyCompartment = new Compartment();
 
@@ -33,6 +93,7 @@ export const CALLOUT_KEYMAP = Object.freeze([
 ]);
 
 export const CORE_EDITOR_KEYMAP = Object.freeze([
+  ...TABLE_KEYMAP,
   ...CALLOUT_KEYMAP,
   ...markdownKeymap,
   ...defaultKeymap,
@@ -87,13 +148,14 @@ export function createCoreEditorExtensions({
 
   const activeKeymap = calloutsEnabled
     ? CORE_EDITOR_KEYMAP
-    : Object.freeze([...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
+    : Object.freeze([...TABLE_KEYMAP, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
   const calloutExtensions = calloutsEnabled ? [calloutInteractionExtension] : [];
   const previewExtension = calloutsEnabled
     ? livePreviewExtension
-    : createLivePreviewExtension({ calloutsEnabled: false });
+    : livePreviewWithoutCalloutsExtension;
 
   return [
+    EditorView.exceptionSink.of(recordEditorExtensionException),
     history({ minDepth: 100, newGroupDelay: 500 }),
     keymap.of(activeKeymap),
     highlightSpecialChars(),

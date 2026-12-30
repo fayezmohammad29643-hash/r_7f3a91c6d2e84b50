@@ -140,6 +140,96 @@ function mergeRanges(ranges, documentLength) {
  * The Lezer iterator is range-bounded; it exposes SyntaxNodeRef, whose
  * node accessor provides the child-linked SyntaxNode used by this mapper.
  */
+
+function unescapedPipeOffsets(source) {
+  const offsets = [];
+  let escaped = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === '|' && !escaped) offsets.push(index);
+    if (character === '\\') escaped = !escaped;
+    else escaped = false;
+  }
+  return offsets;
+}
+
+function tableAlignments(state, table) {
+  const header = table.firstChild;
+  const delimiter = header?.name === 'TableHeader' ? header.nextSibling : null;
+  if (!delimiter || delimiter.name !== 'TableDelimiter') return [];
+  const text = state.doc.lineAt(delimiter.from).text.trim();
+  const cells = text.split('|');
+  if (text.startsWith('|')) cells.shift();
+  if (text.endsWith('|')) cells.pop();
+  return cells.map(cell => {
+    const value = cell.trim(), starts = value.startsWith(':'), ends = value.endsWith(':');
+    return starts && ends ? 'center' : starts ? 'left' : ends ? 'right' : 'start';
+  });
+}
+
+function addTableRowDecorations(state, row, alignments, visibleRange, decorations) {
+  const line = state.doc.lineAt(row.from);
+  if (line.from >= visibleRange.to || line.to < visibleRange.from) return;
+  const cells = childNodes(row).filter(child => child.name === 'TableCell');
+  const header = row.name === 'TableHeader';
+  decorations.push(Decoration.line({
+    class: header ? 'cm-observant-table-row cm-observant-table-header' : 'cm-observant-table-row',
+    attributes: { style: `--cm-observant-table-columns:${Math.max(1, alignments.length)};` },
+  }).range(line.from));
+
+  // Lezer intentionally omits nodes for empty cells. Scan source pipes once
+  // so wide tables stay linear in line length plus the number of real cells.
+  const leadingPipe = /^\s*\|/.test(line.text);
+  const pipeOffsets = unescapedPipeOffsets(line.text);
+  let pipeIndex = 0;
+  for (const cell of cells) {
+    while (pipeIndex < pipeOffsets.length &&
+        pipeOffsets[pipeIndex] < cell.from - line.from) {
+      pipeIndex += 1;
+    }
+    const column = Math.max(0, pipeIndex - (leadingPipe ? 1 : 0));
+    const from = Math.max(cell.from, visibleRange.from);
+    const to = Math.min(cell.to, visibleRange.to);
+    if (to > from) decorations.push(Decoration.mark({
+      class: 'cm-observant-table-cell',
+      attributes: {
+        dir: 'auto',
+        style: `grid-column:${column + 1};text-align:${alignments[column] ?? 'start'};`,
+      },
+    }).range(from, to));
+  }
+
+  // Conceal only separators/padding. Empty cell positions remain empty grid
+  // tracks, and actual cell content keeps exact source offsets.
+  const gaps = [];
+  let cursor = line.from;
+  for (const cell of cells) { gaps.push({ from: cursor, to: cell.from }); cursor = cell.to; }
+  gaps.push({ from: cursor, to: line.to });
+  for (const gap of gaps) {
+    const from = Math.max(gap.from, visibleRange.from), to = Math.min(gap.to, visibleRange.to);
+    if (to > from) decorations.push(Decoration.replace({}).range(from, to));
+  }
+}
+
+function appendTableDecorations(state, table, visibleRange, selection, decorations, alignments) {
+  // While the caret/selection is inside a table, reveal the original source.
+  if (intersectsSelection(table, selection)) return null;
+  const header = table.firstChild;
+  const delimiter = header?.name === 'TableHeader' ? header.nextSibling : null;
+  if (!delimiter || delimiter.name !== 'TableDelimiter') return null;
+
+  // TableHeader and the delimiter row are the first two direct children in
+  // Lezer's GFM grammar. Do not enumerate every body row here: the main
+  // syntax-tree traversal below visits only rows intersecting visibleRanges.
+  const line = state.doc.lineAt(delimiter.from);
+  if (line.from >= visibleRange.from && line.from < visibleRange.to) {
+    decorations.push(Decoration.line({ class: 'cm-observant-table-delimiter' }).range(line.from));
+    const from = Math.max(delimiter.from, visibleRange.from), to = Math.min(delimiter.to, visibleRange.to);
+    if (to > from) decorations.push(Decoration.replace({}).range(from, to));
+  }
+  return alignments;
+}
+
 export function buildLivePreviewDecorations(
   state,
   visibleRanges,
@@ -160,6 +250,15 @@ export function buildLivePreviewDecorations(
 
   const selection = state.selection.main;
   const decorations = [];
+  // A table can contain many visible rows. Its delimiter/alignment metadata
+  // is invariant during one build, so derive it once rather than once per row.
+  const tableAlignmentCache = new Map();
+  const alignmentsFor = table => {
+    if (!tableAlignmentCache.has(table)) {
+      tableAlignmentCache.set(table, tableAlignments(state, table));
+    }
+    return tableAlignmentCache.get(table);
+  };
   if (options.calloutsEnabled !== false) {
     const calloutDecorations = [];
     try {
@@ -177,6 +276,19 @@ export function buildLivePreviewDecorations(
     // of the syntax traversal stays restricted to the visible range below.
     const visited = new Set();
     const visit = node => {
+      if (node.name === 'Table') {
+        appendTableDecorations(
+          state, node, range, selection, decorations, alignmentsFor(node),
+        );
+        return;
+      }
+      if (node.name === 'TableHeader' || node.name === 'TableRow') {
+        const table = node.parent;
+        if (table?.name === 'Table' && !intersectsSelection(table, selection)) {
+          addTableRowDecorations(state, node, alignmentsFor(table), range, decorations);
+        }
+        return;
+      }
       if (node.name !== LINK_NODE && !MARKED_NODES.has(node.name)) return;
       const identity = `${node.name}:${node.from}:${node.to}`;
       if (visited.has(identity)) return;

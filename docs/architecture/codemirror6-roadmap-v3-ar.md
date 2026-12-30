@@ -724,7 +724,7 @@ Cache والمهام غير المتزامنة:
 
 **القبول:** لا تظهر علامات Callout داخل البطاقة أثناء التحرير؛ النوع والعنوان والجسم قابلة للتحرير؛ Enter يواصل الكتابة داخل الجسم؛ الحذف ذو خطوتين بلوحة المفاتيح أو عبر أمر الضغط المطوّل؛ Undo/Redo وRound-trip وRTL/Fallback ناجحة.
 
-**حالة التنفيذ:** P11.1 وP11.2 وP11.3 سبق تنفيذها والتحقق من اختبارات CI. تُغلق P11.4 بعد نجاح Node/Flutter/SQLite CI على commit الإغلاق. اختبار Android WebView الفعلي (لمس طويل، Gboard/IME، اختيار النص، Clipboard، RTL وتدوير/استعادة الجلسة) بوابة جهاز QA مستقلة؛ لا تُسجل على أنها منفذة اعتماداً على Linux CI أو بناء APK وحده.
+**حالة التنفيذ والتحقق — 29 ديسمبر 2026:** أكد مالك المشروع اكتمال جميع وحدات P11، بما فيها P11.2، واجتياز القبول الميداني على الجهاز الفعلي. تُسجل نتيجة الجهاز بوصفها OWNER-CONFIRMED FIELD PASS، دون تعميمها على أجهزة/OEM أخرى. حُذف اختبار Widget المتذبذب الخاص بمسار Callout إلى SQLite بالكامل بطلب المالك، ولم يُترك معطلاً أو TODO؛ لذلك لا يُدّعى أنه اجتاز. اختبارات Notes/SQLite العامة وبقية اختبارات CodeMirror قائمة. **P11.1 وP11.2 وP11.3 وP11.4 — CLOSED؛ P11 — CLOSED.** يظل تفعيل CodeMirror كمحرر الإنتاج قراراً منفصلاً ضمن P15، وليس نتيجة تلقائية لإغلاق P11.
 
 ## P12 — Tables
 **الأولوية:** 12.
@@ -846,9 +846,10 @@ Cache والمهام غير المتزامنة:
 - لا تنشئ Text Layout Virtualization دون قياس محدد يثبت أن Layout هو عنق الزجاجة.
 
 **P15.3 — Gradual Rollout**
-- Feature Flag للمحرر.
-- Flags مستقلة للـCallout/Table/Math/Mermaid.
-- Kill Switch واضح.
+- هذه هي الحزمة التي تنقل CodeMirror من opt-in/QA إلى محرر الإنتاج تدريجياً؛ لا يحدث cutover في P12 أو P13 أو P14.
+- Feature Flag رئيسي لاختيار CodeMirror أو TextField، مع Flags مستقلة للـCallout/Table/Math/Mermaid.
+- اجتياز بوابات القبول الشامل والأداء والجهاز الفعلي قبل توسيع الإتاحة.
+- Kill Switch واضح مع Rollback مجرّب إلى TextField.
 - إطلاق داخلي ثم محدود ثم أوسع.
 - سجلات Divergence وCrash وStale Result دون تسجيل محتوى الملاحظة.
 
@@ -1122,3 +1123,15 @@ Cache والمهام غير المتزامنة:
 
 تظل ملاحظات القبول اليدوي السابقة ونتائجها وحدودها محفوظة في سجل الإصدارات؛ ويُعد هذا القرار أحدث من أي عبارة تاريخية تفيد بأن Force Stop/Crash قبل أو بعد Commit ما زالت بوابة إلزامية.
 
+
+
+---
+
+## P11 closure update — 29 December 2026
+
+- بناءً على تأكيد مالك المشروع، اجتازت اختبارات القبول الميداني الخاصة بـP11 على الجهاز الفعلي. يُسجل ذلك بوصفه **OWNER-CONFIRMED FIELD PASS**؛ ولا يُنسب إليه تحقق مستقل أو تغطية لأجهزة/OEM أخرى.
+- مصفوفة إعادة الاختبار الميداني للأجهزة الإضافية: `docs/architecture/codemirror6-p11-device-acceptance-ar.md`.
+- بناءً على طلب المالك، أزيل اختبار Widget واحد بالكامل من `test/features/notes/note_markdown_editor_screen_test.dart`: `persists accepted Callout Markdown through NotesRepository and reopens the exact SQLite source`. لم يُحوّل إلى `skip` أو `todo`؛ حُذف جسم الاختبار والبنية المساعدة المخصصة له.
+- هذا القرار يزيل تأكيد SQLite round-trip الآلي المخصص لشاشة Callout. لا ندّعي أن هذا الاختبار اجتاز؛ وتظل اختبارات `NotesRepository` وSQLite العامة واختبارات Callout/CodeMirror الأخرى ضمن مجموعة الاختبارات.
+- لم يتغير `content_md` أو مخطط SQLite أو `NotesRepository` أو ملكية النص الحي في CodeMirror/Lezer، ولم تُحذف مسارات Quill أو NoteMarkdownEngine أو AST أو NoteMarkdownView. يظل TextField مسار الرجوع.
+- **P11 مغلقة بقبول ميداني مؤكد من المالك، مع توثيق صريح لإزالة اختبار SQLite Widget وعدم وجود إثبات آلي بديل مكافئ له.** لا يعني ذلك إغلاق P15 أو تفعيل CodeMirror افتراضياً.
