@@ -50,18 +50,21 @@ jobs:
         run: |
           python - <<'PY'
           import json
-          import re
           import urllib.error
           import urllib.request
           from pathlib import Path
 
           source = Path("lib/core/constants/app_constants.dart").read_text(encoding="utf-8")
-          match = re.search(r"supabaseAnonKey\\s*=\\s*['\\"]([^'\\"]+)['\\"]", source)
-          if not match or "your-anon-key" in match.group(1).lower():
+          key_line = next(
+              (line for line in source.splitlines() if "supabaseAnonKey" in line and "=" in line),
+              "",
+          )
+          key_literal = key_line.split("=", 1)[1].strip().rstrip(";").strip() if key_line else ""
+          key = key_literal.strip("'\\\"")
+          if not key or "your-anon-key" in key.lower():
               print("Supabase publishable key is not configured; skipping Storage listing.")
               raise SystemExit(0)
 
-          key = match.group(1)
           endpoint = "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/list/mushafs"
           payload = json.dumps({
               "prefix": "",
