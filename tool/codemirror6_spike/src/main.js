@@ -20,7 +20,11 @@ import {
   createEditorStateFromDocument,
 } from './single_editor_view.js';
 import { sha256Utf8 } from './snapshot_checksum.js';
-import { buildLivePreviewDecorations, livePreviewExtension } from './markdown_live_preview.js';
+import {
+  buildLivePreviewDecorations,
+  livePreviewExtension,
+  readFoldingEffectDiagnostics,
+} from './markdown_live_preview.js';
 import {
   applyExternalDocumentReplacement,
   createDocumentChangeBatch,
@@ -47,6 +51,7 @@ const protocolVersion = packageMetadata.observantProtocolVersion;
 // Independent Callout switch; does not control whether CodeMirror is mounted.
 const CALLOUTS_ENABLED = __OBSERVANT_CALLOUTS_ENABLED__;
 window.ObservantCodeMirrorProtocolVersion = protocolVersion;
+window.ObservantCodeMirrorBuildFingerprint = __OBSERVANT_BUILD_FINGERPRINT__;
 let editorId = null;
 let documentId = null;
 let sessionId = null;
@@ -491,6 +496,12 @@ function captureTableDecorationDiagnostics(phase, expectedTable) {
 
   return {
     phase,
+    runtimeBuild: {
+      protocolVersion,
+      buildFingerprint: window.ObservantCodeMirrorBuildFingerprint,
+      calloutsEnabled: CALLOUTS_ENABLED,
+    },
+    foldingEffectDiagnostics: readFoldingEffectDiagnostics(),
     documentLength: state.doc.length,
     selection: {
       anchor: state.selection.main.anchor,
@@ -885,7 +896,17 @@ async function runTableAcceptanceSuite() {
     passed,
     cases,
     tableProbes,
-    diagnostics: { ...diagnostics, editorExtensionExceptions: readEditorExtensionExceptions(), runtimeErrors },
+    diagnostics: {
+      ...diagnostics,
+      runtimeBuild: {
+        protocolVersion,
+        buildFingerprint: window.ObservantCodeMirrorBuildFingerprint,
+        calloutsEnabled: CALLOUTS_ENABLED,
+      },
+      foldingEffectDiagnostics: readFoldingEffectDiagnostics(),
+      editorExtensionExceptions: readEditorExtensionExceptions(),
+      runtimeErrors,
+    },
     summary: {
       passed,
       totalCases: cases.length,
