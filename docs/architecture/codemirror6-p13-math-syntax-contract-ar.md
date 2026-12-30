@@ -71,4 +71,11 @@
 
 ## الحالة
 
-**P13.1 — تنفيذ قيد التحقق الآلي.** لا تُسجل PASS حتى تنجح اختبارات Node وDart/Flutter والـCI على commit واحد. ولا يثبت CI وحده عرض Math أو الأداء على جهاز Android فعلي؛ ذلك ضمن بوابات P13 اللاحقة.
+**P13.1 — PASS (automated verification) على commit `64ba1e2f7bb06fca8a184f2fec63ffe0831800c4`.**
+
+أدلة التحقق على HEAD واحد:
+- CodeMirror 6 spike validation: Workflow `52764599590` — `success`، وجميع خطواته الـ18 نجحت، بما فيها اختبارات Syntax وLive Preview وBridge/Lifecycle.
+- Observant Notes consolidated validation: Workflow `52764599583` — `success`، وجميع خطواته الـ16 نجحت، بما فيها تحليل Flutter الكامل ومجموعة Flutter tests واختبار Math المضاف.
+- Build Observant APK: Workflow `52764599519` — `success`، وجميع خطواته الـ37 انتهت بنجاح أو تخطٍ اختياري موثق؛ اجتازت اختبارات Flutter وبوابة الجودة وبناء ARM ونسخ QA ورفع Artifacts.
+
+هذا الاعتماد آلي لصيغة المصدر وشجرة Lezer والحفاظ على المصدر فقط. لا يثبت عرض Math على جهاز Android أو أداء Renderer؛ لا يوجد Renderer مختار/منفذ ضمن P13.1 أصلاً، وتبقى هذه البوابات لاحقة لاختيار Renderer في P13.2 ثم Widget/Cache/Fallback. كما لا يحل هذا اعتماد قبول الجهاز الفعلي لتغيير UX في P12.6.
