@@ -151,10 +151,11 @@ export function createCoreEditorExtensions({
     ? CORE_EDITOR_KEYMAP
     : Object.freeze([...TABLE_KEYMAP, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
   const calloutExtensions = calloutsEnabled ? [calloutInteractionExtension] : [];
-  const previewExtension = createLivePreviewExtension({
-    calloutsEnabled,
-    getMathRenderContext,
-  });
+  const previewExtension = getMathRenderContext
+    ? createLivePreviewExtension({ calloutsEnabled, getMathRenderContext })
+    : calloutsEnabled
+      ? livePreviewExtension
+      : livePreviewWithoutCalloutsExtension;
 
   return [
     EditorView.exceptionSink.of(recordEditorExtensionException),

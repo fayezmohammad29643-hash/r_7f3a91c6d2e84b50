@@ -108,7 +108,7 @@ export class MathRenderCache {
       result = { html: null, error: 'render_output_too_large' };
     }
     const bytes = (source.length + (result.html?.length ?? 0)) * 2 + 64;
-    if (bytes > this.maxBytes) return;
+    if (bytes > this.maxBytes) return result;
     const previous = this.cache.get(key);
     if (previous) {
       this.cacheBytes -= previous.bytes;
