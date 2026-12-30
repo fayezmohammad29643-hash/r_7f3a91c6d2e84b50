@@ -2915,3 +2915,36 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 
 **حدود الإثبات:** قياسات Node/Lezer تقيس كلفة التحليل/بناء Decorations/الأوامر البنيوية، ولا تقيس Browser layout/reflow أو DOM paint أو ذاكرة Android WebView على جهاز فعلي. لذلك لا تعتبر أرقام CI بديلاً عن قياس الجهاز. يلزم قبل اعتماد أداء P12.5 النهائي تشغيل نفس حالات الاختبار على جهاز Android فعلي وتسجيل p50/p95 لزمن تحديث الإطار وDOM mutations والذاكرة، مع مقارنة مرجعية ثابتة. لا يمكن ادعاء اجتياز هذا الجزء من دون تشغيله على جهاز فعلي.
 
+
+
+---
+
+## P12.5 — تصحيح منهجية قياس WebView وسجل QA (30 ديسمبر 2026)
+
+### التغييرات التنفيذية
+
+- tool/codemirror6_spike/src/main.js ينفذ لكل Fixture عينتي Warm-up وتسع عينات مستقلة مقاسة. لا تُخلط نتائج small وmedium وlarge وdense في P50/P95 واحد.
+- tool/codemirror6_spike/src/table_performance_metrics.js يحسب nearest-rank P50/P95/Max ويجمع Preview وSource Reveal وLayout Read وDOM Mutation وDOM Node وقراءات Heap لكل Fixture.
+- tool/codemirror6_spike/src/table_performance_metrics.test.js يغطي حساب النسب المئوية، والعينات غير الصالحة، والفصل بين Preview وSource Reveal.
+- يحتفظ تقرير QA بكل عينة مقاسة مع وقت Parse/Probe والـframe metrics وDOM counts وقراءة Heap. تُعرض إحصائيات كل Fixture مستقلة.
+- تُوسم performance.memory كقراءة لحظية اختيارية؛ لا تُستخدم لإثبات retained heap أو peak memory أو تسرب الذاكرة. ولا تُفسر Host RSS على أنها ذاكرة Renderer.
+- tool/codemirror6_spike/p12_qa_main.dart ينتظر NoteLogService.initialize() قبل runApp، وتعيد شاشة QA انتظار التهيئة قبل إنشاء session/span. أضيف اختبار في test/features/notes/note_log_service_test.dart يثبت تسلسل أحداث جلسة P12: 1، 2، 3، 4.
+
+### تعريف القياس
+
+- preview.frameMs وsourceReveal.frameMs: الزمن من Dispatch تغيير التحديد إلى requestAnimationFrame التالي؛ لا يمثل Paint وحده ولا keypress/IME-to-frame.
+- layoutReadMs: زمن قراءة getBoundingClientRect منفصل.
+- DOM mutation counters: تغييرات DOM المرصودة خلال تبديل المعاينة/كشف المصدر.
+- JS heap: عينات performance.memory عند توفرها فقط، وليست قياساً للذاكرة المحتفظ بها بعد GC.
+- P50/P95 محسوبان من تسع عينات بعد استبعاد عينتي الإحماء، داخل Fixture واحد وعلى نفس الجهاز.
+
+### حالة القبول وحدوده
+
+التحديث البرمجي والاختبارات الآلية لا يغلقان القياس الميداني. يلزم تثبيت APK الناتج عن HEAD هذا وتشغيل P12 على الجهاز المرجعي نفسه، ثم التحقق من:
+1. وجود 4 Fixtures وكل منها يحتوي 9 عينات مقاسة بعد عينتي إحماء.
+2. اكتمال P50/P95 لكل من Preview وSource Reveal لكل Fixture.
+3. ثبات مصدر المستند واستعادته حرفياً بعد الجولة.
+4. عدم تكرار Sequence في JSONL، مع تزايد صارم ضمن جلسة P12.
+5. تسجيل طراز الجهاز وإصدار Android وWebView ولوحة المفاتيح وViewport ووضع البناء وبصمة CodeMirror.
+
+لا يجوز تحويل قيم الجهاز القديم إلى نتيجة للجولة الجديدة. حتى إرفاق التقرير الجديد، الحالة هي **IMPLEMENTED — AUTOMATED VERIFICATION PENDING — DEVICE RE-RUN REQUIRED**، وليست P12 CLOSED.

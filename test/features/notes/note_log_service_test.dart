@@ -531,6 +531,43 @@ void main() {
     pending.dispose();
   });
 
+  test('keeps P12 QA session events strictly increasing after awaited initialization', () async {
+    final isolated = NoteLogService.forTesting(() async => temporaryDirectory);
+    await isolated.initialize();
+    final sessionId = isolated.startSession(scope: 'codemirror.p12.table_qa');
+    isolated.log(
+      level: 'info',
+      scope: 'codemirror.p12.table_qa',
+      event: 'codemirror_p12_table_acceptance_suite_started',
+      sessionId: sessionId,
+    );
+    isolated.log(
+      level: 'info',
+      scope: 'codemirror.p12.table_qa',
+      event: 'codemirror_p12_table_acceptance_suite_completed',
+      sessionId: sessionId,
+    );
+    isolated.endSession(sessionId, result: 'passed', scope: 'codemirror.p12.table_qa');
+    await isolated.flush();
+
+    final logFile = File(
+      '${temporaryDirectory.path}${Platform.pathSeparator}notes'
+      '${Platform.pathSeparator}logs'
+      '${Platform.pathSeparator}notes-debug.jsonl',
+    );
+    final records = (await logFile.readAsLines())
+        .map((line) => jsonDecode(line) as Map<String, dynamic>)
+        .toList();
+    expect(records.map((record) => record['sequence']).toList(), [1, 2, 3, 4]);
+    expect(records.map((record) => record['event']).toList(), [
+      'session_started',
+      'codemirror_p12_table_acceptance_suite_started',
+      'codemirror_p12_table_acceptance_suite_completed',
+      'session_ended',
+    ]);
+    isolated.dispose();
+  });
+
   test('persists detailed tracing preference across app restarts', () async {
     await service.setDetailedTracingEnabled(false);
 

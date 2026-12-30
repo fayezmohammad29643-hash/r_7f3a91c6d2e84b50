@@ -616,15 +616,17 @@ P12 performance fixtures load only after startup.
       ? 'N/A'
       : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
 
-  double? _percentile(List<double> values, double percentile) {
-    if (values.isEmpty) return null;
-    final sorted = List<double>.of(values)..sort();
-    return sorted[((sorted.length - 1) * percentile).ceil()];
-  }
-
   Future<void> _runStressSuite() async {
     if (!_ready || _stressRunning || _closeInProgress) return;
     final logger = NoteLogService.instance;
+    setState(() {
+      _stressRunning = true;
+      _stressStatus = 'جارٍ تهيئة سجل التشخيص والتحقق من المستند المرجعي…';
+      _stressReport = null;
+    });
+    // Keep the screen safe when opened from any future route, not only the
+    // standalone QA entrypoint.
+    await logger.initialize();
     final sessionId = logger.startSession(scope: 'codemirror.p12.table_qa');
     final span = logger.beginSpan(
       scope: 'codemirror.p12.table_qa',
@@ -634,13 +636,10 @@ P12 performance fixtures load only after startup.
         'fixture_rows': 250,
         'fixture_columns': 48,
         'expected_performance_fixtures': 4,
+        'warmup_samples_per_fixture': 2,
+        'measured_samples_per_fixture': 9,
       },
     );
-    setState(() {
-      _stressRunning = true;
-      _stressStatus = 'جارٍ التحقق من المستند المرجعي…';
-      _stressReport = null;
-    });
     try {
       final baseline = await _requestSnapshot(
         timeout: const Duration(seconds: 10),
@@ -667,21 +666,20 @@ P12 performance fixtures load only after startup.
           finalSnapshot['sequence'] == baseline['sequence'];
       final tableProbes = rawReport['tableProbes'];
       final cases = rawReport['cases'];
-      final previewSamples = <double>[];
-      final revealSamples = <double>[];
-      if (tableProbes is List) {
-        for (final item in tableProbes) {
-          if (item is! Map) continue;
-          final preview = item['preview'];
-          final reveal = item['sourceReveal'];
-          if (preview is Map && preview['frameMs'] is num) {
-            previewSamples.add((preview['frameMs'] as num).toDouble());
-          }
-          if (reveal is Map && reveal['frameMs'] is num) {
-            revealSamples.add((reveal['frameMs'] as num).toDouble());
-          }
-        }
-      }
+      final performanceSamplesComplete = tableProbes is List &&
+          tableProbes.length == 4 &&
+          tableProbes.every((item) {
+            if (item is! Map) return false;
+            final performance = item['performance'];
+            if (performance is! Map) return false;
+            final preview = performance['preview'];
+            final reveal = performance['sourceReveal'];
+            return performance['sampleCount'] == 9 &&
+                preview is Map &&
+                preview['frameMsP95'] is num &&
+                reveal is Map &&
+                reveal['frameMsP95'] is num;
+          });
       final caseCount = cases is List ? cases.length : 0;
       final failedCases = cases is List
           ? cases
@@ -695,6 +693,7 @@ P12 performance fixtures load only after startup.
           caseCount >= 10 &&
           failedCases == 0 &&
           tableCount == 4 &&
+          performanceSamplesComplete &&
           sourceRestored;
       final summary = <String, dynamic>{
         'passed': passed,
@@ -704,15 +703,40 @@ P12 performance fixtures load only after startup.
         'test_case_count': caseCount,
         'failed_case_count': failedCases,
         'table_probe_count': tableCount,
-        'preview_frame_p50_ms': _percentile(previewSamples, 0.50),
-        'preview_frame_p95_ms': _percentile(previewSamples, 0.95),
-        'source_reveal_frame_p50_ms': _percentile(revealSamples, 0.50),
-        'source_reveal_frame_p95_ms': _percentile(revealSamples, 0.95),
+        'performance_warmup_samples_per_fixture': 2,
+        'performance_measured_samples_per_fixture': 9,
+        'performance_samples_complete': performanceSamplesComplete,
+        'performance_by_fixture': tableProbes is List
+            ? tableProbes.whereType<Map>().map((item) {
+                final performance = item['performance'];
+                if (performance is! Map) return <String, Object?>{};
+                final preview = performance['preview'];
+                final reveal = performance['sourceReveal'];
+                final parse = performance['parseAndProbe'];
+                return <String, Object?>{
+                  'name': item['name'],
+                  'rows': item['rows'],
+                  'columns': item['columns'],
+                  'sample_count': performance['sampleCount'],
+                  'parse_p50_ms': parse is Map ? parse['p50'] : null,
+                  'parse_p95_ms': parse is Map ? parse['p95'] : null,
+                  'preview_p50_ms': preview is Map ? preview['frameMsP50'] : null,
+                  'preview_p95_ms': preview is Map ? preview['frameMsP95'] : null,
+                  'source_reveal_p50_ms': reveal is Map ? reveal['frameMsP50'] : null,
+                  'source_reveal_p95_ms': reveal is Map ? reveal['frameMsP95'] : null,
+                  'dom_node_count_p50': performance['domNodeCountP50'],
+                  'js_heap_used_bytes_p50': performance['jsHeapUsedBytesP50'],
+                  'js_heap_measurement_supported': performance['jsHeapMeasurementSupported'],
+                };
+              }).toList()
+            : <Map<String, Object?>>[],
+        'js_heap_measurement': 'Point-in-time performance.memory samples; not a retained-size or peak-memory measurement.',
         'source_restored_exactly': sourceRestored,
-        'host_rss_bytes': _hostRssBytes,
+        'host_rss_at_editor_ready_bytes': _hostRssBytes,
         'js_heap_used_bytes': _jsHeapUsedBytes,
         'viewport': _viewportLabel,
         'build_mode': 'qa_debug',
+        'performance_timing_semantics': 'Repeated selection-to-next-animation-frame latency; not isolated paint duration or end-to-end keypress latency.',
       };
       final completeReport = <String, dynamic>{
         ...rawReport,

@@ -20,6 +20,7 @@ import {
   createEditorStateFromDocument,
 } from './single_editor_view.js';
 import { sha256Utf8 } from './snapshot_checksum.js';
+import { summarizeDeviceProbes, summarizeSamples } from './table_performance_metrics.js';
 import {
   buildLivePreviewDecorations,
   livePreviewExtension,
@@ -167,6 +168,10 @@ function readRuntimeDiagnostics() {
     jsHeapTotalBytes: memory && Number.isFinite(memory.totalJSHeapSize)
       ? Math.round(memory.totalJSHeapSize)
       : null,
+    jsHeapMeasurementSupported: Boolean(memory &&
+      Number.isFinite(memory.usedJSHeapSize) &&
+      Number.isFinite(memory.totalJSHeapSize)),
+    jsHeapMeasurement: 'Point-in-time performance.memory sample; no forced GC or retained-size attribution.',
   };
 }
 
@@ -836,27 +841,78 @@ async function runTableAcceptanceSuite() {
       { name: 'large', rows: 1000, columns: 8, dense: false },
       { name: 'dense', rows: 250, columns: 48, dense: true },
     ];
+    const performanceWarmupIterations = 2;
+    const performanceMeasuredIterations = 9;
     for (const fixture of performanceFixtures) {
       await record('performance_' + fixture.name + '_' + fixture.rows + 'x' + fixture.columns, async () => {
         const source = makeTableFixture(fixture.rows, fixture.columns, fixture.dense);
         await reset(source);
         const parsed = collectTableStructure(view.state);
         expect(parsed.length === 1, 'performance_fixture_not_parsed');
-        const started = performance.now();
-        const probe = await runTablePerformanceProbe();
-        const parseAndProbeMs = Number((performance.now() - started).toFixed(3));
-        expect(probe.supported === true, 'device_probe_unsupported:' + (probe.reason ?? 'unknown'));
-        const item = { name: fixture.name, rows: fixture.rows, columns: fixture.columns, parseAndProbeMs, ...probe };
+
+        const measuredProbes = [];
+        const parseAndProbeSamples = [];
+        const totalIterations = performanceWarmupIterations + performanceMeasuredIterations;
+        for (let index = 0; index < totalIterations; index += 1) {
+          const started = performance.now();
+          const probe = await runTablePerformanceProbe();
+          const elapsed = Number((performance.now() - started).toFixed(3));
+          expect(probe.supported === true, 'device_probe_unsupported:' + (probe.reason ?? 'unknown'));
+          if (index >= performanceWarmupIterations) {
+            measuredProbes.push(probe);
+            parseAndProbeSamples.push(elapsed);
+          }
+          if ((index + 1) % 3 === 0) await waitForAnimationFrame();
+        }
+
+        const devicePerformance = summarizeDeviceProbes(measuredProbes);
+        const parseAndProbe = summarizeSamples(parseAndProbeSamples);
+        expect(devicePerformance.sampleCount === performanceMeasuredIterations,
+          'device_performance_sample_count_mismatch');
+        expect(Number.isFinite(devicePerformance.preview.frameMsP95),
+          'preview_frame_percentile_missing');
+        expect(Number.isFinite(devicePerformance.sourceReveal.frameMsP95),
+          'source_reveal_percentile_missing');
+
+        const item = {
+          name: fixture.name,
+          rows: fixture.rows,
+          columns: fixture.columns,
+          parseAndProbeMs: parseAndProbe.p50,
+          performance: {
+            warmupIterations: performanceWarmupIterations,
+            measuredIterations: performanceMeasuredIterations,
+            parseAndProbe,
+            ...devicePerformance,
+          },
+          samples: measuredProbes.map((probe, index) => ({
+            sample: index + 1,
+            parseAndProbeMs: parseAndProbeSamples[index],
+            preview: probe.preview,
+            sourceReveal: probe.sourceReveal,
+            domNodeCount: probe.domNodeCount,
+            jsHeapUsedBytes: probe.jsHeapUsedBytes,
+            jsHeapTotalBytes: probe.jsHeapTotalBytes,
+            jsHeapMeasurementSupported: probe.jsHeapMeasurementSupported,
+          })),
+          ...devicePerformance,
+        };
         tableProbes.push(item);
         return {
           rows: fixture.rows,
           columns: fixture.columns,
           sourceBytes: measureDocumentUtf8Bytes(source),
-          parseAndProbeMs,
-          domNodeCount: probe.domNodeCount,
-          previewFrameMs: probe.preview?.frameMs,
-          sourceRevealFrameMs: probe.sourceReveal?.frameMs,
-          jsHeapUsedBytes: probe.jsHeapUsedBytes,
+          warmupIterations: performanceWarmupIterations,
+          measuredIterations: performanceMeasuredIterations,
+          parseAndProbeP50Ms: parseAndProbe.p50,
+          parseAndProbeP95Ms: parseAndProbe.p95,
+          previewFrameP50Ms: devicePerformance.preview.frameMsP50,
+          previewFrameP95Ms: devicePerformance.preview.frameMsP95,
+          sourceRevealFrameP50Ms: devicePerformance.sourceReveal.frameMsP50,
+          sourceRevealFrameP95Ms: devicePerformance.sourceReveal.frameMsP95,
+          domNodeCountP50: devicePerformance.domNodeCountP50,
+          jsHeapUsedBytesP50: devicePerformance.jsHeapUsedBytesP50,
+          jsHeapMeasurementSupported: devicePerformance.jsHeapMeasurementSupported,
         };
       });
     }
@@ -914,11 +970,17 @@ async function runTableAcceptanceSuite() {
       failedCases: cases.filter(item => item.status !== 'PASS').length,
       performanceFixtures: tableProbes.map(item => ({
         name: item.name, rows: item.rows, columns: item.columns,
-        parseAndProbeMs: item.parseAndProbeMs,
-        previewFrameMs: item.preview?.frameMs,
-        sourceRevealFrameMs: item.sourceReveal?.frameMs,
-        domNodeCount: item.domNodeCount,
-        jsHeapUsedBytes: item.jsHeapUsedBytes,
+        warmupIterations: item.performance?.warmupIterations,
+        measuredIterations: item.performance?.measuredIterations,
+        parseAndProbeP50Ms: item.performance?.parseAndProbe?.p50,
+        parseAndProbeP95Ms: item.performance?.parseAndProbe?.p95,
+        previewFrameP50Ms: item.performance?.preview?.frameMsP50,
+        previewFrameP95Ms: item.performance?.preview?.frameMsP95,
+        sourceRevealFrameP50Ms: item.performance?.sourceReveal?.frameMsP50,
+        sourceRevealFrameP95Ms: item.performance?.sourceReveal?.frameMsP95,
+        domNodeCountP50: item.performance?.domNodeCountP50,
+        jsHeapUsedBytesP50: item.performance?.jsHeapUsedBytesP50,
+        jsHeapMeasurementSupported: item.performance?.jsHeapMeasurementSupported,
       })),
       baselineRestored: view.state.doc.toString() === baseline,
       runtime: readRuntimeDiagnostics(),
