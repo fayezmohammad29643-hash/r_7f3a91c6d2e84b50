@@ -50,13 +50,35 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
 
   Future<void> _loadIndexData() async {
     setState(() => _isLoading = true);
-    await QuranDbService.instance.initActiveRiwayah();
-    final index = await QuranDbService.instance.loadDynamicIndex();
-    if (mounted) {
+    try {
+      // Resume the shared Mapping download and the saved edition's layout
+      // package after process death or an interrupted first-time selection.
+      await AyahMappingService.instance.ensureReady();
+      await QuranDbService.instance.initActiveRiwayah();
+      final activeRiwayah = QuranDbService.instance.activeRiwayah;
+      final layoutResult = await QuranLayoutService.instance
+          .downloadAllRiwayahLayouts(activeRiwayah.id);
+      if (!layoutResult.isComplete) {
+        throw StateError(
+          'Saved ${activeRiwayah.id} layout package is incomplete: '
+          '${layoutResult.availablePages}/604 pages available.',
+        );
+      }
+      final index = await QuranDbService.instance.loadDynamicIndex();
+      if (!mounted) return;
       setState(() {
         _dynamicIndex = index;
         _isLoading = false;
       });
+    } catch (error, stackTrace) {
+      debugPrint('Failed to restore Quran resource package: $error\\n$stackTrace');
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر استكمال تنزيل ملفات المصحف؛ تحقق من الاتصال بالإنترنت ثم أعد المحاولة.'),
+        ),
+      );
     }
   }
 
