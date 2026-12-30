@@ -21,7 +21,7 @@ test('does not fabricate percentiles for empty or non-finite samples', () => {
   });
 });
 
-test('summarizes preview and source reveal independently for one fixture', () => {
+test('summarizes preview and active table edit independently for one fixture', () => {
   const samples = Array.from({ length: 9 }, (_, index) => ({
     preview: {
       frameMs: index + 1,
@@ -29,7 +29,7 @@ test('summarizes preview and source reveal independently for one fixture', () =>
       mutationRecords: index + 2,
       mutatedNodes: index + 3,
     },
-    sourceReveal: {
+    tableEdit: {
       frameMs: index + 11,
       layoutReadMs: (index + 1) / 20,
       mutationRecords: index + 4,
@@ -44,8 +44,8 @@ test('summarizes preview and source reveal independently for one fixture', () =>
   assert.equal(summary.sampleCount, 9);
   assert.equal(summary.preview.frameMsP50, 5);
   assert.equal(summary.preview.frameMsP95, 9);
-  assert.equal(summary.sourceReveal.frameMsP50, 15);
-  assert.equal(summary.sourceReveal.frameMsP95, 19);
+  assert.equal(summary.tableEdit.frameMsP50, 15);
+  assert.equal(summary.tableEdit.frameMsP95, 19);
   assert.equal(summary.domNodeCountP50, 24);
   assert.equal(summary.jsHeapUsedBytesP50, 1400);
   assert.equal(summary.jsHeapMeasurementSupported, true);

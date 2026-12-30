@@ -17,7 +17,7 @@ import { normalizeClipboardInput } from './clipboard_input.js';
 import { observantMarkdownSupport } from './markdown_language.js';
 import { createLivePreviewExtension, livePreviewExtension } from './markdown_live_preview.js';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
-import { TABLE_KEYMAP } from './table_editing.js';
+import { TABLE_KEYMAP, tableCellPointerExtension } from './table_editing.js';
 import {
   tableDeleteColumnCommand,
   tableDeleteRowCommand,
@@ -158,6 +158,7 @@ export function createCoreEditorExtensions({
     EditorView.exceptionSink.of(recordEditorExtensionException),
     history({ minDepth: 100, newGroupDelay: 500 }),
     keymap.of(activeKeymap),
+    tableCellPointerExtension,
     highlightSpecialChars(),
     highlightActiveLine(),
     // Install the Markdown-specific Enter/Backspace bindings above, rather

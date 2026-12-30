@@ -47,7 +47,7 @@ function addHidden(ranges, node, visibleRange) {
   }
 }
 
-function collectInlineDecorations(node, selection, ranges, visibleRange) {
+function collectInlineDecorations(node, selection, ranges, visibleRange, concealWhileEditing = false) {
   const children = childNodes(node);
   const isLink = node.name === LINK_NODE;
   if (!isLink && !MARKED_NODES.has(node.name)) return;
@@ -77,7 +77,7 @@ function collectInlineDecorations(node, selection, ranges, visibleRange) {
         visibleRange,
       );
     }
-    if (!intersectsSelection(node, selection)) {
+    if (concealWhileEditing || !intersectsSelection(node, selection)) {
       for (const marker of [...marks, ...destinations]) {
         addHidden(ranges, marker, visibleRange);
       }
@@ -95,12 +95,19 @@ function collectInlineDecorations(node, selection, ranges, visibleRange) {
     const opening = marks[0];
     const closing = marks[marks.length - 1];
     addMark(ranges, opening.to, closing.from, className, visibleRange);
-    if (!intersectsSelection(node, selection)) {
+    if (concealWhileEditing || !intersectsSelection(node, selection)) {
       for (const marker of marks) {
         addHidden(ranges, marker, visibleRange);
       }
     }
   }
+}
+
+function isInsideTable(node) {
+  for (let current = node; current; current = current.parent) {
+    if (current.name === 'Table') return true;
+  }
+  return false;
 }
 
 function mergeRanges(ranges, documentLength) {
@@ -172,9 +179,14 @@ function addTableRowDecorations(state, row, alignments, visibleRange, decoration
   if (line.from >= visibleRange.to || line.to < visibleRange.from) return;
   const cells = childNodes(row).filter(child => child.name === 'TableCell');
   const header = row.name === 'TableHeader';
+  const columnCount = Math.max(1, alignments.length);
   decorations.push(Decoration.line({
     class: header ? 'cm-observant-table-row cm-observant-table-header' : 'cm-observant-table-row',
-    attributes: { style: `--cm-observant-table-columns:${Math.max(1, alignments.length)};` },
+    attributes: {
+      'data-observant-table-line-from': String(line.from),
+      'data-observant-table-columns': String(columnCount),
+      style: `--cm-observant-table-columns:${columnCount};`,
+    },
   }).range(line.from));
 
   // Lezer intentionally omits nodes for empty cells. Scan source pipes once
@@ -211,9 +223,7 @@ function addTableRowDecorations(state, row, alignments, visibleRange, decoration
   }
 }
 
-function appendTableDecorations(state, table, visibleRange, selection, decorations, alignments) {
-  // While the caret/selection is inside a table, reveal the original source.
-  if (intersectsSelection(table, selection)) return null;
+function appendTableDecorations(state, table, visibleRange, decorations, alignments) {
   const header = table.firstChild;
   const delimiter = header?.name === 'TableHeader' ? header.nextSibling : null;
   if (!delimiter || delimiter.name !== 'TableDelimiter') return null;
@@ -278,13 +288,13 @@ export function buildLivePreviewDecorations(
     const visit = node => {
       if (node.name === 'Table') {
         appendTableDecorations(
-          state, node, range, selection, decorations, alignmentsFor(node),
+          state, node, range, decorations, alignmentsFor(node),
         );
         return;
       }
       if (node.name === 'TableHeader' || node.name === 'TableRow') {
         const table = node.parent;
-        if (table?.name === 'Table' && !intersectsSelection(table, selection)) {
+        if (table?.name === 'Table') {
           addTableRowDecorations(state, node, alignmentsFor(table), range, decorations);
         }
         return;
@@ -293,7 +303,9 @@ export function buildLivePreviewDecorations(
       const identity = `${node.name}:${node.from}:${node.to}`;
       if (visited.has(identity)) return;
       visited.add(identity);
-      collectInlineDecorations(node, selection, decorations, range);
+      collectInlineDecorations(
+        node, selection, decorations, range, isInsideTable(node),
+      );
     };
 
     for (

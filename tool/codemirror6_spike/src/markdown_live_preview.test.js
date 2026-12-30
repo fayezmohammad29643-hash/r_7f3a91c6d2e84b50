@@ -418,7 +418,7 @@ test('renders GFM table rows and cells as a source-backed responsive grid', () =
   assert.equal(state.doc.toString(), source);
 });
 
-test('reveals raw GFM table source while the caret or selection is inside it', () => {
+test('keeps the visual table rendered while the caret or selection is inside it', () => {
   const source = ['| A | B |', '| --- | --- |', '| value | other |', '', 'outside'].join('\n');
   for (const selection of [
     { anchor: source.indexOf('value') + 2 },
@@ -426,9 +426,32 @@ test('reveals raw GFM table source while the caret or selection is inside it', (
   ]) {
     const state = EditorState.create({ doc: source, selection, extensions: [observantMarkdownSupport] });
     const decorations = collectDecorations(state);
-    assert.equal(decorations.some(item => item.className?.includes('cm-observant-table')), false);
+    assert.equal(decorations.filter(item => item.className?.includes('cm-observant-table-row')).length, 2);
+    assert.equal(decorations.filter(item => item.className === 'cm-observant-table-cell').length, 4);
+    assert.ok(hiddenSource(state).some(text => text.includes('|')),
+      'table pipe delimiters must remain concealed during cell editing');
+    assert.ok(hiddenSource(state).some(text => text.includes('---')),
+      'the alignment row must remain concealed during cell editing');
     assert.equal(state.doc.toString(), source);
   }
+});
+
+test('keeps inline Markdown syntax concealed while editing a table cell', () => {
+  const source = [
+    '| A | B |',
+    '| --- | --- |',
+    '| **bold** | [label](https://example.test) |',
+  ].join('\n');
+  const state = createState(source, source.indexOf('bold') + 2);
+  const decorations = collectDecorations(state);
+  const hidden = hiddenSource(state);
+  assert.ok(decorations.some(item => item.className === 'cm-observant-markdown-strong'));
+  assert.ok(decorations.some(item => item.className === 'cm-observant-markdown-link'));
+  assert.ok(hidden.some(text => text === '**'));
+  assert.ok(hidden.some(text => text === '['));
+  assert.ok(hidden.some(text => text === 'https://example.test'));
+  assert.equal(decorations.filter(item => item.className?.includes('cm-observant-table-row')).length, 2);
+  assert.equal(state.doc.toString(), source);
 });
 
 test('keeps table decorations clipped to visible ranges and source offsets stable', () => {

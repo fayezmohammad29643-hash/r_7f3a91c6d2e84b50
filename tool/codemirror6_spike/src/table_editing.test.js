@@ -6,6 +6,7 @@ import { history, redo, undo } from '@codemirror/commands';
 
 import { observantMarkdownSupport } from './markdown_language.js';
 import {
+  mapTableCellPointerToSource,
   tableInsertRowCommand,
   tableNextCellCommand,
   tablePreviousCellCommand,
@@ -145,4 +146,62 @@ test('read-only and active IME composition block table commands', () => {
   assert.equal(tableNextCellCommand(composing), false);
   assert.equal(tableInsertRowCommand(composing), false);
   assert.equal(composing.state.doc.toString(), source);
+});
+
+
+test('maps visual columns to the exact source cell while ignoring escaped pipes', () => {
+  const lineText = '| first | escaped\\|pipe | final |';
+  const lineFrom = 40;
+  const position = lineFrom + lineText.indexOf('escaped') + 3;
+  const target = mapTableCellPointerToSource({
+    lineText, lineFrom, columns: 3, inlineOffset: 150, inlineSize: 300, position,
+  });
+  assert.deepEqual(target, {
+    column: 1,
+    from: lineFrom + lineText.indexOf(' escaped'),
+    to: lineFrom + lineText.lastIndexOf('| final'),
+    anchor: position,
+  });
+});
+
+test('maps empty cells and keeps omitted trailing GFM fields editable', () => {
+  const emptyLine = '| A |   | C |';
+  const empty = mapTableCellPointerToSource({
+    lineText: emptyLine, lineFrom: 0, columns: 3, inlineOffset: 150, inlineSize: 300,
+  });
+  assert.equal(empty.column, 1);
+  assert.ok(empty.from < empty.to);
+  assert.equal(empty.anchor, empty.to);
+
+  const omittedLine = '| A | B |';
+  const omitted = mapTableCellPointerToSource({
+    lineText: omittedLine, lineFrom: 12, columns: 3, inlineOffset: 250, inlineSize: 300,
+  });
+  assert.equal(omitted.column, 2);
+  assert.equal(omitted.from, 12 + omittedLine.lastIndexOf('|'));
+  assert.equal(omitted.to, omitted.from);
+  assert.equal(omitted.anchor, omitted.from);
+});
+
+test('normalizes LTR and RTL inline-start offsets to the same grid column', () => {
+  const lineText = '| A | B | C |';
+  const inlineStart = mapTableCellPointerToSource({
+    lineText, lineFrom: 0, columns: 3, inlineOffset: 25, inlineSize: 300,
+  });
+  const inlineEnd = mapTableCellPointerToSource({
+    lineText, lineFrom: 0, columns: 3, inlineOffset: 275, inlineSize: 300,
+  });
+  assert.equal(inlineStart.column, 0);
+  assert.equal(inlineEnd.column, 2);
+});
+
+test('never places a click-mapped cursor inside a UTF-16 surrogate pair', () => {
+  const lineText = '| A | 🙂 |';
+  const emoji = lineText.indexOf('🙂');
+  const target = mapTableCellPointerToSource({
+    lineText, lineFrom: 100, columns: 2, inlineOffset: 225, inlineSize: 300,
+    position: 100 + emoji + 1,
+  });
+  assert.equal(target.column, 1);
+  assert.equal(target.anchor, 100 + emoji);
 });

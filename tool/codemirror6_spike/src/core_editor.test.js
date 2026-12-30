@@ -27,7 +27,7 @@ import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtensi
 import { observantMarkdownSupport } from './markdown_language.js';
 import { livePreviewExtension } from './markdown_live_preview.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
-import { TABLE_KEYMAP, tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
+import { TABLE_KEYMAP, tableCellPointerExtension, tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
 
 import { DEFAULT_PRESENTATION } from './presentation.js';
 
@@ -54,6 +54,15 @@ class StateCommandView {
     this.state = transaction.state;
   }
 }
+
+test('installs table cell pointer mapping in the single CodeMirror view extension set', () => {
+  const extensions = createCoreEditorExtensions({
+    presentationCompartment: new Compartment(),
+    presentation: DEFAULT_PRESENTATION,
+    automaticLineDirection,
+  });
+  assert.ok(extensions.includes(tableCellPointerExtension));
+});
 
 test('provides standard Enter, deletion, cursor, selection, undo and redo key bindings', () => {
   const keys = new Set(CORE_EDITOR_KEYMAP.map(binding => binding.key));

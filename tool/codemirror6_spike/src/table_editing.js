@@ -1,5 +1,6 @@
 import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 
 const ROW_NAMES = new Set(['TableHeader', 'TableRow']);
 
@@ -24,7 +25,7 @@ function ancestor(node, name) {
  * empty TableCell nodes. Ranges include cell padding so cursor mapping is
  * stable for both empty and non-empty cells.
  */
-function splitTableCells(lineText) {
+function splitTableCells(lineText, expectedColumns = null) {
   const pipes = [];
   let escaped = false;
   for (let index = 0; index < lineText.length; index += 1) {
@@ -50,6 +51,15 @@ function splitTableCells(lineText) {
   }
   const end = trailingPipe ? pipes[pipes.length - 1] : lineText.length;
   if (from <= end) cells.push({ from, to: end });
+  if (expectedColumns !== null) {
+    if (!Number.isSafeInteger(expectedColumns) || expectedColumns < 1 ||
+        cells.length > expectedColumns) return null;
+    while (cells.length < expectedColumns) {
+      // GFM permits body rows to omit trailing empty fields. Keep those cells
+      // addressable at the insertion point before the optional trailing pipe.
+      cells.push({ from: end, to: end });
+    }
+  }
   return { cells, leadingPipe, trailingPipe };
 }
 
@@ -152,6 +162,101 @@ function moveCell(view, direction) {
   });
   return true;
 }
+
+
+function isSurrogatePairBoundary(text, offset) {
+  if (offset <= 0 || offset >= text.length) return false;
+  const before = text.charCodeAt(offset - 1);
+  const after = text.charCodeAt(offset);
+  return before >= 0xD800 && before <= 0xDBFF &&
+    after >= 0xDC00 && after <= 0xDFFF;
+}
+
+/**
+ * Map the visual grid column back to the existing Markdown source cell.
+ * inlineOffset is measured from the row's CSS inline-start edge.
+ */
+export function mapTableCellPointerToSource({
+  lineText, lineFrom, columns, inlineOffset, inlineSize, position = null,
+}) {
+  if (typeof lineText !== 'string' ||
+      !Number.isSafeInteger(lineFrom) || lineFrom < 0 ||
+      !Number.isSafeInteger(columns) || columns < 1 ||
+      !Number.isFinite(inlineOffset) ||
+      !Number.isFinite(inlineSize) || inlineSize <= 0) return null;
+  const split = splitTableCells(lineText, columns);
+  if (!split) return null;
+
+  const ratio = Math.max(0, Math.min(1, inlineOffset / inlineSize));
+  const column = Math.min(columns - 1, Math.floor(ratio * columns));
+  const cell = split.cells[column];
+  if (!cell) return null;
+
+  const from = lineFrom + cell.from;
+  const to = lineFrom + cell.to;
+  let anchor = Number.isSafeInteger(position) && position >= from && position <= to
+    ? position
+    : lineFrom + cellCursor(lineText, cell);
+  anchor = Math.max(from, Math.min(to, anchor));
+  if (isSurrogatePairBoundary(lineText, anchor - lineFrom)) anchor -= 1;
+  return { column, from, to, anchor };
+}
+
+function handleTableCellClick(event, view) {
+  if (!view?.state || view.composing === true || event.detail !== 1 ||
+      (event.button !== undefined && event.button !== 0) ||
+      !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return false;
+
+  const targetElement = event.target?.nodeType === 1
+    ? event.target
+    : event.target?.parentElement;
+  const rowElement = targetElement?.closest?.(
+    '.cm-line.cm-observant-table-row[data-observant-table-line-from][data-observant-table-columns]',
+  );
+  if (!rowElement || !view.dom.contains(rowElement)) return false;
+
+  const lineFrom = Number(rowElement.getAttribute('data-observant-table-line-from'));
+  const columns = Number(rowElement.getAttribute('data-observant-table-columns'));
+  if (!Number.isSafeInteger(lineFrom) || lineFrom < 0 ||
+      !Number.isSafeInteger(columns) || columns < 1) return false;
+
+  let line;
+  let rect;
+  let direction;
+  let position = null;
+  try {
+    line = view.state.doc.lineAt(lineFrom);
+    rect = rowElement.getBoundingClientRect();
+    direction = rowElement.ownerDocument.defaultView.getComputedStyle(rowElement).direction;
+    position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+  } catch {
+    return false;
+  }
+  if (line.from !== lineFrom || !rect || rect.width <= 0) return false;
+
+  const inlineOffset = direction === 'rtl'
+    ? rect.right - event.clientX
+    : event.clientX - rect.left;
+  const target = mapTableCellPointerToSource({
+    lineText: line.text, lineFrom, columns, inlineOffset,
+    inlineSize: rect.width, position,
+  });
+  if (!target) return false;
+
+  view.dispatch({
+    selection: { anchor: target.anchor, head: target.anchor },
+    userEvent: 'select',
+  });
+  view.focus();
+  return true;
+}
+
+/** One tap selects the corresponding source cell in the existing EditorView. */
+export const tableCellPointerExtension = EditorView.domEventHandlers({
+  click(event, view) {
+    return handleTableCellClick(event, view);
+  },
+});
 
 /** Move to the next source cell without changing document text. */
 export function tableNextCellCommand(view) {

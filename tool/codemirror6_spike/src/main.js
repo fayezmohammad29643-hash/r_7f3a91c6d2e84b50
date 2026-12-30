@@ -3,7 +3,7 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { automaticLineDirection } from './bidi.js';
-import { tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
+import { mapTableCellPointerToSource, tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
 import './style.css';
 import packageMetadata from '../package.json';
 import { ensureSingletonRuntime } from './runtime_singleton.js';
@@ -262,7 +262,7 @@ async function runTablePerformanceProbe() {
     const preview = await measureSelectionFrame(outside);
     mutationRecords = 0;
     mutationCount = 0;
-    const sourceReveal = await measureSelectionFrame(inside);
+    const tableEdit = await measureSelectionFrame(inside);
     const domNodeCount = view.dom.querySelectorAll('*').length;
     return {
       supported: true,
@@ -274,7 +274,7 @@ async function runTablePerformanceProbe() {
       visibleRangeCount: view.visibleRanges.length,
       domNodeCount,
       preview,
-      sourceReveal,
+      tableEdit,
       ...readRuntimeDiagnostics(),
       note: 'Frame timings and DOM mutations are measured in the active WebView; repeat on the same physical device and fixture for p50/p95.',
     };
@@ -684,13 +684,10 @@ async function runTableAcceptanceSuite() {
       return { emptyCells: 1, rtlEmoji: true, escapedPipe: true, inlineMarkdown: true, multilineCell: true };
     });
 
-    await record('table_decorations_and_source_reveal', async () => {
+    await record('table_decorations_remain_active_during_cell_editing', async () => {
       await reset(small);
       const table = collectTableStructure(view.state)[0];
       expect(Boolean(table), 'table_not_found_for_decoration_probe');
-      // Keep the caret outside the table while explicitly bringing the table
-      // into the WebView viewport. A selection change alone does not guarantee
-      // that an off-screen table has entered EditorView.visibleRanges.
       view.dispatch({
         selection: { anchor: view.state.doc.length },
         effects: EditorView.scrollIntoView(table.from, { y: 'start' }),
@@ -708,17 +705,80 @@ async function runTableAcceptanceSuite() {
       const renderedCells = diagnostics.tableDecorationsBeforeEdit.dom.cellCount;
       expect(renderedRows >= 4, 'table_rows_not_decorated:' + renderedRows);
       expect(renderedCells >= 9, 'table_cells_not_decorated:' + renderedCells);
+
+      const activeCell = view.state.doc.toString().indexOf('alpha');
+      expect(activeCell >= 0, 'active_table_cell_not_found');
       view.dispatch({
-        selection: { anchor: table.from + 2 },
+        selection: { anchor: activeCell + 2, head: activeCell + 2 },
         scrollIntoView: true,
       });
       await waitForAnimationFrame();
       diagnostics.tableDecorationsWhileEditing = captureTableDecorationDiagnostics(
         'caret_inside_table', table,
       );
-      const sourceVisible = diagnostics.tableDecorationsWhileEditing.dom.rowCount === 0;
-      expect(sourceVisible, 'table_source_not_revealed_during_editing');
-      return { renderedRows, renderedCells, sourceVisible };
+      const activeRows = diagnostics.tableDecorationsWhileEditing.dom.rowCount;
+      const activeCells = diagnostics.tableDecorationsWhileEditing.dom.cellCount;
+      expect(activeRows >= 4, 'table_rows_disappeared_while_editing:' + activeRows);
+      expect(activeCells >= 9, 'table_cells_disappeared_while_editing:' + activeCells);
+      const delimiterElement = view.dom.querySelector('.cm-observant-table-delimiter');
+      expect(Boolean(delimiterElement), 'table_delimiter_dom_missing');
+      expect(window.getComputedStyle(delimiterElement).display === 'none',
+        'table_alignment_markers_visible_while_editing');
+      const rowTexts = Array.from(view.dom.querySelectorAll('.cm-observant-table-row'))
+        .map(row => row.textContent ?? '');
+      expect(rowTexts.some(text => text.includes('alpha')), 'cell_text_missing_from_visual_table');
+      expect(!rowTexts.some(text => /^\s*\|/.test(text)), 'structural_pipe_prefix_visible');
+      expect(view.state.doc.toString() === small, 'table_preview_probe_mutated_source');
+      return { renderedRows, renderedCells, activeRows, activeCells, delimiterHidden: true };
+    });
+
+    await record('table_cell_click_maps_into_empty_rtl_cell', async () => {
+      await reset(small);
+      const source = view.state.doc.toString();
+      const table = collectTableStructure(view.state)[0];
+      expect(Boolean(table), 'table_not_found_for_cell_pointer_probe');
+      view.dispatch({
+        selection: { anchor: source.length },
+        effects: EditorView.scrollIntoView(table.from, { y: 'start' }),
+      });
+      await waitForAnimationFrame();
+      await waitForAnimationFrame();
+
+      const rowLine = view.state.doc.lineAt(source.indexOf('| عربي'));
+      const row = view.dom.querySelector(
+        `.cm-observant-table-row[data-observant-table-line-from="${rowLine.from}"]`,
+      );
+      expect(Boolean(row), 'target_table_row_not_rendered');
+      const rect = row.getBoundingClientRect();
+      expect(rect.width > 0 && rect.height > 0, 'target_table_row_has_no_layout');
+      const columns = Number(row.getAttribute('data-observant-table-columns'));
+      expect(columns === 3, 'target_table_column_count_mismatch:' + columns);
+      const direction = window.getComputedStyle(row).direction;
+      const logicalOffset = rect.width * (1.5 / columns);
+      const clientX = direction === 'rtl'
+        ? rect.right - logicalOffset
+        : rect.left + logicalOffset;
+      const clientY = rect.top + rect.height / 2;
+      row.dispatchEvent(new MouseEvent('click', {
+        bubbles: true, cancelable: true, detail: 1, button: 0, clientX, clientY,
+      }));
+      await waitForAnimationFrame();
+
+      const selection = view.state.selection.main;
+      expect(selection.empty, 'cell_click_did_not_place_a_caret');
+      const target = mapTableCellPointerToSource({
+        lineText: rowLine.text, lineFrom: rowLine.from, columns,
+        inlineOffset: logicalOffset, inlineSize: rect.width, position: selection.head,
+      });
+      expect(target?.column === 1, 'cell_click_mapped_to_wrong_column');
+      expect(selection.head >= target.from && selection.head <= target.to,
+        'cell_click_caret_outside_target_source_range');
+      view.dispatch({
+        changes: { from: selection.head, insert: 'tap-edit' }, userEvent: 'input',
+      });
+      expect(view.state.doc.toString().includes('tap-edit'), 'clicked_empty_cell_not_editable');
+      expect(collectTableStructure(view.state).length === 1, 'click_edit_broke_gfm_table');
+      return { mappedColumn: target.column, sourceRange: { from: target.from, to: target.to }, sourceRemainsMarkdown: true };
     });
 
     await record('cell_edit_undo_redo_and_exact_source_restore', async () => {
@@ -871,7 +931,7 @@ async function runTableAcceptanceSuite() {
           'device_performance_sample_count_mismatch');
         expect(Number.isFinite(devicePerformance.preview.frameMsP95),
           'preview_frame_percentile_missing');
-        expect(Number.isFinite(devicePerformance.sourceReveal.frameMsP95),
+        expect(Number.isFinite(devicePerformance.tableEdit.frameMsP95),
           'source_reveal_percentile_missing');
 
         const item = {
@@ -889,7 +949,7 @@ async function runTableAcceptanceSuite() {
             sample: index + 1,
             parseAndProbeMs: parseAndProbeSamples[index],
             preview: probe.preview,
-            sourceReveal: probe.sourceReveal,
+            tableEdit: probe.tableEdit,
             domNodeCount: probe.domNodeCount,
             jsHeapUsedBytes: probe.jsHeapUsedBytes,
             jsHeapTotalBytes: probe.jsHeapTotalBytes,
@@ -908,8 +968,8 @@ async function runTableAcceptanceSuite() {
           parseAndProbeP95Ms: parseAndProbe.p95,
           previewFrameP50Ms: devicePerformance.preview.frameMsP50,
           previewFrameP95Ms: devicePerformance.preview.frameMsP95,
-          sourceRevealFrameP50Ms: devicePerformance.sourceReveal.frameMsP50,
-          sourceRevealFrameP95Ms: devicePerformance.sourceReveal.frameMsP95,
+          tableEditFrameP50Ms: devicePerformance.tableEdit.frameMsP50,
+          tableEditFrameP95Ms: devicePerformance.tableEdit.frameMsP95,
           domNodeCountP50: devicePerformance.domNodeCountP50,
           jsHeapUsedBytesP50: devicePerformance.jsHeapUsedBytesP50,
           jsHeapMeasurementSupported: devicePerformance.jsHeapMeasurementSupported,
@@ -976,8 +1036,8 @@ async function runTableAcceptanceSuite() {
         parseAndProbeP95Ms: item.performance?.parseAndProbe?.p95,
         previewFrameP50Ms: item.performance?.preview?.frameMsP50,
         previewFrameP95Ms: item.performance?.preview?.frameMsP95,
-        sourceRevealFrameP50Ms: item.performance?.sourceReveal?.frameMsP50,
-        sourceRevealFrameP95Ms: item.performance?.sourceReveal?.frameMsP95,
+        tableEditFrameP50Ms: item.performance?.tableEdit?.frameMsP50,
+        tableEditFrameP95Ms: item.performance?.tableEdit?.frameMsP95,
         domNodeCountP50: item.performance?.domNodeCountP50,
         jsHeapUsedBytesP50: item.performance?.jsHeapUsedBytesP50,
         jsHeapMeasurementSupported: item.performance?.jsHeapMeasurementSupported,
