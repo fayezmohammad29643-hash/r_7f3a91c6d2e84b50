@@ -43,7 +43,7 @@ export function summarizeDeviceProbes(samples) {
   return {
     sampleCount: samples.length,
     preview: summarizeFrame(samples, 'preview'),
-    sourceReveal: summarizeFrame(samples, 'tableEdit'),
+    tableEdit: summarizeFrame(samples, 'tableEdit'),
     domNodeCountP50: domNodes.p50,
     domNodeCountP95: domNodes.p95,
     jsHeapUsedBytesP50: heapUsed.p50,
