@@ -325,16 +325,53 @@ export function buildLivePreviewDecorations(
     : Decoration.none;
 }
 
+const MAX_FOLDING_EFFECT_DIAGNOSTICS = 40;
+const foldingEffectDiagnostics = [];
+
 /**
- * CodeMirror exposes the type check on each StateEffect instance
- * (effect.is(type)), not on StateEffectType (type.is(effect)).
+ * Keep a bounded, JSON-safe trace of the actual StateEffect objects received
+ * by the live-preview plugin. Comparing the public type identity avoids
+ * invoking a possibly mismatched/minified .is() method on device runtimes.
  */
+export function readFoldingEffectDiagnostics() {
+  return foldingEffectDiagnostics.map(item => ({ ...item }));
+}
+
+function describeFoldingEffect(effect, transactionIndex, effectIndex) {
+  const type = effect && typeof effect === 'object' ? effect.type : null;
+  return {
+    transactionIndex,
+    effectIndex,
+    effectConstructor: effect?.constructor?.name ?? null,
+    effectTypeName: type?.name ?? null,
+    effectTypeConstructor: type?.constructor?.name ?? null,
+    effectTypeMatchesFold: type === foldEffect,
+    effectTypeMatchesUnfold: type === unfoldEffect,
+    effectIsMethodType: typeof effect?.is,
+    effectKeys: effect && typeof effect === 'object'
+      ? Object.keys(effect).slice(0, 12)
+      : [],
+    typeKeys: type && typeof type === 'object'
+      ? Object.keys(type).slice(0, 12)
+      : [],
+  };
+}
+
 export function hasFoldingEffect(update) {
-  return update.transactions.some(transaction =>
-    transaction.effects.some(effect =>
-      effect.is(foldEffect) || effect.is(unfoldEffect),
-    ),
-  );
+  let foldingChanged = false;
+  update.transactions.forEach((transaction, transactionIndex) => {
+    transaction.effects.forEach((effect, effectIndex) => {
+      const detail = describeFoldingEffect(effect, transactionIndex, effectIndex);
+      foldingEffectDiagnostics.push(detail);
+      if (foldingEffectDiagnostics.length > MAX_FOLDING_EFFECT_DIAGNOSTICS) {
+        foldingEffectDiagnostics.shift();
+      }
+      if (detail.effectTypeMatchesFold || detail.effectTypeMatchesUnfold) {
+        foldingChanged = true;
+      }
+    });
+  });
+  return foldingChanged;
 }
 
 class LivePreviewView {
