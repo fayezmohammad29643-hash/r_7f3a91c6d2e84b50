@@ -144,7 +144,8 @@ class MushafPageScreen extends StatefulWidget {
   State<MushafPageScreen> createState() => _MushafPageScreenState();
 }
 
-class _MushafPageScreenState extends State<MushafPageScreen> {
+class _MushafPageScreenState extends State<MushafPageScreen>
+    with WidgetsBindingObserver {
   static const double _kMushafLineWidth = 327.0;
   static const double _kMushafLineHeight = 26.0;
   static const double _kHorizontalQuranFontSize = 14.0;
@@ -217,6 +218,7 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     if (widget.initialPage != null) {
       _currentPageNumber = widget.initialPage!;
@@ -747,7 +749,20 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(_flushReadingSessionSave().catchError((error) {
+        debugPrint('Unable to flush Quran position on app lifecycle change: $error');
+      }));
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _longPressTimer?.cancel();
     _singleTapTimer?.cancel();
     _readingPositionSaveDebounce?.cancel();
