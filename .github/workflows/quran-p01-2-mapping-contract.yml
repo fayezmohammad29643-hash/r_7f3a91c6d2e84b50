@@ -81,6 +81,22 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
+      - name: Verify bundled Hafs offline database and font
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s assets/data/quran.sqlite
+          test -s assets/data/uthmanic-hafs-v22.ttf
+          echo "8ce28bda7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255  assets/data/quran.sqlite" | sha256sum --check
+          python - <<'PY'
+          from pathlib import Path
+          font = Path("assets/data/uthmanic-hafs-v22.ttf").read_bytes()
+          if len(font) < 10_000 or font[:4] not in (
+              bytes.fromhex("00010000"), b"OTTO", b"true", b"ttcf"
+          ):
+              raise SystemExit("Bundled Hafs font is invalid or truncated")
+          print(f"Bundled Hafs font: {len(font)} bytes, SFNT signature valid")
+          PY
       - name: Parse Dart sources
         run: |
           dart format --output=none \
