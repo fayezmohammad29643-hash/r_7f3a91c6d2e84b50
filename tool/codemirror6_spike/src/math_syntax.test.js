@@ -10,7 +10,11 @@ function collect(tree, name) {
   const found = [];
   tree.iterate({
     enter(node) {
-      if (node.name === name) found.push(node);
+      if (node.name === name) {
+        // Lezer reuses the traversal reference object. Snapshot offsets now
+        // instead of retaining a mutable reference for later assertions.
+        found.push({ name: node.name, from: node.from, to: node.to });
+      }
     },
   });
   return found;
