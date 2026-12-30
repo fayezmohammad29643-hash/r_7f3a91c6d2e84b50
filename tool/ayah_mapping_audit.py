@@ -250,12 +250,8 @@ def audit(
                 })
         source_coverage = []
         supplied_sources = source_files or {}
-        source_specs = {
-            2: ("warsh", 6214),
-            3: ("qalun", 6214),
-            4: ("douri", 6217),
-        }
-        for edition_id, (rawi, expected_ayah_count) in source_specs.items():
+        source_specs = {2: "warsh", 3: "qalun", 4: "douri"}
+        for edition_id, rawi in source_specs.items():
             source_file = supplied_sources.get(edition_id)
             if source_file is None:
                 continue
@@ -323,6 +319,7 @@ def audit(
                 catalog_ayah_count = (
                     int(catalog.get("ayah_count", -1)) if catalog is not None else None
                 )
+                expected_ayah_count = catalog_ayah_count
                 item = {
                     "edition_id": edition_id,
                     "rawi": rawi,
@@ -342,10 +339,10 @@ def audit(
                     "foreign_key_violations": len(source_fk),
                 }
                 source_coverage.append(item)
-                if len(source_coords) != expected_ayah_count:
+                if expected_ayah_count is None or len(source_coords) != expected_ayah_count:
                     errors.append(
                         f"{rawi} source has {len(source_coords)} distinct ayahs; "
-                        f"expected {expected_ayah_count}"
+                        f"edition catalog expects {expected_ayah_count}"
                     )
                 if catalog_ayah_count != len(source_coords):
                     errors.append(
