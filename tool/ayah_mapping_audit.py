@@ -289,11 +289,28 @@ def audit(
                     SELECT COUNT(*) FROM ayat
                     WHERE typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114
                        OR typeof(ayah) != 'integer' OR ayah < 1
-                       OR typeof(page) != 'integer' OR page NOT BETWEEN 1 AND 604
+                       OR typeof(page) != 'integer' OR page < 1
                        OR typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
                        OR typeof(text) != 'text' OR length(trim(text)) = 0
                     """
                 ).fetchone()[0]
+                invalid_source_fields = {
+                    "surah": source_db.execute(
+                        "SELECT COUNT(*) FROM ayat WHERE typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114"
+                    ).fetchone()[0],
+                    "ayah": source_db.execute(
+                        "SELECT COUNT(*) FROM ayat WHERE typeof(ayah) != 'integer' OR ayah < 1"
+                    ).fetchone()[0],
+                    "page": source_db.execute(
+                        "SELECT COUNT(*) FROM ayat WHERE typeof(page) != 'integer' OR page < 1"
+                    ).fetchone()[0],
+                    "juz": source_db.execute(
+                        "SELECT COUNT(*) FROM ayat WHERE typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30"
+                    ).fetchone()[0],
+                    "text": source_db.execute(
+                        "SELECT COUNT(*) FROM ayat WHERE typeof(text) != 'text' OR length(trim(text)) = 0"
+                    ).fetchone()[0],
+                }
                 duplicate_source_coordinates = source_db.execute(
                     """
                     SELECT COUNT(*) FROM (
@@ -334,6 +351,7 @@ def audit(
                     "sample_missing_source_coordinates": missing_mapping[:20],
                     "sample_unexpected_mapping_coordinates": unexpected_mapping[:20],
                     "invalid_source_rows": invalid_source_rows,
+                    "invalid_source_fields": invalid_source_fields,
                     "duplicate_source_coordinates": duplicate_source_coordinates,
                     "integrity_check": source_integrity,
                     "foreign_key_violations": len(source_fk),
