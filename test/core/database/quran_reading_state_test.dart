@@ -111,6 +111,28 @@ void main() {
       );
     });
 
+    test('keeps legacy bookmarks with the last Mushaf riwayah', () async {
+      SharedPreferences.setMockInitialValues({
+        'last_mushaf_riwayah': 'warsh',
+        'saved_mushaf_multi_bookmarks': jsonEncode({
+          '2_10': ['reading'],
+        }),
+      });
+
+      expect(
+        await QuranReadingStateRepository.loadReadingBookmarks(
+          riwayahId: 'warsh',
+        ),
+        {2: 10},
+      );
+      expect(
+        await QuranReadingStateRepository.loadReadingBookmarks(
+          riwayahId: 'hafs',
+        ),
+        isEmpty,
+      );
+    });
+
     test('sanitizes new bookmark records and serializes writes', () async {
       await QuranReadingStateRepository.saveReadingBookmarks({
         1: 7,
