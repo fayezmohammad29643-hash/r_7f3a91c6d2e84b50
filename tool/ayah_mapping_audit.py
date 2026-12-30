@@ -307,7 +307,14 @@ def audit(
                     )
                 ]
                 invalid_juz_samples = [
-                    dict(row) for row in source_db.execute(
+                    {
+                        "surah": row[0],
+                        "ayah": row[1],
+                        "page": row[2],
+                        "juz": row[3],
+                        "juz_type": row[4],
+                    }
+                    for row in source_db.execute(
                         """
                         SELECT surah, ayah, page, juz, typeof(juz) AS juz_type
                         FROM ayat
