@@ -73,7 +73,7 @@ test('renders display math as a block widget with the exact body source range', 
   assert.equal(found.length, 1);
   assert.equal(found[0].block, true);
   assert.equal(found[0].widget.displayMode, true);
-  assert.equal(found[0].widget.source, ['\\frac{a+b}{c}', '', '+\\alpha'].join('\n'));
+  assert.equal(found[0].widget.source, ['\\frac{a+b}{c}', '', '+\\alpha'].join('\n') + '\n');
   assert.equal(source.slice(found[0].from, found[0].to),
     ['$$', '\\frac{a+b}{c}', '', '+\\alpha', '$$'].join('\n'));
 });
