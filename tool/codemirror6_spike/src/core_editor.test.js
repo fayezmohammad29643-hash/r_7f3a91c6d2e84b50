@@ -20,6 +20,7 @@ import {
   readOnlyCompartment,
   CODE_SYNTAX_HIGHLIGHTING,
   TABLE_STRUCTURE_COMMANDS,
+  readEditorExtensionExceptions,
 } from './core_editor.js';
 import { markdownKeymap } from '@codemirror/lang-markdown';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
@@ -210,6 +211,14 @@ test('installs the Observant Markdown language support in the core editor', () =
   assert.ok(extensions.includes(calloutInteractionExtension));
   assert.ok(extensions.includes(CODE_SYNTAX_HIGHLIGHTING));
   assert.ok(extensions.includes(livePreviewExtension));
+});
+
+test('registers a structured exception sink for deactivated CodeMirror view plugins', () => {
+  const state = createState('table preview diagnostics');
+  const sinks = state.facet(EditorView.exceptionSink);
+  assert.equal(sinks.length, 1);
+  assert.equal(typeof sinks[0], 'function');
+  assert.deepEqual(readEditorExtensionExceptions(), []);
 });
 
 test('rejects invalid ReadOnly and incomplete core-editor configuration', () => {

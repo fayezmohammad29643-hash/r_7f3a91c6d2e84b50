@@ -24,6 +24,52 @@ import {
   tableInsertColumnCommand,
 } from './table_structure.js';
 
+
+const MAX_EDITOR_EXTENSION_EXCEPTIONS = 20;
+const editorExtensionExceptions = [];
+
+/**
+ * CodeMirror deactivates a ViewPlugin when its constructor or update method
+ * throws. Keep the original exception because view.plugin(plugin) then
+ * returns null and a DOM-only acceptance report otherwise loses the cause.
+ */
+export function readEditorExtensionExceptions() {
+  return editorExtensionExceptions.map(exception => ({ ...exception }));
+}
+
+function recordEditorExtensionException(exception) {
+  const detail = {
+    timestamp: new Date().toISOString(),
+    name: exception instanceof Error ? exception.name : typeof exception,
+    message: exception instanceof Error ? exception.message : String(exception),
+    stack: exception instanceof Error ? exception.stack ?? null : null,
+  };
+  editorExtensionExceptions.push(detail);
+  if (editorExtensionExceptions.length > MAX_EDITOR_EXTENSION_EXCEPTIONS) {
+    editorExtensionExceptions.shift();
+  }
+
+  // Preserve the host's normal error-reporting path while retaining a
+  // structured copy for the P12 report, including errors thrown at startup.
+  if (typeof window !== 'undefined' && typeof window.onerror === 'function') {
+    try {
+      const handled = window.onerror(
+        detail.message,
+        'CodeMirror plugin crashed',
+        undefined,
+        undefined,
+        exception,
+      );
+      if (handled) return;
+    } catch {
+      // A host error handler must not hide the original extension exception.
+    }
+  }
+  if (typeof console !== 'undefined' && typeof console.error === 'function') {
+    console.error('CodeMirror plugin crashed:', exception);
+  }
+}
+
 export const livePreviewWithoutCalloutsExtension = createLivePreviewExtension({ calloutsEnabled: false });
 
 export const TABLE_STRUCTURE_COMMANDS = Object.freeze({
@@ -109,6 +155,7 @@ export function createCoreEditorExtensions({
     : livePreviewWithoutCalloutsExtension;
 
   return [
+    EditorView.exceptionSink.of(recordEditorExtensionException),
     history({ minDepth: 100, newGroupDelay: 500 }),
     keymap.of(activeKeymap),
     highlightSpecialChars(),

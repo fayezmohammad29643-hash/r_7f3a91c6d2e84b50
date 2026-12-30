@@ -13,6 +13,7 @@ import {
   createReadOnlyExtensions,
   readOnlyCompartment,
   livePreviewWithoutCalloutsExtension,
+  readEditorExtensionExceptions,
 } from './core_editor.js';
 import {
   attachSingleEditorView,
@@ -508,6 +509,7 @@ function captureTableDecorationDiagnostics(phase, expectedTable) {
       lookupError: plugin?.diagnosticLookupError ?? null,
       model: pluginModel,
     },
+    editorExtensionExceptions: readEditorExtensionExceptions(),
     dom: {
       rowCount: rows.length,
       cellCount: cells.length,
@@ -883,7 +885,7 @@ async function runTableAcceptanceSuite() {
     passed,
     cases,
     tableProbes,
-    diagnostics: { ...diagnostics, runtimeErrors },
+    diagnostics: { ...diagnostics, editorExtensionExceptions: readEditorExtensionExceptions(), runtimeErrors },
     summary: {
       passed,
       totalCases: cases.length,
