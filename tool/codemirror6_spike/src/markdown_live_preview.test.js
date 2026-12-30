@@ -10,6 +10,7 @@ import {
   buildLivePreviewDecorations,
   hasFoldingEffect,
   livePreviewExtension,
+  readFoldingEffectDiagnostics,
 } from './markdown_live_preview.js';
 
 function createState(source, cursor = 0) {
@@ -250,6 +251,15 @@ test('detects fold and unfold effects through the StateEffect instance API', () 
   assert.equal(hasFoldingEffect({ transactions: [unfoldTransaction] }), true);
   assert.equal(hasFoldingEffect({ transactions: [ordinaryTransaction] }), false);
   assert.equal(hasFoldingEffect({ transactions: [ordinaryTransaction, foldTransaction] }), true);
+
+  const diagnostics = readFoldingEffectDiagnostics();
+  assert.ok(diagnostics.some(item => item.effectTypeMatchesFold));
+  assert.ok(diagnostics.some(item => item.effectTypeMatchesUnfold));
+  assert.ok(diagnostics.every(item =>
+    typeof item.effectIsMethodType === 'string' &&
+    Array.isArray(item.effectKeys) &&
+    Array.isArray(item.typeKeys),
+  ));
 });
 
 test('renders a source-backed Callout card and keeps its syntax hidden while the caret is inside', () => {
