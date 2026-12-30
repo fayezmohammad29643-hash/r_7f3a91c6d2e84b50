@@ -5,19 +5,20 @@
 // ============================================================================
 
 import 'dart:async';
+import 'dart:convert';
 // This screen still uses the Flutter Material API; migration to the newer
 // material_ui package is a separate UI-wide change.
  // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/database/ayah_mapping_service.dart';
 import '../../../core/database/quran_db_service.dart';
 import '../../../core/services/number_formatter_service.dart';
 import '../../settings/providers/settings_provider.dart';
-import '../models/quran_page_layout_model.dart';
 import '../models/quran_riwayah_model.dart';
 import '../models/quran_surah_index.dart';
 import 'mushaf_page_screen.dart';
@@ -41,29 +42,59 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
 
   DynamicQuranIndex? _dynamicIndex;
   bool _isLoading = true;
+  Map<int, List<({int ayah, AyahBookmarkType type})>> _surahBookmarks = {};
 
   @override
   void initState() {
     super.initState();
     _loadIndexData();
+    _loadSavedBookmarks();
+  }
+
+  Future<void> _loadSavedBookmarks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonStr = prefs.getString('saved_mushaf_multi_bookmarks');
+      final Map<int, List<({int ayah, AyahBookmarkType type})>> mapped = {};
+
+      if (jsonStr != null && jsonStr.isNotEmpty) {
+        final decoded = json.decode(jsonStr) as Map<String, dynamic>;
+        decoded.forEach((key, val) {
+          final parts = key.split('_');
+          if (parts.length != 2 || val is! List) return;
+          final surahNumber = int.tryParse(parts[0]);
+          final ayahNumber = int.tryParse(parts[1]);
+          if (surahNumber == null || ayahNumber == null) return;
+
+          for (final typeName in val) {
+            if (typeName is! String) continue;
+            final type = AyahBookmarkType.values
+                .where((item) => item.name == typeName)
+                .firstOrNull;
+            if (type != null) {
+              mapped.putIfAbsent(surahNumber, () => []).add((
+                ayah: ayahNumber,
+                type: type,
+              ));
+            }
+          }
+        });
+      }
+
+      if (mounted) {
+        setState(() => _surahBookmarks = mapped);
+      }
+    } catch (error) {
+      debugPrint('Unable to restore Quran bookmarks in index: $error');
+    }
   }
 
   Future<void> _loadIndexData() async {
     setState(() => _isLoading = true);
     try {
-      // Resume the shared Mapping download and the saved edition's layout
-      // package after process death or an interrupted first-time selection.
-      await AyahMappingService.instance.ensureReady();
+      // Opening the index only requires the active SQLite database.
+      // Page layouts remain lazy-loaded by QuranLayoutService when a page opens.
       await QuranDbService.instance.initActiveRiwayah();
-      final activeRiwayah = QuranDbService.instance.activeRiwayah;
-      final layoutResult = await QuranLayoutService.instance
-          .downloadAllRiwayahLayouts(activeRiwayah.id);
-      if (!layoutResult.isComplete) {
-        throw StateError(
-          'Saved ${activeRiwayah.id} layout package is incomplete: '
-          '${layoutResult.availablePages}/604 pages available.',
-        );
-      }
       final index = await QuranDbService.instance.loadDynamicIndex();
       if (!mounted) return;
       setState(() {
@@ -71,12 +102,12 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
         _isLoading = false;
       });
     } catch (error, stackTrace) {
-      debugPrint('Failed to restore Quran resource package: $error\\n$stackTrace');
+      debugPrint('Failed to load Quran index: $error\\n$stackTrace');
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تعذر استكمال تنزيل ملفات المصحف؛ تحقق من الاتصال بالإنترنت ثم أعد المحاولة.'),
+          content: Text('تعذر فتح فهرس المصحف؛ تحقق من قاعدة الرواية ثم أعد المحاولة.'),
         ),
       );
     }
@@ -84,53 +115,29 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
 
   Future<void> _changeRiwayah(QuranRiwayah riwayah) async {
     final databaseService = QuranDbService.instance;
-    final previousRiwayah = databaseService.activeRiwayah;
-    var switched = false;
     setState(() => _isLoading = true);
     try {
-      // One shared mapping database serves all editions and is cached once.
-      await AyahMappingService.instance.ensureReady();
-
-      // Download the chosen edition's database and font if they are not cached.
+      // Switch the text database/font package only. Layout pages are fetched
+      // on demand and a full offline layout pack remains an explicit action.
       final newIndex = await databaseService.switchRiwayah(riwayah);
-      switched = previousRiwayah.id != riwayah.id;
-
-      // All 604 page layouts are part of the selected edition's offline package.
-      final layoutResult = await QuranLayoutService.instance
-          .downloadAllRiwayahLayouts(riwayah.id);
-      if (!layoutResult.isComplete) {
-        throw StateError(
-          'Layout package incomplete for ${riwayah.id}: '
-          '${layoutResult.availablePages}/604 pages available; '
-          '${layoutResult.failedPages.length} failed.',
-        );
-      }
-
       if (!mounted) return;
       setState(() {
         _dynamicIndex = newIndex;
         _isLoading = false;
       });
-    } catch (error) {
-      debugPrint('Failed to prepare complete Quran riwayah package: $error');
-      if (switched) {
-        try {
-          await databaseService.switchRiwayah(previousRiwayah);
-        } catch (rollbackError) {
-          debugPrint('Unable to restore previous Quran riwayah: $rollbackError');
-        }
-      }
+    } catch (error, stackTrace) {
+      debugPrint('Failed to switch Quran riwayah: $error\\n$stackTrace');
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تعذر تجهيز ملفات الرواية كاملة؛ بقي المصحف على حالته السابقة.'),
+          content: Text('تعذر تبديل الرواية؛ بقي المصحف على حالته السابقة.'),
         ),
       );
     }
   }
 
-  /// فتح المصحف مباشرة برقم السورة المحددة
+  /// فتح المصحف مباشرة برقم السورة المحددة.
   void _openMushafAtSurah(int surahNumber) {
     if (_dynamicIndex == null) return;
     Navigator.push(
@@ -141,10 +148,38 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           dynamicIndex: _dynamicIndex!,
         ),
       ),
-    );
+    ).then((_) => _loadSavedBookmarks());
   }
 
-  /// فتح المصحف برقم الصفحة عند اختيارها من تبويب الصفحات
+  /// فتح المصحف عند آية بعلامتها المرجعية مع إعادة تحديث العلامات عند العودة.
+  Future<void> _openMushafAtSpecificAyah(int surahNumber, int ayahNumber) async {
+    if (_dynamicIndex == null) return;
+    HapticFeedback.lightImpact();
+
+    int? targetPage;
+    try {
+      final ayahs = await QuranDbService.instance.getAyahsBySurah(surahNumber);
+      final match = ayahs.where((ayah) => ayah.ayahNumber == ayahNumber).firstOrNull;
+      targetPage = match?.pageNumber;
+    } catch (error) {
+      debugPrint('Unable to resolve bookmark page $surahNumber:$ayahNumber: $error');
+    }
+
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MushafPageScreen(
+          initialSurahNumber: surahNumber,
+          initialAyahNumber: ayahNumber,
+          initialPage: targetPage,
+          dynamicIndex: _dynamicIndex!,
+        ),
+      ),
+    ).then((_) => _loadSavedBookmarks());
+  }
+
+  /// فتح المصحف برقم الصفحة عند اختيارها من تبويب الصفحات.
   void _openMushafAtPage(int page) {
     if (_dynamicIndex == null) return;
     Navigator.push(
@@ -155,7 +190,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           dynamicIndex: _dynamicIndex!,
         ),
       ),
-    );
+    ).then((_) => _loadSavedBookmarks());
   }
 
   @override
@@ -210,6 +245,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     final palette = settings.currentPalette;
+    final paletteId = settings.currentPaletteId;
     final isAr = settings.languageCode == 'ar';
     final isArabicDigits = settings.isArabicDigits;
     final activeRiwayah = QuranDbService.instance.activeRiwayah;
@@ -244,6 +280,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                           )
                         : _buildSurahList(
                             palette,
+                            paletteId,
                             isAr,
                             isArabicDigits,
                           ),
@@ -410,7 +447,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                   dynamicIndex: _dynamicIndex!,
                 ),
               ),
-            );
+            ).then((_) => _loadSavedBookmarks());
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 11),
@@ -571,8 +608,57 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     );
   }
 
+  Widget _buildSurahBookmarkIcon({
+    required int surahNumber,
+    required ({int ayah, AyahBookmarkType type}) mark,
+    required int paletteId,
+    required AppPalette palette,
+    required bool isAr,
+  }) {
+    final color = BookmarkColorResolver.getColor(mark.type, paletteId, palette);
+    late final IconData icon;
+    late final String label;
+    switch (mark.type) {
+      case AyahBookmarkType.reading:
+        icon = Icons.bookmark_rounded;
+        label = isAr ? 'علامة القراءة' : 'Reading bookmark';
+        break;
+      case AyahBookmarkType.recitation:
+        icon = Icons.volume_up_rounded;
+        label = isAr ? 'علامة التلاوة' : 'Recitation bookmark';
+        break;
+      case AyahBookmarkType.attachments:
+        icon = Icons.menu_book_rounded;
+        label = isAr ? 'علامة الملحقات' : 'Attachments bookmark';
+        break;
+    }
+
+    return Tooltip(
+      message: '$label • ${mark.ayah}',
+      child: InkWell(
+        onTap: () => _openMushafAtSpecificAyah(surahNumber, mark.ayah),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: color.withValues(alpha: 0.35),
+              width: 0.8,
+            ),
+          ),
+          child: Icon(icon, size: 12.5, color: color),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSurahList(
     AppPalette palette,
+    int paletteId,
     bool isAr,
     bool isArabicDigits,
   ) {
@@ -584,6 +670,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
       itemBuilder: (context, index) {
         final item = surahs[index];
         final expanded = _expandedSurahNumber == item.number;
+        final surahMarks = _surahBookmarks[item.number] ?? [];
         final pageCount = item.endPage - item.startPage + 1;
         final pageLabel = NumberFormatterService.format(
           item.startPage.toString(),
@@ -609,15 +696,39 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              isAr ? 'سورة ${item.nameAr}' : 'Surah ${item.nameEn}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    isAr ? 'سورة ${item.nameAr}' : 'Surah ${item.nameEn}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                if (surahMarks.isNotEmpty) ...[
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Wrap(
+                                      spacing: 3,
+                                      runSpacing: 2,
+                                      children: surahMarks
+                                          .map((mark) => _buildSurahBookmarkIcon(
+                                                surahNumber: item.number,
+                                                mark: mark,
+                                                paletteId: paletteId,
+                                                palette: palette,
+                                                isAr: isAr,
+                                              ))
+                                          .toList(),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 2),
                             Text(
