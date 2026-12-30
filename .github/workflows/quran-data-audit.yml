@@ -45,14 +45,46 @@ jobs:
         run: python -m unittest discover -s tool/tests -p '*_test.py' -v
       - name: Audit bundled Quran data and SQLite schemas
         run: python tool/quran_data_audit.py --output "$RUNNER_TEMP/quran-data-audit.json"
-      - name: Download published Ayah Mapping and Hafs databases
+      - name: Download published Ayah Mapping and resolve the published Hafs object
+        shell: bash
         run: |
+          set -euo pipefail
+          base="https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public"
           curl --fail --location --retry 3 --retry-delay 2 \
-            "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/other/ayah_mapping.sqlite" \
+            "$base/other/ayah_mapping.sqlite" \
             --output "$RUNNER_TEMP/ayah_mapping.sqlite"
-          curl --fail --location --retry 3 --retry-delay 2 \
-            "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran.sqlite" \
-            --output "$RUNNER_TEMP/quran-hafs.sqlite"
+
+          candidates=(
+            "mushafs/quran.sqlite"
+            "mushafs/quran_Hafs.sqlite"
+            "mushafs/quran_hafs.sqlite"
+            "mushafs/quran-hafs.sqlite"
+            "mushafs/hafs.sqlite"
+            "mushafs/hafs/quran.sqlite"
+            "other/quran.sqlite"
+            "other/quran_Hafs.sqlite"
+            "other/quran_hafs.sqlite"
+            "other/quran-hafs.sqlite"
+          )
+          found=0
+          for object_path in "${candidates[@]}"; do
+            response="$RUNNER_TEMP/hafs-candidate-response"
+            status="$(curl --silent --show-error --location \
+              --output "$response" --write-out "%{http_code}" "$base/$object_path" || true)"
+            echo "Hafs candidate $object_path -> HTTP $status"
+            if [[ "$status" == "200" ]]; then
+              mv "$response" "$RUNNER_TEMP/quran-hafs.sqlite"
+              echo "HAFS_OBJECT_PATH=$object_path" >> "$GITHUB_ENV"
+              found=1
+              break
+            fi
+            head -c 180 "$response" || true
+            echo
+          done
+          if [[ "$found" != "1" ]]; then
+            echo "No known public Hafs SQLite object path was found in Supabase."
+            exit 1
+          fi
       - name: Audit published ayah-to-Hafs mapping database
         run: |
           python tool/ayah_mapping_audit.py \
