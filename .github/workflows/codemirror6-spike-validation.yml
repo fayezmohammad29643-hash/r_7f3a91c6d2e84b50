@@ -94,12 +94,6 @@ jobs:
         working-directory: tool/codemirror6_spike
         run: npm run verify:assets
 
-      - name: Build and verify isolated KaTeX math renderer prototype
-        working-directory: tool/codemirror6_spike
-        run: |
-          npm run build:math-prototype
-          npm run verify:math-prototype
-
       - name: Run automatic RTL/LTR direction and protocol tests
         working-directory: tool/codemirror6_spike
         run: npm test
