@@ -142,10 +142,10 @@ jobs:
             "other/quran_hafs.sqlite"
             "other/quran-hafs.sqlite"
           )
-          if [[ -f mushafs-objects.json ]]; then
+          if [[ -f supabase-object-index.json ]]; then
             while IFS= read -r listed; do
-              candidates+=("mushafs/$listed")
-            done < <(python -c 'import json; print("\\n".join(json.load(open("mushafs-objects.json"))))')
+              [[ -n "$listed" ]] && candidates+=("$listed")
+            done < <(python -c 'import json; data=json.load(open("supabase-object-index.json")); print("\\n".join(f"{bucket}/{path}" for bucket,paths in data.items() for path in paths if path.lower().endswith((".sqlite", ".db")) and ("hafs" in path.lower() or "quran" in path.lower())))')
           fi
           found=0
           for object_path in "${candidates[@]}"; do
