@@ -1194,6 +1194,7 @@ function createEditorState(documentText) {
         automaticLineDirection,
         readOnly: editorReadOnly,
         calloutsEnabled: CALLOUTS_ENABLED,
+        getMathRenderContext: () => ({ documentId, sessionId, theme: activePresentation.brightness }),
       }),
       createImeCompositionExtension(compositionFence),
       createDocumentChangeFilter({

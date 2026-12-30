@@ -15,7 +15,7 @@ import { markdownKeymap } from '@codemirror/lang-markdown';
 import { createPresentationExtensions } from './presentation.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
 import { observantMarkdownSupport } from './markdown_language.js';
-import { createLivePreviewExtension, livePreviewExtension } from './markdown_live_preview.js';
+import { createLivePreviewExtension } from './markdown_live_preview.js';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 import { TABLE_KEYMAP, tableCellPointerExtension } from './table_editing.js';
 import {
@@ -131,6 +131,7 @@ export function createCoreEditorExtensions({
   automaticLineDirection,
   readOnly = false,
   calloutsEnabled = true,
+  getMathRenderContext = null,
 }) {
   if (!presentationCompartment ||
       typeof presentationCompartment.of !== 'function') {
@@ -150,9 +151,10 @@ export function createCoreEditorExtensions({
     ? CORE_EDITOR_KEYMAP
     : Object.freeze([...TABLE_KEYMAP, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
   const calloutExtensions = calloutsEnabled ? [calloutInteractionExtension] : [];
-  const previewExtension = calloutsEnabled
-    ? livePreviewExtension
-    : livePreviewWithoutCalloutsExtension;
+  const previewExtension = createLivePreviewExtension({
+    calloutsEnabled,
+    getMathRenderContext,
+  });
 
   return [
     EditorView.exceptionSink.of(recordEditorExtensionException),
