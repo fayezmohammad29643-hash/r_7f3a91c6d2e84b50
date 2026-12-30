@@ -49,7 +49,7 @@ class QuranRiwayah {
     dbFileName: 'quran.sqlite',
     fontFileName: 'uthmanic-hafs-v22.ttf',
     dbDownloadUrl:
-        'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/quran.sqlite',
+        'https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1/input/hafs/quran.sqlite',
     fontDownloadUrl:
         'https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public/mushafs/uthmanic-hafs-v22.ttf',
     expectedDbSha256:

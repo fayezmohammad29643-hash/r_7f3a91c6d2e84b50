@@ -45,125 +45,61 @@ jobs:
         run: python -m unittest discover -s tool/tests -p '*_test.py' -v
       - name: Audit bundled Quran data and SQLite schemas
         run: python tool/quran_data_audit.py --output "$RUNNER_TEMP/quran-data-audit.json"
-      - name: Discover the published Hafs database object in Supabase
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json
-          import urllib.error
-          import urllib.request
-          from pathlib import Path
-
-          source = Path("lib/core/constants/app_constants.dart").read_text(encoding="utf-8")
-          key_line = next(
-              (line for line in source.splitlines() if "supabaseAnonKey" in line and "=" in line),
-              "",
-          )
-          key_literal = key_line.split("=", 1)[1].strip().rstrip(";").strip() if key_line else ""
-          key = key_literal.strip("'\\\"")
-          if not key or "your-anon-key" in key.lower():
-              print("Supabase publishable key is not configured; skipping Storage listing.")
-              raise SystemExit(0)
-
-          endpoint_base = "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/list/"
-          headers = {
-              "apikey": key,
-              "Authorization": "Bearer " + key,
-              "Content-Type": "application/json",
-          }
-
-          def list_prefix(bucket, prefix):
-              request = urllib.request.Request(
-                  endpoint_base + bucket,
-                  data=json.dumps({
-                      "prefix": prefix,
-                      "limit": 1000,
-                      "offset": 0,
-                      "sortBy": {"column": "name", "order": "asc"},
-                  }).encode(),
-                  headers=headers,
-                  method="POST",
-              )
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  payload = json.loads(response.read())
-              return payload if isinstance(payload, list) else []
-
-          discovered = {}
-          for bucket in ("mushafs", "other"):
-              paths = []
-              pending = [""]
-              visited = set()
-              while pending:
-                  prefix = pending.pop(0)
-                  if prefix in visited:
-                      continue
-                  visited.add(prefix)
-                  try:
-                      entries = list_prefix(bucket, prefix)
-                  except urllib.error.HTTPError as error:
-                      print(f"Storage listing for {bucket}/{prefix}: HTTP {error.code}")
-                      continue
-                  for item in entries:
-                      name = item.get("name", "")
-                      if not name:
-                          continue
-                      relative = prefix + name
-                      if item.get("id") is None and item.get("metadata") is None:
-                          pending.append(relative + "/")
-                      else:
-                          paths.append(relative)
-              discovered[bucket] = paths
-              print(f"Supabase bucket {bucket}: {len(paths)} files")
-              for path in paths:
-                  if path.lower().endswith((".sqlite", ".db", ".ttf")) or "hafs" in path.lower():
-                      print(f"  {path}")
-
-          Path("supabase-object-index.json").write_text(
-              json.dumps(discovered), encoding="utf-8"
-          )
-      - name: Download published Ayah Mapping and locate Hafs SQLite
+      - name: Download and verify the published Quran package sources
         shell: bash
         run: |
           set -euo pipefail
           base="https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/public"
+          layout_base="https://raw.githubusercontent.com/fayezmohammad29643-hash/Create-layout-/b46129ff162422fc162384755371dce7a8de91d1"
+
           curl --fail --location --retry 3 --retry-delay 2 \
             "$base/other/ayah_mapping.sqlite" \
             --output "$RUNNER_TEMP/ayah_mapping.sqlite"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$layout_base/input/hafs/quran.sqlite" \
+            --output "$RUNNER_TEMP/quran-hafs.sqlite"
 
-          candidates=(
-            "mushafs/quran.sqlite"
-            "mushafs/quran_Hafs.sqlite"
-            "mushafs/quran_hafs.sqlite"
-            "mushafs/quran-hafs.sqlite"
-            "mushafs/hafs.sqlite"
-            "mushafs/hafs/quran.sqlite"
-            "other/quran.sqlite"
-            "other/quran_Hafs.sqlite"
-            "other/quran_hafs.sqlite"
-            "other/quran-hafs.sqlite"
-          )
-          if [[ -f supabase-object-index.json ]]; then
-            while IFS= read -r listed; do
-              [[ -n "$listed" ]] && candidates+=("$listed")
-            done < <(python -c 'import json; data=json.load(open("supabase-object-index.json")); print("\\n".join(f"{bucket}/{path}" for bucket,paths in data.items() for path in paths if path.lower().endswith((".sqlite", ".db")) and ("hafs" in path.lower() or "quran" in path.lower())))')
-          fi
-          found=0
-          for object_path in "${candidates[@]}"; do
-            response="$RUNNER_TEMP/hafs-candidate-response"
-            status="$(curl --silent --show-error --location \
-              --output "$response" --write-out "%{http_code}" "$base/$object_path" || true)"
-            echo "Hafs candidate $object_path -> HTTP $status"
-            if [[ "$status" == "200" ]]; then
-              mv "$response" "$RUNNER_TEMP/quran-hafs.sqlite"
-              echo "HAFS_OBJECT_PATH=$object_path" >> "$GITHUB_ENV"
-              found=1
-              break
-            fi
-          done
-          if [[ "$found" != "1" ]]; then
-            echo "Hafs DB is not publicly available in the tested Supabase paths."
-            exit 1
-          fi
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/quran_warsh.sqlite" \
+            --output "$RUNNER_TEMP/quran-warsh.sqlite"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/quran_Qaloun.sqlite" \
+            --output "$RUNNER_TEMP/quran-qalun.sqlite"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/quran_Al-Douri.sqlite" \
+            --output "$RUNNER_TEMP/quran-douri.sqlite"
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/uthmanic-hafs-v22.ttf" \
+            --output "$RUNNER_TEMP/font-hafs.ttf"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/uthmanic-warsh-v21.ttf" \
+            --output "$RUNNER_TEMP/font-warsh.ttf"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/uthmanic-qaloun-v21.ttf" \
+            --output "$RUNNER_TEMP/font-qalun.ttf"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base/mushafs/uthmanic-douri-v20.ttf" \
+            --output "$RUNNER_TEMP/font-douri.ttf"
+
+          cat > "$RUNNER_TEMP/quran-release.sha256" <<'EOF'
+          729f5aba7dfe7b13d8dce0df5eb3250983d2f0bd7596f1a527a91ef439a6f255  $RUNNER_TEMP/ayah_mapping.sqlite
+          8ce28bda7f67e4cd0d3e8372ef15e3545a7dfc6d86188cd0394c9b056b5e6ffc  $RUNNER_TEMP/quran-hafs.sqlite
+          665b6c5274b3b92a3db42750b031f73412c764725487a7afc77a5aecd37994d4  $RUNNER_TEMP/quran-warsh.sqlite
+          1425607f7287cbfba3fb55c5182be20d4cc973d1d98f07e8c1959c7e49dda188  $RUNNER_TEMP/quran-qalun.sqlite
+          df332390de5bb659e8dad57db1ef4df29c5a185fadbbe9ddffe542a32c53bfdd  $RUNNER_TEMP/quran-douri.sqlite
+          EOF
+          sed "s|\$RUNNER_TEMP|$RUNNER_TEMP|g" "$RUNNER_TEMP/quran-release.sha256" > "$RUNNER_TEMP/quran-release-resolved.sha256"
+          sha256sum --check "$RUNNER_TEMP/quran-release-resolved.sha256"
+
+          python - <<'PY'
+          from pathlib import Path
+          for name in ("hafs", "warsh", "qalun", "douri"):
+              data = Path(f"{__import__('os').environ['RUNNER_TEMP']}/font-{name}.ttf").read_bytes()
+              if len(data) < 10_000 or data[:4] not in (b"\\x00\\x01\\x00\\x00", b"OTTO", b"true", b"ttcf"):
+                  raise SystemExit(f"Invalid or truncated {name} TTF download")
+              print(f"{name} font: {len(data)} bytes, SFNT signature valid")
+          PY
       - name: Audit published ayah-to-Hafs mapping database
         run: |
           python tool/ayah_mapping_audit.py \
