@@ -14,6 +14,9 @@ const outputDirectory = fileURLToPath(
 export default defineConfig({
   define: {
     __OBSERVANT_CALLOUTS_ENABLED__: JSON.stringify(calloutsEnabled),
+    __OBSERVANT_BUILD_FINGERPRINT__: JSON.stringify(
+      process.env.OBSERVANT_BUILD_FINGERPRINT ?? 'unfingerprinted-development-build',
+    ),
   },
   build: {
     outDir: outputDirectory,
