@@ -323,6 +323,48 @@ def audit(
                         """
                     )
                 ]
+                invalid_juz_mapped_samples = []
+                for bad_row in source_db.execute(
+                    """
+                    SELECT surah, ayah, page, juz
+                    FROM ayat
+                    WHERE typeof(juz) != 'integer' OR juz NOT BETWEEN 1 AND 30
+                    ORDER BY surah, ayah
+                    LIMIT 100
+                    """
+                ):
+                    source_surah, source_ayah, source_page, source_juz = bad_row
+                    mapped_targets = [
+                        {
+                            "hafs_ayah": row[0],
+                            "hafs_juz": row[1],
+                        }
+                        for row in con.execute(
+                            """
+                            SELECT DISTINCT m.hafs_ayah, h.juz
+                            FROM ayah_hafs_map AS m
+                            LEFT JOIN hafs.ayat AS h
+                              ON h.surah = m.surah AND h.ayah = m.hafs_ayah
+                            WHERE m.edition_id = ? AND m.surah = ? AND m.ayah = ?
+                            ORDER BY m.hafs_ayah
+                            """,
+                            (edition_id, source_surah, source_ayah),
+                        )
+                    ]
+                    derived_juz = sorted({
+                        int(row["hafs_juz"])
+                        for row in mapped_targets
+                        if row["hafs_juz"] is not None
+                    })
+                    invalid_juz_mapped_samples.append({
+                        "surah": source_surah,
+                        "ayah": source_ayah,
+                        "page": source_page,
+                        "stored_juz": source_juz,
+                        "mapped_hafs_targets": mapped_targets,
+                        "derived_hafs_juz": derived_juz,
+                        "mapped_juz_count": len(derived_juz),
+                    })
                 invalid_source_fields = {
                     "surah": source_db.execute(
                         "SELECT COUNT(*) FROM ayat WHERE typeof(surah) != 'integer' OR surah NOT BETWEEN 1 AND 114"
@@ -383,6 +425,7 @@ def audit(
                     "invalid_source_fields": invalid_source_fields,
                     "invalid_juz_values": invalid_juz_values,
                     "invalid_juz_samples": invalid_juz_samples,
+                    "invalid_juz_mapped_samples": invalid_juz_mapped_samples,
                     "duplicate_source_coordinates": duplicate_source_coordinates,
                     "integrity_check": source_integrity,
                     "foreign_key_violations": len(source_fk),
