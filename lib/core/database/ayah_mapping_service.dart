@@ -157,7 +157,9 @@ class AyahMappingService {
     } catch (error, stackTrace) {
       if (!completer.isCompleted) completer.completeError(error, stackTrace);
       debugPrint('AyahMappingService database initialization failed: $error');
-      rethrow;
+      // Observe the same completer future for the first caller as well as
+      // concurrent callers; otherwise an unused completer error is unhandled.
+      return await completer.future;
     } finally {
       if (stagedFile != null && await stagedFile.exists()) {
         await stagedFile.delete();

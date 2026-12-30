@@ -45,7 +45,66 @@ jobs:
         run: python -m unittest discover -s tool/tests -p '*_test.py' -v
       - name: Audit bundled Quran data and SQLite schemas
         run: python tool/quran_data_audit.py --output "$RUNNER_TEMP/quran-data-audit.json"
-      - name: Download published Ayah Mapping and resolve the published Hafs object
+      - name: Discover the published Hafs database object in Supabase
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          source = Path("lib/core/constants/app_constants.dart").read_text(encoding="utf-8")
+          match = re.search(r"supabaseAnonKey\\s*=\\s*['\\"]([^'\\"]+)['\\"]", source)
+          if not match or "your-anon-key" in match.group(1).lower():
+              print("Supabase publishable key is not configured; skipping Storage listing.")
+              raise SystemExit(0)
+
+          key = match.group(1)
+          endpoint = "https://vqtgwxpcynsqgnxltdid.supabase.co/storage/v1/object/list/mushafs"
+          payload = json.dumps({
+              "prefix": "",
+              "limit": 1000,
+              "offset": 0,
+              "sortBy": {"column": "name", "order": "asc"},
+          }).encode()
+          request = urllib.request.Request(
+              endpoint,
+              data=payload,
+              headers={
+                  "apikey": key,
+                  "Authorization": "Bearer " + key,
+                  "Content-Type": "application/json",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  objects = json.loads(response.read())
+          except urllib.error.HTTPError as error:
+              print(f"Supabase Storage listing unavailable: HTTP {error.code}")
+              print(error.read(300).decode("utf-8", errors="replace"))
+              raise SystemExit(0)
+          except Exception as error:
+              print(f"Supabase Storage listing unavailable: {type(error).__name__}")
+              raise SystemExit(0)
+
+          names = []
+          for item in objects if isinstance(objects, list) else []:
+              name = item.get("name", "")
+              metadata = item.get("metadata")
+              if name and isinstance(metadata, dict):
+                  names.append(name)
+          matches = [name for name in names if "hafs" in name.lower() or name.lower().endswith(".sqlite")]
+          print("Published mushafs objects matching Quran/Hafs:")
+          for name in matches:
+              print(name)
+          if not matches:
+              print("No top-level SQLite/Hafs object was listed.")
+          Path("mushafs-objects.json").write_text(json.dumps(names), encoding="utf-8")
+          PY
+      - name: Download published Ayah Mapping and locate Hafs SQLite
         shell: bash
         run: |
           set -euo pipefail
@@ -66,6 +125,11 @@ jobs:
             "other/quran_hafs.sqlite"
             "other/quran-hafs.sqlite"
           )
+          if [[ -f mushafs-objects.json ]]; then
+            while IFS= read -r listed; do
+              candidates+=("mushafs/$listed")
+            done < <(python -c 'import json; print("\\n".join(json.load(open("mushafs-objects.json"))))')
+          fi
           found=0
           for object_path in "${candidates[@]}"; do
             response="$RUNNER_TEMP/hafs-candidate-response"
@@ -78,11 +142,9 @@ jobs:
               found=1
               break
             fi
-            head -c 180 "$response" || true
-            echo
           done
           if [[ "$found" != "1" ]]; then
-            echo "No known public Hafs SQLite object path was found in Supabase."
+            echo "Hafs DB is not publicly available in the tested Supabase paths."
             exit 1
           fi
       - name: Audit published ayah-to-Hafs mapping database
