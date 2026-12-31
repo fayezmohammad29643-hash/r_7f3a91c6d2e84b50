@@ -5,6 +5,7 @@
 
 import 'dart:async';
 import 'dart:developer' as developer;
+import '../../../core/diagnostics/quran_horizontal_benchmark.dart';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -350,10 +351,13 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           arguments: {'page': pageNumber, 'riwayah': riwayahId},
         );
       final totalStopwatch = Stopwatch()..start();
+      var databaseDurationUs = 0;
+      var layoutDurationUs = 0;
       try {
         final databaseStopwatch = Stopwatch()..start();
         final pageAyahs = await QuranDbService.instance.getAyahsByPage(pageNumber);
         databaseStopwatch.stop();
+        databaseDurationUs = databaseStopwatch.elapsedMicroseconds;
         trace.instant(
           'quran.horizontal.database.complete',
           arguments: {
@@ -372,6 +376,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           surahNamesMap: surahNamesMap,
         );
         layoutStopwatch.stop();
+        layoutDurationUs = layoutStopwatch.elapsedMicroseconds;
         trace.instant(
           'quran.horizontal.layout.complete',
           arguments: {
@@ -392,6 +397,12 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         return <QuranPageCanvasItem>[];
       } finally {
         totalStopwatch.stop();
+        QuranHorizontalBenchmark.instance.recordPreparation(
+          page: pageNumber,
+          databaseUs: databaseDurationUs,
+          layoutUs: layoutDurationUs,
+          totalUs: totalStopwatch.elapsedMicroseconds,
+        );
         trace.instant(
           'quran.horizontal.page.prepare.complete',
           arguments: {
@@ -1401,6 +1412,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       itemCount: widget.dynamicIndex.totalPages,
       onPageChanged: (pageIndex) {
         final pageNum = pageIndex + 1;
+        QuranHorizontalBenchmark.instance.recordPageChange(pageNum);
         developer.Timeline.instantSync(
           'quran.horizontal.page_changed',
           arguments: {'page': pageNum},

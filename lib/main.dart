@@ -31,6 +31,7 @@ import 'features/main_navigation/screens/main_navigation_screen.dart';
 import 'features/notes/screens/notes_library_screen.dart';
 import 'features/notes/services/note_log_service.dart';
 import 'features/settings/widgets/schedule_background_image.dart';
+import 'core/diagnostics/quran_horizontal_benchmark.dart';
 
 /// راصد الملاحة المركزي: يرصد أي شاشة يفتحها المستخدم ويحفظها ليعود إليها دائماً
 class AppRouteObserver extends NavigatorObserver {
@@ -300,6 +301,8 @@ class ObservantApp extends StatelessWidget {
                           ),
                         ),
                       if (child != null) child,
+                      if (quranHorizontalBenchmarkEnabled)
+                        const QuranHorizontalBenchmarkOverlay(),
                     ],
                   ),
                 ),
