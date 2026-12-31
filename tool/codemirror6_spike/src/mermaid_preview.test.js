@@ -152,7 +152,12 @@ test('renders only after source preflight and returns sanitized SVG nodes', asyn
 test('retains inert renderer styles but drops CSS at-rules and external resource rules', () => {
   const safeStyle = element('style', {}, [textNode('.node { fill: #fff; stroke: #222; }')]);
   const unsafeStyle = element('style', {}, [textNode('@import url(https://evil.test/x); .node{fill:red}')]);
-  const root = element('svg', { viewBox: '0 0 10 10' }, [safeStyle, unsafeStyle]);
+  const escapedUrlStyle = element('style', {}, [
+    textNode(String.raw`.node { fill: u\\72l(//evil.test/x); }`),
+  ]);
+  const root = element('svg', { viewBox: '0 0 10 10' }, [
+    safeStyle, unsafeStyle, escapedUrlStyle,
+  ]);
   const safe = sanitizeMermaidSvg('<svg/>', outputDocument(), parserFor(root));
   assert.equal(safe.childNodes.length, 1);
   assert.equal(safe.childNodes[0].localName, 'style');
