@@ -27,6 +27,7 @@ import {
   livePreviewExtension,
   readFoldingEffectDiagnostics,
 } from './markdown_live_preview.js';
+import { readRenderDiagnostics } from './render_diagnostics.js';
 import {
   applyExternalDocumentReplacement,
   createDocumentChangeBatch,
@@ -53,6 +54,8 @@ const protocolVersion = packageMetadata.observantProtocolVersion;
 // Independent Callout switch; does not control whether CodeMirror is mounted.
 const CALLOUTS_ENABLED = __OBSERVANT_CALLOUTS_ENABLED__;
 const MATH_ENABLED = __OBSERVANT_MATH_ENABLED__;
+const MERMAID_ENABLED = __OBSERVANT_MERMAID_ENABLED__;
+window.ObservantCodeMirrorMermaidEnabled = MERMAID_ENABLED;
 window.ObservantCodeMirrorProtocolVersion = protocolVersion;
 window.ObservantCodeMirrorBuildFingerprint = __OBSERVANT_BUILD_FINGERPRINT__;
 let editorId = null;
@@ -1197,6 +1200,7 @@ function createEditorState(documentText) {
         readOnly: editorReadOnly,
         calloutsEnabled: CALLOUTS_ENABLED,
         mathEnabled: MATH_ENABLED,
+        mermaidEnabled: MERMAID_ENABLED,
         getMathRenderContext: () => ({ documentId, sessionId, theme: activePresentation.brightness }),
       }),
       createImeCompositionExtension(compositionFence),
@@ -1780,6 +1784,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     return true;
   },
 
+  readRenderDiagnostics,
   runTablePerformanceProbe,
   runTableEditHistoryProbe,
   runTableStressSuite,

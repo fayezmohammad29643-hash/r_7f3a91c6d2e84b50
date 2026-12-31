@@ -2,6 +2,7 @@ import { foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { StateField } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import { MathRenderCache } from './math_render_cache.js';
+import { readRenderDiagnostics, recordRenderDiagnostic } from './render_diagnostics.js';
 
 import { MarkdownDecorationModel } from './markdown_decoration_model.js';
 import { appendCalloutDecorations } from './callout_decorations.js';
@@ -10,8 +11,6 @@ const MARKED_NODES = new Set(['Emphasis', 'StrongEmphasis', 'InlineCode']);
 const LINK_NODE = 'Link';
 
 const MAX_MATH_SOURCE_LENGTH = 16_384;
-const MAX_MATH_RENDER_DIAGNOSTICS = 40;
-const mathRenderDiagnostics = [];
 const MATH_FALLBACK_CODES = new Set([
   'source_too_large',
   'render_failed',
@@ -30,19 +29,24 @@ function isValidMathIdentity(identity) {
 
 function recordMathRenderDiagnostic(code, displayMode, sourceLength) {
   const safeCode = MATH_FALLBACK_CODES.has(code) ? code : 'render_failed';
-  mathRenderDiagnostics.push(Object.freeze({
+  const stage = safeCode === 'source_too_large' ? 'preflight'
+    : safeCode === 'identity_unavailable' ? 'identity'
+      : safeCode === 'cache_unavailable' ? 'cache'
+        : safeCode === 'output_too_large' ? 'output' : 'render';
+  recordRenderDiagnostic({
+    feature: 'math',
+    stage,
     code: safeCode,
     mode: displayMode ? 'display' : 'inline',
     sourceLength,
-  }));
-  if (mathRenderDiagnostics.length > MAX_MATH_RENDER_DIAGNOSTICS) {
-    mathRenderDiagnostics.shift();
-  }
+  });
 }
 
-/** Returns bounded metadata only; TeX source and renderer exception text are never retained. */
+/** Backward-compatible Math view over the shared safe renderer diagnostics. */
 export function readMathRenderDiagnostics() {
-  return mathRenderDiagnostics.map(item => ({ ...item }));
+  return readRenderDiagnostics({ feature: 'math' }).map(
+    ({ code, mode, sourceLength }) => ({ code, mode, sourceLength }),
+  );
 }
 
 function markMathFallback(dom, rawSource, displayMode, sourceLength, code) {

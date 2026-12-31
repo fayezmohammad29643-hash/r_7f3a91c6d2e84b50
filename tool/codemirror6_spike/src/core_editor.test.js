@@ -26,6 +26,7 @@ import { markdownKeymap } from '@codemirror/lang-markdown';
 import { calloutBackspaceCommand, calloutEnterCommand, calloutInteractionExtension } from './callout_interactions.js';
 import { observantMarkdownSupport } from './markdown_language.js';
 import { livePreviewExtension } from './markdown_live_preview.js';
+import { mermaidRuntimeExtension } from './mermaid_runtime_extension.js';
 import { normalizeClipboardInput } from './clipboard_input.js';
 import { TABLE_KEYMAP, tableCellPointerExtension, tableInsertRowCommand, tableNextCellCommand, tablePreviousCellCommand } from './table_editing.js';
 
@@ -398,6 +399,33 @@ test('exposes structural table commands through the shared Core Editor API', () 
   assert.equal(typeof TABLE_STRUCTURE_COMMANDS.deleteRow, 'function');
 });
 
+
+test('Mermaid opt-out keeps the core editor and exact fenced Markdown source editable', () => {
+  const source = 'before\n\n```mermaid\nflowchart TD\n A --> B\n```\n\nafter';
+  const extensions = createCoreEditorExtensions({
+    presentationCompartment: new Compartment(),
+    presentation: DEFAULT_PRESENTATION,
+    automaticLineDirection,
+    mermaidEnabled: false,
+  });
+  assert.equal(extensions.includes(mermaidRuntimeExtension), false);
+  assert.ok(extensions.includes(observantMarkdownSupport));
+  assert.ok(extensions.includes(CODE_SYNTAX_HIGHLIGHTING));
+  const state = EditorState.create({ doc: source, extensions });
+  assert.equal(state.doc.toString(), source);
+});
+
+test('rejects invalid independent Mermaid feature settings', () => {
+  assert.throws(
+    () => createCoreEditorExtensions({
+      presentationCompartment: new Compartment(),
+      presentation: DEFAULT_PRESENTATION,
+      automaticLineDirection,
+      mermaidEnabled: 'false',
+    }),
+    /editor_mermaid_enabled_must_be_boolean/,
+  );
+});
 
 test('rejects invalid independent Math feature settings', () => {
   assert.throws(

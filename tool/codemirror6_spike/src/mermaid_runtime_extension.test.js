@@ -10,6 +10,11 @@ import {
   mermaidPreviewDecorationsEffect,
   mermaidPreviewDecorationsField,
 } from './mermaid_runtime_extension.js';
+import {
+  clearRenderDiagnostics,
+  readRenderDiagnostics,
+} from './render_diagnostics.js';
+import { MermaidPreviewWidget } from './mermaid_preview.js';
 
 function stateFor(source) {
   return EditorState.create({
@@ -196,4 +201,182 @@ test('keeps the original source visible when the selection enters a Mermaid fenc
     .between(0, state.doc.length, (from, to, decoration) => decorations.push(decoration));
   assert.equal(decorations.length, 0);
   assert.equal(state.doc.toString(), source);
+});
+
+
+class FakeElement {
+  constructor(ownerDocument) {
+    this.ownerDocument = ownerDocument;
+    this.attributes = {};
+    this.listeners = new Map();
+    this.className = '';
+    this.textContent = '';
+    this.innerHTML = '';
+    this.isConnected = true;
+  }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  addEventListener(name, callback) { this.listeners.set(name, callback); }
+  dispatch(name, event = {}) { this.listeners.get(name)?.(event); }
+}
+
+function withFakeDocument(run) {
+  const previous = globalThis.document;
+  const documentRef = {
+    createElement() { return new FakeElement(documentRef); },
+    createElementNS() { return new FakeElement(documentRef); },
+    createTextNode(value) { return { nodeType: 3, nodeValue: value }; },
+  };
+  globalThis.document = documentRef;
+  try { return run(); } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+}
+
+function createMermaidWidget({ source, rawSource, cache, getCurrentIdentity, renderContext }) {
+  const fenceSource = rawSource ?? '```mermaid\n' + source + '\n```';
+  const bodyFrom = fenceSource.indexOf(source);
+  const identity = renderContext ?? {
+    documentId: 'document-1',
+    sessionId: 'session-1',
+    revision: 1,
+    blockIdentity: 'block-1',
+    theme: 'light',
+  };
+  const doc = {};
+  const view = {
+    state: {
+      doc,
+      sliceDoc(from, to) { return fenceSource.slice(from, to); },
+    },
+    dom: { isConnected: true },
+    dispatches: [],
+    dispatch(transaction) { this.dispatches.push(transaction); },
+    focusCalls: 0,
+    focus() { this.focusCalls += 1; },
+  };
+  const widget = new MermaidPreviewWidget({
+    source,
+    rawSource: fenceSource,
+    bodyFrom,
+    fenceFrom: 0,
+    fenceTo: fenceSource.length,
+    blockIdentity: identity.blockIdentity,
+    renderContext: identity,
+    getCurrentIdentity: getCurrentIdentity ?? (() => identity),
+    renderCache: cache ?? { request() { throw new Error('unexpected_cache_request'); } },
+    loadRuntime: async () => ({ render: async () => ({ svg: '<svg/>' }) }),
+  });
+  return { widget, view, source: fenceSource, bodyFrom };
+}
+
+test('invalid Mermaid syntax keeps exact fenced source visible and can still enter source editing', () => {
+  clearRenderDiagnostics();
+  const invalid = 'flowchart LR\n A --> B';
+  const { widget, view, source, bodyFrom } = createMermaidWidget({ source: invalid });
+  withFakeDocument(() => {
+    const dom = widget.toDOM(view);
+    assert.equal(dom.textContent, source);
+    assert.equal(dom.attributes['data-observant-mermaid-state'], 'fallback');
+    assert.equal(dom.attributes['data-observant-mermaid-error'], 'unsupported_diagram_type');
+    assert.equal(dom.attributes['aria-busy'], 'false');
+
+    dom.dispatch('click');
+    assert.deepEqual(view.dispatches[0], {
+      selection: { anchor: bodyFrom },
+      scrollIntoView: true,
+    });
+    assert.equal(view.focusCalls, 1);
+    assert.equal(source.slice(bodyFrom, bodyFrom + invalid.length), invalid);
+    assert.deepEqual(readRenderDiagnostics({ feature: 'mermaid' }).at(-1), {
+      feature: 'mermaid',
+      stage: 'preflight',
+      code: 'unsupported_diagram_type',
+      mode: 'fenced_block',
+      sourceLength: invalid.length,
+    });
+  });
+});
+
+test('renderer failures use canonical diagnostics and never expose exception text', () => {
+  clearRenderDiagnostics();
+  const source = 'flowchart TD\n A --> B';
+  const rawSource = '```mermaid\n' + source + '\n```';
+  const identity = {
+    documentId: 'document-1',
+    sessionId: 'session-1',
+    revision: 1,
+    blockIdentity: 'block-1',
+    theme: 'light',
+  };
+  const cache = {
+    request({ onComplete, identity: requestIdentity }) {
+      onComplete({ svg: null, error: 'private error with source payload', identity: requestIdentity });
+      return () => {};
+    },
+  };
+  const { widget, view } = createMermaidWidget({
+    source, rawSource, cache, renderContext: identity,
+  });
+  withFakeDocument(() => {
+    const dom = widget.toDOM(view);
+    const diagnostic = readRenderDiagnostics({ feature: 'mermaid' }).at(-1);
+    assert.equal(dom.textContent, rawSource);
+    assert.equal(dom.attributes['data-observant-mermaid-state'], 'fallback');
+    assert.equal(dom.attributes['data-observant-mermaid-error'], 'render_failed');
+    assert.equal(dom.attributes['data-observant-mermaid-diagnostic-stage'], 'render');
+    assert.equal(dom.attributes['aria-busy'], 'false');
+    assert.equal(dom.attributes.title.includes('private error'), false);
+    assert.equal(JSON.stringify(diagnostic).includes('private error'), false);
+    assert.deepEqual(diagnostic, {
+      feature: 'mermaid',
+      stage: 'render',
+      code: 'render_failed',
+      mode: 'fenced_block',
+      sourceLength: source.length,
+    });
+  });
+});
+
+test('identity provider failure after asynchronous rendering exits loading with raw-source fallback', () => {
+  clearRenderDiagnostics();
+  const source = 'flowchart TD\n A --> B';
+  const identity = {
+    documentId: 'document-1', sessionId: 'session-1', revision: 1,
+    blockIdentity: 'block-1', theme: 'light',
+  };
+  let completion;
+  const cache = {
+    request({ onComplete }) { completion = onComplete; return () => {}; },
+  };
+  const { widget, view, source: rawSource } = createMermaidWidget({
+    source, cache, renderContext: identity,
+    getCurrentIdentity: () => { throw new Error('private identity provider detail'); },
+  });
+  withFakeDocument(() => {
+    const dom = widget.toDOM(view);
+    assert.equal(dom.attributes['aria-busy'], 'true');
+    completion({ svg: '<svg/>', identity });
+    assert.equal(dom.textContent, rawSource);
+    assert.equal(dom.attributes['data-observant-mermaid-state'], 'fallback');
+    assert.equal(dom.attributes['data-observant-mermaid-error'], 'identity_unavailable');
+    assert.equal(dom.attributes['aria-busy'], 'false');
+  });
+});
+
+test('Mermaid fallback diagnostics remain bounded and retain no diagram source', () => {
+  clearRenderDiagnostics();
+  const invalid = 'flowchart LR\n A --> B';
+  for (let index = 0; index < 45; index += 1) {
+    const source = invalid + ' %% private-' + index;
+    const { widget, view } = createMermaidWidget({ source });
+    withFakeDocument(() => widget.toDOM(view));
+  }
+  const diagnostics = readRenderDiagnostics({ feature: 'mermaid' });
+  assert.equal(diagnostics.length, 40);
+  assert.ok(diagnostics.every(item =>
+    item.code === 'unsupported_diagram_type' &&
+    item.mode === 'fenced_block' &&
+    Number.isSafeInteger(item.sourceLength)));
+  assert.equal(JSON.stringify(diagnostics).includes('private-'), false);
 });

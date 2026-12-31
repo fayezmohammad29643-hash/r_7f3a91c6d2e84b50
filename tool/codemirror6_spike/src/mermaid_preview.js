@@ -3,6 +3,7 @@ import { Decoration, WidgetType } from '@codemirror/view';
 
 import { ensureMermaidRuntime } from './mermaid_runtime_loader.js';
 import { MermaidRenderCache, hashMermaidSource } from './mermaid_render_cache.js';
+import { recordRenderDiagnostic } from './render_diagnostics.js';
 
 const defaultMermaidRenderCache = new MermaidRenderCache();
 
@@ -18,6 +19,49 @@ export const MERMAID_RENDER_LIMITS = Object.freeze({
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let nextMermaidRenderId = 0;
+const MERMAID_FALLBACK_CODES = new Set([
+  'empty_source', 'source_too_large', 'control_character',
+  'source_complexity_limit', 'unsupported_diagram_type', 'unsafe_source',
+  'edge_limit', 'identity_unavailable', 'renderer_unavailable',
+  'renderer_id_invalid', 'renderer_output_invalid', 'output_too_large',
+  'cache_unavailable', 'scheduler_unavailable', 'render_failed',
+  'svg_sanitization_unavailable', 'svg_parse_failed', 'svg_depth_limit',
+  'svg_element_limit', 'svg_root_rejected',
+]);
+const MERMAID_FALLBACK_MESSAGES = Object.freeze({
+  empty_source: 'The Mermaid source is empty.',
+  source_too_large: 'The Mermaid source exceeds the supported size limit.',
+  control_character: 'The Mermaid source contains unsupported control characters.',
+  source_complexity_limit: 'The Mermaid diagram exceeds the supported complexity limit.',
+  unsupported_diagram_type: 'This Mermaid diagram type is not supported.',
+  unsafe_source: 'The Mermaid source contains unsupported or unsafe content.',
+  edge_limit: 'The Mermaid diagram exceeds the supported edge limit.',
+  identity_unavailable: 'The preview session could not be verified.',
+  renderer_unavailable: 'The local Mermaid renderer is unavailable.',
+  renderer_id_invalid: 'The Mermaid render request was rejected.',
+  renderer_output_invalid: 'The Mermaid renderer returned an invalid result.',
+  output_too_large: 'The Mermaid preview output exceeds the supported size limit.',
+  cache_unavailable: 'The Mermaid preview cache is unavailable.',
+  scheduler_unavailable: 'The Mermaid preview could not be scheduled.',
+  render_failed: 'The Mermaid preview could not be rendered.',
+  svg_sanitization_unavailable: 'The Mermaid SVG sanitizer is unavailable.',
+  svg_parse_failed: 'The Mermaid SVG output could not be parsed safely.',
+  svg_depth_limit: 'The Mermaid SVG output exceeds the supported nesting limit.',
+  svg_element_limit: 'The Mermaid SVG output exceeds the supported element limit.',
+  svg_root_rejected: 'The Mermaid SVG output was rejected by the safety policy.',
+});
+
+function mermaidDiagnosticStage(code, requestedStage) {
+  if (requestedStage) return requestedStage;
+  if (['empty_source', 'source_too_large', 'control_character',
+    'source_complexity_limit', 'unsupported_diagram_type', 'unsafe_source',
+    'edge_limit'].includes(code)) return 'preflight';
+  if (code === 'identity_unavailable') return 'identity';
+  if (code === 'cache_unavailable' || code === 'scheduler_unavailable') return 'cache';
+  if (code === 'output_too_large') return 'output';
+  if (code.startsWith('svg_')) return 'sanitize';
+  return 'render';
+}
 const ALLOWED_ELEMENTS = new Set([
   'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polygon',
   'polyline', 'text', 'tspan', 'title', 'desc', 'defs', 'marker',
@@ -323,12 +367,15 @@ export class MermaidPreviewWidget extends WidgetType {
       if (view.state.doc !== documentSnapshot || dom.isConnected === false ||
           view.dom?.isConnected === false ||
           view.state.sliceDoc(this.fenceFrom, this.fenceTo) !== this.rawSource ||
-          view.state.sliceDoc(this.bodyFrom, this.bodyFrom + this.source.length) !== this.source ||
-          !validIdentity(captured) || !validIdentity(resultIdentity) ||
-          typeof this.getCurrentIdentity !== 'function') return false;
+          view.state.sliceDoc(this.bodyFrom, this.bodyFrom + this.source.length) !== this.source) {
+        return false;
+      }
+      if (!validIdentity(captured) || !validIdentity(resultIdentity) ||
+          typeof this.getCurrentIdentity !== 'function') return 'identity_unavailable';
       let current;
-      try { current = this.getCurrentIdentity(); } catch { return false; }
-      return current && current.documentId === captured.documentId &&
+      try { current = this.getCurrentIdentity(); } catch { return 'identity_unavailable'; }
+      if (!validIdentity(current)) return 'identity_unavailable';
+      return current.documentId === captured.documentId &&
         current.sessionId === captured.sessionId && current.revision === captured.revision &&
         current.theme === captured.theme &&
         resultIdentity.documentId === captured.documentId &&
@@ -337,13 +384,30 @@ export class MermaidPreviewWidget extends WidgetType {
         resultIdentity.theme === captured.theme &&
         resultIdentity.blockIdentity === this.blockIdentity;
     };
-    const fallback = code => {
+    let fallbackRecorded = false;
+    const fallback = (code, requestedStage) => {
+      const safeCode = MERMAID_FALLBACK_CODES.has(code) ? code : 'render_failed';
+      const stage = mermaidDiagnosticStage(safeCode, requestedStage);
+      const message = MERMAID_FALLBACK_MESSAGES[safeCode] ?? MERMAID_FALLBACK_MESSAGES.render_failed;
       dom.textContent = this.rawSource;
       dom.setAttribute('data-observant-mermaid-state', 'fallback');
-      dom.setAttribute('data-observant-mermaid-error',
-        typeof code === 'string' && /^[a-z0-9_]{1,48}$/.test(code) ? code : 'render_failed');
+      dom.setAttribute('data-observant-mermaid-error', safeCode);
+      dom.setAttribute('data-observant-mermaid-diagnostic-stage', stage);
+      dom.setAttribute('data-observant-mermaid-error-message', message);
       dom.setAttribute('aria-busy', 'false');
-      dom.setAttribute('aria-label', 'Diagram preview unavailable. Original Markdown source follows.');
+      dom.setAttribute('aria-label', 'Diagram preview unavailable. ' + message +
+        ' Original Markdown source follows.');
+      dom.setAttribute('title', message + ' The original Mermaid source remains available for editing.');
+      if (!fallbackRecorded) {
+        fallbackRecorded = true;
+        recordRenderDiagnostic({
+          feature: 'mermaid',
+          stage,
+          code: safeCode,
+          mode: 'fenced_block',
+          sourceLength: this.source.length,
+        });
+      }
     };
     if (!validIdentity(captured) || typeof this.getCurrentIdentity !== 'function') {
       fallback('identity_unavailable');
@@ -368,7 +432,12 @@ export class MermaidPreviewWidget extends WidgetType {
       const cancel = this.renderCache.request({
         source: this.source, theme: captured.theme, identity: captured, render: customRender,
         onComplete: result => {
-          if (!isCurrent(result?.identity)) return;
+          const current = isCurrent(result?.identity);
+          if (current === 'identity_unavailable') {
+            fallback('identity_unavailable', 'identity');
+            return;
+          }
+          if (!current) return;
           if (typeof result?.svg !== 'string') { fallback(result?.error); return; }
           try {
             const svg = sanitizeMermaidSvg(result.svg, dom.ownerDocument);
@@ -380,7 +449,7 @@ export class MermaidPreviewWidget extends WidgetType {
             dom.setAttribute('data-observant-mermaid-state', 'rendered');
             dom.setAttribute('aria-busy', 'false');
           } catch (error) {
-            fallback(error instanceof Error ? error.message : 'render_failed');
+            fallback(error instanceof Error ? error.message : 'render_failed', 'sanitize');
           }
         },
       });

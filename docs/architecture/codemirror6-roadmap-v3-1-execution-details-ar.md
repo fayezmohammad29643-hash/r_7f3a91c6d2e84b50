@@ -1455,6 +1455,20 @@ Mermaid محرك رسم، وليس مجرد تلوين Code Block. قد ينشئ
 - Source editing and fallback tests.
 - تقرير أداء وأمان.
 
+## سجل التنفيذ والتحقق — P14.5 (31 ديسمبر 2026)
+
+**P14.5 — Source Editing, Unified Diagnostics and Fallback** أُغلقت على مستوى التنفيذ والاختبارات الآلية في هذا الفرع:
+
+- أصبحت تشخيصات Math وMermaid تمر عبر سجل داخلي واحد محدود بسعة 40 سجلاً، مع فصل واضح عن عقد أخطاء Bridge/Protocol.
+- السجل يحتفظ فقط بـ feature/stage/code/mode/sourceLength؛ لا يحتفظ بمصدر Markdown/TeX/Mermaid ولا برسائل الاستثناء أو stack trace أو معرفات المستند والجلسة.
+- أكواد الخطأ والمرحلة محكومة بقوائم مسموحة؛ أي رمز غير معروف يتحول إلى `render_failed` قبل وصوله إلى DOM أو التشخيص.
+- عند فشل Mermaid يبقى سياج Markdown ومصدره الخام ظاهرين، وتظهر رسالة ثابتة ملائمة لقارئ الشاشة، ويعود `aria-busy` إلى false. فشل التحقق/الرسم/التعقيم/الكاش لا يوقف CodeMirror.
+- النقر أو Enter/Space على Widget يعيد المؤشر إلى نطاق المصدر في EditorView نفسها دون تعديل محتوى المستند.
+- أضيف مفتاح بناء مستقل `OBSERVANT_ENABLE_MERMAID=false`. عند تعطيله لا يثبت Mermaid extension، وتبقى كتلة Markdown الخام قابلة للتحرير. مفتاح اختبار فشل Runtime `OBSERVANT_ENABLE_MERMAID_QA` مستقل عنه.
+- بقيت ملكية النص الحي في CodeMirror وLezer، ولم يتغير Bridge أو SQLite أو `content_md` أو محرر الإنتاج الافتراضي؛ TextField يظل مسار الرجوع الإنتاجي.
+
+**حدود الإثبات:** إغلاق P14.5 هنا يعني تنفيذ العقد والاختبارات والبناء الآلي فقط. لا يُسجل كقبول ميداني على جهاز فعلي، ولا يغلق بوابات P15.1–P15.3 (End-to-End/Performance/Device Acceptance) التي تسبق توسيع الإطلاق في P15.4.
+
 ---
 
 # P15 — القبول الشامل والإطلاق وإزالة Quill

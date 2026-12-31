@@ -11,6 +11,11 @@ if (mathValue !== undefined && mathValue !== 'true' && mathValue !== 'false') {
   throw new Error('OBSERVANT_ENABLE_MATH must be true or false');
 }
 const mathEnabled = mathValue !== 'false';
+const mermaidValue = process.env.OBSERVANT_ENABLE_MERMAID;
+if (mermaidValue !== undefined && mermaidValue !== 'true' && mermaidValue !== 'false') {
+  throw new Error('OBSERVANT_ENABLE_MERMAID must be true or false');
+}
+const mermaidEnabled = mermaidValue !== 'false';
 const mermaidQaValue = process.env.OBSERVANT_ENABLE_MERMAID_QA;
 if (mermaidQaValue !== undefined &&
     mermaidQaValue !== 'true' && mermaidQaValue !== 'false') {
@@ -26,6 +31,7 @@ export default defineConfig({
   define: {
     __OBSERVANT_CALLOUTS_ENABLED__: JSON.stringify(calloutsEnabled),
     __OBSERVANT_MATH_ENABLED__: JSON.stringify(mathEnabled),
+    __OBSERVANT_MERMAID_ENABLED__: JSON.stringify(mermaidEnabled),
     __OBSERVANT_MERMAID_QA__: JSON.stringify(mermaidQaEnabled),
     __OBSERVANT_BUILD_FINGERPRINT__: JSON.stringify(
       process.env.OBSERVANT_BUILD_FINGERPRINT ?? 'unfingerprinted-development-build',

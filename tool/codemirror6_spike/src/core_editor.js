@@ -133,6 +133,7 @@ export function createCoreEditorExtensions({
   readOnly = false,
   calloutsEnabled = true,
   mathEnabled = true,
+  mermaidEnabled = true,
   getMathRenderContext = null,
 }) {
   if (!presentationCompartment ||
@@ -151,11 +152,15 @@ export function createCoreEditorExtensions({
   if (typeof mathEnabled !== 'boolean') {
     throw new TypeError('editor_math_enabled_must_be_boolean');
   }
+  if (typeof mermaidEnabled !== 'boolean') {
+    throw new TypeError('editor_mermaid_enabled_must_be_boolean');
+  }
 
   const activeKeymap = calloutsEnabled
     ? CORE_EDITOR_KEYMAP
     : Object.freeze([...TABLE_KEYMAP, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]);
   const calloutExtensions = calloutsEnabled ? [calloutInteractionExtension] : [];
+  const mermaidExtensions = mermaidEnabled ? [mermaidRuntimeExtension] : [];
   const previewExtension = getMathRenderContext || !mathEnabled
     ? createLivePreviewExtension({ calloutsEnabled, mathEnabled, getMathRenderContext })
     : calloutsEnabled
@@ -175,7 +180,7 @@ export function createCoreEditorExtensions({
     // No indentOnInput or closeBrackets extension is installed: the browser
     // and CodeMirror retain native control of an active IME pre-edit range.
     observantMarkdownSupport,
-    mermaidRuntimeExtension,
+    ...mermaidExtensions,
     ...calloutExtensions,
     CODE_SYNTAX_HIGHLIGHTING,
     previewExtension,

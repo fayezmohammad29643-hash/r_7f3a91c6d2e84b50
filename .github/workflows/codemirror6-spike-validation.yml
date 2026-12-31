@@ -259,3 +259,11 @@ jobs:
           npm run verify:assets
           npm run build
           npm run verify:assets
+
+      - name: Verify the independent Mermaid-disabled asset build
+        working-directory: tool/codemirror6_spike
+        run: |
+          OBSERVANT_ENABLE_MERMAID=false npm run build
+          npm run verify:assets
+          npm run build
+          npm run verify:assets

@@ -3,6 +3,9 @@ import { ensureMermaidRuntime } from './mermaid_runtime_loader.js';
 const MAX_ENTRIES = 24;
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_OUTPUT = 1_000_000;
+const SAFE_RENDER_ERROR_CODES = new Set([
+  'renderer_unavailable', 'renderer_id_invalid', 'renderer_output_invalid',
+]);
 let nextId = 0;
 
 export function hashMermaidSource(source) {
@@ -131,7 +134,13 @@ export class MermaidRenderCache {
           result = typeof svg === 'string' && svg.length <= this.maxOutputLength
             ? { svg, error: null }
             : { svg: null, error: 'output_too_large' };
-        } catch { result = { svg: null, error: 'render_failed' }; }
+        } catch (error) {
+          const code = error instanceof Error ? error.message : '';
+          result = {
+            svg: null,
+            error: SAFE_RENDER_ERROR_CODES.has(code) ? code : 'render_failed',
+          };
+        }
         if (!this.disposed && !job.cancelled && this.pending.get(job.key) === job) {
           this.pending.delete(job.key);
           if (result.svg !== null) {
