@@ -16,8 +16,10 @@ class QuranHorizontalBenchmark {
   static const maximumRuns = 3;
   final _frames = <FrameTiming>[];
   final _pageChanges = <Map<String, Object>>[];
+  final _pageSwipes = <Map<String, Object>>[];
   final _preparations = <Map<String, Object>>[];
   final _elapsed = Stopwatch();
+  Map<String, Object>? _activeSwipe;
   bool _recording = false;
   int _completedRuns = 0;
   String _deviceModel = '';
@@ -43,7 +45,9 @@ class QuranHorizontalBenchmark {
     if (_recording || _completedRuns >= maximumRuns) return;
     _frames.clear();
     _pageChanges.clear();
+    _pageSwipes.clear();
     _preparations.clear();
+    _activeSwipe = null;
     _deviceModel = deviceModel.trim();
     _recording = true;
     _elapsed..reset()..start();
@@ -56,6 +60,55 @@ class QuranHorizontalBenchmark {
 
   void recordPageChange(int page) {
     if (_recording) _pageChanges.add({'page': page, 'elapsed_ms': _elapsed.elapsedMicroseconds / 1000});
+  }
+
+  void recordSwipeStart({required double pagePosition}) {
+    if (!_recording) return;
+    if (_activeSwipe != null) {
+      recordSwipeEnd(
+        pagePosition: _activeSwipe!['last_drag_page'] as double,
+        interrupted: true,
+      );
+    }
+    final nowMs = _elapsed.elapsedMicroseconds / 1000;
+    final swipe = <String, Object>{
+      'start_page_position': pagePosition,
+      'last_drag_page': pagePosition,
+      'max_drag_distance_pages': 0.0,
+      'start_elapsed_ms': nowMs,
+    };
+    _pageSwipes.add(swipe);
+    _activeSwipe = swipe;
+  }
+
+  void recordSwipeUpdate({required double pagePosition}) {
+    final swipe = _activeSwipe;
+    if (!_recording || swipe == null) return;
+    final start = swipe['start_page_position'] as double;
+    final distance = (pagePosition - start).abs();
+    swipe['last_drag_page'] = pagePosition;
+    if (distance > (swipe['max_drag_distance_pages'] as double)) {
+      swipe['max_drag_distance_pages'] = distance;
+    }
+  }
+
+  void recordSwipeEnd({
+    required double pagePosition,
+    bool interrupted = false,
+  }) {
+    final swipe = _activeSwipe;
+    if (!_recording || swipe == null) return;
+    final endMs = _elapsed.elapsedMicroseconds / 1000;
+    final startMs = swipe['start_elapsed_ms'] as double;
+    final startPage = swipe['start_page_position'] as double;
+    swipe
+      ..['end_page_position'] = pagePosition
+      ..['settled_page_index'] = pagePosition.round()
+      ..['page_changed'] = pagePosition.round() != startPage.round()
+      ..['end_elapsed_ms'] = endMs
+      ..['duration_ms'] = endMs - startMs
+      ..['interrupted'] = interrupted;
+    _activeSwipe = null;
   }
 
   void recordPreparation({required int page, required int databaseUs, required int layoutUs, required int totalUs}) {
@@ -106,6 +159,9 @@ class QuranHorizontalBenchmark {
       },
       'elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
       'page_change_count': _pageChanges.length,
+      'page_swipe_count': _pageSwipes.length,
+      'page_swipes_that_changed_page': _pageSwipes.where((swipe) => swipe['page_changed'] == true).length,
+      'page_swipes_without_page_change': _pageSwipes.where((swipe) => swipe['page_changed'] == false).length,
       'frame_count': _frames.length,
       'frame_build_ms': _summarize(build),
       'frame_raster_ms': _summarize(raster),
@@ -113,6 +169,7 @@ class QuranHorizontalBenchmark {
       'frames_over_16_67ms': total.where((v) => v > 16670).length,
       'frames_over_8_33ms': total.where((v) => v > 8330).length,
       'page_changes': _pageChanges,
+      'page_swipes': _pageSwipes,
       'page_preparations': _preparations,
     };
     final file = await _reportFile();
