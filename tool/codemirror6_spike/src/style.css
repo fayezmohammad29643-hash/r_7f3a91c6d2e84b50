@@ -421,3 +421,42 @@ body,
     font-size: 0.92em;
   }
 }
+
+
+/* Source-backed Mermaid preview. SVG is rebuilt from a strict local allowlist. */
+.cm-editor .cm-observant-mermaid-widget {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0.65rem 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.65rem;
+  background: var(--cm-background);
+  color: var(--cm-text);
+  text-align: center;
+  cursor: pointer;
+  contain: content;
+}
+.cm-editor .cm-observant-mermaid-widget svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+.cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="loading"],
+.cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="fallback"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  font-family: var(--cm-font-mono);
+  font-size: 0.9em;
+}
+.cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="fallback"] {
+  border-style: dashed;
+}
+.cm-editor .cm-observant-mermaid-widget:focus-visible {
+  outline: 2px solid var(--cm-accent, currentColor);
+  outline-offset: 2px;
+}
