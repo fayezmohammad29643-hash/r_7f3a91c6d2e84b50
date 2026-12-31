@@ -406,6 +406,24 @@ test('identity becoming unavailable before completion retains raw source', () =>
   harness.cache.dispose();
 });
 
+
+test('identity provider exception during decoration creation falls back without escaping', () => {
+  const delimiter = String.fromCharCode(36);
+  const source = 'before ' + delimiter + 'x^2' + delimiter + ' after';
+  const harness = createHarness();
+  const { found } = widgets(createState(source), harness, () => {
+    throw new Error('private identity provider detail');
+  });
+  assert.equal(found.length, 1);
+  withFakeDocument(() => {
+    const dom = found[0].widget.toDOM(createView(createState(source)));
+    assert.equal(dom.textContent, delimiter + 'x^2' + delimiter);
+    assert.equal(dom.attributes['data-observant-math-error'], 'identity_unavailable');
+    assert.equal(harness.cache.getStats().pending, 0);
+  });
+  harness.cache.dispose();
+});
+
 test('oversized TeX source remains visible and bypasses the renderer', () => {
   const source = 'x'.repeat(16_385);
   let requested = false;
