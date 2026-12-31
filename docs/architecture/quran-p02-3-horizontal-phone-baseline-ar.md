@@ -14,7 +14,7 @@ This dedicated Flutter profile APK measures real horizontal Mushaf page turns on
 
 1. Launch Observant Quran Baseline and wait for startup and Quran resources to finish loading.
 2. Open the Quran tab, select horizontal Mushaf mode in the normal settings, and open a Mushaf page.
-3. Expand the measurement panel at the top-left and enter the phone model.
+3. The measurement panel appears at the upper-left of the horizontal reader only (never over the app's section navigation). Expand it and enter the phone model.
 4. Start measurement only after the horizontal page view is visible.
 5. Turn six pages forward, then six pages backward. Keep the app in the foreground and do not open menus or switch apps during the measured turns.
 6. Stop and save. A run is accepted only after at least 12 page-change events.
