@@ -166,11 +166,15 @@ void main() {
         ),
       );
 
-      await tester.drag(
-        find.byKey(const ValueKey<String>('slow-snap-test-page-view')),
-        const Offset(-_viewportWidth * 0.20, 0),
-        duration: const Duration(seconds: 3),
-      );
+      final pageViewFinder =
+          find.byKey(const ValueKey<String>('slow-snap-test-page-view'));
+      final gesture = await tester.startGesture(tester.getCenter(pageViewFinder));
+      final dragStep = Offset(-_viewportWidth * 0.20 / 60, 0);
+      for (var step = 0; step < 60; step++) {
+        await gesture.moveBy(dragStep);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await gesture.up();
       await tester.pumpAndSettle();
 
       expect(selectedPage, _anchorPage + 1);
