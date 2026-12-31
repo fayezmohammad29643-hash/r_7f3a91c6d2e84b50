@@ -4,7 +4,12 @@ import test from 'node:test';
 import { EditorState } from '@codemirror/state';
 
 import { observantMarkdownSupport } from './markdown_language.js';
-import { hasVisibleMermaidFence } from './mermaid_runtime_extension.js';
+import {
+  createMermaidRuntimeExtension,
+  hasVisibleMermaidFence,
+  mermaidPreviewDecorationsEffect,
+  mermaidPreviewDecorationsField,
+} from './mermaid_runtime_extension.js';
 
 function stateFor(source) {
   return EditorState.create({
@@ -12,6 +17,63 @@ function stateFor(source) {
     extensions: [observantMarkdownSupport],
   });
 }
+
+test('provides block Mermaid preview decorations from a StateField, not a ViewPlugin', async () => {
+  const source = [
+    'before',
+    '',
+    '```mermaid',
+    'flowchart TD',
+    '  A --> B',
+    '```',
+    '',
+    'after',
+  ].join('\\n');
+  const extension = createMermaidRuntimeExtension({
+    loadRuntime: async () => ({ render: async () => ({ svg: '<svg/>' }) }),
+  });
+
+  assert.ok(Array.isArray(extension));
+  assert.ok(extension.includes(mermaidPreviewDecorationsField));
+
+  const state = EditorState.create({
+    doc: source,
+    extensions: [observantMarkdownSupport, mermaidPreviewDecorationsField],
+  });
+  const { buildMermaidPreviewDecorations } = await import('./mermaid_preview.js');
+  const previewDecorations = buildMermaidPreviewDecorations(
+    state,
+    [{ from: 0, to: state.doc.length }],
+  );
+  const decoratedState = state.update({
+    effects: mermaidPreviewDecorationsEffect.of(previewDecorations),
+  }).state;
+  const ranges = [];
+  decoratedState.field(mermaidPreviewDecorationsField).between(
+    0,
+    decoratedState.doc.length,
+    (from, to, decoration) => ranges.push({ from, to, block: decoration.spec.block }),
+  );
+
+  assert.deepEqual(ranges, [{ from: 0, to: source.indexOf('\\n\\nafter'), block: true }]);
+  assert.equal(decoratedState.doc.toString(), source);
+
+  const prefix = 'new heading\\n\\n';
+  const mappedState = decoratedState.update({
+    changes: { from: 0, insert: prefix },
+  }).state;
+  const mappedRanges = [];
+  mappedState.field(mermaidPreviewDecorationsField).between(
+    0,
+    mappedState.doc.length,
+    (from, to) => mappedRanges.push({ from, to }),
+  );
+  assert.deepEqual(mappedRanges, [{
+    from: prefix.length,
+    to: prefix.length + source.indexOf('\\n\\nafter'),
+  }]);
+  assert.equal(mappedState.doc.toString(), prefix + source);
+});
 
 test('recognizes the canonical Mermaid fence through Lezer FencedCode and CodeInfo nodes', () => {
   const source = [

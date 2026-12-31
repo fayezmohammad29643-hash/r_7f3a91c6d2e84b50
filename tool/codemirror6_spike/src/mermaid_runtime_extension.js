@@ -1,8 +1,29 @@
 import { syntaxTree } from '@codemirror/language';
-import { ViewPlugin } from '@codemirror/view';
+import { StateEffect, StateField } from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 
 import { ensureMermaidRuntime } from './mermaid_runtime_loader.js';
 import { buildMermaidPreviewDecorations } from './mermaid_preview.js';
+
+// Block replacement decorations must be provided by a StateField. CodeMirror
+// rejects block decorations returned from ViewPlugin.decorations.
+export const mermaidPreviewDecorationsEffect = StateEffect.define();
+
+export const mermaidPreviewDecorationsField = StateField.define({
+  create() {
+    return Decoration.none;
+  },
+  update(decorations, transaction) {
+    decorations = decorations.map(transaction.changes);
+    for (const effect of transaction.effects) {
+      if (effect.is(mermaidPreviewDecorationsEffect)) {
+        decorations = effect.value;
+      }
+    }
+    return decorations;
+  },
+  provide: field => EditorView.decorations.from(field),
+});
 
 function isMermaidFenceInfo(info) {
   if (typeof info !== 'string') return false;
@@ -55,24 +76,38 @@ class MermaidRuntimeView {
     this.loadRuntime = loadRuntime;
     this.destroyed = false;
     this.requested = false;
-    this.decorations = buildMermaidPreviewDecorations(view.state, view.visibleRanges, { loadRuntime });
+    this.decorationUpdatePending = false;
+    this.scheduleDecorationUpdate();
     this.loadIfVisible(view);
   }
 
   update(update) {
     this.view = update.view;
     if (update.docChanged || update.viewportChanged || update.selectionSet) {
-      this.decorations = buildMermaidPreviewDecorations(
-        update.view.state,
-        update.view.visibleRanges,
-        { loadRuntime: this.loadRuntime },
-      );
+      this.scheduleDecorationUpdate();
       this.loadIfVisible(update.view);
     }
   }
 
-  get decorationsForView() {
-    return this.decorations;
+  scheduleDecorationUpdate() {
+    if (this.decorationUpdatePending || this.destroyed) return;
+    this.decorationUpdatePending = true;
+    // Defer dispatch until CodeMirror has completed the current view update.
+    // Re-read state and visible ranges inside the microtask so rapid edits or
+    // scrolling cannot publish decorations calculated for a stale viewport.
+    Promise.resolve().then(() => {
+      this.decorationUpdatePending = false;
+      if (this.destroyed) return;
+      const view = this.view;
+      const decorations = buildMermaidPreviewDecorations(
+        view.state,
+        view.visibleRanges,
+        { loadRuntime: this.loadRuntime },
+      );
+      view.dispatch({
+        effects: mermaidPreviewDecorationsEffect.of(decorations),
+      });
+    });
   }
 
   loadIfVisible(view) {
@@ -101,13 +136,14 @@ export function createMermaidRuntimeExtension({
   if (typeof loadRuntime !== 'function') {
     throw new TypeError('mermaid_runtime_loader_must_be_function');
   }
-  return ViewPlugin.fromClass(class extends MermaidRuntimeView {
-    constructor(view) {
-      super(view, loadRuntime);
-    }
-  }, {
-    decorations: plugin => plugin.decorationsForView,
-  });
+  return [
+    mermaidPreviewDecorationsField,
+    ViewPlugin.fromClass(class extends MermaidRuntimeView {
+      constructor(view) {
+        super(view, loadRuntime);
+      }
+    }),
+  ];
 }
 
 export const mermaidRuntimeExtension = createMermaidRuntimeExtension();
