@@ -290,7 +290,16 @@ export class MermaidPreviewWidget extends WidgetType {
       }))
       .then(svg => {
         if (!isCurrent()) return;
-        dom.replaceChildren(svg);
+        // SVG styles are scoped to a dedicated shadow tree so renderer CSS
+        // cannot affect CodeMirror or surrounding Flutter/WebView UI.
+        const shadow = dom.attachShadow({ mode: 'open' });
+        shadow.appendChild(dom.ownerDocument.createElement('slot'));
+        svg.style.display = 'block';
+        svg.style.maxWidth = '100%';
+        svg.style.height = 'auto';
+        svg.style.marginInline = 'auto';
+        dom.textContent = '';
+        shadow.appendChild(svg);
         dom.setAttribute('data-observant-mermaid-state', 'rendered');
         dom.setAttribute('aria-busy', 'false');
       })
