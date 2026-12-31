@@ -65,6 +65,7 @@ class MermaidRuntimeView {
       this.decorations = buildMermaidPreviewDecorations(
         update.view.state,
         update.view.visibleRanges,
+        { loadRuntime: this.loadRuntime },
       );
       this.loadIfVisible(update.view);
     }
