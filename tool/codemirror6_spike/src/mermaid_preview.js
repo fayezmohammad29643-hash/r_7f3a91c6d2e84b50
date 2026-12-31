@@ -2,6 +2,9 @@ import { syntaxTree } from '@codemirror/language';
 import { Decoration, WidgetType } from '@codemirror/view';
 
 import { ensureMermaidRuntime } from './mermaid_runtime_loader.js';
+import { MermaidRenderCache, hashMermaidSource } from './mermaid_render_cache.js';
+
+const defaultMermaidRenderCache = new MermaidRenderCache();
 
 export const MERMAID_RENDER_LIMITS = Object.freeze({
   sourceCodeUnits: 16_384,
@@ -181,7 +184,7 @@ export function sanitizeMermaidSvg(svg, documentRef = globalThis.document,
 
 export async function renderMermaidPreview({
   runtime, source, documentRef = globalThis.document,
-  Parser = globalThis.DOMParser, id = 'observant-mermaid-preview',
+  Parser = globalThis.DOMParser, id = 'observant-mermaid-preview', theme = 'light',
 }) {
   const validation = validateMermaidSource(source);
   if (!validation.ok) throw new Error(validation.code);
@@ -191,7 +194,7 @@ export async function renderMermaidPreview({
   if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id)) {
     throw new Error('renderer_id_invalid');
   }
-  const result = await runtime.render(id, source);
+  const result = await runtime.render(id, source, theme);
   const svg = typeof result === 'string' ? result : result?.svg;
   if (typeof svg !== 'string') throw new Error('renderer_output_invalid');
   return sanitizeMermaidSvg(svg, documentRef, Parser);
@@ -233,19 +236,61 @@ function intersectsSelection(node, selection) {
     : selection.from < node.to && selection.to > node.from;
 }
 
+function validIdentity(value) {
+  return value && typeof value === 'object' &&
+    ['documentId', 'sessionId', 'blockIdentity'].every(key =>
+      typeof value[key] === 'string' && value[key].length > 0 &&
+      value[key].length <= 256 && !/[\x00-\x1f\x7f]/.test(value[key])) &&
+    Number.isSafeInteger(value.revision) && value.revision >= 0 &&
+    (value.theme === 'light' || value.theme === 'dark');
+}
+
+function stableBlockIdentity(state, targetNode, rawSource) {
+  let occurrence = 0;
+  const fingerprint = hashMermaidSource(rawSource);
+  syntaxTree(state).iterate({
+    from: 0, to: targetNode.from,
+    enter(ref) {
+      if (ref.name !== 'FencedCode') return;
+      const node = ref.node;
+      const info = childNodes(node).find(child => child.name === 'CodeInfo');
+      if (!info || !isMermaidInfo(state.sliceDoc(info.from, info.to))) return false;
+      const prior = readFenceSource(state, node);
+      if (prior?.rawSource === rawSource) occurrence += 1;
+      return false;
+    },
+  });
+  return 'mermaid-' + fingerprint + '-' + occurrence.toString(36);
+}
+
 export class MermaidPreviewWidget extends WidgetType {
-  constructor({ source, rawSource, bodyFrom, loadRuntime = ensureMermaidRuntime }) {
+  constructor({ source, rawSource, bodyFrom, fenceFrom, fenceTo, blockIdentity,
+    renderContext, getCurrentIdentity, renderCache = defaultMermaidRenderCache,
+    loadRuntime = ensureMermaidRuntime }) {
     super();
     this.source = source;
     this.rawSource = rawSource;
     this.bodyFrom = bodyFrom;
+    this.fenceFrom = fenceFrom;
+    this.fenceTo = fenceTo;
+    this.blockIdentity = blockIdentity;
+    this.renderContext = renderContext ? { ...renderContext, blockIdentity } : null;
+    this.getCurrentIdentity = getCurrentIdentity;
+    this.renderCache = renderCache;
     this.loadRuntime = loadRuntime;
+    this.pendingByDom = new WeakMap();
   }
 
   eq(other) {
     return other instanceof MermaidPreviewWidget &&
       other.source === this.source && other.rawSource === this.rawSource &&
-      other.bodyFrom === this.bodyFrom && other.loadRuntime === this.loadRuntime;
+      other.bodyFrom === this.bodyFrom && other.fenceFrom === this.fenceFrom &&
+      other.fenceTo === this.fenceTo && other.blockIdentity === this.blockIdentity &&
+      other.renderCache === this.renderCache && other.loadRuntime === this.loadRuntime &&
+      other.renderContext?.documentId === this.renderContext?.documentId &&
+      other.renderContext?.sessionId === this.renderContext?.sessionId &&
+      other.renderContext?.revision === this.renderContext?.revision &&
+      other.renderContext?.theme === this.renderContext?.theme;
   }
 
   toDOM(view) {
@@ -257,7 +302,6 @@ export class MermaidPreviewWidget extends WidgetType {
     dom.setAttribute('aria-busy', 'true');
     dom.setAttribute('role', 'group');
     dom.setAttribute('aria-label', 'Mermaid diagram preview; activate to edit source');
-
     const revealSource = () => {
       view.dispatch({ selection: { anchor: this.bodyFrom }, scrollIntoView: true });
       view.focus();
@@ -265,9 +309,7 @@ export class MermaidPreviewWidget extends WidgetType {
     dom.addEventListener('click', revealSource);
     dom.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
-      event.preventDefault();
-      event.stopPropagation();
-      revealSource();
+      event.preventDefault(); event.stopPropagation(); revealSource();
     });
     dom.addEventListener('copy', event => {
       if (!event.clipboardData?.setData) return;
@@ -276,59 +318,93 @@ export class MermaidPreviewWidget extends WidgetType {
     });
 
     const documentSnapshot = view.state.doc;
-    const isCurrent = () => view.state.doc === documentSnapshot &&
-      dom.isConnected !== false && view.dom?.isConnected !== false &&
-      view.state.sliceDoc(this.bodyFrom, this.bodyFrom + this.source.length) === this.source;
-
-    Promise.resolve()
-      .then(() => this.loadRuntime())
-      .then(runtime => renderMermaidPreview({
-        runtime,
-        source: this.source,
-        documentRef: dom.ownerDocument,
-        id: 'observant-mermaid-' + (++nextMermaidRenderId).toString(36),
-      }))
-      .then(svg => {
-        if (!isCurrent()) return;
-        // SVG styles are scoped to a dedicated shadow tree so renderer CSS
-        // cannot affect CodeMirror or surrounding Flutter/WebView UI.
-        const shadow = dom.attachShadow({ mode: 'open' });
-        shadow.appendChild(dom.ownerDocument.createElement('slot'));
-        svg.style.display = 'block';
-        svg.style.maxWidth = '100%';
-        svg.style.height = 'auto';
-        svg.style.marginInline = 'auto';
-        dom.textContent = '';
-        shadow.appendChild(svg);
-        dom.setAttribute('data-observant-mermaid-state', 'rendered');
-        dom.setAttribute('aria-busy', 'false');
-      })
-      .catch(error => {
-        if (!isCurrent()) return;
-        const code = error instanceof Error && /^[a-z0-9_]{1,48}$/.test(error.message)
-          ? error.message
-          : 'render_failed';
-        dom.textContent = this.rawSource;
-        dom.setAttribute('data-observant-mermaid-state', 'fallback');
-        dom.setAttribute('data-observant-mermaid-error', code);
-        dom.setAttribute('aria-busy', 'false');
-        dom.setAttribute('aria-label', 'Diagram preview unavailable. Original Markdown source follows.');
+    const captured = this.renderContext;
+    const isCurrent = resultIdentity => {
+      if (view.state.doc !== documentSnapshot || dom.isConnected === false ||
+          view.dom?.isConnected === false ||
+          view.state.sliceDoc(this.fenceFrom, this.fenceTo) !== this.rawSource ||
+          view.state.sliceDoc(this.bodyFrom, this.bodyFrom + this.source.length) !== this.source ||
+          !validIdentity(captured) || !validIdentity(resultIdentity) ||
+          typeof this.getCurrentIdentity !== 'function') return false;
+      let current;
+      try { current = this.getCurrentIdentity(); } catch { return false; }
+      return current && current.documentId === captured.documentId &&
+        current.sessionId === captured.sessionId && current.revision === captured.revision &&
+        current.theme === captured.theme &&
+        resultIdentity.documentId === captured.documentId &&
+        resultIdentity.sessionId === captured.sessionId &&
+        resultIdentity.revision === captured.revision &&
+        resultIdentity.theme === captured.theme &&
+        resultIdentity.blockIdentity === this.blockIdentity;
+    };
+    const fallback = code => {
+      dom.textContent = this.rawSource;
+      dom.setAttribute('data-observant-mermaid-state', 'fallback');
+      dom.setAttribute('data-observant-mermaid-error',
+        typeof code === 'string' && /^[a-z0-9_]{1,48}$/.test(code) ? code : 'render_failed');
+      dom.setAttribute('aria-busy', 'false');
+      dom.setAttribute('aria-label', 'Diagram preview unavailable. Original Markdown source follows.');
+    };
+    if (!validIdentity(captured) || typeof this.getCurrentIdentity !== 'function') {
+      fallback('identity_unavailable');
+      return dom;
+    }
+    const customRender = this.loadRuntime === ensureMermaidRuntime ? undefined :
+      async (source, theme) => {
+        const runtime = await this.loadRuntime();
+        const id = 'observant-mermaid-' + (++nextMermaidRenderId).toString(36);
+        const result = await runtime.render(id, source, theme);
+        const svg = typeof result === 'string' ? result : result?.svg;
+        if (typeof svg !== 'string') throw new Error('renderer_output_invalid');
+        return svg;
+      };
+    try {
+      const cancel = this.renderCache.request({
+        source: this.source, theme: captured.theme, identity: captured, render: customRender,
+        onComplete: result => {
+          if (!isCurrent(result?.identity)) return;
+          if (typeof result?.svg !== 'string') { fallback(result?.error); return; }
+          try {
+            const svg = sanitizeMermaidSvg(result.svg, dom.ownerDocument);
+            const shadow = dom.attachShadow({ mode: 'open' });
+            svg.style.display = 'block'; svg.style.maxWidth = '100%';
+            svg.style.height = 'auto'; svg.style.marginInline = 'auto';
+            shadow.appendChild(svg);
+            dom.textContent = '';
+            dom.setAttribute('data-observant-mermaid-state', 'rendered');
+            dom.setAttribute('aria-busy', 'false');
+          } catch (error) {
+            fallback(error instanceof Error ? error.message : 'render_failed');
+          }
+        },
       });
+      if (typeof cancel === 'function') this.pendingByDom.set(dom, cancel);
+    } catch { fallback('cache_unavailable'); }
     return dom;
+  }
+
+  destroy(dom) {
+    try { this.pendingByDom.get(dom)?.(); } catch {
+      // Widget teardown must not escape into CodeMirror's view lifecycle.
+    }
+    this.pendingByDom.delete(dom);
   }
 }
 
 export function buildMermaidPreviewDecorations(state, visibleRanges, {
   loadRuntime = ensureMermaidRuntime,
+  getRenderContext = () => globalThis.ObservantMermaidRenderContext?.() ?? null,
+  renderCache = defaultMermaidRenderCache,
 } = {}) {
   const decorations = [];
   const seenFences = new Set();
   const tree = syntaxTreeForMermaid(state);
   if (!tree) return Decoration.none;
+  let context = null;
+  try { context = getRenderContext?.() ?? null; } catch { /* fail closed */ }
   for (const range of visibleRanges) {
     tree.iterate({
-      from: range.from,
-      to: range.to,
+      from: range.from, to: range.to,
       enter(nodeRef) {
         if (nodeRef.name !== 'FencedCode') return;
         const node = nodeRef.node;
@@ -341,7 +417,11 @@ export function buildMermaidPreviewDecorations(state, visibleRanges, {
         if (!info || !isMermaidInfo(state.sliceDoc(info.from, info.to))) return false;
         const fence = readFenceSource(state, node);
         if (!fence) return false;
-        const widget = new MermaidPreviewWidget({ ...fence, loadRuntime });
+        const blockIdentity = stableBlockIdentity(state, node, fence.rawSource);
+        const widget = new MermaidPreviewWidget({
+          ...fence, fenceFrom: node.from, fenceTo: node.to, blockIdentity,
+          renderContext: context, getCurrentIdentity: getRenderContext, renderCache, loadRuntime,
+        });
         decorations.push(Decoration.replace({ widget, block: true }).range(node.from, node.to));
         return false;
       },

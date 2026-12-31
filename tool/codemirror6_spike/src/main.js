@@ -71,6 +71,7 @@ let selectionSequence = 0;
 const presentationCompartment = new Compartment();
 let editorResizeObserver = null;
 let resizeFrame = null;
+window.ObservantMermaidRenderContext = () => ({ documentId, sessionId, revision, theme: activePresentation.brightness });
 
 function isValidIdentity(value) {
   return typeof value === 'string' &&

@@ -3073,4 +3073,25 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 
 التقرير: `docs/architecture/codemirror6-p14-3-mermaid-rendering-security-ar.md`.
 
-**ما لا يغلقه P14.3:** P14.4 ستضيف cache وحراسة document/session/revision/block identity الكاملة؛ P14.5 ستوحد diagnostics/fallback. اختبار WebView على جهاز Android فعلي لا يزال مطلوباً، ونجاح CI وحده لا يثبت قبول الجهاز.
+**إغلاق P14.3:** التنفيذ والاختبارات الآلية وبناء QA APK مكتملة على HEAD `8beb510a78be59f757895aee6d3368912e0caf01`. لم يُنفذ اختبار WebView الميداني؛ حُفظ دليله وأُجلت حالاته صراحةً إلى مصفوفة القبول المتكاملة في P15. لا يُسجل قبول الجهاز PASS ولا يُستنتج من CI.
+
+**ما بقي بعد P14.3:** P14.4 تضيف Cache وحراسة document/session/revision/block identity وإلغاء/تجاهل النتائج القديمة. P14.5 توحد diagnostics/fallback.
+
+
+## P14.3 — إغلاق التنفيذ وتأجيل القبول الميداني (31 ديسمبر 2026)
+
+- أُغلقت P14.3 على مستوى التنفيذ والاختبارات الآلية وبناء QA APK على HEAD `8beb510a78be59f757895aee6d3368912e0caf01`.
+- اختبار WebView الميداني لم يُنفذ؛ لا يوجد ادعاء PASS ميداني. نُقلت حالات اللمس والنسخ وRTL وفشل Runtime إلى مصفوفة P15 مع الإبقاء على دليل P14.3.
+- هذا الإغلاق لا يغير TextField fallback ولا يفعّل CodeMirror كمحرر الإنتاج الافتراضي.
+
+## P14.4 — Mermaid Cache and Async Result Identity (31 ديسمبر 2026)
+
+**الحالة:** التنفيذ والاختبارات الآلية مضافة؛ قبول WebView الميداني النهائي يبقى ضمن P15.
+
+- `MermaidRenderCache`: LRU محدود بـ24 نتيجة و2 MiB، وحد أقصى لمخرجات SVG يبلغ 1,000,000 وحدة، مع جدولة غير حاجبة وطابور رسم متسلسل.
+- مفتاح Cache يتضمن Source Hash وطوله وإصدار Runtime والثيم؛ وهوية document/session/revision لا تدخل مفتاح إعادة الاستخدام.
+- كل نتيجة تحمل documentId وsessionId وrevision وstable blockIdentity وtheme؛ لا تسلم إلى DOM إلا مع تطابق الهوية والمصدر وبقاء Widget وEditorView متصلين.
+- إلغاء اشتراك Widget عند destroy، وإهمال النتائج التي انتهت دورة حياتها. تغيّر الثيم يعيد بناء Decorations ويستخدم مدخلاً مستقلاً في Cache.
+- Lezer وvisibleRanges يظلان مصدر اكتشاف الكتل؛ لا Parser أو AST موازٍ ولا تغيير في Markdown أو Bridge أو NotesRepository أو SQLite content_md أو Flutter Reader أو TextField fallback.
+- الاختبارات الجديدة في `mermaid_render_cache.test.js` تغطي hash وtheme وcache coalescing والإلغاء وحدود الذاكرة وdispose.
+- P14.4 لا تغلق P14.5 ولا تعني قبولاً ميدانياً أو Production Cutover.

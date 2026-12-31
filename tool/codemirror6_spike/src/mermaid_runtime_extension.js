@@ -83,7 +83,7 @@ class MermaidRuntimeView {
 
   update(update) {
     this.view = update.view;
-    if (update.docChanged || update.viewportChanged || update.selectionSet) {
+    if (update.docChanged || update.viewportChanged || update.selectionSet || update.reconfigured) {
       this.scheduleDecorationUpdate();
       this.loadIfVisible(update.view);
     }
