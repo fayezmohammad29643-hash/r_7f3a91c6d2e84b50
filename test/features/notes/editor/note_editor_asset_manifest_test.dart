@@ -97,15 +97,15 @@ void main() {
     test(
       'rejects a lazy verification request for an eager or unknown path',
       () {
-      final files = bytes();
-      final manifest = manifestFor(files);
+        final files = bytes();
+        final manifest = manifestFor(files);
 
-      expect(
-        () => NoteEditorAssetManifest.validateLazyAsset(
-          manifest: manifest,
-          path: 'generated/editor.bundle.js',
-          bytes: files['generated/editor.bundle.js']!,
-        ),
+        expect(
+          () => NoteEditorAssetManifest.validateLazyAsset(
+            manifest: manifest,
+            path: 'generated/editor.bundle.js',
+            bytes: files['generated/editor.bundle.js']!,
+          ),
           throwsFormatException,
         );
       },
@@ -127,17 +127,17 @@ void main() {
     test(
       'rejects any eager asset whose bytes do not match its manifest hash',
       () {
-      final files = bytes();
-      final manifest = manifestFor(files);
-      files['generated/editor.bundle.js'] = utf8.encode(
-        '$editorBundle tampered',
-      );
+        final files = bytes();
+        final manifest = manifestFor(files);
+        files['generated/editor.bundle.js'] = utf8.encode(
+          '$editorBundle tampered',
+        );
 
-      expect(
-        () => NoteEditorAssetManifest.validate(
-          manifest: manifest,
-          assetBytes: files,
-        ),
+        expect(
+          () => NoteEditorAssetManifest.validate(
+            manifest: manifest,
+            assetBytes: files,
+          ),
           throwsFormatException,
         );
       },
