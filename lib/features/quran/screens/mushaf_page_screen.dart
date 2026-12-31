@@ -1974,6 +1974,123 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     final textScaler = MediaQuery.textScalerOf(context);
     final defaultTextStyle = DefaultTextStyle.of(context).style;
 
+    // Preserve the established natural-width rendering for exempt lines.
+    // These include the opening pages and short-surah endings; the paragraph
+    // path is reserved for fully justified lines only.
+    if (isExemptFromJustification) {
+      final widgets = <Widget>[];
+      for (final token in tokens) {
+        final isAyahPlaying =
+            activeSurah == token.surahNumber && activeAyah == token.ayahNumber;
+        final key = '${token.surahNumber}_${token.ayahNumber}';
+
+        if (token.isAyahMarker) {
+          final markerText = NumberFormatterService.format(
+            token.text,
+            isArabicDigits: true,
+          );
+          widgets.add(
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _toggleReadingBookmark(
+                token.surahNumber,
+                token.ayahNumber,
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                    child: Text(
+                      markerText,
+                      textDirection: TextDirection.rtl,
+                      style: TextStyle(
+                        fontFamily: fontFamily,
+                        fontSize: markerFontSize,
+                        height: 1.0,
+                        color: isAyahPlaying
+                            ? palette.primary
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                  if (_activeBookmarks.contains(key))
+                    Positioned(
+                      top: -5.0,
+                      child: SizedBox(
+                        width: 4.0,
+                        height: 7.5,
+                        child: CustomPaint(
+                          painter: _BookmarkRibbonPainter(
+                            color: palette.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        } else {
+          widgets.add(
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) =>
+                  _onAyahTouchDown(token.surahNumber, token.ayahNumber),
+              onTapCancel: _onAyahTouchCancel,
+              onTapUp: (_) => _onAyahTouchUp(
+                token.surahNumber,
+                token.ayahNumber,
+                palette,
+                isAr,
+                fontFamily,
+              ),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 0.5),
+                decoration: BoxDecoration(
+                  color: isAyahPlaying
+                      ? palette.primary.withValues(alpha: 0.16)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Text(
+                  token.text,
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(
+                    fontFamily: fontFamily,
+                    fontSize: pageFontSize,
+                    height: 1.0,
+                    color: isAyahPlaying
+                        ? palette.dark
+                        : (activeAyah != null
+                            ? const Color(0xFF1E293B).withValues(alpha: 0.35)
+                            : const Color(0xFF1E293B)),
+                    fontWeight: isAyahPlaying
+                        ? FontWeight.bold
+                        : (isBold ? FontWeight.bold : FontWeight.normal),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+      }
+
+      return SizedBox(
+        width: _kMushafLineWidth,
+        height: _kMushafLineHeight,
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            textDirection: TextDirection.rtl,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: widgets,
+          ),
+        ),
+      );
+    }
+
     // A single paragraph replaces one Text/Container/GestureDetector subtree
     // per word. Inline recognizers preserve word and ayah-marker interactions.
     final widths = tokens.map((token) {
@@ -2153,14 +2270,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       softWrap: false,
       overflow: TextOverflow.visible,
     );
-
-    if (isExemptFromJustification) {
-      return SizedBox(
-        width: _kMushafLineWidth,
-        height: _kMushafLineHeight,
-        child: Center(child: paragraph),
-      );
-    }
 
     return SizedBox(
       width: _kMushafLineWidth,
