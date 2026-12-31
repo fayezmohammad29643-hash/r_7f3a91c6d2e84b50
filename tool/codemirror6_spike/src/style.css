@@ -439,12 +439,6 @@ body,
   cursor: pointer;
   contain: content;
 }
-.cm-editor .cm-observant-mermaid-widget svg {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin-inline: auto;
-}
 .cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="loading"],
 .cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="fallback"] {
   white-space: pre-wrap;
