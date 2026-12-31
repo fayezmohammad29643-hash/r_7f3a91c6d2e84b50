@@ -1632,19 +1632,22 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     required String fontFamily,
     required TextScaler textScaler,
     required TextStyle defaultTextStyle,
+    double? baseFontSize,
+    FontWeight? wordWeight,
   }) {
     final isMarker = token.isAyahMarker;
+    final effectiveBaseFontSize = baseFontSize ?? _kHorizontalQuranFontSize;
     final text = isMarker
         ? NumberFormatterService.format(token.text, isArabicDigits: true)
         : token.text;
     final fontSize = isMarker
-        ? _kHorizontalQuranFontSize * _kHorizontalAyahMarkerScale
-        : _kHorizontalQuranFontSize;
-    // Measure words at bold weight so an active recitation highlight cannot
-    // overflow a line that was sized while the word was inactive.
+        ? effectiveBaseFontSize * _kHorizontalAyahMarkerScale
+        : effectiveBaseFontSize;
+    // Page sizing defaults to bold for safety; line spacing can request the
+    // exact current weight so normal-weight pages retain the same justification.
     final weight = isMarker
         ? (defaultTextStyle.fontWeight ?? FontWeight.normal)
-        : FontWeight.bold;
+        : (wordWeight ?? FontWeight.bold);
     final cacheKey = <Object>[
       fontFamily,
       text,
@@ -1974,11 +1977,17 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     // A single paragraph replaces one Text/Container/GestureDetector subtree
     // per word. Inline recognizers preserve word and ayah-marker interactions.
     final widths = tokens.map((token) {
+      final isAyahPlaying =
+          activeSurah == token.surahNumber && activeAyah == token.ayahNumber;
       return _horizontalTokenWidth(
         token: token,
         fontFamily: fontFamily,
         textScaler: textScaler,
         defaultTextStyle: defaultTextStyle,
+        baseFontSize: pageFontSize,
+        wordWeight: isBold || isAyahPlaying
+            ? FontWeight.bold
+            : FontWeight.normal,
       );
     }).toList(growable: false);
     final measuredWidth = widths.fold<double>(0.0, (sum, width) => sum + width);
