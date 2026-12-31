@@ -1615,7 +1615,7 @@ P12 performance fixtures load only after startup.
                             tooltip: 'إعادة إنشاء WebView مع الحفاظ على النص',
                             onPressed:
                                 _ready && !_recreating && !_closeInProgress
-                                    ? _recreateWebView
+                                ? _recreateWebView
                                 : null,
                             icon: const Icon(Icons.refresh),
                           ),
