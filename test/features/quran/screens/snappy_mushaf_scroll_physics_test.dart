@@ -78,6 +78,40 @@ void main() {
       );
     });
 
+    test('keeps the drag-start anchor after PageView changes its centred page', () {
+      var settledAnchor = _anchorPage;
+      final physics = SnappyMushafScrollPhysics(
+        anchorIndexProvider: () => settledAnchor,
+      );
+
+      // PageView reports page 6 as soon as page 5.8 becomes centred. That
+      // selected-page update must not retarget the still-active drag.
+      const currentDragPage = 5.8;
+      expect(currentDragPage.round(), 6);
+
+      final forwardSimulation = physics.createBallisticSimulation(
+        _metricsAtPage(currentDragPage),
+        0,
+      );
+      expect(forwardSimulation, isNotNull);
+      expect(
+        forwardSimulation!.x(30),
+        closeTo(6 * _viewportWidth, 0.5),
+      );
+
+      // Once the scroll settles, the next drag can use the new page as anchor.
+      settledAnchor = 6;
+      final reverseSimulation = physics.createBallisticSimulation(
+        _metricsAtPage(5.89),
+        0,
+      );
+      expect(reverseSimulation, isNotNull);
+      expect(
+        reverseSimulation!.x(30),
+        closeTo(5 * _viewportWidth, 0.5),
+      );
+    });
+
     test('does not create a ballistic simulation when already settled', () {
       final simulation = SnappyMushafScrollPhysics(
         anchorIndex: _anchorPage,
