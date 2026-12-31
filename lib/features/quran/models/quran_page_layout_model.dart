@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../services/quran_layout_directory_cache.dart';
+import '../services/quran_layout_file_reader.dart';
 
 import '../../../core/database/quran_db_service.dart';
 import '../../../core/database/quran_layout_package_validator.dart';
@@ -305,7 +306,7 @@ class QuranLayoutService {
   // يسمح بإيقاف جدولة عمليات prefetch القديمة عند تغيّر الصفحة سريعاً.
   int _prefetchGeneration = 0;
   int _activePrefetchLoads = 0;
-  static const int _maxConcurrentPrefetchLoads = 2;
+  static const int _maxConcurrentPrefetchLoads = 1;
 
   List<QuranRawLineSpec>? _getCachedPageSpecs(String key) {
     final cached = _pageSpecsCache.remove(key);
@@ -965,20 +966,17 @@ class QuranLayoutService {
     );
     final localFile = File(p.join(layoutDir.path, fileName));
 
-    final localFileExists = await _measureLayoutAsync(
+    // Read directly instead of stat-then-read. On Android, the extra exists()
+    // syscall can be disproportionately expensive under filesystem contention.
+    // A missing file is represented by null; malformed files are removed below.
+    final localJson = await _measureLayoutAsync(
       pageNumber: pageNumber,
       source: requestSource,
-      phase: 'local_file_exists',
-      action: localFile.exists,
+      phase: 'local_file_read',
+      action: () => QuranLayoutFileReader.readIfPresent(localFile),
     );
-    if (localFileExists) {
+    if (localJson != null) {
       try {
-        final localJson = await _measureLayoutAsync(
-          pageNumber: pageNumber,
-          source: requestSource,
-          phase: 'local_file_read',
-          action: localFile.readAsString,
-        );
         final specs = _parsePageJson(
           localJson,
           pageNumber: pageNumber,
@@ -1001,7 +999,12 @@ class QuranLayoutService {
           return specs;
         }
       } catch (error) {
-        if (await localFile.exists()) await localFile.delete();
+        // delete() is attempted directly; do not perform another exists() stat.
+        try {
+          await localFile.delete();
+        } on FileSystemException {
+          // The file may have disappeared during concurrent maintenance.
+        }
         debugPrint('Ignoring invalid cached layout $riwayahSlug/$fileName: $error');
       }
     }
