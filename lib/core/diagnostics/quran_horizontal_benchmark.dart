@@ -14,6 +14,7 @@ class QuranHorizontalBenchmark {
   static final instance = QuranHorizontalBenchmark._();
   static const requiredPageChanges = 12;
   static const maximumRuns = 3;
+  static const schemaVersion = 2;
   final _frames = <FrameTiming>[];
   final _pageChanges = <Map<String, Object>>[];
   final _pageSwipes = <Map<String, Object>>[];
@@ -55,7 +56,11 @@ class QuranHorizontalBenchmark {
       if (line.trim().isEmpty) continue;
       try {
         final value = jsonDecode(line);
-        if (value is Map && value['benchmark'] == 'quran_horizontal_page_turn') count++;
+        if (value is Map &&
+            value['benchmark'] == 'quran_horizontal_page_turn' &&
+            value['schema_version'] == schemaVersion) {
+          count++;
+        }
       } on FormatException { /* Ignore a trailing partial record. */ }
     }
     return _completedRuns = count;
@@ -336,7 +341,7 @@ class QuranHorizontalBenchmark {
     final raster = _frames.map((f) => f.rasterDuration.inMicroseconds).toList();
     final total = _frames.map((f) => f.totalSpan.inMicroseconds).toList();
     final report = <String, Object?>{
-      'schema_version': 2,
+      'schema_version': schemaVersion,
       'benchmark': 'quran_horizontal_page_turn',
       'run_number': _completedRuns + 1,
       'run_id': DateTime.now().toUtc().toIso8601String(),
