@@ -433,8 +433,8 @@ body,
   overflow: auto;
   border: 1px solid var(--cm-border);
   border-radius: 0.65rem;
-  background: var(--cm-background);
-  color: var(--cm-text);
+  background: var(--cm-surface);
+  color: var(--cm-foreground);
   text-align: center;
   cursor: pointer;
   contain: content;
@@ -450,7 +450,7 @@ body,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-align: start;
-  font-family: var(--cm-font-mono);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.9em;
 }
 .cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="fallback"] {
