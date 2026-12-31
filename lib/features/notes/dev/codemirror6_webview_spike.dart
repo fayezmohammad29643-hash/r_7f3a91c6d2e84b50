@@ -1208,7 +1208,9 @@ P12 performance fixtures load only after startup.
       _logMermaidQaEvent('mermaid_qa_diagnostic_export_started');
       final logFile = await logger.getLogFileForExport();
       final directory = await getTemporaryDirectory();
-      final stamp = DateTime.now().toUtc().toIso8601String()
+      final stamp = DateTime.now()
+          .toUtc()
+          .toIso8601String()
           .replaceAll(':', '-')
           .replaceAll('.', '-');
       final reportFile = File(
@@ -1264,14 +1266,12 @@ P12 performance fixtures load only after startup.
       if (logFile != null) files.add(XFile(logFile.path));
       _logMermaidQaEvent(
         'mermaid_qa_diagnostic_export_completed',
-        metadata: {
-          'report_included': true,
-          'log_included': logFile != null,
-        },
+        metadata: {'report_included': true, 'log_included': logFile != null},
       );
       await Share.shareXFiles(
         files,
-        text: 'Observant P14.3 Mermaid QA report and sanitized diagnostics logs',
+        text:
+            'Observant P14.3 Mermaid QA report and sanitized diagnostics logs',
       );
     } catch (error, stackTrace) {
       _logMermaidQaEvent(
@@ -1416,10 +1416,10 @@ P12 performance fixtures load only after startup.
         ),
         body: LayoutBuilder(
           builder: (context, constraints) {
-            final editorHeight = (constraints.maxHeight *
-                    (keyboardVisible ? 0.42 : 0.52))
-                .clamp(280.0, 520.0)
-                .toDouble();
+            final editorHeight =
+                (constraints.maxHeight * (keyboardVisible ? 0.42 : 0.52))
+                    .clamp(280.0, 520.0)
+                    .toDouble();
             return SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
               physics: const AlwaysScrollableScrollPhysics(),
@@ -1460,8 +1460,8 @@ P12 performance fixtures load only after startup.
                                 FilledButton.icon(
                                   onPressed: _ready && !_recreating
                                       ? () => _recreateWebView(
-                                            failMermaidRuntime: true,
-                                          )
+                                          failMermaidRuntime: true,
+                                        )
                                       : null,
                                   icon: const Icon(Icons.warning_amber),
                                   label: const Text('محاكاة فشل Runtime'),
@@ -1536,7 +1536,8 @@ P12 performance fixtures load only after startup.
                             if (_stressReport != null) ...[
                               Text(
                                 'النتيجة: ' +
-                                    (((_stressReport!['summary'] as Map?)?['passed'] ==
+                                    (((_stressReport!['summary']
+                                                as Map?)?['passed'] ==
                                             true)
                                         ? 'PASS'
                                         : 'CHECK LOGS') +
@@ -1593,7 +1594,9 @@ P12 performance fixtures load only after startup.
                           ),
                           IconButton(
                             tooltip: 'تصغير خط المحرر',
-                            onPressed: _ready ? () => _changeFontSize(-2) : null,
+                            onPressed: _ready
+                                ? () => _changeFontSize(-2)
+                                : null,
                             icon: const Icon(Icons.text_decrease),
                           ),
                           Semantics(
@@ -1610,8 +1613,9 @@ P12 performance fixtures load only after startup.
                           ),
                           IconButton(
                             tooltip: 'إعادة إنشاء WebView مع الحفاظ على النص',
-                            onPressed: _ready && !_recreating && !_closeInProgress
-                                ? _recreateWebView
+                            onPressed:
+                                _ready && !_recreating && !_closeInProgress
+                                    ? _recreateWebView
                                 : null,
                             icon: const Icon(Icons.refresh),
                           ),
@@ -1619,7 +1623,10 @@ P12 performance fixtures load only after startup.
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 4,
+                      ),
                       child: Column(
                         children: [
                           Text(
@@ -1663,14 +1670,18 @@ P12 performance fixtures load only after startup.
                                         _lastWebViewDiagnostic!,
                                         textDirection: TextDirection.ltr,
                                         textAlign: TextAlign.center,
-                                        style: Theme.of(context).textTheme.labelSmall,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
                                       ),
                                     if (_lastJavaScriptConsoleError != null)
                                       SelectableText(
                                         'JavaScript console: $_lastJavaScriptConsoleError',
                                         textDirection: TextDirection.ltr,
                                         textAlign: TextAlign.center,
-                                        style: Theme.of(context).textTheme.labelSmall,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
                                       ),
                                   ],
                                 ),
@@ -1692,7 +1703,10 @@ P12 performance fixtures load only after startup.
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
                       child: Semantics(
                         liveRegion: true,
                         label:
