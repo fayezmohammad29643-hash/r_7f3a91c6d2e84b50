@@ -1207,6 +1207,26 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   ),
 
                   const Spacer(),
+                  if (quranHorizontalBenchmarkEnabled && isHorizontal)
+                    IconButton(
+                      icon: const Icon(
+                        Icons.speed_rounded,
+                        size: 19,
+                        color: AppColors.textSecondary,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      tooltip: isAr ? 'قياس الأداء' : 'Performance benchmark',
+                      onPressed: () {
+                        showModalBottomSheet<void>(
+                          context: context,
+                          useSafeArea: true,
+                          isScrollControlled: true,
+                          backgroundColor: Colors.transparent,
+                          builder: (_) => const QuranHorizontalBenchmarkOverlay(),
+                        );
+                      },
+                    ),
                   if (isHorizontal) ...[
                     _buildLayoutDownloadControl(
                       riwayahId: activeRiwayah.id,
@@ -1307,8 +1327,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                       },
                     ),
                   ),
-                  if (quranHorizontalBenchmarkEnabled && isHorizontal)
-                    const QuranHorizontalBenchmarkOverlay(),
                 ],
               ),
             ),

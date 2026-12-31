@@ -247,6 +247,11 @@ class _QuranHorizontalBenchmarkOverlayState extends State<QuranHorizontalBenchma
   @override
   void initState() {
     super.initState();
+    if (benchmark.isRecording) {
+      refresh = Timer.periodic(const Duration(milliseconds: 400), (_) {
+        if (mounted) setState(() {});
+      });
+    }
     benchmark.loadCompletedRuns().then((_) {
       if (mounted) setState(() => loading = false);
     });
@@ -265,11 +270,9 @@ class _QuranHorizontalBenchmarkOverlayState extends State<QuranHorizontalBenchma
       return;
     }
     await benchmark.start(deviceModel: model.text);
-    refresh?.cancel();
-    refresh = Timer.periodic(const Duration(milliseconds: 400), (_) {
-      if (mounted) setState(() {});
-    });
-    if (mounted) setState(() => message = 'نفّذ 6 تقليبات للأمام ثم 6 للخلف.');
+    if (!mounted) return;
+    // The setup sheet closes immediately so it cannot block real page swipes.
+    Navigator.of(context).pop();
   }
 
   Future<void> stop() async {
@@ -287,18 +290,18 @@ class _QuranHorizontalBenchmarkOverlayState extends State<QuranHorizontalBenchma
   Widget build(BuildContext context) {
     final recording = benchmark.isRecording;
     return SafeArea(
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Center(
           child: Material(
             elevation: 8,
             color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(18),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 310),
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Padding(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,33 +311,35 @@ class _QuranHorizontalBenchmarkOverlayState extends State<QuranHorizontalBenchma
                       const SizedBox(width: 8),
                       const Expanded(child: Text('قياس أداء المصحف الأفقي', style: TextStyle(fontWeight: FontWeight.w700))),
                       IconButton(
+                        tooltip: 'إغلاق',
                         visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(() => expanded = !expanded),
-                        icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
                       ),
                     ]),
-                    if (expanded) ...[
-                      Text('التشغيلات المحفوظة: ' + benchmark.completedRuns.toString() + '/3', textDirection: TextDirection.rtl),
-                      TextField(
-                        controller: model,
-                        enabled: !recording,
-                        textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(labelText: 'طراز الهاتف (مثال: RMX3231)', isDense: true, border: OutlineInputBorder()),
+                    Text('التشغيلات المحفوظة: ' + benchmark.completedRuns.toString() + '/3', textDirection: TextDirection.rtl),
+                    TextField(
+                      controller: model,
+                      enabled: !recording,
+                      textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(labelText: 'طراز الهاتف (مثال: RMX3231)', isDense: true, border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('ابدأ القياس، ثم نفّذ 6 تقليبات للأمام و6 للخلف. ستُغلق هذه اللوحة تلقائياً حتى لا تعيق تقليب الصفحات.', textDirection: TextDirection.rtl),
+                    if (recording)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text('انتقالات الصفحات: ' + benchmark.pageChangeCount.toString() + '/12', textDirection: TextDirection.rtl),
                       ),
-                      const SizedBox(height: 6),
-                      const Text('افتح صفحة المصحف الأفقي أولاً. ابدأ القياس ثم قلّب 6 صفحات للأمام و6 للخلف دون مغادرة الشاشة.', textDirection: TextDirection.rtl),
-                      if (recording)
-                        Text('انتقالات الصفحات: ' + benchmark.pageChangeCount.toString() + '/12', textDirection: TextDirection.rtl),
-                      if (message != null) Text(message!, textDirection: TextDirection.rtl),
-                      if (!recording && !loading && benchmark.completedRuns < 3)
-                        FilledButton.icon(onPressed: start, icon: const Icon(Icons.play_arrow), label: Text('بدء التشغيل ' + (benchmark.completedRuns + 1).toString() + ' من 3')),
-                      if (recording)
-                        FilledButton.icon(onPressed: stop, icon: const Icon(Icons.stop), label: const Text('إيقاف وحفظ التشغيل')),
-                      if (benchmark.completedRuns > 0)
-                        OutlinedButton.icon(onPressed: benchmark.shareReport, icon: const Icon(Icons.share), label: const Text('مشاركة ملف JSONL')),
-                      if (benchmark.completedRuns > 0 && benchmark.completedRuns < 3 && !recording)
-                        const Text('أغلق التطبيق تماماً وافتحه قبل التشغيل التالي. لا تمسح بيانات التطبيق.', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 11)),
-                    ],
+                    if (message != null) Text(message!, textDirection: TextDirection.rtl),
+                    if (!recording && !loading && benchmark.completedRuns < 3)
+                      FilledButton.icon(onPressed: start, icon: const Icon(Icons.play_arrow), label: Text('بدء التشغيل ' + (benchmark.completedRuns + 1).toString() + ' من 3')),
+                    if (recording)
+                      FilledButton.icon(onPressed: stop, icon: const Icon(Icons.stop), label: const Text('إيقاف وحفظ التشغيل')),
+                    if (benchmark.completedRuns > 0)
+                      OutlinedButton.icon(onPressed: benchmark.shareReport, icon: const Icon(Icons.share), label: const Text('مشاركة ملف JSONL')),
+                    if (benchmark.completedRuns > 0 && benchmark.completedRuns < 3 && !recording)
+                      const Text('أغلق التطبيق تماماً وافتحه قبل التشغيل التالي. لا تمسح بيانات التطبيق.', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 11)),
                   ],
                 ),
               ),
