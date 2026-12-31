@@ -30,13 +30,15 @@ void main() {
         final host = hosts.single;
         await _waitUntil(
           tester,
-          () async => host.isReady &&
+          () async =>
+              host.isReady &&
               host.acceptedSnapshot?.document == fixture.page.contentMd,
           reason: 'The production WebView Host did not open the SQLite source.',
         );
 
         final initial = host.acceptedSnapshot!;
-        const edited = '# P15.1 acceptance\n\n'
+        const edited =
+            '# P15.1 acceptance\n\n'
             'مرحبا Observant 🙂\n\nneedle needle\n\nSource range target.\n';
         await host.replaceDocument(
           expectedDocumentId: initial.documentId,
@@ -55,7 +57,8 @@ void main() {
         );
         await tester.pump();
         await _tapToolbar(tester, 'Bold');
-        const bold = '# P15.1 acceptance\n\n'
+        const bold =
+            '# P15.1 acceptance\n\n'
             'مرحبا **Observant** 🙂\n\nneedle needle\n\nSource range target.\n';
         await _waitUntil(
           tester,
@@ -63,7 +66,10 @@ void main() {
           reason: 'The Bold toolbar command was not applied to CodeMirror.',
         );
         await _waitForDurableHostSnapshot(
-          tester, host, fixture, 'Bold transaction was not durably saved.',
+          tester,
+          host,
+          fixture,
+          'Bold transaction was not durably saved.',
         );
 
         await _tapToolbar(tester, 'Undo');
@@ -73,7 +79,10 @@ void main() {
           reason: 'CodeMirror Undo did not restore the previous source.',
         );
         await _waitForDurableHostSnapshot(
-          tester, host, fixture, 'Undo transaction was not durably saved.',
+          tester,
+          host,
+          fixture,
+          'Undo transaction was not durably saved.',
         );
         await _tapToolbar(tester, 'Redo');
         await _waitUntil(
@@ -82,7 +91,10 @@ void main() {
           reason: 'CodeMirror Redo did not restore the formatted source.',
         );
         await _waitForDurableHostSnapshot(
-          tester, host, fixture, 'Redo transaction was not durably saved.',
+          tester,
+          host,
+          fixture,
+          'Redo transaction was not durably saved.',
         );
 
         await tester.tap(find.byTooltip('Find and replace'));
@@ -95,8 +107,7 @@ void main() {
         );
         await tester.enterText(
           find.byWidgetPredicate(
-            (w) =>
-                w is TextField && w.decoration?.labelText == 'Replace with',
+            (w) => w is TextField && w.decoration?.labelText == 'Replace with',
           ),
           'replaced',
         );
@@ -189,16 +200,16 @@ void main() {
         await tester.pump();
         await _waitUntil(
           tester,
-          () async => host.isReady &&
-              host.acceptedSnapshot?.document == restored,
+          () async =>
+              host.isReady && host.acceptedSnapshot?.document == restored,
           reason: 'The editor did not remain healthy after resume.',
         );
 
         await host.simulateRendererTerminationForTesting();
         await _waitUntil(
           tester,
-          () async => host.isReady &&
-              host.acceptedSnapshot?.document == restored,
+          () async =>
+              host.isReady && host.acceptedSnapshot?.document == restored,
           reason: 'A new WebView did not restore the accepted mirror.',
         );
 
@@ -218,7 +229,8 @@ void main() {
         final reopenedHost = hosts.last;
         await _waitUntil(
           tester,
-          () async => reopenedHost.isReady &&
+          () async =>
+              reopenedHost.isReady &&
               reopenedHost.acceptedSnapshot?.document == restored,
           reason: 'Reopening did not load the committed SQLite Markdown.',
         );
@@ -302,9 +314,7 @@ void main() {
           () async => find.text('Version conflict').evaluate().isNotEmpty,
           reason: 'The screen did not surface the SQLite version conflict.',
         );
-        final committed = await fixture.repository.getPageById(
-          fixture.page.id,
-        );
+        final committed = await fixture.repository.getPageById(fixture.page.id);
         expect(committed?.contentMd, externalSource);
         expect(committed?.contentVersion, 2);
       } finally {
@@ -413,23 +423,18 @@ Future<void> _mountLauncher(
   );
 }
 
-
 Future<void> _waitForDurableHostSnapshot(
   WidgetTester tester,
   WebViewNoteEditorHost host,
   _P15Fixture fixture,
   String reason,
 ) async {
-  await _waitUntil(
-    tester,
-    () async {
-      final accepted = host.acceptedSnapshot?.document;
-      if (accepted == null) return false;
-      final saved = await fixture.repository.getPageById(fixture.page.id);
-      return saved?.contentMd == accepted;
-    },
-    reason: reason,
-  );
+  await _waitUntil(tester, () async {
+    final accepted = host.acceptedSnapshot?.document;
+    if (accepted == null) return false;
+    final saved = await fixture.repository.getPageById(fixture.page.id);
+    return saved?.contentMd == accepted;
+  }, reason: reason);
 }
 
 Future<void> _tapToolbar(WidgetTester tester, String tooltip) async {

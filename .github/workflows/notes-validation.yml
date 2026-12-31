@@ -110,18 +110,6 @@ jobs:
             exit 1
           fi
 
-      - name: Materialize P15.1 Dart formatter output for exact reconciliation
-        run: |
-          dart format integration_test/codemirror6_p15_1_acceptance_test.dart
-
-      - name: Upload P15.1 formatted source for reconciliation
-        uses: actions/upload-artifact@v4
-        with:
-          name: P15.1-formatted-source
-          path: integration_test/codemirror6_p15_1_acceptance_test.dart
-          if-no-files-found: error
-          retention-days: 1
-
       - name: Verify P02.3 baseline harness formatting and script syntax
         run: |
           set -euo pipefail
