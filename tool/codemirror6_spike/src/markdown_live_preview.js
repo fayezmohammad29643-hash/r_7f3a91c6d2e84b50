@@ -25,7 +25,7 @@ function isValidMathIdentity(identity) {
     ['documentId', 'sessionId'].every(key =>
       typeof identity[key] === 'string' &&
       identity[key].length > 0 && identity[key].length <= 256 &&
-      !/[\\x00-\\x1f\\x7f]/.test(identity[key]));
+      !/[\x00-\x1f\x7f]/.test(identity[key]));
 }
 
 function recordMathRenderDiagnostic(code, displayMode, sourceLength) {
