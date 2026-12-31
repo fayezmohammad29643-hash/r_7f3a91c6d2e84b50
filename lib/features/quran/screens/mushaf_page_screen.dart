@@ -1627,69 +1627,80 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     );
   }
 
+  double _horizontalTokenWidth({
+    required QuranDisplayToken token,
+    required String fontFamily,
+    required TextScaler textScaler,
+    required TextStyle defaultTextStyle,
+  }) {
+    final isMarker = token.isAyahMarker;
+    final text = isMarker
+        ? NumberFormatterService.format(token.text, isArabicDigits: true)
+        : token.text;
+    final fontSize = isMarker
+        ? _kHorizontalQuranFontSize * _kHorizontalAyahMarkerScale
+        : _kHorizontalQuranFontSize;
+    // Measure words at bold weight so an active recitation highlight cannot
+    // overflow a line that was sized while the word was inactive.
+    final weight = isMarker
+        ? (defaultTextStyle.fontWeight ?? FontWeight.normal)
+        : FontWeight.bold;
+    final cacheKey = <Object>[
+      fontFamily,
+      text,
+      fontSize,
+      textScaler.scale(fontSize),
+      weight.value,
+      defaultTextStyle.hashCode,
+      isMarker,
+    ].join('\\u0000');
+
+    if (!_horizontalTokenWidthCache.containsKey(cacheKey) &&
+        _horizontalTokenWidthCache.length >= 4096) {
+      _horizontalTokenWidthCache.remove(_horizontalTokenWidthCache.keys.first);
+    }
+
+    return _horizontalTokenWidthCache.putIfAbsent(cacheKey, () {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: defaultTextStyle.merge(
+            TextStyle(
+              fontFamily: fontFamily,
+              fontSize: fontSize,
+              fontWeight: weight,
+              height: 1.0,
+            ),
+          ),
+        ),
+        textDirection: TextDirection.rtl,
+        textScaler: textScaler,
+      )..layout();
+      final width = painter.width + (isMarker ? 3.0 : 1.0);
+      painter.dispose();
+      return width;
+    });
+  }
+
   double _calculateHorizontalPageFontSize({
     required List<QuranPageCanvasItem> items,
     required String fontFamily,
     required TextScaler textScaler,
   }) {
     final defaultTextStyle = DefaultTextStyle.of(context).style;
-
-    double tokenWidth(QuranDisplayToken token) {
-      final isMarker = token.isAyahMarker;
-      final text = isMarker
-          ? NumberFormatterService.format(token.text, isArabicDigits: true)
-          : token.text;
-      final fontSize = isMarker
-          ? _kHorizontalQuranFontSize * _kHorizontalAyahMarkerScale
-          : _kHorizontalQuranFontSize;
-      // تُقاس الكلمات بوزن عريض احتياطاً لأن الآية النشطة قد تصبح عريضة أثناء التلاوة.
-      final weight = isMarker
-          ? (defaultTextStyle.fontWeight ?? FontWeight.normal)
-          : FontWeight.bold;
-      final cacheKey = <Object>[
-        fontFamily,
-        text,
-        fontSize,
-        textScaler.scale(fontSize),
-        weight.value,
-        defaultTextStyle.hashCode,
-        isMarker,
-      ].join('\u0000');
-
-      if (!_horizontalTokenWidthCache.containsKey(cacheKey) &&
-          _horizontalTokenWidthCache.length >= 4096) {
-        _horizontalTokenWidthCache.remove(_horizontalTokenWidthCache.keys.first);
-      }
-
-      return _horizontalTokenWidthCache.putIfAbsent(cacheKey, () {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: text,
-            style: defaultTextStyle.merge(
-              TextStyle(
-                fontFamily: fontFamily,
-                fontSize: fontSize,
-                fontWeight: weight,
-                height: 1.0,
-              ),
-            ),
-          ),
-          textDirection: TextDirection.rtl,
-          textScaler: textScaler,
-        )..layout();
-        final width = painter.width + (isMarker ? 3.0 : 1.0);
-        painter.dispose();
-        return width;
-      });
-    }
-
     var pageFontSize = _kHorizontalQuranFontSize;
+
     for (final item in items) {
       if (!item.isLine || item.lineLayout == null) continue;
 
       var lineWidth = 0.0;
       for (final token in item.lineLayout!.tokens) {
-        lineWidth += tokenWidth(token);
+        lineWidth += _horizontalTokenWidth(
+          token: token,
+          fontFamily: fontFamily,
+          textScaler: textScaler,
+          defaultTextStyle: defaultTextStyle,
+        );
       }
       if (lineWidth <= _kHorizontalSafeLineWidth || lineWidth <= 0) continue;
 
@@ -1702,7 +1713,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       return _kHorizontalQuranFontSize;
     }
 
-    // التقريب إلى الأسفل لأقرب جزء من مئة يترك هامشاً يمنع تجاوز الحافة.
+    // Round down to the nearest hundredth to retain a small edge-safety margin.
     return (pageFontSize * 100).floorToDouble() / 100.0;
   }
 
@@ -1946,120 +1957,206 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     required bool isShortSurahEnding,
     required bool isBold,
   }) {
-    final List<Widget> widgets = [];
     final tokens = line.tokens;
+    if (tokens.isEmpty) {
+      return const SizedBox(
+        width: _kMushafLineWidth,
+        height: _kMushafLineHeight,
+      );
+    }
 
-    final bool isFirstTwoPages = (pageNumber == 1 || pageNumber == 2);
-    final bool isExemptFromJustification = isFirstTwoPages || isShortSurahEnding;
-    final double markerFontSize = pageFontSize * _kHorizontalAyahMarkerScale;
+    final isFirstTwoPages = pageNumber == 1 || pageNumber == 2;
+    final isExemptFromJustification = isFirstTwoPages || isShortSurahEnding;
+    final markerFontSize = pageFontSize * _kHorizontalAyahMarkerScale;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final defaultTextStyle = DefaultTextStyle.of(context).style;
 
-    for (final token in tokens) {
-      final isAyahPlaying = (activeSurah == token.surahNumber && activeAyah == token.ayahNumber);
+    // A single paragraph replaces one Text/Container/GestureDetector subtree
+    // per word. Inline recognizers preserve word and ayah-marker interactions.
+    final widths = tokens.map((token) {
+      return _horizontalTokenWidth(
+        token: token,
+        fontFamily: fontFamily,
+        textScaler: textScaler,
+        defaultTextStyle: defaultTextStyle,
+      );
+    }).toList(growable: false);
+    final measuredWidth = widths.fold<double>(0.0, (sum, width) => sum + width);
+    final distributableGap = !isExemptFromJustification && tokens.length > 1
+        ? math.max(0.0, _kMushafLineWidth - measuredWidth) /
+            (tokens.length - 1)
+        : 0.0;
+
+    final spans = <InlineSpan>[];
+    for (var index = 0; index < tokens.length; index++) {
+      final token = tokens[index];
       final key = '${token.surahNumber}_${token.ayahNumber}';
-      final hasReadingBookmark = _activeBookmarks.contains(key);
+      final isAyahPlaying =
+          activeSurah == token.surahNumber && activeAyah == token.ayahNumber;
+      final horizontalPadding = token.isAyahMarker ? 3.0 : 1.0;
 
       if (token.isAyahMarker) {
-        final ayahNumStr = NumberFormatterService.format(token.text, isArabicDigits: true);
-        widgets.add(
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _toggleReadingBookmark(
-              token.surahNumber,
-              token.ayahNumber,
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                  child: Text(
-                    ayahNumStr,
-                    textDirection: TextDirection.rtl,
-                    style: TextStyle(
-                      fontFamily: fontFamily,
-                      fontSize: markerFontSize,
-                      height: 1.0,
-                      color: isAyahPlaying ? palette.primary : const Color(0xFF64748B),
-                    ),
+        final markerText = NumberFormatterService.format(
+          token.text,
+          isArabicDigits: true,
+        );
+        final hasReadingBookmark = _activeBookmarks.contains(key);
+
+        if (hasReadingBookmark) {
+          // Keep the ribbon as a widget only for bookmarked markers; ordinary
+          // markers remain glyph spans in the shared paragraph.
+          spans.add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: SizedBox(
+                width: widths[index] + distributableGap,
+                height: _kMushafLineHeight,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _toggleReadingBookmark(
+                    token.surahNumber,
+                    token.ayahNumber,
                   ),
-                ),
-                if (hasReadingBookmark)
-                  Positioned(
-                    top: -5.0,
-                    child: SizedBox(
-                      width: 4.0,
-                      height: 7.5,
-                      child: CustomPaint(
-                        painter: _BookmarkRibbonPainter(
-                          color: palette.primary,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    clipBehavior: Clip.none,
+                    children: [
+                      Text(
+                        markerText,
+                        textDirection: TextDirection.rtl,
+                        style: TextStyle(
+                          fontFamily: fontFamily,
+                          fontSize: markerFontSize,
+                          height: 1.0,
+                          color: isAyahPlaying
+                              ? palette.primary
+                              : const Color(0xFF64748B),
                         ),
                       ),
-                    ),
+                      Positioned(
+                        top: -5.0,
+                        child: SizedBox(
+                          width: 4.0,
+                          height: 7.5,
+                          child: CustomPaint(
+                            painter: _BookmarkRibbonPainter(
+                              color: palette.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-              ],
+                ),
+              ),
+            ),
+          );
+        } else {
+          final markerRecognizer = _markerRecognizers.putIfAbsent(
+            key,
+            () => TapGestureRecognizer(),
+          )..onTap = () => _toggleReadingBookmark(
+                token.surahNumber,
+                token.ayahNumber,
+              );
+          spans.add(
+            TextSpan(
+              text: markerText,
+              recognizer: markerRecognizer,
+              style: TextStyle(
+                fontFamily: fontFamily,
+                fontSize: markerFontSize,
+                height: 1.0,
+                color: isAyahPlaying
+                    ? palette.primary
+                    : const Color(0xFF64748B),
+              ),
+            ),
+          );
+          spans.add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: SizedBox(
+                width: horizontalPadding + distributableGap,
+                height: 1.0,
+              ),
+            ),
+          );
+        }
+      } else {
+        final textRecognizer = _textRecognizers.putIfAbsent(
+          key,
+          () {
+            final recognizer = TapGestureRecognizer();
+            recognizer.onTapDown = (_) {
+              _onAyahTouchDown(token.surahNumber, token.ayahNumber);
+            };
+            recognizer.onTapCancel = _onAyahTouchCancel;
+            recognizer.onTapUp = (_) {
+              _onAyahTouchUp(
+                token.surahNumber,
+                token.ayahNumber,
+                palette,
+                isAr,
+                fontFamily,
+              );
+            };
+            return recognizer;
+          },
+        );
+
+        spans.add(
+          TextSpan(
+            text: token.text,
+            recognizer: textRecognizer,
+            style: TextStyle(
+              fontFamily: fontFamily,
+              fontSize: pageFontSize,
+              height: 1.0,
+              color: isAyahPlaying
+                  ? palette.dark
+                  : (activeAyah != null
+                      ? const Color(0xFF1E293B).withValues(alpha: 0.35)
+                      : const Color(0xFF1E293B)),
+              fontWeight: isAyahPlaying
+                  ? FontWeight.bold
+                  : (isBold ? FontWeight.bold : FontWeight.normal),
             ),
           ),
         );
-      } else {
-        widgets.add(
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => _onAyahTouchDown(token.surahNumber, token.ayahNumber),
-            onTapCancel: _onAyahTouchCancel,
-            onTapUp: (_) => _onAyahTouchUp(token.surahNumber, token.ayahNumber, palette, isAr, fontFamily),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 0.5),
-              decoration: BoxDecoration(
-                color: isAyahPlaying ? palette.primary.withValues(alpha: 0.16) : Colors.transparent,
-                borderRadius: BorderRadius.circular(3),
-              ),
-              child: Text(
-                token.text,
-                textDirection: TextDirection.rtl,
-                style: TextStyle(
-                  fontFamily: fontFamily,
-                  fontSize: pageFontSize,
-                  height: 1.0,
-                  color: isAyahPlaying
-                      ? palette.dark
-                      : (activeAyah != null ? const Color(0xFF1E293B).withValues(alpha: 0.35) : const Color(0xFF1E293B)),
-                  fontWeight: isAyahPlaying
-                      ? FontWeight.bold
-                      : (isBold ? FontWeight.bold : FontWeight.normal),
-                ),
-              ),
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: SizedBox(
+              width: horizontalPadding + distributableGap,
+              height: 1.0,
             ),
           ),
         );
       }
     }
 
+    final paragraph = RichText(
+      text: TextSpan(children: spans),
+      textDirection: TextDirection.rtl,
+      textScaler: textScaler,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.visible,
+    );
+
     if (isExemptFromJustification) {
       return SizedBox(
         width: _kMushafLineWidth,
         height: _kMushafLineHeight,
-        child: Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            textDirection: TextDirection.rtl,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: widgets,
-          ),
-        ),
+        child: Center(child: paragraph),
       );
     }
 
     return SizedBox(
       width: _kMushafLineWidth,
       height: _kMushafLineHeight,
-      child: Row(
-        mainAxisSize: MainAxisSize.max,
-        textDirection: TextDirection.rtl,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: widgets,
-      ),
+      child: paragraph,
     );
   }
 
