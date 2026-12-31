@@ -257,9 +257,14 @@ function createMathPreviewWidget(state, node, options = {}) {
   if (bodyTo <= bodyFrom) return null;
   const source = state.sliceDoc(bodyFrom, bodyTo);
   if (source.trim().length === 0) return null;
-  const identity = typeof options.getMathRenderContext === 'function'
-    ? options.getMathRenderContext() ?? {}
-    : {};
+  let identity = null;
+  if (typeof options.getMathRenderContext === 'function') {
+    try {
+      identity = options.getMathRenderContext();
+    } catch {
+      // Identity-provider failures degrade to the raw-source fallback widget.
+    }
+  }
   return new MathPreviewWidget({
     source,
     rawSource: state.sliceDoc(node.from, node.to),
