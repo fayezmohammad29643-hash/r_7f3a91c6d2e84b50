@@ -153,7 +153,7 @@ test('retains inert renderer styles but drops CSS at-rules and external resource
   const safeStyle = element('style', {}, [textNode('.node { fill: #fff; stroke: #222; }')]);
   const unsafeStyle = element('style', {}, [textNode('@import url(https://evil.test/x); .node{fill:red}')]);
   const escapedUrlStyle = element('style', {}, [
-    textNode(String.raw`.node { fill: u\\72l(//evil.test/x); }`),
+    textNode(String.raw`.node { fill: u\72l(//evil.test/x); }`),
   ]);
   const root = element('svg', { viewBox: '0 0 10 10' }, [
     safeStyle, unsafeStyle, escapedUrlStyle,
