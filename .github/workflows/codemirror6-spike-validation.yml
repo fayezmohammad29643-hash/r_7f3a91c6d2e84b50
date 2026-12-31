@@ -60,7 +60,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: codemirror6-spike-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -88,7 +88,6 @@ jobs:
       - name: Install CodeMirror dependencies
         working-directory: tool/codemirror6_spike
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --no-audit --no-fund
 
       - name: Build versioned local CodeMirror asset package
@@ -260,22 +259,3 @@ jobs:
           npm run verify:assets
           npm run build
           npm run verify:assets
-
-      - name: Commit generated Mermaid npm lockfile
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        working-directory: tool/codemirror6_spike
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          if git diff --quiet -- package-lock.json; then
-            echo "package-lock.json is already current"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "chore(codemirror): lock Mermaid runtime dependency"
-          branch_name="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-          auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth_header" push origin "HEAD:$branch_name"

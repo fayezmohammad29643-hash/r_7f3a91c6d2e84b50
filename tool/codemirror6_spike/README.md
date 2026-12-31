@@ -15,9 +15,11 @@ The build writes the local runtime package to `assets/notes_editor/codemirror6/`
 
 - `index.html` — tracked, CSP-restricted Flutter WebView entry point.
 - `generated/editor.bundle.js` and `generated/editor.css` — generated CodeMirror runtime.
+- `generated/mermaid.runtime.js` — self-contained Mermaid classic-script bundle, requested lazily.
+- `generated/mermaid.LICENSE.txt` — the bundled Mermaid MIT license notice.
 - `manifest.json` — generated package/protocol version plus SHA-256 and byte length for every runtime file.
 
-Run `npm run verify:assets` after `npm run build`; it rejects missing, stale, modified, oversized, unexpected, or remotely referenced assets. `npm test` checks manifest integrity and proves bundle tampering is detected.
+Run `npm run verify:assets` after `npm run build`; it rejects missing, stale, modified, oversized, unexpected, or remotely referenced assets. `npm test` checks manifest integrity, local bundle constraints, Mermaid lazy loading, Lezer fence recognition, and tamper detection.
 
 The Flutter screen loads `assets/notes_editor/codemirror6/index.html` through `WebViewController.loadFlutterAsset`. The app's root `pubspec.yaml` registers this asset directory and pins `webview_flutter: 4.10.0` with `webview_flutter_android: 4.10.1`. This keeps the spike aligned with the Android CI `minSdk = 21`; do not casually upgrade the Android implementation to 4.10.2+ because that line requires API 24.
 
@@ -100,7 +102,7 @@ autosave tests.
 
 ## What to verify
 
-1. Run `npm ci`, `npm run build`, and `npm run verify:assets` before running Flutter. The build emits the manifest and the three hashed runtime assets.
+1. Run `npm ci`, `npm run build`, and `npm run verify:assets` before running Flutter. The build emits the manifest and every hashed package asset.
 2. Confirm the page loads without network access.
 3. Type Arabic, English, emoji, and Markdown.
    Arabic-first lines should use RTL/right alignment; English-first lines should use LTR/left alignment. CodeMirror detects direction per rendered line, while mixed Arabic/English text within one line follows the Unicode bidirectional algorithm.
@@ -207,3 +209,15 @@ OBSERVANT_ENABLE_CALLOUTS is a Vite build-time switch, separate from Flutter's O
 The Flutter screen persists only the Host's accepted Markdown mirror through the existing autosave snapshot adapter and NotesRepository. A widget integration test sends a complete Callout source through the Host event stream, verifies a real SQLite write, disposes the screen, and reads the exact source back from SQLite.
 
 This verifies the Host-to-SQLite persistence boundary, not the physical Android WebView touch path. Device QA must still verify long-press/contextmenu, movement/scroll cancellation, two-stage Backspace, Gboard/Arabic IME, clipboard, RTL, and close/reopen on a real Android device. The build flag remains opt-in; TextField is still the default fallback.
+
+## P14.2 — Local Mermaid runtime
+
+The spike pins **Mermaid 12.4.1** (MIT) in `package.json` and `package-lock.json`. The build emits `generated/mermaid.runtime.js` as one self-contained classic-script IIFE; it contains no ESM imports or secondary dynamic chunks and introduces no CDN, remote font, or network dependency. The MIT license notice is copied into `generated/mermaid.LICENSE.txt` and both files are covered by the versioned SHA-256 manifest.
+
+The measured runtime is **5,513,607 bytes raw / 1,584,333 bytes gzip**. The build enforces an 8 MiB raw and 2 MiB gzip budget. The CodeMirror main bundle contains only the small loader and Lezer-backed fence detector.
+
+The runtime is requested only when a canonical `mermaid` fenced block is inside CodeMirror's visible ranges. Detection reads Lezer's existing `FencedCode` and `CodeInfo` nodes; it does not introduce a Markdown parser, AST, or document transaction. The loader shares one in-flight request, verifies the exposed runtime version/API, and records loading/ready/unavailable state without changing the Markdown source or blocking editor initialization. `startOnLoad: false` prevents Mermaid from scanning the page automatically.
+
+The Flutter asset verifier checks the manifest and the small eager editor assets at WebView startup; it does **not** read the 5.5 MiB Mermaid file then. Android's exact local-resource interceptor verifies the package identity, exact manifest asset set, runtime byte length, and SHA-256 before returning the runtime only when WebView requests it. A mismatch fails closed and the editor source remains available.
+
+P14.2 only packages and loads the runtime; it does not render diagrams yet. The Flutter Reader and `mermaid_flutter` remain unchanged. Bridge protocol, NotesRepository, SQLite/`content_md`, and the TextField production fallback are untouched. Rendering/sanitization, stale-result/cache guards, and diagnostics/source fallback remain in P14.3–P14.5. Physical-device WebView runtime execution is still a separate acceptance check; CI build success is not claimed as device verification.

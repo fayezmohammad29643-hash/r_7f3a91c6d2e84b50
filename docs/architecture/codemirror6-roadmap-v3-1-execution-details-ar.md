@@ -3041,3 +3041,18 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - `OBSERVANT_ENABLE_MATH=false` يحافظ على المصدر حرفياً؛ CodeMirror يظل opt-in وTextField fallback.
 
 **النتيجة:** يمكن بدء P14 — Mermaid. لا تعتبر P13 اعتماداً إنتاجياً ولا تتجاوز بوابات P15.
+
+
+
+## P14.2 — Local Mermaid Runtime (31 ديسمبر 2026)
+
+**الحالة:** التنفيذ والتحقق الآلي مكتملان؛ قبول تشغيل Runtime على WebView بجهاز فعلي ما زال منفصلاً.
+
+- تثبيت Mermaid 12.4.1 (MIT) في حزمة JavaScript مع lockfile؛ Runtime مستقل IIFE محلي بلا CDN أو ESM imports أو chunks ثانوية.
+- القياس: 5,513,607 bytes خام و1,584,333 bytes gzip؛ حدود البناء 8 MiB خام و2 MiB gzip.
+- Lezer يكتشف `FencedCode/CodeInfo` من النطاق المرئي، والتحميل لا يبدأ إلا عند ظهور Fence قياسي `mermaid`. لا Parser أو AST موازٍ ولا تغيير في مصدر Markdown.
+- Flutter يتحقق من الأصول الأساسية عند البدء فقط. Android يتحقق من manifest والحجم وSHA-256 لملف Mermaid عند طلب WebView له؛ لا قراءة مسبقة لملف 5.5 MiB.
+- Reader و`mermaid_flutter` وBridge وSQLite/`content_md` وTextField fallback دون تغيير. P14.2 لا ترسم المخططات بعد؛ P14.3–P14.5 تبقى منفصلة.
+- CI على فرع PR #13: 344 Node tests، 249 targeted Flutter tests، 794 Flutter tests كاملة، وتحليل/تنسيق Dart، ARM32 Release وجميع QA APKs ورفعها — success. Telegram skipped بشرط Workflow.
+
+تفاصيل النطاق والتنفيذ والحدود في `docs/architecture/codemirror6-p14-2-local-mermaid-runtime-ar.md`.
