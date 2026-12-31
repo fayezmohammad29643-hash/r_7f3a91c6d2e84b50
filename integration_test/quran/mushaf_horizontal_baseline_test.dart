@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +29,7 @@ void main() {
       // Start from a deterministic navigation state; Quran assets and SQLite
       // still come from the real application bundle.
       SharedPreferences.setMockInitialValues({});
-      await app.main();
+      app.main();
 
       await _pumpUntil(
         tester,
@@ -134,7 +135,7 @@ void main() {
         currentPage--;
       }
 
-      final report = <String, Object>{
+      final report = <String, Object?>{
         'scenario': 'horizontal_mushaf_page_turn',
         'device_profile': 'record actual device model and refresh rate',
         'turns': 12,
