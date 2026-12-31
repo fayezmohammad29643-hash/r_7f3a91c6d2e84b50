@@ -3017,3 +3017,26 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - تقرير التنفيذ: docs/architecture/codemirror6-p13-3-math-widget-source-editing-ar.md.
 - لم تتغير Flutter Reader أو Bridge protocol أو SQLite/content_md أو Production routing. قياس cache/async والأداء على Android مؤجل إلى P13.4، وقبول TalkBack/long-press الفعلي ما زال بوابة جهاز.
 
+## P13 — إغلاق الحزمة والبوابة إلى P14 (31 ديسمبر 2026)
+
+**القرار:** P13 CLOSED على مستوى التنفيذ والاختبارات الآلية للـSpike المعزول؛ P14 UNBLOCKED. ليس هذا Production Cutover أو قبول جهاز.
+
+- P13.1–P13.5: PASS آلياً؛ التفاصيل في `docs/architecture/codemirror6-p13-closure-ar.md` وتقارير الوحدات.
+- P07: هوية الجلسة وRevision وحراسة النتائج القديمة متوافقة؛ نطاق دورة حياة Android لا يعاد فتحه.
+- P10: Math يستخدم شجرة Lezer وLive Preview القائمين، دون Parser/AST موازٍ.
+- P12/Callouts: أضيف اختبار Node يجمع Math داخل Callout وخلية GFM Table ويتحقق من عدم تغير المصدر.
+- Math fences القديمة `math/latex/tex/katex` تبقى FencedCode خاماً وفق العقد.
+- لا تغيير في Flutter Reader أو `flutter_math_fork` أو Bridge أو NotesRepository أو SQLite أو `content_md` أو TextField fallback.
+
+### CI قبل اختبار التكامل
+- CodeMirror #52907078081: 335 Node tests وKaTeX/CSP/assets/Math-disabled/benchmarks — success.
+- Notes consolidated #52907078098: Flutter analyze و791 Flutter tests — success.
+- Android APK #52907078130: ARM32 Release وQA builds/uploads — success؛ Telegram skipped بشرط Workflow.
+- هذه النتائج تخص HEAD السابق لاختبار التكامل؛ تُستبدل بأرقام CI الخاصة بcommit الإغلاق بعد نجاحها.
+
+### حدود الإغلاق
+- TalkBack/MathML وlong-press/Clipboard وIME وframe latency وWebView memory على Android الفعلي تبقى في P15.1/P15.2.
+- KaTeX API متزامن؛ الجدولة خارج `toDOM` لا تمنع صيغة واحدة مكلفة من حجب Main Thread. قرار Worker/Renderer الإنتاجي تابع لقياس P15.
+- `OBSERVANT_ENABLE_MATH=false` يحافظ على المصدر حرفياً؛ CodeMirror يظل opt-in وTextField fallback.
+
+**النتيجة:** يمكن بدء P14 — Mermaid. لا تعتبر P13 اعتماداً إنتاجياً ولا تتجاوز بوابات P15.

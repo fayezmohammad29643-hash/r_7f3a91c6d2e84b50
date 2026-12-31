@@ -443,3 +443,20 @@ test('oversized TeX source remains visible and bypasses the renderer', () => {
     assert.equal(requested, false);
   });
 });
+
+test('composes inline Math widgets with Callout bodies and GFM table cells', () => {
+  const source = [
+    '> [!NOTE] Equation',
+    '> Inline $x^2$ remains source-backed.',
+    '',
+    '| Expression |',
+    '| --- |',
+    '| $a+b$ |',
+  ].join('\n');
+  const state = createState(source);
+  const { found, harness } = widgets(state);
+  assert.equal(found.length, 2);
+  assert.deepEqual(found.map(({ from, to }) => source.slice(from, to)), ['$x^2$', '$a+b$']);
+  assert.equal(state.doc.toString(), source);
+  harness.cache.dispose();
+});
