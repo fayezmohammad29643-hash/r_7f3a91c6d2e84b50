@@ -112,6 +112,70 @@ void main() {
       );
     });
 
+    testWidgets('a slow 20% drag advances one page with custom snapping', (tester) async {
+      final controller = PageController(initialPage: _anchorPage);
+      addTearDown(controller.dispose);
+
+      var selectedPage = _anchorPage;
+      var settledAnchor = _anchorPage;
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: SizedBox(
+              width: _viewportWidth,
+              height: 280,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification.depth != 0) return false;
+                  final metrics = notification.metrics;
+                  if (metrics is! PageMetrics || metrics.page == null) {
+                    return false;
+                  }
+                  if (notification is ScrollStartNotification &&
+                      notification.dragDetails != null) {
+                    settledAnchor = metrics.page!.round();
+                  } else if (notification is ScrollEndNotification) {
+                    settledAnchor = metrics.page!.round();
+                  }
+                  return false;
+                },
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return PageView.builder(
+                      key: const ValueKey<String>('slow-snap-test-page-view'),
+                      controller: controller,
+                      pageSnapping: false,
+                      physics: SnappyMushafScrollPhysics(
+                        anchorIndexProvider: () => settledAnchor,
+                      ),
+                      itemCount: 12,
+                      onPageChanged: (page) {
+                        setState(() => selectedPage = page);
+                      },
+                      itemBuilder: (context, page) => Center(
+                        child: Text('Page $page'),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.drag(
+        find.byKey(const ValueKey<String>('slow-snap-test-page-view')),
+        const Offset(-_viewportWidth * 0.20, 0),
+        duration: const Duration(seconds: 3),
+      );
+      await tester.pumpAndSettle();
+
+      expect(selectedPage, _anchorPage + 1);
+    });
+
     test('does not create a ballistic simulation when already settled', () {
       final simulation = SnappyMushafScrollPhysics(
         anchorIndex: _anchorPage,
