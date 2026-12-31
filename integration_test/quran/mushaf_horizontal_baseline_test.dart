@@ -135,9 +135,22 @@ void main() {
         currentPage--;
       }
 
+      expect(
+        perTurnBuildMicros,
+        isNotEmpty,
+        reason: 'No FrameTiming build samples were delivered; run this test on a profile-capable device.',
+      );
+      expect(
+        perTurnRasterMicros,
+        isNotEmpty,
+        reason: 'No FrameTiming raster samples were delivered; run this test on a profile-capable device.',
+      );
+
       final report = <String, Object?>{
         'scenario': 'horizontal_mushaf_page_turn',
-        'device_profile': 'record actual device model and refresh rate',
+        'viewport_width_logical_px': viewport.width.round(),
+        'viewport_height_logical_px': viewport.height.round(),
+        'device_pixel_ratio': tester.view.devicePixelRatio,
         'turns': 12,
         'build_frame_count': perTurnBuildMicros.length,
         'raster_frame_count': perTurnRasterMicros.length,
