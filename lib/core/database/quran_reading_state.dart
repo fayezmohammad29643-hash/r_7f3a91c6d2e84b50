@@ -78,6 +78,24 @@ class QuranReadingPosition {
   }
 }
 
+
+class QuranReadingMarker {
+  const QuranReadingMarker({required this.markerId,required this.surahNumber,required this.originRiwayahId,required this.originAyahNumber,required this.hafsAyahs,this.mappingToken});
+  final String markerId; final int surahNumber; final String originRiwayahId; final int originAyahNumber; final List<int> hafsAyahs; final String? mappingToken;
+  Map<String,Object?> toJson()=>{'markerId':markerId,'surahNumber':surahNumber,'originRiwayahId':originRiwayahId,'originAyahNumber':originAyahNumber,'hafsAyahs':hafsAyahs,'mappingToken':mappingToken};
+  static QuranReadingMarker? fromJson(Object? value) {
+    if(value is! Map) return null;
+    final id=value['markerId'],s=value['surahNumber'],r=value['originRiwayahId'],a=value['originAyahNumber'],refs=value['hafsAyahs'],token=value['mappingToken'];
+    if(id is! String||id.isEmpty||s is! num||r is! String||r.trim().isEmpty||a is! num||refs is! List||(token!=null&&token is! String)) return null;
+    final surah=s.toInt(),ayah=a.toInt();
+    if(surah<1||surah>114||ayah<1||ayah>286) return null;
+    final values=<int>[];
+    for(final v in refs){if(v is! num||v!=v.toInt()||v.toInt()<1||v.toInt()>286)return null;values.add(v.toInt());}
+    if(values.toSet().length!=values.length)return null;
+    return QuranReadingMarker(markerId:id,surahNumber:surah,originRiwayahId:r,originAyahNumber:ayah,hafsAyahs:List.unmodifiable(values),mappingToken:token as String?);
+  }
+}
+
 /// Shared persistence contract for the reader position and one reading marker
 /// per surah. Legacy keys remain mirrored for safe downgrade compatibility.
 class QuranReadingStateRepository {
@@ -310,6 +328,80 @@ class QuranReadingStateRepository {
       await prefs.setString('last_mushaf_riwayah', riwayahId);
     });
   }
+
+  static const String readingMarkersKey = 'quran_reading_markers_v3';
+
+  static Future<List<QuranReadingMarker>> loadReadingMarkers() async {
+    final prefs=await SharedPreferences.getInstance();
+    final raw=prefs.getString(readingMarkersKey);
+    if(raw!=null) {
+      try {
+        final decoded=jsonDecode(raw);
+        if(decoded is Map&&decoded['version']==3&&decoded['markers'] is List) {
+          final list=(decoded['markers'] as List).map(QuranReadingMarker.fromJson).whereType<QuranReadingMarker>().toList();
+          final unique=<int,QuranReadingMarker>{for(final m in list)m.surahNumber:m};
+          return unique.values.toList()..sort((a,b)=>a.surahNumber.compareTo(b.surahNumber));
+        }
+      } catch (_) {}
+    }
+    final migrated=<int,QuranReadingMarker>{};
+    final old=prefs.getString(readingBookmarksKey);
+    if(old!=null) {
+      try {
+        final decoded=jsonDecode(old);
+        if(decoded is Map&&decoded['version']==2&&decoded['riwayahs'] is Map) {
+          final editions=decoded['riwayahs'] as Map;
+          final preferred=prefs.getString('last_mushaf_riwayah');
+          final keys=editions.keys.map((e)=>e.toString()).toList()..sort((a,b)=>a==preferred?-1:(b==preferred?1:a.compareTo(b)));
+          for(final edition in keys) {
+            final values=editions[edition];
+            if(values is! Map)continue;
+            for(final e in values.entries) {
+              final s=int.tryParse(e.key.toString()), a=e.value is num?(e.value as num).toInt():null;
+              if(s==null||a==null||s<1||s>114||a<1||a>286||migrated.containsKey(s))continue;
+              migrated[s]=QuranReadingMarker(markerId:'surah-$s',surahNumber:s,originRiwayahId:edition,originAyahNumber:a,hafsAyahs:const []);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    if(migrated.isEmpty) {
+      final edition=prefs.getString('last_mushaf_riwayah')??'hafs';
+      final legacy=await loadReadingBookmarks(riwayahId:edition);
+      for(final e in legacy.entries) migrated[e.key]=QuranReadingMarker(markerId:'surah-${e.key}',surahNumber:e.key,originRiwayahId:edition,originAyahNumber:e.value,hafsAyahs:const []);
+    }
+    final list=migrated.values.toList()..sort((a,b)=>a.surahNumber.compareTo(b.surahNumber));
+    if(list.isNotEmpty) await saveReadingMarkers(list);
+    return list;
+  }
+
+  static Future<void> saveReadingMarkers(Iterable<QuranReadingMarker> values) {
+    final bySurah=<int,QuranReadingMarker>{};
+    for(final m in values) {
+      if(m.surahNumber<1||m.surahNumber>114||m.originAyahNumber<1||m.originAyahNumber>286||m.originRiwayahId.trim().isEmpty) throw ArgumentError('Invalid reading marker.');
+      bySurah[m.surahNumber]=m;
+    }
+    return _enqueue(() async {
+      final prefs=await SharedPreferences.getInstance();
+      final list=bySurah.values.toList()..sort((a,b)=>a.surahNumber.compareTo(b.surahNumber));
+      await prefs.setString(readingMarkersKey,jsonEncode({'version':3,'markers':list.map((m)=>m.toJson()).toList()}));
+      await prefs.setString(legacyBookmarksKey,jsonEncode({for(final m in list) '${m.surahNumber}_${m.originAyahNumber}':['reading']}));
+    });
+  }
+
+  static Future<void> saveReadingMarker(QuranReadingMarker marker) async {
+    final all=await loadReadingMarkers();
+    all.removeWhere((m)=>m.surahNumber==marker.surahNumber);
+    all.add(marker);
+    await saveReadingMarkers(all);
+  }
+
+  static Future<void> removeReadingMarker(int surahNumber) async {
+    final all=await loadReadingMarkers();
+    all.removeWhere((m)=>m.surahNumber==surahNumber);
+    await saveReadingMarkers(all);
+  }
+
   static int _legacyBookmarkRank(Set<String> types) {
     if (types.contains('reading')) return 3;
     if (types.contains('recitation')) return 2;

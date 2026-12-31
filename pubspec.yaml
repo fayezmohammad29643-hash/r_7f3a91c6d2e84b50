@@ -107,7 +107,6 @@ flutter:
     - assets/data/ar.saddi.sqlite
     - assets/data/quran.sqlite
     - assets/data/uthmanic-hafs-v22-LICENSE.txt
-    - assets/data/ayah_mapping.sqlite
     - assets/data/muslim_life.json
     - assets/data/reciters-index.json
     - assets/audio/

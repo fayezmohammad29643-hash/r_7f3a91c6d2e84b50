@@ -106,3 +106,22 @@ class AyahMappingException implements Exception {
       (details == null ? '' : ': $details') +
       ')';
 }
+
+class AyahMappingCoordinatesResult {
+  AyahMappingCoordinatesResult._(this.status, this.ayahs, {this.cacheToken,this.details});
+  final AyahMappingStatus status;
+  final List<int> ayahs;
+  final String? cacheToken;
+  final String? details;
+  bool get isResolved => status == AyahMappingStatus.exactIdentity || status == AyahMappingStatus.mapped;
+  factory AyahMappingCoordinatesResult.resolved({required Iterable<int> ayahs,required String cacheToken,bool identity=false}) {
+    final values=ayahs.toList()..sort();
+    if(values.isEmpty||values.any((v)=>v<1)||values.toSet().length!=values.length) throw ArgumentError.value(values,'ayahs');
+    return AyahMappingCoordinatesResult._(identity?AyahMappingStatus.exactIdentity:AyahMappingStatus.mapped,List.unmodifiable(values),cacheToken:cacheToken);
+  }
+  factory AyahMappingCoordinatesResult.noMapping({required String cacheToken}) => AyahMappingCoordinatesResult._(AyahMappingStatus.noMapping,const [],cacheToken:cacheToken);
+  factory AyahMappingCoordinatesResult.failure(AyahMappingStatus status,{String? details}) {
+    if(status==AyahMappingStatus.exactIdentity||status==AyahMappingStatus.mapped||status==AyahMappingStatus.noMapping) throw ArgumentError.value(status,'status');
+    return AyahMappingCoordinatesResult._(status,const [],details:details);
+  }
+}

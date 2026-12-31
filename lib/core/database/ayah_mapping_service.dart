@@ -22,7 +22,7 @@ class AyahMappingService {
     Future<String> Function()? databasesPathProvider,
     Uri? downloadUrl,
     String? expectedSha256,
-    bool useBundledAsset = true,
+    bool useBundledAsset = false,
   })  : _clientFactory = clientFactory ?? (() => http.Client()),
         _databasesPathProvider = databasesPathProvider ?? getDatabasesPath,
         _downloadUrl = downloadUrl ??
@@ -125,32 +125,13 @@ class AyahMappingService {
         }
       }
 
-      List<int>? bytes;
-      if (_useBundledAsset) {
-        try {
-          final asset = await rootBundle.load('assets/data/ayah_mapping.sqlite');
-          bytes = asset.buffer.asUint8List(
-            asset.offsetInBytes,
-            asset.lengthInBytes,
-          );
-        } catch (error) {
-          debugPrint('Bundled Ayah Mapping asset unavailable; using network: $error');
-        }
+      // Mapping is a separately managed Supabase resource, never a bundled asset.
+      client = _clientFactory();
+      final response = await client.get(_downloadUrl).timeout(const Duration(seconds: 90));
+      if (response.statusCode != 200) {
+        throw HttpException('Ayah Mapping download returned HTTP ${response.statusCode}.', uri: _downloadUrl);
       }
-
-      if (bytes == null) {
-        client = _clientFactory();
-        final response = await client.get(_downloadUrl).timeout(
-          const Duration(seconds: 90),
-        );
-        if (response.statusCode != 200) {
-          throw HttpException(
-            'Ayah Mapping download returned HTTP ' + response.statusCode.toString() + '.',
-            uri: _downloadUrl,
-          );
-        }
-        bytes = response.bodyBytes;
-      }
+      final bytes = response.bodyBytes;
       if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
         throw const FormatException('Ayah Mapping download size is invalid.');
       }
@@ -399,6 +380,38 @@ class AyahMappingService {
         AyahMappingStatus.databaseUnavailable,
         details: error.toString(),
       );
+    }
+  }
+
+
+  Future<AyahMappingCoordinatesResult> resolveSourceAyahsFromHafs({
+    required String riwayahId, required int surahNumber, required int hafsAyahNumber,
+  }) async {
+    final clean=riwayahId.toLowerCase().trim();
+    if(surahNumber<1||surahNumber>114||hafsAyahNumber<1||hafsAyahNumber>_hafsSurahAyahCounts[surahNumber-1]) {
+      return AyahMappingCoordinatesResult.failure(AyahMappingStatus.invalidCoordinates,details:'Invalid Hafs coordinate.');
+    }
+    final edition=_resolveEditionId(clean);
+    if(edition==null) return AyahMappingCoordinatesResult.failure(AyahMappingStatus.unsupportedRiwayah);
+    if(clean=='hafs') return AyahMappingCoordinatesResult.resolved(ayahs:[hafsAyahNumber],cacheToken:'hafs-identity-v1',identity:true);
+    try {
+      final db=await _getOrOpenDatabase();
+      final token=_mappingContractVersion??'mapping-contract-v1';
+      final rows=await db.rawQuery('SELECT ayah FROM ayah_hafs_map WHERE edition_id=? AND surah=? AND hafs_ayah=? ORDER BY ayah',[edition,surahNumber,hafsAyahNumber]);
+      if(rows.isEmpty) return AyahMappingCoordinatesResult.noMapping(cacheToken:token);
+      final values=<int>[], seen=<int>{};
+      for(final row in rows) {
+        final raw=row['ayah'];
+        if(raw is! num||raw!=raw.toInt()||raw.toInt()<1||!seen.add(raw.toInt())) {
+          return AyahMappingCoordinatesResult.failure(AyahMappingStatus.invalidMappingData,details:'Invalid reverse mapping row.');
+        }
+        values.add(raw.toInt());
+      }
+      return AyahMappingCoordinatesResult.resolved(ayahs:values,cacheToken:token);
+    } on _MappingContractException catch(e) {
+      return AyahMappingCoordinatesResult.failure(e.status,details:e.message);
+    } catch(e) {
+      return AyahMappingCoordinatesResult.failure(AyahMappingStatus.databaseUnavailable,details:e.toString());
     }
   }
 

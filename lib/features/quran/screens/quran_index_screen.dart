@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/database/quran_db_service.dart';
+import '../../../core/database/ayah_mapping_service.dart';
 import '../../../core/database/quran_reading_state.dart';
 import '../../../core/services/number_formatter_service.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -51,39 +52,42 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     _loadIndexData();
   }
 
-  Future<void> _loadSavedBookmarks({
-    bool validateAgainstDatabase = false,
-  }) async {
+  Future<void> _loadSavedBookmarks({bool validateAgainstDatabase=false}) async {
     try {
-      final mapped = await QuranReadingStateRepository.loadReadingBookmarks(
-        riwayahId: QuranDbService.instance.activeRiwayah.id,
-      );
-      if (validateAgainstDatabase && _dynamicIndex != null) {
-        final valid = <int, int>{};
-        for (final entry in mapped.entries) {
-          if (!_dynamicIndex!.surahs.any((surah) => surah.number == entry.key)) {
-            continue;
+      final active=QuranDbService.instance.activeRiwayah.id;
+      final markers=await QuranReadingStateRepository.loadReadingMarkers();
+      final visible=<int,int>{};
+      for(final marker in markers) {
+        final candidates=<int>{};
+        if(marker.originRiwayahId==active)candidates.add(marker.originAyahNumber);
+        else {
+          var refs=marker.hafsAyahs;
+          if(refs.isEmpty) {
+            final forward=await AyahMappingService.instance.resolveHafsAyahs(riwayahId:marker.originRiwayahId,surahNumber:marker.surahNumber,ayahNumber:marker.originAyahNumber);
+            if(forward.isResolved) {
+              refs=forward.hafsAyahs;
+              await QuranReadingStateRepository.saveReadingMarker(QuranReadingMarker(markerId:marker.markerId,surahNumber:marker.surahNumber,originRiwayahId:marker.originRiwayahId,originAyahNumber:marker.originAyahNumber,hafsAyahs:refs,mappingToken:forward.cacheToken));
+            }
           }
-          final ayahs = await QuranDbService.instance.getAyahsBySurah(entry.key);
-          // An empty result can mean a database read failure; preserve the saved
-          // marker rather than deleting user data when validity is unknown.
-          if (ayahs.isEmpty || ayahs.any((ayah) => ayah.ayahNumber == entry.value)) {
-            valid[entry.key] = entry.value;
+          for(final ref in refs) {
+            final reverse=await AyahMappingService.instance.resolveSourceAyahsFromHafs(riwayahId:active,surahNumber:marker.surahNumber,hafsAyahNumber:ref);
+            if(reverse.isResolved)candidates.addAll(reverse.ayahs);
           }
         }
-        if (valid.length != mapped.length) {
-          await QuranReadingStateRepository.saveReadingBookmarks(
-            valid,
-            riwayahId: QuranDbService.instance.activeRiwayah.id,
-          );
-        }
-        if (mounted) setState(() => _surahBookmarks = valid);
-        return;
+        if(candidates.isEmpty)continue;
+        final sorted=candidates.toList()..sort();
+        if(validateAgainstDatabase) {
+          final rows=await QuranDbService.instance.getAyahsBySurah(marker.surahNumber);
+          if(rows.isNotEmpty) {
+            final valid=sorted.where((n)=>rows.any((a)=>a.ayahNumber==n)).toList();
+            if(valid.isNotEmpty)visible[marker.surahNumber]=valid.first;
+          } else {
+            visible[marker.surahNumber]=sorted.first;
+          }
+        } else visible[marker.surahNumber]=sorted.first;
       }
-      if (mounted) setState(() => _surahBookmarks = mapped);
-    } catch (error) {
-      debugPrint('Unable to restore Quran reading bookmarks in index: $error');
-    }
+      if(mounted)setState(()=>_surahBookmarks=visible);
+    } catch(e){debugPrint('Unable to restore Quran reading bookmarks in index: $e');}
   }
 
   Future<void> _loadIndexData() async {

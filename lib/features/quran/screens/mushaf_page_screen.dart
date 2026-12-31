@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/database/quran_db_service.dart';
+import '../../../core/database/ayah_mapping_service.dart';
 import '../../../core/database/quran_reading_state.dart';
 import '../../../core/services/number_formatter_service.dart';
 import '../../../core/services/quran_audio_service.dart';
@@ -626,53 +627,41 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
   Future<void> _loadSavedBookmarks() async {
     try {
-      final bookmarks = await QuranReadingStateRepository.loadReadingBookmarks(
-        riwayahId: QuranDbService.instance.activeRiwayah.id,
-      );
-      if (mounted) {
-        setState(() {
-          _activeBookmarks
-            ..clear()
-            ..addAll(bookmarks.entries.map((entry) => '${entry.key}_${entry.value}'));
-        });
+      final active=QuranDbService.instance.activeRiwayah.id;
+      final markers=await QuranReadingStateRepository.loadReadingMarkers();
+      final visible=<String>{};
+      for(final marker in markers) {
+        if(marker.originRiwayahId==active){visible.add('${marker.surahNumber}_${marker.originAyahNumber}');continue;}
+        var refs=marker.hafsAyahs;
+        if(refs.isEmpty) {
+          final forward=await AyahMappingService.instance.resolveHafsAyahs(riwayahId:marker.originRiwayahId,surahNumber:marker.surahNumber,ayahNumber:marker.originAyahNumber);
+          if(forward.isResolved) {
+            refs=forward.hafsAyahs;
+            await QuranReadingStateRepository.saveReadingMarker(QuranReadingMarker(markerId:marker.markerId,surahNumber:marker.surahNumber,originRiwayahId:marker.originRiwayahId,originAyahNumber:marker.originAyahNumber,hafsAyahs:refs,mappingToken:forward.cacheToken));
+          }
+        }
+        for(final ref in refs) {
+          final reverse=await AyahMappingService.instance.resolveSourceAyahsFromHafs(riwayahId:active,surahNumber:marker.surahNumber,hafsAyahNumber:ref);
+          if(reverse.isResolved) visible.addAll(reverse.ayahs.map((a)=>'${marker.surahNumber}_$a'));
+        }
       }
-    } catch (error) {
-      debugPrint('Unable to restore Quran reading bookmarks: $error');
-    }
+      if(mounted)setState(()=>_activeBookmarks..clear()..addAll(visible));
+    } catch(e){debugPrint('Unable to restore Quran reading bookmarks: $e');}
   }
 
-  Future<void> _persistBookmarks() async {
-    final bookmarks = <int, int>{};
-    for (final key in _activeBookmarks) {
-      final parts = key.split('_');
-      if (parts.length != 2) continue;
-      final surah = int.tryParse(parts[0]);
-      final ayah = int.tryParse(parts[1]);
-      if (surah != null && ayah != null) bookmarks[surah] = ayah;
-    }
-    try {
-      await QuranReadingStateRepository.saveReadingBookmarks(
-        bookmarks,
-        riwayahId: QuranDbService.instance.activeRiwayah.id,
-      );
-    } catch (error) {
-      debugPrint('Unable to persist Quran reading bookmarks: $error');
-    }
-  }
-
-  void _toggleReadingBookmark(int surahNumber, int ayahNumber) {
+  Future<void> _toggleReadingBookmark(int surahNumber,int ayahNumber) async {
     HapticFeedback.lightImpact();
-    final targetKey = '${surahNumber}_${ayahNumber}';
-    final surahPrefix = '${surahNumber}_';
-    setState(() {
-      if (_activeBookmarks.contains(targetKey)) {
-        _activeBookmarks.remove(targetKey);
-      } else {
-        _activeBookmarks.removeWhere((key) => key.startsWith(surahPrefix));
-        _activeBookmarks.add(targetKey);
-      }
-    });
-    unawaited(_persistBookmarks());
+    final prefix='${surahNumber}_';
+    if(_activeBookmarks.any((key)=>key.startsWith(prefix))) {
+      setState(()=>_activeBookmarks.removeWhere((key)=>key.startsWith(prefix)));
+      await QuranReadingStateRepository.removeReadingMarker(surahNumber);
+      return;
+    }
+    final riwayah=QuranDbService.instance.activeRiwayah.id;
+    final forward=await AyahMappingService.instance.resolveHafsAyahs(riwayahId:riwayah,surahNumber:surahNumber,ayahNumber:ayahNumber);
+    final marker=QuranReadingMarker(markerId:'surah-$surahNumber',surahNumber:surahNumber,originRiwayahId:riwayah,originAyahNumber:ayahNumber,hafsAyahs:forward.isResolved?forward.hafsAyahs:const [],mappingToken:forward.cacheToken);
+    await QuranReadingStateRepository.saveReadingMarker(marker);
+    if(mounted)setState(()=>_activeBookmarks..removeWhere((key)=>key.startsWith(prefix))..add('${surahNumber}_$ayahNumber'));
   }
 
   void _onActiveAyahChanged() {
