@@ -369,57 +369,20 @@ test('Math failure diagnostics remain bounded and never retain formula source', 
 
 
 
-test('missing or invalid render identity fails closed before requesting the cache', () => {
-  const source = 'before $x^2$ after';
+test('missing render identity fails closed before requesting the cache', () => {
+  const delimiter = String.fromCharCode(36);
+  const source = 'before ' + delimiter + 'x^2' + delimiter + ' after';
   let requested = false;
   const widget = new MathPreviewWidget({
     source: 'x^2',
-    rawSource: '$x^2
-  const source = 'x'.repeat(16_385);
-  let requested = false;
-  const widget = new MathPreviewWidget({
-    source,
-    rawSource: '$' + source + '$',
-    bodyFrom: 1,
-    displayMode: false,
-    renderCache: { request() { requested = true; throw new Error('must not render'); } },
-  });
-  withFakeDocument(() => {
-    const dom = widget.toDOM(createView(createState('')));
-    assert.equal(dom.textContent, '$' + source + '$');
-    assert.equal(dom.innerHTML, '');
-    assert.equal(dom.attributes['data-observant-math-error'], 'source_too_large');
-    assert.equal(dom.attributes['aria-busy'], 'false');
-    assert.equal(requested, false);
-  });
-});
-,
+    rawSource: delimiter + 'x^2' + delimiter,
     bodyFrom: 1,
     displayMode: false,
     renderCache: { request() { requested = true; return () => {}; } },
   });
   withFakeDocument(() => {
     const dom = widget.toDOM(createView(createState(source)));
-    assert.equal(dom.textContent, '$x^2
-  const source = 'x'.repeat(16_385);
-  let requested = false;
-  const widget = new MathPreviewWidget({
-    source,
-    rawSource: '$' + source + '$',
-    bodyFrom: 1,
-    displayMode: false,
-    renderCache: { request() { requested = true; throw new Error('must not render'); } },
-  });
-  withFakeDocument(() => {
-    const dom = widget.toDOM(createView(createState('')));
-    assert.equal(dom.textContent, '$' + source + '$');
-    assert.equal(dom.innerHTML, '');
-    assert.equal(dom.attributes['data-observant-math-error'], 'source_too_large');
-    assert.equal(dom.attributes['aria-busy'], 'false');
-    assert.equal(requested, false);
-  });
-});
-);
+    assert.equal(dom.textContent, delimiter + 'x^2' + delimiter);
     assert.equal(dom.innerHTML, '');
     assert.equal(dom.attributes['data-observant-math-error'], 'identity_unavailable');
     assert.equal(dom.attributes['aria-busy'], 'false');
@@ -428,33 +391,15 @@ test('missing or invalid render identity fails closed before requesting the cach
 });
 
 test('identity becoming unavailable before completion retains raw source', () => {
-  const source = 'before $x^2$ after';
+  const delimiter = String.fromCharCode(36);
+  const source = 'before ' + delimiter + 'x^2' + delimiter + ' after';
   let identity = { documentId: 'document-1', sessionId: 'session-1' };
   const { found, harness } = widgets(createState(source), createHarness(), () => identity);
   withFakeDocument(() => {
     const dom = found[0].widget.toDOM(createView(createState(source)));
     identity = null;
     harness.flushAll();
-    assert.equal(dom.textContent, '$x^2
-  const source = 'x'.repeat(16_385);
-  let requested = false;
-  const widget = new MathPreviewWidget({
-    source,
-    rawSource: '$' + source + '$',
-    bodyFrom: 1,
-    displayMode: false,
-    renderCache: { request() { requested = true; throw new Error('must not render'); } },
-  });
-  withFakeDocument(() => {
-    const dom = widget.toDOM(createView(createState('')));
-    assert.equal(dom.textContent, '$' + source + '$');
-    assert.equal(dom.innerHTML, '');
-    assert.equal(dom.attributes['data-observant-math-error'], 'source_too_large');
-    assert.equal(dom.attributes['aria-busy'], 'false');
-    assert.equal(requested, false);
-  });
-});
-);
+    assert.equal(dom.textContent, delimiter + 'x^2' + delimiter);
     assert.equal(dom.innerHTML, '');
     assert.equal(dom.attributes['data-observant-math-error'], 'identity_unavailable');
   });
