@@ -72,7 +72,7 @@ export function validateMermaidSource(source) {
 
 function safeStyleText(value) {
   if (typeof value !== 'string' || value.length > 32_000 ||
-      /@import|@namespace|expression\s*\(|javascript\s*:|data\s*:|url\s*\(|behavior\s*:|-moz-binding|\\[\u0000-\u001f]/i.test(value)) {
+      /[@<>]|expression\s*\(|javascript\s*:|data\s*:|url\s*\(|behavior\s*:|-moz-binding|\\[\u0000-\u001f]/i.test(value)) {
     return false;
   }
   return value.includes('{') && value.includes('}');
