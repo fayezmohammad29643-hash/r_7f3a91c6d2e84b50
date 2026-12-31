@@ -20,6 +20,14 @@ const MATH_FALLBACK_CODES = new Set([
   'identity_unavailable',
 ]);
 
+function isValidMathIdentity(identity) {
+  return identity !== null && typeof identity === 'object' &&
+    ['documentId', 'sessionId'].every(key =>
+      typeof identity[key] === 'string' &&
+      identity[key].length > 0 && identity[key].length <= 256 &&
+      !/[\\x00-\\x1f\\x7f]/.test(identity[key]));
+}
+
 function recordMathRenderDiagnostic(code, displayMode, sourceLength) {
   const safeCode = MATH_FALLBACK_CODES.has(code) ? code : 'render_failed';
   mathRenderDiagnostics.push(Object.freeze({
@@ -146,11 +154,12 @@ export class MathPreviewWidget extends WidgetType {
           readMathDocumentRevision(view.state) !== documentRevision ||
           dom.isConnected === false ||
           view.dom?.isConnected === false) return false;
-      if (typeof this.getCurrentIdentity !== 'function') return true;
+      if (typeof this.getCurrentIdentity !== 'function') return 'identity_unavailable';
       try {
-        const identity = this.getCurrentIdentity() ?? {};
-        return (identity.documentId ?? null) === this.renderContext.documentId &&
-          (identity.sessionId ?? null) === this.renderContext.sessionId;
+        const identity = this.getCurrentIdentity();
+        if (!isValidMathIdentity(identity)) return 'identity_unavailable';
+        return identity.documentId === this.renderContext.documentId &&
+          identity.sessionId === this.renderContext.sessionId;
       } catch {
         return 'identity_unavailable';
       }
@@ -159,6 +168,13 @@ export class MathPreviewWidget extends WidgetType {
     if (this.source.length > MAX_MATH_SOURCE_LENGTH) {
       markMathFallback(dom, this.rawSource, this.displayMode,
         this.source.length, 'source_too_large');
+      return dom;
+    }
+
+    if (!isValidMathIdentity(this.renderContext) ||
+        typeof this.getCurrentIdentity !== 'function') {
+      markMathFallback(dom, this.rawSource, this.displayMode,
+        this.source.length, 'identity_unavailable');
       return dom;
     }
 
