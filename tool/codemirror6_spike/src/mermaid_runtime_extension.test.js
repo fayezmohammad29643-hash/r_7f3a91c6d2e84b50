@@ -55,7 +55,8 @@ test('provides block Mermaid preview decorations from a StateField, not a ViewPl
     (from, to, decoration) => ranges.push({ from, to, block: decoration.spec.block }),
   );
 
-  assert.deepEqual(ranges, [{ from: 0, to: source.indexOf('\n\nafter'), block: true }]);
+  const fenceFrom = source.indexOf('```mermaid');
+  assert.deepEqual(ranges, [{ from: fenceFrom, to: source.indexOf('\n\nafter'), block: true }]);
   assert.equal(decoratedState.doc.toString(), source);
 
   const prefix = 'new heading\n\n';
@@ -69,7 +70,7 @@ test('provides block Mermaid preview decorations from a StateField, not a ViewPl
     (from, to) => mappedRanges.push({ from, to }),
   );
   assert.deepEqual(mappedRanges, [{
-    from: prefix.length,
+    from: prefix.length + fenceFrom,
     to: prefix.length + source.indexOf('\n\nafter'),
   }]);
   assert.equal(mappedState.doc.toString(), prefix + source);
