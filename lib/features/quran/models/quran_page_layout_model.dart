@@ -9,6 +9,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import '../../../core/diagnostics/quran_horizontal_benchmark.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -470,8 +471,11 @@ class QuranLayoutService {
 
         _activePrefetchLoads++;
         unawaited(
-          _loadPageSpecs(pageNumber: page, riwayahId: riwayahId)
-              .catchError((_) => <QuranRawLineSpec>[])
+          _loadPageSpecs(
+            pageNumber: page,
+            riwayahId: riwayahId,
+            requestSource: 'prefetch',
+          ).catchError((_) => <QuranRawLineSpec>[])
               .whenComplete(() => _activePrefetchLoads--),
         );
 
@@ -714,6 +718,7 @@ class QuranLayoutService {
               pageNumber: page,
               riwayahId: slug,
               client: client,
+              requestSource: 'download',
             );
             return (page: page, available: specs.isNotEmpty);
           } catch (error) {
@@ -793,11 +798,70 @@ class QuranLayoutService {
   // Cancellation is intentionally retained as a pause-only compatibility alias.
 
 
+  void _recordLayoutPhase({
+    required int pageNumber,
+    required String source,
+    required String phase,
+    required int durationUs,
+    String? outcome,
+  }) {
+    QuranHorizontalBenchmark.instance.recordLayoutPhase(
+      page: pageNumber,
+      source: source,
+      phase: phase,
+      durationUs: durationUs,
+      outcome: outcome,
+    );
+  }
+
+  Future<T> _measureLayoutAsync<T>({
+    required int pageNumber,
+    required String source,
+    required String phase,
+    required Future<T> Function() action,
+  }) async {
+    if (!QuranHorizontalBenchmark.instance.isRecording) return action();
+    final stopwatch = Stopwatch()..start();
+    try {
+      return await action();
+    } finally {
+      stopwatch.stop();
+      _recordLayoutPhase(
+        pageNumber: pageNumber,
+        source: source,
+        phase: phase,
+        durationUs: stopwatch.elapsedMicroseconds,
+      );
+    }
+  }
+
+  T _measureLayoutSync<T>({
+    required int pageNumber,
+    required String source,
+    required String phase,
+    required T Function() action,
+  }) {
+    if (!QuranHorizontalBenchmark.instance.isRecording) return action();
+    final stopwatch = Stopwatch()..start();
+    try {
+      return action();
+    } finally {
+      stopwatch.stop();
+      _recordLayoutPhase(
+        pageNumber: pageNumber,
+        source: source,
+        phase: phase,
+        durationUs: stopwatch.elapsedMicroseconds,
+      );
+    }
+  }
+
   /// جلب مواصفات السطور مع مشاركة الطلبات الجارية وتخزين محدود للذاكرة.
   Future<List<QuranRawLineSpec>> _loadPageSpecs({
     required int pageNumber,
     required String riwayahId,
     http.Client? client,
+    String requestSource = 'foreground',
   }) async {
     if (pageNumber < 1 || pageNumber > 604) {
       return const <QuranRawLineSpec>[];
@@ -809,15 +873,35 @@ class QuranLayoutService {
     if (slug != activeSlug) {
       throw StateError('Requested layout riwayah does not match the active Quran database.');
     }
-    final databaseHash =
-        await QuranDbService.instance.getActiveDatabaseSha256();
+    final databaseHash = await _measureLayoutAsync(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'active_database_hash',
+      action: QuranDbService.instance.getActiveDatabaseSha256,
+    );
     final cacheKey = '${slug}_${databaseHash}_$pageNumber';
 
     final cached = _getCachedPageSpecs(cacheKey);
+    _recordLayoutPhase(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'page_specs_memory_cache',
+      durationUs: 0,
+      outcome: cached == null ? 'miss' : 'hit',
+    );
     if (cached != null) return cached;
 
     final pending = _pageSpecsInFlight[cacheKey];
-    if (pending != null) return pending;
+    if (pending != null) {
+      _recordLayoutPhase(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'page_specs_in_flight',
+        durationUs: 0,
+        outcome: 'joined',
+      );
+      return pending;
+    }
 
     final future = _loadPageSpecsUncached(
       pageNumber: pageNumber,
@@ -825,6 +909,7 @@ class QuranLayoutService {
       databaseSha256: databaseHash,
       cacheKey: cacheKey,
       client: client,
+      requestSource: requestSource,
     );
     _pageSpecsInFlight[cacheKey] = future;
 
@@ -843,11 +928,17 @@ class QuranLayoutService {
     required String databaseSha256,
     required String cacheKey,
     http.Client? client,
+    required String requestSource,
   }) async {
-    final manifest = await _loadLayoutManifest(
-      riwayahSlug: riwayahSlug,
-      databaseSha256: databaseSha256,
-      client: client,
+    final manifest = await _measureLayoutAsync(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'manifest_load',
+      action: () => _loadLayoutManifest(
+        riwayahSlug: riwayahSlug,
+        databaseSha256: databaseSha256,
+        client: client,
+      ),
     );
     if (manifest == null || pageNumber > (manifest['total_pages'] as int)) {
       return const <QuranRawLineSpec>[];
@@ -855,19 +946,46 @@ class QuranLayoutService {
 
     final paddedPage = pageNumber.toString().padLeft(3, '0');
     final fileName = 'page_$paddedPage.json';
-    final layoutDir = await _getLayoutDirectory(riwayahSlug, databaseSha256);
+    final layoutDir = await _measureLayoutAsync(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'local_layout_directory',
+      action: () => _getLayoutDirectory(riwayahSlug, databaseSha256),
+    );
     final localFile = File(p.join(layoutDir.path, fileName));
 
-    if (await localFile.exists()) {
+    final localFileExists = await _measureLayoutAsync(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'local_file_exists',
+      action: localFile.exists,
+    );
+    if (localFileExists) {
       try {
-        final specs = _parsePageJson(
-          await localFile.readAsString(),
+        final localJson = await _measureLayoutAsync(
           pageNumber: pageNumber,
+          source: requestSource,
+          phase: 'local_file_read',
+          action: localFile.readAsString,
+        );
+        final specs = _parsePageJson(
+          localJson,
+          pageNumber: pageNumber,
+          source: '${requestSource}_local',
         );
         if (specs.isNotEmpty) {
-          final pageAyahs =
-              await QuranDbService.instance.getAyahsByPage(pageNumber);
-          _validateSpecsAgainstPageAyahs(specs, pageAyahs);
+          final pageAyahs = await _measureLayoutAsync(
+            pageNumber: pageNumber,
+            source: requestSource,
+            phase: 'local_page_ayahs_lookup',
+            action: () => QuranDbService.instance.getAyahsByPage(pageNumber),
+          );
+          _measureLayoutSync(
+            pageNumber: pageNumber,
+            source: requestSource,
+            phase: 'local_specs_validation',
+            action: () => _validateSpecsAgainstPageAyahs(specs, pageAyahs),
+          );
           _cachePageSpecs(cacheKey, specs);
           return specs;
         }
@@ -879,15 +997,47 @@ class QuranLayoutService {
 
     try {
       final url = Uri.parse('$_githubBaseUrl/$riwayahSlug/pages/$fileName');
-      final response = await (client?.get(url) ?? http.get(url))
-          .timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) return const <QuranRawLineSpec>[];
-      final specs = _parsePageJson(response.body, pageNumber: pageNumber);
+      final response = await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'remote_http',
+        action: () => (client?.get(url) ?? http.get(url))
+            .timeout(const Duration(seconds: 12)),
+      );
+      if (response.statusCode != 200) {
+        _recordLayoutPhase(
+          pageNumber: pageNumber,
+          source: requestSource,
+          phase: 'remote_http_status',
+          durationUs: 0,
+          outcome: response.statusCode.toString(),
+        );
+        return const <QuranRawLineSpec>[];
+      }
+      final specs = _parsePageJson(
+        response.body,
+        pageNumber: pageNumber,
+        source: '${requestSource}_remote',
+      );
       if (specs.isEmpty) return const <QuranRawLineSpec>[];
-      final pageAyahs =
-          await QuranDbService.instance.getAyahsByPage(pageNumber);
-      _validateSpecsAgainstPageAyahs(specs, pageAyahs);
-      await _writeAtomically(localFile, response.body);
+      final pageAyahs = await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'remote_page_ayahs_lookup',
+        action: () => QuranDbService.instance.getAyahsByPage(pageNumber),
+      );
+      _measureLayoutSync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'remote_specs_validation',
+        action: () => _validateSpecsAgainstPageAyahs(specs, pageAyahs),
+      );
+      await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'atomic_local_write',
+        action: () => _writeAtomically(localFile, response.body),
+      );
       _cachePageSpecs(cacheKey, specs);
       return specs;
     } catch (error) {
@@ -899,16 +1049,27 @@ class QuranLayoutService {
   List<QuranRawLineSpec> _parsePageJson(
     String jsonString, {
     required int pageNumber,
+    String source = 'maintenance',
   }) {
-    final decoded = QuranLayoutPackageValidator.validatePage(
-      jsonString,
-      expectedPage: pageNumber,
+    final decoded = _measureLayoutSync(
+      pageNumber: pageNumber,
+      source: source,
+      phase: 'json_validate',
+      action: () => QuranLayoutPackageValidator.validatePage(
+        jsonString,
+        expectedPage: pageNumber,
+      ),
     );
     final lines = decoded['lines'] as List<dynamic>;
-    return List<QuranRawLineSpec>.unmodifiable(
-      lines.map((line) => QuranRawLineSpec.fromJson(
-        line as Map<String, dynamic>,
-      )),
+    return _measureLayoutSync(
+      pageNumber: pageNumber,
+      source: source,
+      phase: 'spec_materialization',
+      action: () => List<QuranRawLineSpec>.unmodifiable(
+        lines.map((line) => QuranRawLineSpec.fromJson(
+          line as Map<String, dynamic>,
+        )),
+      ),
     );
   }
 
@@ -927,6 +1088,7 @@ class QuranLayoutService {
     final specs = await _loadPageSpecs(
       pageNumber: pageNumber,
       riwayahId: riwayahId,
+      requestSource: 'foreground',
     );
 
     if (specs.isEmpty) return [];
