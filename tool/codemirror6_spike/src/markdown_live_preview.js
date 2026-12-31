@@ -272,8 +272,8 @@ function createMathPreviewWidget(state, node, options = {}) {
     displayMode,
     renderCache: options.mathRenderCache ?? defaultMathRenderCache,
     renderContext: {
-      documentId: identity.documentId,
-      sessionId: identity.sessionId,
+      documentId: identity?.documentId,
+      sessionId: identity?.sessionId,
       revision: readMathDocumentRevision(state),
       theme: identity.theme,
     },
