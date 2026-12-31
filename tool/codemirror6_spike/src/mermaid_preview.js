@@ -309,7 +309,8 @@ export class MermaidPreviewWidget extends WidgetType {
   }
 }
 
-export function buildMermaidPreviewDecorations(state, visibleRanges, {\n  loadRuntime = ensureMermaidRuntime,\n} = {}) {
+export function buildMermaidPreviewDecorations(state, visibleRanges, {
+  loadRuntime = ensureMermaidRuntime,\n} = {}) {
   const decorations = [];
   const tree = syntaxTreeForMermaid(state);
   if (!tree) return Decoration.none;
