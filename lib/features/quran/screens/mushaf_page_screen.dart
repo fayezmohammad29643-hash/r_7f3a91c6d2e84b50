@@ -2146,7 +2146,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     }
 
     final paragraph = RichText(
-      text: TextSpan(children: spans),
+      text: TextSpan(style: defaultTextStyle, children: spans),
       textDirection: TextDirection.rtl,
       textScaler: textScaler,
       maxLines: 1,
