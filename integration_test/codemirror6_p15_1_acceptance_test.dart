@@ -62,6 +62,9 @@ void main() {
           () async => host.acceptedSnapshot?.document == bold,
           reason: 'The Bold toolbar command was not applied to CodeMirror.',
         );
+        await _waitForDurableHostSnapshot(
+          tester, host, fixture, 'Bold transaction was not durably saved.',
+        );
 
         await _tapToolbar(tester, 'Undo');
         await _waitUntil(
@@ -69,11 +72,17 @@ void main() {
           () async => host.acceptedSnapshot?.document == edited,
           reason: 'CodeMirror Undo did not restore the previous source.',
         );
+        await _waitForDurableHostSnapshot(
+          tester, host, fixture, 'Undo transaction was not durably saved.',
+        );
         await _tapToolbar(tester, 'Redo');
         await _waitUntil(
           tester,
           () async => host.acceptedSnapshot?.document == bold,
           reason: 'CodeMirror Redo did not restore the formatted source.',
+        );
+        await _waitForDurableHostSnapshot(
+          tester, host, fixture, 'Redo transaction was not durably saved.',
         );
 
         await tester.tap(find.byTooltip('Find and replace'));
@@ -100,9 +109,15 @@ void main() {
               false,
           reason: 'Find/Replace did not transact against the live WebView.',
         );
+        await _waitForDurableHostSnapshot(
+          tester, host, fixture, 'Find/Replace transaction was not durably saved.',
+        );
 
         for (final extension in ['Callout', 'Table', 'Math', 'Mermaid']) {
           await _tapToolbar(tester, extension);
+          await _waitForDurableHostSnapshot(
+            tester, host, fixture, '$extension transaction was not durably saved.',
+          );
         }
         final combinedSource = host.acceptedSnapshot!.document;
         expect(combinedSource, contains('> [!NOTE]'));
@@ -301,7 +316,9 @@ Future<_P15Fixture> _createFixture(String suffix) async {
     await getDatabasesPath(),
     'observant_p15_1_' +
         suffix +
-        '_\${DateTime.now().microsecondsSinceEpoch}.db',
+        '_' +
+        DateTime.now().microsecondsSinceEpoch.toString() +
+        '.db',
   );
   await databaseFactory.deleteDatabase(databasePath);
   final database = await openDatabase(
@@ -384,6 +401,25 @@ Future<void> _mountLauncher(
         ),
       ),
     ),
+  );
+}
+
+
+Future<void> _waitForDurableHostSnapshot(
+  WidgetTester tester,
+  WebViewNoteEditorHost host,
+  _P15Fixture fixture,
+  String reason,
+) async {
+  await _waitUntil(
+    tester,
+    () async {
+      final accepted = host.acceptedSnapshot?.document;
+      if (accepted == null) return false;
+      final saved = await fixture.repository.getPageById(fixture.page.id);
+      return saved?.contentMd == accepted;
+    },
+    reason: reason,
   );
 }
 

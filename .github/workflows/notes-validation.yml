@@ -114,7 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           dart format --output=none --set-exit-if-changed \
-            integration_test/notes_textfield_baseline_test.dart
+            integration_test/notes_textfield_baseline_test.dart \
             integration_test/codemirror6_p15_1_acceptance_test.dart \
             tool/notes_editor_benchmark/mobile_main.dart \
             test/performance/notes_editor_baseline_fixtures.dart \
