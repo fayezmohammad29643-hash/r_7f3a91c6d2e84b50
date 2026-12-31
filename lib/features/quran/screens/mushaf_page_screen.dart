@@ -4,6 +4,7 @@
 // ============================================================================
 
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -343,15 +344,41 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
     late final Future<List<QuranPageCanvasItem>> future;
     future = () async {
+      final trace = developer.TimelineTask()
+        ..start(
+          'quran.horizontal.page.prepare',
+          arguments: {'page': pageNumber, 'riwayah': riwayahId},
+        );
+      final totalStopwatch = Stopwatch()..start();
       try {
+        final databaseStopwatch = Stopwatch()..start();
         final pageAyahs = await QuranDbService.instance.getAyahsByPage(pageNumber);
+        databaseStopwatch.stop();
+        trace.instant(
+          'quran.horizontal.database.complete',
+          arguments: {
+            'page': pageNumber,
+            'duration_us': databaseStopwatch.elapsedMicroseconds,
+            'ayah_count': pageAyahs.length,
+          },
+        );
         if (pageAyahs.isEmpty) return <QuranPageCanvasItem>[];
 
+        final layoutStopwatch = Stopwatch()..start();
         final items = await QuranLayoutService.instance.getPageCanvasItems(
           pageNumber: pageNumber,
           pageAyahs: pageAyahs,
           riwayahId: riwayahId,
           surahNamesMap: surahNamesMap,
+        );
+        layoutStopwatch.stop();
+        trace.instant(
+          'quran.horizontal.layout.complete',
+          arguments: {
+            'page': pageNumber,
+            'duration_us': layoutStopwatch.elapsedMicroseconds,
+            'canvas_item_count': items.length,
+          },
         );
 
         // لا نعيد إدخال صفحة قديمة في الكاش إذا اكتمل تحميلها بعد تقليب عدة صفحات.
@@ -364,6 +391,15 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         debugPrint('Mushaf page preparation failed ($cacheKey): $error\n$stackTrace');
         return <QuranPageCanvasItem>[];
       } finally {
+        totalStopwatch.stop();
+        trace.instant(
+          'quran.horizontal.page.prepare.complete',
+          arguments: {
+            'page': pageNumber,
+            'duration_us': totalStopwatch.elapsedMicroseconds,
+          },
+        );
+        trace.finish();
         if (identical(_horizontalCanvasInFlight[cacheKey], future)) {
           _horizontalCanvasInFlight.remove(cacheKey);
         }
@@ -1357,6 +1393,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     };
 
     return PageView.builder(
+      key: const ValueKey<String>('quran.horizontal.page_view'),
       controller: _horizontalPageController,
       physics: SnappyMushafScrollPhysics(
         anchorIndex: _currentPageNumber - 1,
@@ -1364,6 +1401,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       itemCount: widget.dynamicIndex.totalPages,
       onPageChanged: (pageIndex) {
         final pageNum = pageIndex + 1;
+        developer.Timeline.instantSync(
+          'quran.horizontal.page_changed',
+          arguments: {'page': pageNum},
+        );
         final surahFound = widget.dynamicIndex.getSurahForPage(pageNum);
 
         setState(() {
@@ -1395,6 +1436,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         final inMemoryItems = _horizontalCanvasCache[cacheKey];
         if (inMemoryItems != null && inMemoryItems.isNotEmpty) {
           return RepaintBoundary(
+            key: ValueKey<String>('quran.horizontal.page.$pageNum'),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6.0),
               child: _buildCanvasPageContent(
@@ -1412,6 +1454,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         }
 
         return RepaintBoundary(
+          key: ValueKey<String>('quran.horizontal.page.$pageNum'),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6.0),
             child: FutureBuilder<List<QuranPageCanvasItem>>(
@@ -1617,10 +1660,14 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         return ValueListenableBuilder<int?>(
           valueListenable: QuranAudioService.instance.activeAyahNotifier,
           builder: (context, activeAyah, _) {
-            final pageFontSize = _calculateHorizontalPageFontSize(
-              items: items,
-              fontFamily: fontFamily,
-              textScaler: MediaQuery.textScalerOf(context),
+            final pageFontSize = developer.Timeline.timeSync(
+              'quran.horizontal.font_measure',
+              () => _calculateHorizontalPageFontSize(
+                items: items,
+                fontFamily: fontFamily,
+                textScaler: MediaQuery.textScalerOf(context),
+              ),
+              arguments: {'page': pageNum, 'canvas_item_count': items.length},
             );
 
             final Map<int, List<int>> surahVerseLineIndices = {};
