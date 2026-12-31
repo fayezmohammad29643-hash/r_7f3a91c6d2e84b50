@@ -18,6 +18,7 @@ class QuranHorizontalBenchmark {
   final _pageChanges = <Map<String, Object>>[];
   final _pageSwipes = <Map<String, Object>>[];
   final _preparations = <Map<String, Object>>[];
+  final _layoutPhaseTimings = <Map<String, Object>>[];
   final _elapsed = Stopwatch();
   Map<String, Object>? _activeSwipe;
   bool _recording = false;
@@ -47,6 +48,7 @@ class QuranHorizontalBenchmark {
     _pageChanges.clear();
     _pageSwipes.clear();
     _preparations.clear();
+    _layoutPhaseTimings.clear();
     _activeSwipe = null;
     _deviceModel = deviceModel.trim();
     _recording = true;
@@ -123,6 +125,25 @@ class QuranHorizontalBenchmark {
     }
   }
 
+  void recordLayoutPhase({
+    required int page,
+    required String source,
+    required String phase,
+    required int durationUs,
+    String? outcome,
+  }) {
+    if (!_recording || _layoutPhaseTimings.length >= 6000) return;
+    final event = <String, Object>{
+      'page': page,
+      'source': source,
+      'phase': phase,
+      'duration_ms': durationUs / 1000,
+      'elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
+    };
+    if (outcome != null) event['outcome'] = outcome;
+    _layoutPhaseTimings.add(event);
+  }
+
   Future<bool> stopAndSave() async {
     if (!_recording || _pageChanges.length < requiredPageChanges) return false;
     WidgetsBinding.instance.removeTimingsCallback(_onTimings);
@@ -153,6 +174,7 @@ class QuranHorizontalBenchmark {
         'required_page_changes': requiredPageChanges,
         'frame_timing_source': 'WidgetsBinding.addTimingsCallback / FrameTiming',
         'page_preparation_source': 'QuranDbService.getAyahsByPage + QuranLayoutService.getPageCanvasItems',
+        'layout_phase_source': 'QuranLayoutService local file, JSON validation, page lookup, remote fetch, and local cache write timings',
         'interaction': 'Manual turns on the production MushafPageScreen.',
         'frame_budget_60hz_ms': 16.67,
         'frame_budget_120hz_ms': 8.33,
@@ -171,6 +193,7 @@ class QuranHorizontalBenchmark {
       'page_changes': _pageChanges,
       'page_swipes': _pageSwipes,
       'page_preparations': _preparations,
+      'layout_phase_timings': _layoutPhaseTimings,
     };
     final file = await _reportFile();
     await file.writeAsString(jsonEncode(report) + '\n', mode: FileMode.append, flush: true);
