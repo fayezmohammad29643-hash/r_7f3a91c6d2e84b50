@@ -90,7 +90,7 @@ test('does not confuse inline code or a non-Mermaid fence with a Mermaid diagram
   );
 });
 
-test('builds a source-backed preview only for a complete visible Mermaid fence outside the selection', async () => {
+test('builds a source-backed preview when a complete Mermaid fence intersects a partial visible range', async () => {
   const { buildMermaidPreviewDecorations, MermaidPreviewWidget } =
     await import('./mermaid_preview.js');
   const source = [
@@ -107,7 +107,9 @@ test('builds a source-backed preview only for a complete visible Mermaid fence o
   const from = source.indexOf('```mermaid');
   const to = source.indexOf('```', from + 3) + 3;
   const decorations = [];
-  buildMermaidPreviewDecorations(state, [{ from, to }])
+  const visibleFrom = from + 12;
+  const visibleTo = visibleFrom + 10;
+  buildMermaidPreviewDecorations(state, [{ from: visibleFrom, to: visibleTo }])
     .between(from, to, (start, end, decoration) => {
       decorations.push({ start, end, decoration });
     });
