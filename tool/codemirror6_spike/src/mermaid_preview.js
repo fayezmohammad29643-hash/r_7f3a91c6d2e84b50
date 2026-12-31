@@ -76,7 +76,7 @@ function safeStyleText(value) {
     /url\(\s*#[A-Za-z_][A-Za-z0-9_.:-]{0,127}\s*\)/gi,
     '',
   );
-  if (/@|[<>]|expression\s*\(|javascript\s*:|data\s*:|url\s*\(|behavior\s*:|-moz-binding|\\[\u0000-\u001f]/i.test(withoutLocalReferences)) {
+  if (/[@<>\\]|expression\s*\(|javascript\s*:|data\s*:|url\s*\(|behavior\s*:|-moz-binding/i.test(withoutLocalReferences)) {
     return false;
   }
   return value.includes('{') && value.includes('}');
