@@ -4,6 +4,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { MERMAID_RUNTIME_VERSION } from './src/mermaid_runtime_version.js';
 
 const workspace = dirname(fileURLToPath(import.meta.url));
 const packageMetadata = JSON.parse(await readFile(resolve(workspace, 'package.json'), 'utf8'));
@@ -68,6 +69,7 @@ const mermaidPackage = JSON.parse(await readFile(
   'utf8',
 ));
 if (mermaidPackage.version !== packageMetadata.dependencies.mermaid ||
+    mermaidPackage.version !== MERMAID_RUNTIME_VERSION ||
     mermaidPackage.license !== 'MIT') {
   throw new Error('Mermaid version or MIT license does not match the pinned package contract');
 }

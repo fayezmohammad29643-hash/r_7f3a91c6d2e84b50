@@ -1,6 +1,6 @@
-import packageMetadata from '../package.json';
+import { MERMAID_RUNTIME_VERSION } from './mermaid_runtime_version.js';
 
-const EXPECTED_VERSION = packageMetadata.dependencies.mermaid;
+const EXPECTED_VERSION = MERMAID_RUNTIME_VERSION;
 const RUNTIME_GLOBAL = 'ObservantMermaidRuntime';
 const RUNTIME_ASSET = 'generated/mermaid.runtime.js';
 
