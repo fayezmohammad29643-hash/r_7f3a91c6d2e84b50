@@ -3,6 +3,9 @@ import { MERMAID_RUNTIME_VERSION } from './mermaid_runtime_version.js';
 const EXPECTED_VERSION = MERMAID_RUNTIME_VERSION;
 const RUNTIME_GLOBAL = 'ObservantMermaidRuntime';
 const RUNTIME_ASSET = 'generated/mermaid.runtime.js';
+const DEFAULT_QA_ENABLED =
+  typeof __OBSERVANT_MERMAID_QA__ !== 'undefined' &&
+  __OBSERVANT_MERMAID_QA__ === true;
 
 function isValidRuntime(runtime) {
   return runtime !== null &&
@@ -19,6 +22,7 @@ function isValidRuntime(runtime) {
 export function createMermaidRuntimeLoader({
   getDocument = () => globalThis.document,
   getWindow = () => globalThis.window,
+  qaEnabled = DEFAULT_QA_ENABLED,
 } = {}) {
   let pending = null;
 
@@ -38,6 +42,14 @@ export function createMermaidRuntimeLoader({
         : Promise.reject(new Error('mermaid_runtime_api_invalid'));
     }
     if (pending) return pending;
+    if (qaEnabled && windowRef.__OBSERVANT_QA_FAIL_MERMAID_RUNTIME__ === true) {
+      delete windowRef.__OBSERVANT_QA_FAIL_MERMAID_RUNTIME__;
+      pending = Promise.reject(new Error('mermaid_runtime_qa_failure'));
+      pending.catch(() => {
+        pending = null;
+      });
+      return pending;
+    }
 
     pending = new Promise((resolve, reject) => {
       const script = documentRef.createElement('script');

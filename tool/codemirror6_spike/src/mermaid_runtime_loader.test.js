@@ -76,6 +76,41 @@ test('rejects a runtime with an unexpected version or API shape', async () => {
   assert.equal(environment.scripts.length, 0);
 });
 
+test('QA-only failure injection rejects the shared request without fetching the runtime', async () => {
+  const environment = fakeEnvironment();
+  environment.windowRef.__OBSERVANT_QA_FAIL_MERMAID_RUNTIME__ = true;
+  const ensure = createMermaidRuntimeLoader({
+    qaEnabled: true,
+    getDocument: () => environment.documentRef,
+    getWindow: () => environment.windowRef,
+  });
+
+  const first = ensure();
+  const second = ensure();
+  assert.strictEqual(first, second);
+  await assert.rejects(first, /mermaid_runtime_qa_failure/);
+  await assert.rejects(second, /mermaid_runtime_qa_failure/);
+  assert.equal(environment.scripts.length, 0);
+  assert.equal(environment.windowRef.__OBSERVANT_QA_FAIL_MERMAID_RUNTIME__, undefined);
+});
+
+test('normal builds ignore the QA failure switch and load the verified local runtime', async () => {
+  const environment = fakeEnvironment();
+  environment.windowRef.__OBSERVANT_QA_FAIL_MERMAID_RUNTIME__ = true;
+  const ensure = createMermaidRuntimeLoader({
+    qaEnabled: false,
+    getDocument: () => environment.documentRef,
+    getWindow: () => environment.windowRef,
+  });
+
+  const pending = ensure();
+  assert.equal(environment.scripts.length, 1);
+  const runtime = { version: MERMAID_RUNTIME_VERSION, render() {} };
+  environment.windowRef.ObservantMermaidRuntime = runtime;
+  environment.scripts[0].onload();
+  assert.strictEqual(await pending, runtime);
+});
+
 test('cleans up a failed local script request and permits a later retry', async () => {
   const environment = fakeEnvironment();
   const ensure = createMermaidRuntimeLoader({

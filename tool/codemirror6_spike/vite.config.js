@@ -11,6 +11,12 @@ if (mathValue !== undefined && mathValue !== 'true' && mathValue !== 'false') {
   throw new Error('OBSERVANT_ENABLE_MATH must be true or false');
 }
 const mathEnabled = mathValue !== 'false';
+const mermaidQaValue = process.env.OBSERVANT_ENABLE_MERMAID_QA;
+if (mermaidQaValue !== undefined &&
+    mermaidQaValue !== 'true' && mermaidQaValue !== 'false') {
+  throw new Error('OBSERVANT_ENABLE_MERMAID_QA must be true or false');
+}
+const mermaidQaEnabled = mermaidQaValue === 'true';
 
 const outputDirectory = fileURLToPath(
   new URL('../../assets/notes_editor/codemirror6/generated/', import.meta.url),
@@ -20,6 +26,7 @@ export default defineConfig({
   define: {
     __OBSERVANT_CALLOUTS_ENABLED__: JSON.stringify(calloutsEnabled),
     __OBSERVANT_MATH_ENABLED__: JSON.stringify(mathEnabled),
+    __OBSERVANT_MERMAID_QA__: JSON.stringify(mermaidQaEnabled),
     __OBSERVANT_BUILD_FINGERPRINT__: JSON.stringify(
       process.env.OBSERVANT_BUILD_FINGERPRINT ?? 'unfingerprinted-development-build',
     ),

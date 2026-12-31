@@ -232,3 +232,16 @@ The accepted diagram grammar is intentionally limited to the evidence-backed `fl
 Mermaid runs with `securityLevel: 'strict'`, `htmlLabels: false`, and `startOnLoad: false`. Input containing HTML, encoded entities, init directives, links, or interactive callbacks is rejected before rendering. Generated SVG is parsed as XML and rebuilt through a strict SVG element/attribute allowlist; active elements, event attributes, links, images, external references, and unsafe CSS are removed. Renderer output is never assigned to `innerHTML`. Any failure falls back to the untouched Markdown source.
 
 P14.4 still owns the full document/session/revision/block identity cache guard; P14.5 owns consolidated diagnostics/fallback. Physical Android WebView smoke testing remains a separate acceptance gate.
+
+
+## P14.3 physical-device QA APK
+
+The PR workflow also builds a separate **Observant-P14.3-Mermaid-WebView-QA-32bit.apk**:
+
+- Its application ID is unique per workflow run, so it can be installed alongside P12 and the production app.
+- It uses the standalone P14.3 entrypoint and an in-memory Markdown fixture; it does not initialize NotesRepository or SQLite.
+- The P14.3-only Mermaid failure hook is compiled into this APK's local editor bundle. P12, release, and other QA bundles are built before the QA bundle and do not enable that hook.
+- On the phone, confirm the Arabic `flowchart TD` preview, tap it to reveal/edit source, long-press and copy the preview source, then use **فحص الرسم وRTL وعزل SVG**. Use **محاكاة فشل Runtime** to recreate WebView with a deliberately rejected local Mermaid request, then run the inspection again to confirm the Markdown source fallback remains intact.
+- Manual Android clipboard behavior and visual RTL layout still require the owner to operate the physical device; CI cannot simulate touch/context-menu behavior.
+
+See `docs/architecture/codemirror6-p14-3-device-acceptance-ar.md` for the step-by-step device matrix.

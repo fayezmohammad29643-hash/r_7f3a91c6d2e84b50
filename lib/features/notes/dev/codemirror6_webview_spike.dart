@@ -15,7 +15,9 @@ import 'codemirror6_lifecycle_diagnostics.dart';
 /// Developer-only proof screen. It is intentionally not wired into production
 /// note navigation and does not read or write the NotesRepository.
 class CodeMirror6WebViewSpike extends StatefulWidget {
-  const CodeMirror6WebViewSpike({super.key});
+  const CodeMirror6WebViewSpike({super.key, this.mermaidQa = false});
+
+  final bool mermaidQa;
 
   @override
   State<CodeMirror6WebViewSpike> createState() =>
@@ -27,7 +29,28 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
   // Keep the editor's bootstrap document deliberately small. The large
   // performance fixtures are created only after the WebView reports ready;
   // parsing a 250x48 GFM table during startup can starve the UI thread.
-  static String _buildStartupFixture() => '''
+  String _buildStartupFixture() {
+    if (widget.mermaidQa) {
+      return '''
+# P14.3 — Mermaid WebView QA
+
+هذا نص عربي لاختبار اتجاه الكتابة من اليمين إلى اليسار داخل CodeMirror.
+يجب أن يظهر المخطط التالي كمعاينة SVG فعلية، لا كسياج Markdown خام.
+
+English paragraph: local Mermaid runtime, SVG isolation, and source preservation.
+
+```mermaid
+flowchart TD
+    A[بداية الاختبار] --> B[تحميل Mermaid محلياً]
+    B --> C[رسم مخطط آمن]
+    C --> D[العودة إلى تحرير المصدر]
+    D --> E[الحفاظ على النص الأصلي]
+```
+
+فقرة عربية بعد المخطط للتحقق من استمرار اتجاه RTL وعدم تأثر بقية المحرر.
+''';
+    }
+    return '''
 # P12 Table QA bootstrap
 
 | State | Language | Symbol |
@@ -37,6 +60,7 @@ class _CodeMirror6WebViewSpikeState extends State<CodeMirror6WebViewSpike>
 
 P12 performance fixtures load only after startup.
 ''';
+  }
 
   static const _heartbeatTimeout = Duration(seconds: 4);
 
@@ -50,7 +74,7 @@ P12 performance fixtures load only after startup.
   Timer? _heartbeatWatchdog;
   Timer? _startupWatchdog;
 
-  String _mirror = _buildStartupFixture();
+  late String _mirror;
   String _editorSessionId = 'codemirror-stress-session-1';
   bool _stressRunning = false;
   String? _stressStatus;
@@ -78,6 +102,8 @@ P12 performance fixtures load only after startup.
   bool _recreating = false;
   bool _closeInProgress = false;
   bool _allowRoutePop = false;
+  bool _forceMermaidRuntimeFailureNextSession = false;
+  bool _mermaidFailureRequested = false;
 
   int get _sessionGeneration => _lifecycle.sessionGeneration;
 
@@ -90,6 +116,7 @@ P12 performance fixtures load only after startup.
   @override
   void initState() {
     super.initState();
+    _mirror = _buildStartupFixture();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) didChangeMetrics();
@@ -420,6 +447,13 @@ P12 performance fixtures load only after startup.
       'revision': _lastSequence,
     });
     try {
+      if (widget.mermaidQa && _forceMermaidRuntimeFailureNextSession) {
+        _forceMermaidRuntimeFailureNextSession = false;
+        await controller.runJavaScript(
+          'window.__OBSERVANT_QA_FAIL_MERMAID_RUNTIME__ = true;',
+        );
+        if (!_isCurrentSession(generation)) return;
+      }
       await controller.runJavaScript(
         'window.ObservantCodeMirror.initialize($payload);',
       );
@@ -472,7 +506,7 @@ P12 performance fixtures load only after startup.
     }
   }
 
-  Future<void> _recreateWebView() async {
+  Future<void> _recreateWebView({bool failMermaidRuntime = false}) async {
     if (!_ready || _recreating || _closeInProgress) return;
     final previousGeneration = _sessionGeneration;
 
@@ -493,7 +527,96 @@ P12 performance fixtures load only after startup.
       return;
     }
 
+    if (widget.mermaidQa) {
+      _forceMermaidRuntimeFailureNextSession = failMermaidRuntime;
+      _mermaidFailureRequested = failMermaidRuntime;
+      if (mounted) {
+        setState(() {
+          _stressStatus = failMermaidRuntime
+              ? 'جارٍ إعادة فتح WebView مع فشل محلي متعمد لطلب Mermaid…'
+              : null;
+        });
+      }
+    }
     await _startWebViewSession();
+  }
+
+  Future<void> _inspectMermaidPreview() async {
+    if (!widget.mermaidQa || !_ready) return;
+    setState(() => _stressStatus = 'جارٍ فحص حالة Mermaid وSVG والمصدر…');
+    try {
+      const probeScript = r'''
+        (() => {
+          const widget = document.querySelector('.cm-observant-mermaid-widget');
+          const svg = widget?.shadowRoot?.querySelector('svg') ?? null;
+          const arabicLine = Array.from(document.querySelectorAll('.cm-line'))
+            .find(line => /[\u0600-\u06FF]/.test(line.textContent || ''));
+          return JSON.stringify({
+            state: widget?.getAttribute('data-observant-mermaid-state') ?? null,
+            runtimeState: document.querySelector('.cm-editor')
+              ?.getAttribute('data-observant-mermaid-runtime') ?? null,
+            svgPresent: Boolean(svg),
+            svgInShadowRoot: Boolean(svg && widget?.shadowRoot &&
+              svg.getRootNode() === widget.shadowRoot),
+            noSvgInDocumentTree: document.querySelector('svg') === null,
+            svgContainsArabic: Boolean(svg &&
+              /[\u0600-\u06FF]/.test(svg.textContent || '')),
+            arabicLineDirection: arabicLine
+              ? getComputedStyle(arabicLine).direction
+              : null,
+            fallbackSourceVisible: Boolean(widget &&
+              (widget.textContent || '').includes('flowchart TD') &&
+              (widget.textContent || '').includes('بداية الاختبار')),
+          });
+        })()
+      ''';
+      final expectedState = _mermaidFailureRequested ? 'fallback' : 'rendered';
+      dynamic decoded = <String, dynamic>{};
+      for (var attempt = 0; attempt < 40; attempt++) {
+        final raw = await _webView.runJavaScriptReturningResult(probeScript);
+        decoded = jsonDecode(raw.toString());
+        if (decoded is String) decoded = jsonDecode(decoded);
+        if (decoded is Map<String, dynamic> &&
+            decoded['state'] == expectedState) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('invalid_mermaid_qa_probe');
+      }
+      final snapshot = await _requestSnapshot(
+        timeout: const Duration(seconds: 5),
+      );
+      final sourcePreserved = snapshot != null &&
+          snapshot['document'] == _mirror &&
+          (snapshot['document'] as String).contains('flowchart TD');
+      final stateMatches = decoded['state'] == expectedState;
+      final runtimeMatches = decoded['runtimeState'] ==
+          (_mermaidFailureRequested ? 'unavailable' : 'ready');
+      final rtlMatches = decoded['arabicLineDirection'] == 'rtl';
+      final visualChecks = _mermaidFailureRequested
+          ? decoded['fallbackSourceVisible'] == true &&
+              decoded['svgPresent'] == false
+          : decoded['svgPresent'] == true &&
+              decoded['svgInShadowRoot'] == true &&
+              decoded['noSvgInDocumentTree'] == true &&
+              decoded['svgContainsArabic'] == true;
+      final passed = sourcePreserved &&
+          stateMatches && runtimeMatches && rtlMatches && visualChecks;
+      if (!mounted) return;
+      setState(() {
+        _stressStatus = '${passed ? 'PASS' : 'CHECK'} — '
+            'state=${decoded['state']}, runtime=${decoded['runtimeState']}, '
+            'RTL=${decoded['arabicLineDirection']}, '
+            'SVG-shadow=${decoded['svgInShadowRoot']}, '
+            'Arabic-SVG=${decoded['svgContainsArabic']}, '
+            'source-preserved=$sourcePreserved';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _stressStatus = 'فشل فحص Mermaid: ${error.runtimeType}');
+    }
   }
 
   Future<void> _verifyAfterResume(int generation) async {
@@ -956,7 +1079,11 @@ P12 performance fixtures load only after startup.
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('CodeMirror 6 — P12 Tables QA'),
+          title: Text(
+            widget.mermaidQa
+                ? 'P14.3 — Mermaid Rendering QA'
+                : 'CodeMirror 6 — P12 Tables QA',
+          ),
           leading: IconButton(
             tooltip: 'Verify and close test screen',
             onPressed: _verifyAndClose,
@@ -969,65 +1096,105 @@ P12 performance fixtures load only after startup.
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
               child: Text(_status, textAlign: TextAlign.center),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _ready && !_stressRunning
-                          ? _runStressSuite
-                          : null,
-                      icon: _stressRunning
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.speed),
-                      label: Text(
-                        _stressRunning
-                            ? 'الاختبارات المكثفة قيد التشغيل…'
-                            : 'تشغيل اختبارات قبول الجداول بالكامل',
+            if (widget.mermaidQa)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+                child: Column(
+                  children: [
+                    const Text(
+                      'تحقق من ظهور المخطط العربي، ثم اضغط عليه لتحرير المصدر. '
+                      'للنسخ: اضغط مطولاً على المعاينة واختر Copy.',
+                      textAlign: TextAlign.center,
+                    ),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _ready ? _inspectMermaidPreview : null,
+                          icon: const Icon(Icons.verified_outlined),
+                          label: const Text('فحص الرسم وRTL وعزل SVG'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: _ready && !_recreating
+                              ? () => _recreateWebView(failMermaidRuntime: true)
+                              : null,
+                          icon: const Icon(Icons.warning_amber),
+                          label: const Text('محاكاة فشل Runtime'),
+                        ),
+                      ],
+                    ),
+                    if (_stressStatus != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: SelectableText(
+                          _stressStatus!,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+                child: Column(
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _ready && !_stressRunning
+                            ? _runStressSuite
+                            : null,
+                        icon: _stressRunning
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.speed),
+                        label: Text(
+                          _stressRunning
+                              ? 'الاختبارات المكثفة قيد التشغيل…'
+                              : 'تشغيل اختبارات قبول الجداول بالكامل',
+                        ),
                       ),
                     ),
-                  ),
-                  if (_stressStatus != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(_stressStatus!, textAlign: TextAlign.center),
-                    ),
-                  if (_stressReport != null) ...[
-                    Text(
-                      'النتيجة: ' +
-                          (((_stressReport!['summary'] as Map?)?['passed'] ==
-                                  true)
-                              ? 'PASS'
-                              : 'CHECK LOGS') +
-                          ' • معاينة p95: ' +
-                          (((_stressReport!['summary']
-                                      as Map?)?['preview_frame_p95_ms'] ??
-                                  'N/A')
-                              .toString()) +
-                          ' ms • كشف المصدر p95: ' +
-                          (((_stressReport!['summary']
-                                      as Map?)?['source_reveal_frame_p95_ms'] ??
-                                  'N/A')
-                              .toString()) +
-                          ' ms',
-                      textAlign: TextAlign.center,
-                      textDirection: TextDirection.ltr,
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _shareStressReport,
-                      icon: const Icon(Icons.share),
-                      label: const Text('تصدير التقرير وملفات Logs'),
-                    ),
+                    if (_stressStatus != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(_stressStatus!, textAlign: TextAlign.center),
+                      ),
+                    if (_stressReport != null) ...[
+                      Text(
+                        'النتيجة: ' +
+                            (((_stressReport!['summary'] as Map?)?['passed'] ==
+                                    true)
+                                ? 'PASS'
+                                : 'CHECK LOGS') +
+                            ' • معاينة p95: ' +
+                            (((_stressReport!['summary']
+                                        as Map?)?['preview_frame_p95_ms'] ??
+                                    'N/A')
+                                .toString()) +
+                            ' ms • كشف المصدر p95: ' +
+                            (((_stressReport!['summary']
+                                        as Map?)?['source_reveal_frame_p95_ms'] ??
+                                    'N/A')
+                                .toString()) +
+                            ' ms',
+                        textAlign: TextAlign.center,
+                        textDirection: TextDirection.ltr,
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _shareStressReport,
+                        icon: const Icon(Icons.share),
+                        label: const Text('تصدير التقرير وملفات Logs'),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Wrap(
