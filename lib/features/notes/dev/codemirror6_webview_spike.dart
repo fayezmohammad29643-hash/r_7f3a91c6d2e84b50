@@ -588,25 +588,32 @@ P12 performance fixtures load only after startup.
       final snapshot = await _requestSnapshot(
         timeout: const Duration(seconds: 5),
       );
-      final sourcePreserved = snapshot != null &&
+      final sourcePreserved =
+          snapshot != null &&
           snapshot['document'] == _mirror &&
           (snapshot['document'] as String).contains('flowchart TD');
       final stateMatches = decoded['state'] == expectedState;
-      final runtimeMatches = decoded['runtimeState'] ==
+      final runtimeMatches =
+          decoded['runtimeState'] ==
           (_mermaidFailureRequested ? 'unavailable' : 'ready');
       final rtlMatches = decoded['arabicLineDirection'] == 'rtl';
       final visualChecks = _mermaidFailureRequested
           ? decoded['fallbackSourceVisible'] == true &&
-              decoded['svgPresent'] == false
+                decoded['svgPresent'] == false
           : decoded['svgPresent'] == true &&
-              decoded['svgInShadowRoot'] == true &&
-              decoded['noSvgInDocumentTree'] == true &&
-              decoded['svgContainsArabic'] == true;
-      final passed = sourcePreserved &&
-          stateMatches && runtimeMatches && rtlMatches && visualChecks;
+                decoded['svgInShadowRoot'] == true &&
+                decoded['noSvgInDocumentTree'] == true &&
+                decoded['svgContainsArabic'] == true;
+      final passed =
+          sourcePreserved &&
+          stateMatches &&
+          runtimeMatches &&
+          rtlMatches &&
+          visualChecks;
       if (!mounted) return;
       setState(() {
-        _stressStatus = '${passed ? 'PASS' : 'CHECK'} — '
+        _stressStatus =
+            '${passed ? 'PASS' : 'CHECK'} — '
             'state=${decoded['state']}, runtime=${decoded['runtimeState']}, '
             'RTL=${decoded['arabicLineDirection']}, '
             'SVG-shadow=${decoded['svgInShadowRoot']}, '
@@ -1150,7 +1157,9 @@ P12 performance fixtures load only after startup.
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.speed),
                         label: Text(
@@ -1163,7 +1172,10 @@ P12 performance fixtures load only after startup.
                     if (_stressStatus != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(_stressStatus!, textAlign: TextAlign.center),
+                        child: Text(
+                          _stressStatus!,
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     if (_stressReport != null) ...[
                       Text(
