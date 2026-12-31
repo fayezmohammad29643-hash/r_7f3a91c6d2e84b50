@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language';
 import { ViewPlugin } from '@codemirror/view';
 
 import { ensureMermaidRuntime } from './mermaid_runtime_loader.js';
+import { buildMermaidPreviewDecorations } from './mermaid_preview.js';
 
 function isMermaidFenceInfo(info) {
   if (typeof info !== 'string') return false;
@@ -18,20 +19,16 @@ function childNamed(node, name) {
 
 /**
  * Lezer remains the only Markdown syntax tree. This bounded detector scans
- * only visible ranges and recognizes the canonical Mermaid fence; legacy
- * fence aliases are intentionally not promoted to Mermaid runtime triggers.
+ * only visible ranges and recognizes the canonical Mermaid fence.
  */
 export function hasVisibleMermaidFence(state, visibleRanges) {
   if (!state?.doc || !Array.isArray(visibleRanges)) return false;
   const tree = syntaxTree(state);
-
   for (const range of visibleRanges) {
     if (!Number.isSafeInteger(range?.from) ||
         !Number.isSafeInteger(range?.to) ||
-        range.from < 0 ||
-        range.to <= range.from ||
+        range.from < 0 || range.to <= range.from ||
         range.to > state.doc.length) continue;
-
     let found = false;
     tree.iterate({
       from: range.from,
@@ -58,31 +55,36 @@ class MermaidRuntimeView {
     this.loadRuntime = loadRuntime;
     this.destroyed = false;
     this.requested = false;
+    this.decorations = buildMermaidPreviewDecorations(view.state, view.visibleRanges);
     this.loadIfVisible(view);
   }
 
   update(update) {
-    if (update.docChanged || update.viewportChanged) {
+    this.view = update.view;
+    if (update.docChanged || update.viewportChanged || update.selectionSet) {
+      this.decorations = buildMermaidPreviewDecorations(
+        update.view.state,
+        update.view.visibleRanges,
+      );
       this.loadIfVisible(update.view);
     }
+  }
+
+  get decorationsForView() {
+    return this.decorations;
   }
 
   loadIfVisible(view) {
     if (this.requested || !hasVisibleMermaidFence(view.state, view.visibleRanges)) return;
     this.requested = true;
     view.dom.dataset.observantMermaidRuntime = 'loading';
-
     Promise.resolve()
       .then(() => this.loadRuntime())
       .then(() => {
-        if (!this.destroyed) {
-          view.dom.dataset.observantMermaidRuntime = 'ready';
-        }
+        if (!this.destroyed) view.dom.dataset.observantMermaidRuntime = 'ready';
       })
       .catch(() => {
-        if (!this.destroyed) {
-          view.dom.dataset.observantMermaidRuntime = 'unavailable';
-        }
+        if (!this.destroyed) view.dom.dataset.observantMermaidRuntime = 'unavailable';
       });
   }
 
@@ -102,6 +104,8 @@ export function createMermaidRuntimeExtension({
     constructor(view) {
       super(view, loadRuntime);
     }
+  }, {
+    decorations: plugin => plugin.decorationsForView,
   });
 }
 
