@@ -1,7 +1,7 @@
 {
   "name": "observant-notes-codemirror6-editor-assets",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "observantProtocolVersion": 1,
   "type": "module",
   "scripts": {
@@ -23,7 +23,8 @@
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",
     "codemirror": "^6.0.2",
-    "katex": "0.19.4"
+    "katex": "0.19.4",
+    "mermaid": "12.4.1"
   },
   "devDependencies": {
     "vite": "^6.0.0"

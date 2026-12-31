@@ -19,12 +19,14 @@ test('generated local asset manifest matches package version, protocol and SHA-2
   assert.equal(manifest.schemaVersion, 1);
   assert.equal(manifest.protocolVersion, 1);
   assert.equal(manifest.package.name, 'observant-notes-codemirror6-editor-assets');
-  assert.equal(manifest.package.version, '0.1.0');
+  assert.equal(manifest.package.version, '0.2.0');
   assert.deepEqual(
     Object.keys(manifest.assets).sort(),
     [
       'generated/editor.bundle.js',
       'generated/editor.css',
+      'generated/mermaid.runtime.js',
+      'generated/mermaid.LICENSE.txt',
       'index.html',
     ].sort(),
   );
@@ -39,6 +41,13 @@ test('editor entry is a self-contained classic script compatible with Android fi
   assert.ok(bundle.includes('ObservantCodeMirrorProtocolVersion'));
   assert.doesNotMatch(bundle, /^\s*(?:import|export)\s/m);
   assert.doesNotMatch(bundle, /\bimport\s*\(/);
+
+  const runtime = await readFile(join(assetRoot, 'generated/mermaid.runtime.js'), 'utf8');
+  const license = await readFile(join(assetRoot, 'generated/mermaid.LICENSE.txt'), 'utf8');
+  assert.ok(runtime.includes('ObservantMermaidRuntime'));
+  assert.doesNotMatch(runtime, /^\s*(?:import|export)\s/m);
+  assert.doesNotMatch(runtime, /\bimport\s*\(/);
+  assert.match(license, /MIT License/);
 });
 
 test('asset verifier rejects modified bundle bytes', async (t) => {

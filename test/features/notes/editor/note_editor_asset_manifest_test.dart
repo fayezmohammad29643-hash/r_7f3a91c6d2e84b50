@@ -10,11 +10,15 @@ void main() {
   const editorHtml = '<!doctype html><title>editor</title>';
   const editorBundle = 'window.ObservantCodeMirrorProtocolVersion = 1;';
   const editorCss = ':root { color-scheme: light; }';
+  const mermaidRuntime = 'window.ObservantMermaidRuntime = {};';
+  const mermaidLicense = 'MIT License';
 
   Map<String, List<int>> bytes() => {
     'index.html': utf8.encode(editorHtml),
     'generated/editor.bundle.js': utf8.encode(editorBundle),
     'generated/editor.css': utf8.encode(editorCss),
+    'generated/mermaid.runtime.js': utf8.encode(mermaidRuntime),
+    'generated/mermaid.LICENSE.txt': utf8.encode(mermaidLicense),
   };
 
   Map<String, dynamic> manifestFor(Map<String, List<int>> files) => {

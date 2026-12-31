@@ -64,6 +64,7 @@ jobs:
       - name: Build versioned local CodeMirror runtime package
         working-directory: tool/codemirror6_spike
         run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --no-audit --no-fund
           npm run build
 

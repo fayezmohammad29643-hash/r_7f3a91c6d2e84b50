@@ -67,6 +67,8 @@ internal class NotesEditorWebViewPlatformView(
             "/assets/notes_editor/codemirror6/manifest.json",
             "/assets/notes_editor/codemirror6/generated/editor.bundle.js",
             "/assets/notes_editor/codemirror6/generated/editor.css",
+            "/assets/notes_editor/codemirror6/generated/mermaid.runtime.js",
+            "/assets/notes_editor/codemirror6/generated/mermaid.LICENSE.txt",
         )
     }
 
@@ -306,6 +308,7 @@ internal class NotesEditorWebViewPlatformView(
             path.endsWith(".js") -> "application/javascript"
             path.endsWith(".css") -> "text/css"
             path.endsWith(".json") -> "application/json"
+            path.endsWith(".txt") -> "text/plain"
             else -> "application/octet-stream"
         }
 

@@ -10,6 +10,8 @@ const REQUIRED_ASSETS = [
   'index.html',
   'generated/editor.bundle.js',
   'generated/editor.css',
+  'generated/mermaid.runtime.js',
+  'generated/mermaid.LICENSE.txt',
 ];
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 const MAX_MANIFEST_BYTES = 32 * 1024;
@@ -151,6 +153,23 @@ export async function verifyAssets({
     'editor bundle must be a self-contained classic script without module imports or exports');
   assert(!/\bimport\s*\(/.test(bundle),
     'editor bundle must not lazy-load modules from the file origin');
+
+  const mermaidRuntime = await readFile(
+    resolve(assetRoot, 'generated/mermaid.runtime.js'),
+    'utf8',
+  );
+  assert(mermaidRuntime.includes('ObservantMermaidRuntime'),
+    'Mermaid runtime does not expose the expected local API marker');
+  assert(!/^\s*(?:import|export)\s/m.test(mermaidRuntime),
+    'Mermaid runtime must be a self-contained classic script');
+  assert(!/\bimport\s*\(/.test(mermaidRuntime),
+    'Mermaid runtime must not fetch secondary modules');
+  const mermaidLicense = await readFile(
+    resolve(assetRoot, 'generated/mermaid.LICENSE.txt'),
+    'utf8',
+  );
+  assert(mermaidLicense.includes('MIT License'),
+    'the bundled Mermaid MIT license notice is missing');
 
   return manifest;
 }

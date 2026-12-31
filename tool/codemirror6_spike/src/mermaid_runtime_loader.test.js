@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createMermaidRuntimeLoader } from './mermaid_runtime_loader.js';
+
+function fakeEnvironment() {
+  const scripts = [];
+  const windowRef = {};
+  const documentRef = {
+    baseURI: 'https://flutter-asset/assets/notes_editor/codemirror6/index.html',
+    createElement(tagName) {
+      return {
+        tagName,
+        async: false,
+        src: '',
+        attributes: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
+        remove() { this.removed = true; },
+      };
+    },
+    head: {
+      appendChild(script) { scripts.push(script); },
+    },
+  };
+  return { documentRef, windowRef, scripts };
+}
+
+test('loads Mermaid from the exact same-origin local asset only on demand', async () => {
+  const environment = fakeEnvironment();
+  const ensure = createMermaidRuntimeLoader({
+    getDocument: () => environment.documentRef,
+    getWindow: () => environment.windowRef,
+  });
+
+  assert.equal(environment.scripts.length, 0);
+  const first = ensure();
+  const second = ensure();
+  assert.strictEqual(first, second);
+  assert.equal(environment.scripts.length, 1);
+
+  const script = environment.scripts[0];
+  assert.equal(script.src,
+    'https://flutter-asset/assets/notes_editor/codemirror6/generated/mermaid.runtime.js');
+  assert.equal(script.async, true);
+  assert.equal(script.attributes['data-observant-runtime'], 'mermaid');
+
+  const runtime = { version: '12.4.1', render() {} };
+  environment.windowRef.ObservantMermaidRuntime = runtime;
+  script.onload();
+  assert.strictEqual(await first, runtime);
+});
+
+test('reuses an already loaded compatible runtime without inserting a script', async () => {
+  const environment = fakeEnvironment();
+  const runtime = { version: '12.4.1', render() {} };
+  environment.windowRef.ObservantMermaidRuntime = runtime;
+  const ensure = createMermaidRuntimeLoader({
+    getDocument: () => environment.documentRef,
+    getWindow: () => environment.windowRef,
+  });
+
+  assert.strictEqual(await ensure(), runtime);
+  assert.equal(environment.scripts.length, 0);
+});
+
+test('rejects a runtime with an unexpected version or API shape', async () => {
+  const environment = fakeEnvironment();
+  environment.windowRef.ObservantMermaidRuntime = { version: '11.0.0', render() {} };
+  const ensure = createMermaidRuntimeLoader({
+    getDocument: () => environment.documentRef,
+    getWindow: () => environment.windowRef,
+  });
+
+  await assert.rejects(ensure(), /mermaid_runtime_api_invalid/);
+  assert.equal(environment.scripts.length, 0);
+});
+
+test('cleans up a failed local script request and permits a later retry', async () => {
+  const environment = fakeEnvironment();
+  const ensure = createMermaidRuntimeLoader({
+    getDocument: () => environment.documentRef,
+    getWindow: () => environment.windowRef,
+  });
+
+  const failed = ensure();
+  const firstScript = environment.scripts[0];
+  firstScript.onerror();
+  await assert.rejects(failed, /mermaid_runtime_load_failed/);
+  assert.equal(firstScript.removed, true);
+
+  const retry = ensure();
+  assert.equal(environment.scripts.length, 2);
+  const runtime = { version: '12.4.1', render() {} };
+  environment.windowRef.ObservantMermaidRuntime = runtime;
+  environment.scripts[1].onload();
+  assert.strictEqual(await retry, runtime);
+});

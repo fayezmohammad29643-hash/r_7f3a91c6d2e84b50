@@ -103,6 +103,8 @@ flutter:
     - assets/notes_editor/codemirror6/manifest.json
     - assets/notes_editor/codemirror6/generated/editor.bundle.js
     - assets/notes_editor/codemirror6/generated/editor.css
+    - assets/notes_editor/codemirror6/generated/mermaid.runtime.js
+    - assets/notes_editor/codemirror6/generated/mermaid.LICENSE.txt
     - assets/data/
     - assets/audio/
     - assets/icons/

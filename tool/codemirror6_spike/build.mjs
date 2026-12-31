@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +45,53 @@ if (!Number.isInteger(protocolVersion) || protocolVersion < 1) {
 
 await build({ configFile: resolve(workspace, 'vite.config.js') });
 
+await build({
+  configFile: false,
+  root: workspace,
+  base: './',
+  build: {
+    outDir: resolve(assetRoot, 'generated'),
+    emptyOutDir: false,
+    target: 'es2020',
+    lib: {
+      entry: resolve(workspace, 'src/mermaid_runtime_entry.js'),
+      name: 'ObservantMermaidRuntime',
+      formats: ['iife'],
+      fileName: () => 'mermaid.runtime.js',
+    },
+    rollupOptions: { output: { inlineDynamicImports: true } },
+  },
+});
+
+const mermaidPackage = JSON.parse(await readFile(
+  resolve(workspace, 'node_modules/mermaid/package.json'),
+  'utf8',
+));
+if (mermaidPackage.version !== packageMetadata.dependencies.mermaid ||
+    mermaidPackage.license !== 'MIT') {
+  throw new Error('Mermaid version or MIT license does not match the pinned package contract');
+}
+const mermaidLicense = await readFile(
+  resolve(workspace, 'node_modules/mermaid/LICENSE'),
+  'utf8',
+);
+if (!mermaidLicense.trim()) throw new Error('Mermaid MIT license file is empty');
+await writeFile(
+  resolve(assetRoot, 'generated/mermaid.LICENSE.txt'),
+  mermaidLicense,
+  'utf8',
+);
+const mermaidRuntimeBytes = await readFile(
+  resolve(assetRoot, 'generated/mermaid.runtime.js'),
+);
+const mermaidRuntimeGzipBytes = gzipSync(mermaidRuntimeBytes).length;
+if (mermaidRuntimeBytes.length > 8 * 1024 * 1024 ||
+    mermaidRuntimeGzipBytes > 2 * 1024 * 1024) {
+  throw new Error('Mermaid runtime exceeds its 8 MiB raw / 2 MiB gzip budget');
+}
+console.log('Mermaid ' + mermaidPackage.version + ' (MIT): ' +
+  mermaidRuntimeBytes.length + ' bytes raw, ' + mermaidRuntimeGzipBytes + ' bytes gzip.');
+
 const bundledCss = await readFile(resolve(assetRoot, 'generated/editor.css'), 'utf8');
 if (!bundledCss.includes('.katex')) {
   throw new Error('The CodeMirror stylesheet is missing the KaTeX renderer styles');
@@ -59,6 +107,8 @@ const assetPaths = [
   'index.html',
   'generated/editor.bundle.js',
   'generated/editor.css',
+  'generated/mermaid.runtime.js',
+  'generated/mermaid.LICENSE.txt',
 ];
 const assets = {};
 for (const assetPath of assetPaths) {

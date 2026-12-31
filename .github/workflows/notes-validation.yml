@@ -71,6 +71,7 @@ jobs:
       - name: Build local CodeMirror asset bundle
         working-directory: tool/codemirror6_spike
         run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --no-audit --no-fund
           npm run build
 
