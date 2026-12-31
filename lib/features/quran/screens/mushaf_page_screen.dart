@@ -1454,6 +1454,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       child: PageView.builder(
         key: const ValueKey<String>('quran.horizontal.page_view'),
         controller: _horizontalPageController,
+        // Let SnappyMushafScrollPhysics choose the snap threshold. When this is
+        // true, PageView wraps the supplied physics in PageScrollPhysics and
+        // overrides the custom 10% drag threshold with its midpoint rule.
+        pageSnapping: false,
         physics: SnappyMushafScrollPhysics(
           anchorIndexProvider: () => _horizontalSnapAnchorIndex,
         ),
