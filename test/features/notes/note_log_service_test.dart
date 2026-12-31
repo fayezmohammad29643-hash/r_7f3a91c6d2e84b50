@@ -411,6 +411,30 @@ void main() {
     reopened.dispose();
   });
 
+  test('exports flushed privacy-filtered JSONL for QA diagnostics sharing', () async {
+    service.log(
+      level: 'warning',
+      scope: 'codemirror.p14_3.mermaid_qa',
+      event: 'mermaid_preview_inspection_completed',
+      metadata: {
+        'outcome': 'CHECK',
+        'source_preserved': false,
+        'mirror_length': 240,
+      },
+    );
+
+    final exportedFile = await service.getLogFileForExport();
+
+    expect(exportedFile, isNotNull);
+    final lines = await exportedFile!.readAsLines();
+    expect(lines, isNotEmpty);
+    final record = jsonDecode(lines.last) as Map<String, dynamic>;
+    expect(record['event'], 'mermaid_preview_inspection_completed');
+    expect(record['metadata']['outcome'], 'CHECK');
+    expect(record['metadata']['source_preserved'], isFalse);
+    expect(await exportedFile.readAsString(), isNot(contains('flowchart TD')));
+  });
+
   test('writes one valid JSON object per physical JSONL line', () async {
     service.log(level: 'info', scope: 'notes.editor', event: 'jsonl_record_one');
     service.log(level: 'warning', scope: 'notes.editor', event: 'jsonl_record_two');

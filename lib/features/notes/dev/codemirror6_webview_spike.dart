@@ -104,14 +104,54 @@ P12 performance fixtures load only after startup.
   bool _allowRoutePop = false;
   bool _forceMermaidRuntimeFailureNextSession = false;
   bool _mermaidFailureRequested = false;
+  bool _mermaidQaExporting = false;
+  String? _mermaidLogSessionId;
+  Map<String, dynamic>? _mermaidQaReport;
 
   int get _sessionGeneration => _lifecycle.sessionGeneration;
 
   bool _isCurrentSession(int generation) =>
       _lifecycle.isCurrentSession(generation);
 
+  void _logMermaidQaEvent(
+    String event, {
+    String level = 'info',
+    Map<String, Object?> metadata = const <String, Object?>{},
+    Object? error,
+    StackTrace? stackTrace,
+    int? durationMs,
+  }) {
+    if (!widget.mermaidQa) return;
+    NoteLogService.instance.log(
+      level: level,
+      scope: 'codemirror.p14_3.mermaid_qa',
+      event: event,
+      error: error,
+      stackTrace: stackTrace,
+      sessionId: _mermaidLogSessionId ?? _editorSessionId,
+      durationMs: durationMs,
+      metadata: {
+        'session_generation': _sessionGeneration,
+        'editor_ready': _ready,
+        'sequence': _lastSequence,
+        ...metadata,
+      },
+    );
+  }
+
   int _elapsedForSession(int generation) =>
       _sessionStopwatches[generation]?.elapsedMilliseconds ?? 0;
+
+  Future<void> _startMermaidQaDiagnostics() async {
+    if (!widget.mermaidQa) return;
+    final logger = NoteLogService.instance;
+    await logger.initialize();
+    if (!mounted) return;
+    _mermaidLogSessionId = logger.startSession(
+      scope: 'codemirror.p14_3.mermaid_qa',
+    );
+    _logMermaidQaEvent('mermaid_qa_session_started');
+  }
 
   @override
   void initState() {
@@ -121,6 +161,7 @@ P12 performance fixtures load only after startup.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) didChangeMetrics();
     });
+    unawaited(_startMermaidQaDiagnostics());
     unawaited(_startWebViewSession());
     _heartbeatWatchdog = Timer.periodic(
       const Duration(seconds: 1),
@@ -134,6 +175,11 @@ P12 performance fixtures load only after startup.
     _startupWatchdog = Timer(const Duration(seconds: 20), () {
       if (!mounted || !_isCurrentSession(generation) || _ready) return;
       unawaited(_captureStartupDiagnostics(generation));
+      _logMermaidQaEvent(
+        'webview_startup_timeout',
+        level: 'error',
+        metadata: {'timeout_ms': 20000},
+      );
       setState(() {
         _status = 'WebView startup timed out after 20 seconds; CodeMirror did not become ready.';
       });
@@ -142,6 +188,10 @@ P12 performance fixtures load only after startup.
     final editorId =
         'spike-${DateTime.now().microsecondsSinceEpoch}-$generation';
     _editorSessionId = 'codemirror-stress-session-$generation';
+    _logMermaidQaEvent(
+      'webview_session_starting',
+      metadata: {'session_id': _editorSessionId},
+    );
     _sessionStopwatches.removeWhere((key, _) => key < generation);
     final stopwatch = Stopwatch()..start();
     _sessionStopwatches[generation] = stopwatch;
@@ -180,6 +230,7 @@ P12 performance fixtures load only after startup.
             setState(() {
               _lastWebViewDiagnostic = 'Main frame started: $url';
             });
+            _logMermaidQaEvent('webview_main_frame_started');
           },
           onPageFinished: (url) {
             if (!mounted || !_isCurrentSession(generation)) return;
@@ -189,6 +240,7 @@ P12 performance fixtures load only after startup.
                 _status =
                     'HTML loaded; checking CodeMirror JavaScript startup…';
             });
+            _logMermaidQaEvent('webview_main_frame_finished');
             unawaited(_captureStartupDiagnostics(generation));
           },
           onWebResourceError: (error) {
@@ -198,6 +250,19 @@ P12 performance fixtures load only after startup.
                 '(${error.errorType}): ${error.description}; '
                 'mainFrame=${error.isForMainFrame}; url=${error.url}';
             setState(() => _lastWebViewDiagnostic = detail);
+            _logMermaidQaEvent(
+              'web_resource_error',
+              level: 'error',
+              metadata: {
+                'error_code': error.errorCode,
+                'error_type': error.errorType.toString(),
+                'main_frame': error.isForMainFrame,
+                'url': error.url,
+                'description': error.description.length > 300
+                    ? error.description.substring(0, 300)
+                    : error.description,
+              },
+            );
             NoteLogService.instance.log(
               level: 'error',
               scope: 'codemirror.webview',
@@ -217,6 +282,14 @@ P12 performance fixtures load only after startup.
             setState(
               () => _lastWebViewDiagnostic =
                   'HTTP error ${error.response?.statusCode}: ${error.request?.uri}',
+            );
+            _logMermaidQaEvent(
+              'webview_http_error',
+              level: 'error',
+              metadata: {
+                'status_code': error.response?.statusCode,
+                'request_uri': error.request?.uri.toString(),
+              },
             );
           },
         ),
@@ -262,7 +335,14 @@ P12 performance fixtures load only after startup.
       setState(() {
         _status = 'Local WebView page loaded; waiting for CodeMirror…';
       });
-    } catch (error) {
+    } catch (error, stackTrace) {
+      _logMermaidQaEvent(
+        'webview_session_load_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'error_type': error.runtimeType.toString()},
+      );
       if (!_isCurrentSession(generation) || !mounted) return;
       setState(() {
         _status = 'WebView session #$generation failed to load: $error';
@@ -294,10 +374,21 @@ P12 performance fixtures load only after startup.
         })
       ''');
       if (!mounted || !_isCurrentSession(generation)) return;
+      _logMermaidQaEvent(
+        'webview_startup_probe_completed',
+        metadata: {'probe_result_length': result.toString().length},
+      );
       setState(() {
         _lastWebViewDiagnostic = 'Startup probe: $result';
       });
-    } catch (error) {
+    } catch (error, stackTrace) {
+      _logMermaidQaEvent(
+        'webview_startup_probe_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'error_type': error.runtimeType.toString()},
+      );
       if (!mounted || !_isCurrentSession(generation)) return;
       setState(() {
         _lastWebViewDiagnostic = 'Startup probe failed: $error';
@@ -320,6 +411,7 @@ P12 performance fixtures load only after startup.
 
       switch (decoded['type']) {
         case 'ready':
+          _logMermaidQaEvent('bridge_page_ready');
           if (_pageReadyMs == null) {
             setState(() {
               _pageReadyMs = _elapsedForSession(generation);
@@ -343,6 +435,17 @@ P12 performance fixtures load only after startup.
           } catch (_) {
             // Keep the host memory field unavailable on unsupported runtimes.
           }
+          _logMermaidQaEvent(
+            'codemirror_editor_initialized',
+            durationMs: editorReadyMs,
+            metadata: {
+              'page_ready_ms': _pageReadyMs,
+              'editor_ready_ms': editorReadyMs,
+              'host_rss_bytes': hostRssBytes,
+              'js_heap_used_bytes': jsHeapUsed is int ? jsHeapUsed : null,
+              'js_heap_total_bytes': jsHeapTotal is int ? jsHeapTotal : null,
+            },
+          );
           setState(() {
             _ready = true;
             _editorReadyMs = editorReadyMs;
@@ -386,6 +489,11 @@ P12 performance fixtures load only after startup.
           _handleSnapshot(decoded);
           break;
         case 'error':
+          _logMermaidQaEvent(
+            'javascript_bridge_error',
+            level: 'error',
+            metadata: {'code': decoded['code']?.toString() ?? 'unknown'},
+          );
           NoteLogService.instance.log(
             level: 'error',
             scope: 'codemirror.webview',
@@ -543,7 +651,13 @@ P12 performance fixtures load only after startup.
 
   Future<void> _inspectMermaidPreview() async {
     if (!widget.mermaidQa || !_ready) return;
-    setState(() => _stressStatus = 'جارٍ فحص حالة Mermaid وSVG والمصدر…');
+    final inspectionStopwatch = Stopwatch()..start();
+    _logMermaidQaEvent('mermaid_preview_inspection_started');
+    setState(() {
+      _stressRunning = true;
+      _stressStatus = 'جارٍ فحص حالة Mermaid وSVG والمصدر…';
+      _mermaidQaReport = null;
+    });
     try {
       const probeScript = r'''
         (() => {
@@ -559,6 +673,17 @@ P12 performance fixtures load only after startup.
             svgInShadowRoot: Boolean(svg && widget?.shadowRoot &&
               svg.getRootNode() === widget.shadowRoot),
             noSvgInDocumentTree: document.querySelector('svg') === null,
+            editorPresent: Boolean(document.querySelector('.cm-editor')),
+            editorTextLength: document.querySelector('.cm-content')?.textContent?.length ?? 0,
+            mermaidFenceCount: (document.querySelector('.cm-content')?.textContent || '')
+              .match(/```\s*mermaid\b/gi)?.length ?? 0,
+            mermaidWidgetCount: document.querySelectorAll('.cm-observant-mermaid-widget').length,
+            widgetStateCounts: Array.from(document.querySelectorAll('.cm-observant-mermaid-widget'))
+              .reduce((counts, item) => {
+                const state = item.getAttribute('data-observant-mermaid-state') || 'missing';
+                counts[state] = (counts[state] || 0) + 1;
+                return counts;
+              }, {}),
             svgContainsArabic: Boolean(svg &&
               /[\u0600-\u06FF]/.test(svg.textContent || '')),
             arabicLineDirection: arabicLine
@@ -610,8 +735,67 @@ P12 performance fixtures load only after startup.
           runtimeMatches &&
           rtlMatches &&
           visualChecks;
+      inspectionStopwatch.stop();
+      final report = <String, dynamic>{
+        'schema_version': 1,
+        'generated_at': DateTime.now().toUtc().toIso8601String(),
+        'suite': 'P14.3 Mermaid WebView rendering and security QA',
+        'outcome': passed ? 'PASS' : 'CHECK',
+        'expected_state': expectedState,
+        'observed': decoded,
+        'checks': {
+          'source_preserved': sourcePreserved,
+          'state_matches': stateMatches,
+          'runtime_matches': runtimeMatches,
+          'rtl_matches': rtlMatches,
+          'visual_checks': visualChecks,
+        },
+        'timing': {
+          'inspection_duration_ms': inspectionStopwatch.elapsedMilliseconds,
+          'page_ready_ms': _pageReadyMs,
+          'editor_ready_ms': _editorReadyMs,
+        },
+        'session': {
+          'generation': _sessionGeneration,
+          'editor_session_id': _editorSessionId,
+          'sequence': _lastSequence,
+          'mirror_length': _mirror.length,
+        },
+        'runtime_diagnostics': {
+          'webview': _lastWebViewDiagnostic,
+          'javascript_console_error': _lastJavaScriptConsoleError,
+        },
+        'lifecycle': {
+          'recreations': _lifecycle.webViewRecreations,
+          'background_transitions': _lifecycle.backgroundTransitions,
+          'resume_transitions': _lifecycle.resumeTransitions,
+          'resume_snapshot_checks': _resumeSnapshotChecks,
+          'resume_snapshot_failures': _resumeSnapshotFailures,
+          'resume_snapshot_recoveries': _resumeSnapshotRecoveries,
+          'viewport_changes': _lifecycle.viewportChanges,
+          'maximum_heartbeat_gap_ms': _lifecycle.maximumHeartbeatGapMs,
+          'suspected_stalls': _lifecycle.suspectedStalls,
+          'stale_messages': _lifecycle.staleMessages,
+        },
+      };
+      _logMermaidQaEvent(
+        'mermaid_preview_inspection_completed',
+        level: passed ? 'info' : 'warning',
+        durationMs: inspectionStopwatch.elapsedMilliseconds,
+        metadata: {
+          'outcome': passed ? 'PASS' : 'CHECK',
+          'expected_state': expectedState,
+          'observed_state': decoded['state'],
+          'runtime_state': decoded['runtimeState'],
+          'mermaid_fence_count': decoded['mermaidFenceCount'],
+          'mermaid_widget_count': decoded['mermaidWidgetCount'],
+          'source_preserved': sourcePreserved,
+          'rtl_matches': rtlMatches,
+        },
+      );
       if (!mounted) return;
       setState(() {
+        _mermaidQaReport = report;
         _stressStatus =
             '${passed ? 'PASS' : 'CHECK'} — '
             'state=${decoded['state']}, runtime=${decoded['runtimeState']}, '
@@ -620,9 +804,42 @@ P12 performance fixtures load only after startup.
             'Arabic-SVG=${decoded['svgContainsArabic']}, '
             'source-preserved=$sourcePreserved';
       });
-    } catch (error) {
+    } catch (error, stackTrace) {
+      inspectionStopwatch.stop();
+      _logMermaidQaEvent(
+        'mermaid_preview_inspection_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        durationMs: inspectionStopwatch.elapsedMilliseconds,
+        metadata: {'error_type': error.runtimeType.toString()},
+      );
       if (!mounted) return;
-      setState(() => _stressStatus = 'فشل فحص Mermaid: ${error.runtimeType}');
+      setState(() {
+        _stressStatus = 'فشل فحص Mermaid: ${error.runtimeType}';
+        _mermaidQaReport = {
+          'schema_version': 1,
+          'generated_at': DateTime.now().toUtc().toIso8601String(),
+          'suite': 'P14.3 Mermaid WebView rendering and security QA',
+          'outcome': 'ERROR',
+          'error_type': error.runtimeType.toString(),
+          'timing': {
+            'inspection_duration_ms': inspectionStopwatch.elapsedMilliseconds,
+          },
+          'session': {
+            'generation': _sessionGeneration,
+            'editor_session_id': _editorSessionId,
+            'sequence': _lastSequence,
+            'mirror_length': _mirror.length,
+          },
+          'runtime_diagnostics': {
+            'webview': _lastWebViewDiagnostic,
+            'javascript_console_error': _lastJavaScriptConsoleError,
+          },
+        };
+      });
+    } finally {
+      if (mounted) setState(() => _stressRunning = false);
     }
   }
 
@@ -982,6 +1199,96 @@ P12 performance fixtures load only after startup.
     }
   }
 
+  Future<void> _shareMermaidQaReport() async {
+    if (!widget.mermaidQa || _mermaidQaExporting) return;
+    setState(() => _mermaidQaExporting = true);
+    try {
+      final logger = NoteLogService.instance;
+      await logger.initialize();
+      _logMermaidQaEvent('mermaid_qa_diagnostic_export_started');
+      final logFile = await logger.getLogFileForExport();
+      final directory = await getTemporaryDirectory();
+      final stamp = DateTime.now().toUtc().toIso8601String()
+          .replaceAll(':', '-')
+          .replaceAll('.', '-');
+      final reportFile = File(
+        '${directory.path}/codemirror-p14-3-mermaid-qa-$stamp.json',
+      );
+      final report = <String, dynamic>{
+        'schema_version': 1,
+        'generated_at': DateTime.now().toUtc().toIso8601String(),
+        'suite': 'P14.3 Mermaid WebView rendering and security QA',
+        'status': _stressStatus,
+        'last_check': _mermaidQaReport,
+        'session': {
+          'generation': _sessionGeneration,
+          'editor_session_id': _editorSessionId,
+          'ready': _ready,
+          'page_ready_ms': _pageReadyMs,
+          'editor_ready_ms': _editorReadyMs,
+          'sequence': _lastSequence,
+          'mirror_length': _mirror.length,
+        },
+        'webview': {
+          'last_diagnostic': _lastWebViewDiagnostic,
+          'last_javascript_console_error': _lastJavaScriptConsoleError,
+        },
+        'lifecycle': {
+          'recreations': _lifecycle.webViewRecreations,
+          'background_transitions': _lifecycle.backgroundTransitions,
+          'resume_transitions': _lifecycle.resumeTransitions,
+          'resume_snapshot_checks': _resumeSnapshotChecks,
+          'resume_snapshot_failures': _resumeSnapshotFailures,
+          'resume_snapshot_recoveries': _resumeSnapshotRecoveries,
+          'viewport_changes': _lifecycle.viewportChanges,
+          'maximum_heartbeat_gap_ms': _lifecycle.maximumHeartbeatGapMs,
+          'suspected_stalls': _lifecycle.suspectedStalls,
+          'stale_messages': _lifecycle.staleMessages,
+        },
+        'memory': {
+          'host_rss_bytes': _hostRssBytes,
+          'javascript_heap_used_bytes': _jsHeapUsedBytes,
+          'javascript_heap_total_bytes': _jsHeapTotalBytes,
+        },
+        'privacy': {
+          'document_source_included': false,
+          'note_content_included': false,
+          'logs_are_sanitized_jsonl': true,
+        },
+      };
+      await reportFile.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(report),
+        flush: true,
+      );
+      final files = <XFile>[XFile(reportFile.path)];
+      if (logFile != null) files.add(XFile(logFile.path));
+      _logMermaidQaEvent(
+        'mermaid_qa_diagnostic_export_completed',
+        metadata: {
+          'report_included': true,
+          'log_included': logFile != null,
+        },
+      );
+      await Share.shareXFiles(
+        files,
+        text: 'Observant P14.3 Mermaid QA report and sanitized diagnostics logs',
+      );
+    } catch (error, stackTrace) {
+      _logMermaidQaEvent(
+        'mermaid_qa_diagnostic_export_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: {'error_type': error.runtimeType.toString()},
+      );
+      if (mounted) {
+        setState(() => _stressStatus = 'تعذر تصدير تقرير التشخيص والسجلات.');
+      }
+    } finally {
+      if (mounted) setState(() => _mermaidQaExporting = false);
+    }
+  }
+
   Future<void> _verifyAndClose() async {
     if (_closeInProgress || _allowRoutePop) return;
     final statusBeforeClose = _status;
@@ -1063,6 +1370,14 @@ P12 performance fixtures load only after startup.
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    final diagnosticSessionId = _mermaidLogSessionId;
+    if (diagnosticSessionId != null) {
+      NoteLogService.instance.endSession(
+        diagnosticSessionId,
+        scope: 'codemirror.p14_3.mermaid_qa',
+      );
+      _mermaidLogSessionId = null;
+    }
     _heartbeatWatchdog?.cancel();
     _startupWatchdog?.cancel();
     _lifecycle.dispose();
@@ -1072,7 +1387,8 @@ P12 performance fixtures load only after startup.
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final mediaQuery = MediaQuery.of(context);
+    final keyboardVisible = mediaQuery.viewInsets.bottom > 0;
     final selectionLength = (_selectionHead - _selectionAnchor).abs();
     final memorySummary =
         'Host process RSS: ${_memoryValue(_hostRssBytes)}  •  '
@@ -1085,6 +1401,7 @@ P12 performance fixtures load only after startup.
         if (!didPop) unawaited(_verifyAndClose());
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: true,
         appBar: AppBar(
           title: Text(
             widget.mermaidQa
@@ -1097,294 +1414,339 @@ P12 performance fixtures load only after startup.
             icon: const Icon(Icons.close),
           ),
         ),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-              child: Text(_status, textAlign: TextAlign.center),
-            ),
-            if (widget.mermaidQa)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final editorHeight = (constraints.maxHeight *
+                    (keyboardVisible ? 0.42 : 0.52))
+                .clamp(280.0, 520.0)
+                .toDouble();
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                8,
+                6,
+                8,
+                mediaQuery.padding.bottom + 24,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'تحقق من ظهور المخطط العربي، ثم اضغط عليه لتحرير المصدر. '
-                      'للنسخ: اضغط مطولاً على المعاينة واختر Copy.',
-                      textAlign: TextAlign.center,
-                    ),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _ready ? _inspectMermaidPreview : null,
-                          icon: const Icon(Icons.verified_outlined),
-                          label: const Text('فحص الرسم وRTL وعزل SVG'),
-                        ),
-                        FilledButton.icon(
-                          onPressed: _ready && !_recreating
-                              ? () => _recreateWebView(failMermaidRuntime: true)
-                              : null,
-                          icon: const Icon(Icons.warning_amber),
-                          label: const Text('محاكاة فشل Runtime'),
-                        ),
-                      ],
-                    ),
-                    if (_stressStatus != null)
+                    Text(_status, textAlign: TextAlign.center),
+                    if (widget.mermaidQa)
                       Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: SelectableText(
-                          _stressStatus!,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                  ],
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
-                child: Column(
-                  children: [
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: _ready && !_stressRunning
-                            ? _runStressSuite
-                            : null,
-                        icon: _stressRunning
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                        padding: const EdgeInsets.fromLTRB(2, 6, 2, 4),
+                        child: Column(
+                          children: [
+                            const Text(
+                              'تحقق من ظهور المخطط العربي، ثم اضغط عليه لتحرير المصدر. '
+                              'للنسخ: اضغط مطولاً على المعاينة واختر Copy.',
+                              textAlign: TextAlign.center,
+                            ),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: _ready && !_stressRunning
+                                      ? _inspectMermaidPreview
+                                      : null,
+                                  icon: const Icon(Icons.verified_outlined),
+                                  label: const Text('فحص الرسم وRTL وعزل SVG'),
                                 ),
-                              )
-                            : const Icon(Icons.speed),
-                        label: Text(
-                          _stressRunning
-                              ? 'الاختبارات المكثفة قيد التشغيل…'
-                              : 'تشغيل اختبارات قبول الجداول بالكامل',
+                                FilledButton.icon(
+                                  onPressed: _ready && !_recreating
+                                      ? () => _recreateWebView(
+                                            failMermaidRuntime: true,
+                                          )
+                                      : null,
+                                  icon: const Icon(Icons.warning_amber),
+                                  label: const Text('محاكاة فشل Runtime'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: _mermaidQaExporting
+                                      ? null
+                                      : _shareMermaidQaReport,
+                                  icon: _mermaidQaExporting
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.ios_share),
+                                  label: Text(
+                                    _mermaidQaExporting
+                                        ? 'جارٍ تجهيز التقرير…'
+                                        : 'تصدير تقرير التشخيص والسجلات',
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_stressStatus != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: SelectableText(
+                                  _stressStatus!,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                          ],
+                        ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 6, 2, 4),
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _ready && !_stressRunning
+                                    ? _runStressSuite
+                                    : null,
+                                icon: _stressRunning
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.speed),
+                                label: Text(
+                                  _stressRunning
+                                      ? 'الاختبارات المكثفة قيد التشغيل…'
+                                      : 'تشغيل اختبارات قبول الجداول بالكامل',
+                                ),
+                              ),
+                            ),
+                            if (_stressStatus != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  _stressStatus!,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            if (_stressReport != null) ...[
+                              Text(
+                                'النتيجة: ' +
+                                    (((_stressReport!['summary'] as Map?)?['passed'] ==
+                                            true)
+                                        ? 'PASS'
+                                        : 'CHECK LOGS') +
+                                    ' • معاينة p95: ' +
+                                    (((_stressReport!['summary']
+                                                as Map?)?['preview_frame_p95_ms'] ??
+                                            'N/A')
+                                        .toString()) +
+                                    ' ms • كشف المصدر p95: ' +
+                                    (((_stressReport!['summary']
+                                                as Map?)?['source_reveal_frame_p95_ms'] ??
+                                            'N/A')
+                                        .toString()) +
+                                    ' ms',
+                                textAlign: TextAlign.center,
+                                textDirection: TextDirection.ltr,
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _shareStressReport,
+                                icon: const Icon(Icons.share),
+                                label: const Text('تصدير التقرير وملفات Logs'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 2,
+                        runSpacing: 0,
+                        children: [
+                          IconButton(
+                            tooltip: 'تحديد المستند بالكامل',
+                            onPressed: _ready
+                                ? () => _invokeEditorAction('selectAll')
+                                : null,
+                            icon: const Icon(Icons.select_all),
+                          ),
+                          IconButton(
+                            tooltip: 'إعادة التركيز وإظهار لوحة المفاتيح',
+                            onPressed: _ready
+                                ? () => _invokeEditorAction('focusEditor')
+                                : null,
+                            icon: const Icon(Icons.keyboard),
+                          ),
+                          IconButton(
+                            tooltip: 'إخفاء لوحة المفاتيح',
+                            onPressed: _ready
+                                ? () => _invokeEditorAction('blurEditor')
+                                : null,
+                            icon: const Icon(Icons.keyboard_hide),
+                          ),
+                          IconButton(
+                            tooltip: 'تصغير خط المحرر',
+                            onPressed: _ready ? () => _changeFontSize(-2) : null,
+                            icon: const Icon(Icons.text_decrease),
+                          ),
+                          Semantics(
+                            label: 'حجم الخط $_fontSize بكسل',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Text('A $_fontSize'),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'تكبير خط المحرر',
+                            onPressed: _ready ? () => _changeFontSize(2) : null,
+                            icon: const Icon(Icons.text_increase),
+                          ),
+                          IconButton(
+                            tooltip: 'إعادة إنشاء WebView مع الحفاظ على النص',
+                            onPressed: _ready && !_recreating && !_closeInProgress
+                                ? _recreateWebView
+                                : null,
+                            icon: const Icon(Icons.refresh),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                      child: Column(
+                        children: [
+                          Text(
+                            'Session #$_sessionGeneration  •  '
+                            'Page ready: ${_pageReadyMs ?? '…'} ms  •  '
+                            'Editor ready: ${_editorReadyMs ?? '…'} ms',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                          Text(
+                            memorySummary,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                          Text(
+                            'Recreated: ${_lifecycle.webViewRecreations}  •  '
+                            'Background/Resume: ${_lifecycle.backgroundTransitions}/'
+                            '${_lifecycle.resumeTransitions}  •  '
+                            'Resume checks: $_resumeSnapshotChecks '
+                            '(failed $_resumeSnapshotFailures, recovered $_resumeSnapshotRecoveries)',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                          Text(
+                            'Resize: ${_lifecycle.viewportChanges}  •  '
+                            'Max heartbeat gap: ${_lifecycle.maximumHeartbeatGapMs} ms  •  '
+                            'Suspected stalls: ${_lifecycle.suspectedStalls}  •  '
+                            'Stale messages dropped: ${_lifecycle.staleMessages}',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                          if (_lastWebViewDiagnostic != null ||
+                              _lastJavaScriptConsoleError != null)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 140),
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  children: [
+                                    if (_lastWebViewDiagnostic != null)
+                                      SelectableText(
+                                        _lastWebViewDiagnostic!,
+                                        textDirection: TextDirection.ltr,
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context).textTheme.labelSmall,
+                                      ),
+                                    if (_lastJavaScriptConsoleError != null)
+                                      SelectableText(
+                                        'JavaScript console: $_lastJavaScriptConsoleError',
+                                        textDirection: TextDirection.ltr,
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context).textTheme.labelSmall,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (_viewportLabel != null)
+                            Text(
+                              'Viewport: $_viewportLabel',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          if (_firstEditorReadyMs != null)
+                            Text(
+                              'First editor ready: $_firstEditorReadyMs ms',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      child: Semantics(
+                        liveRegion: true,
+                        label:
+                            'موضع التحديد من $_selectionAnchor إلى $_selectionHead، '
+                            'التركيز ${_editorFocused ? 'داخل المحرر' : 'خارج المحرر'}، '
+                            'لوحة المفاتيح ${keyboardVisible ? 'ظاهرة' : 'مخفية'}',
+                        child: Text(
+                          'Selection: $_selectionAnchor → $_selectionHead '
+                          '($selectionLength)  •  '
+                          '${_editorFocused ? 'Focus: yes' : 'Focus: no'}  •  '
+                          '${keyboardVisible ? 'Keyboard: visible' : 'Keyboard: hidden'}',
+                          textDirection: TextDirection.ltr,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.labelSmall,
                         ),
                       ),
                     ),
-                    if (_stressStatus != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          _stressStatus!,
-                          textAlign: TextAlign.center,
+                    const Divider(height: 1),
+                    SizedBox(
+                      height: editorHeight,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: WebViewWidget(
+                          key: ValueKey<int>(_sessionGeneration),
+                          controller: _webView,
                         ),
                       ),
-                    if (_stressReport != null) ...[
-                      Text(
-                        'النتيجة: ' +
-                            (((_stressReport!['summary'] as Map?)?['passed'] ==
-                                    true)
-                                ? 'PASS'
-                                : 'CHECK LOGS') +
-                            ' • معاينة p95: ' +
-                            (((_stressReport!['summary']
-                                        as Map?)?['preview_frame_p95_ms'] ??
-                                    'N/A')
-                                .toString()) +
-                            ' ms • كشف المصدر p95: ' +
-                            (((_stressReport!['summary']
-                                        as Map?)?['source_reveal_frame_p95_ms'] ??
-                                    'N/A')
-                                .toString()) +
-                            ' ms',
+                    ),
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: SelectableText(
+                        'Dart mirror (read-only): ${_mirror.length} characters; '
+                        'revision $_lastSequence',
+                        textDirection: TextDirection.rtl,
                         textAlign: TextAlign.center,
-                        textDirection: TextDirection.ltr,
                       ),
-                      OutlinedButton.icon(
-                        onPressed: _shareStressReport,
-                        icon: const Icon(Icons.share),
-                        label: const Text('تصدير التقرير وملفات Logs'),
-                      ),
+                    ),
+                    if (!_ready) ...[
+                      const LinearProgressIndicator(),
+                      if (_status.contains('timed out') ||
+                          _status.contains('failed to load') ||
+                          _status.contains('initialization failed'))
+                        TextButton.icon(
+                          onPressed: _startWebViewSession,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('إعادة محاولة تحميل محرر الاختبار'),
+                        ),
                     ],
                   ],
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 2,
-                runSpacing: 0,
-                children: [
-                  IconButton(
-                    tooltip: 'تحديد المستند بالكامل',
-                    onPressed: _ready
-                        ? () => _invokeEditorAction('selectAll')
-                        : null,
-                    icon: const Icon(Icons.select_all),
-                  ),
-                  IconButton(
-                    tooltip: 'إعادة التركيز وإظهار لوحة المفاتيح',
-                    onPressed: _ready
-                        ? () => _invokeEditorAction('focusEditor')
-                        : null,
-                    icon: const Icon(Icons.keyboard),
-                  ),
-                  IconButton(
-                    tooltip: 'إخفاء لوحة المفاتيح',
-                    onPressed: _ready
-                        ? () => _invokeEditorAction('blurEditor')
-                        : null,
-                    icon: const Icon(Icons.keyboard_hide),
-                  ),
-                  IconButton(
-                    tooltip: 'تصغير خط المحرر',
-                    onPressed: _ready ? () => _changeFontSize(-2) : null,
-                    icon: const Icon(Icons.text_decrease),
-                  ),
-                  Semantics(
-                    label: 'حجم الخط $_fontSize بكسل',
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text('A $_fontSize'),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'تكبير خط المحرر',
-                    onPressed: _ready ? () => _changeFontSize(2) : null,
-                    icon: const Icon(Icons.text_increase),
-                  ),
-                  IconButton(
-                    tooltip: 'إعادة إنشاء WebView مع الحفاظ على النص',
-                    onPressed: _ready && !_recreating && !_closeInProgress
-                        ? _recreateWebView
-                        : null,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              child: Column(
-                children: [
-                  Text(
-                    'Session #$_sessionGeneration  •  '
-                    'Page ready: ${_pageReadyMs ?? '…'} ms  •  '
-                    'Editor ready: ${_editorReadyMs ?? '…'} ms',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  Text(
-                    memorySummary,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  Text(
-                    'Recreated: ${_lifecycle.webViewRecreations}  •  '
-                    'Background/Resume: ${_lifecycle.backgroundTransitions}/'
-                    '${_lifecycle.resumeTransitions}  •  '
-                    'Resume checks: $_resumeSnapshotChecks '
-                    '(failed $_resumeSnapshotFailures, recovered $_resumeSnapshotRecoveries)',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  Text(
-                    'Resize: ${_lifecycle.viewportChanges}  •  '
-                    'Max heartbeat gap: ${_lifecycle.maximumHeartbeatGapMs} ms  •  '
-                    'Suspected stalls: ${_lifecycle.suspectedStalls}  •  '
-                    'Stale messages dropped: ${_lifecycle.staleMessages}',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  if (_lastWebViewDiagnostic != null ||
-                      _lastJavaScriptConsoleError != null)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 104),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            if (_lastWebViewDiagnostic != null)
-                              SelectableText(
-                                _lastWebViewDiagnostic!,
-                                textDirection: TextDirection.ltr,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            if (_lastJavaScriptConsoleError != null)
-                              SelectableText(
-                                'JavaScript console: $_lastJavaScriptConsoleError',
-                                textDirection: TextDirection.ltr,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (_viewportLabel != null)
-                    Text(
-                      'Viewport: $_viewportLabel',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  if (_firstEditorReadyMs != null)
-                    Text(
-                      'First editor ready: $_firstEditorReadyMs ms',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-              child: Semantics(
-                liveRegion: true,
-                label:
-                    'موضع التحديد من $_selectionAnchor إلى $_selectionHead، '
-                    'التركيز ${_editorFocused ? 'داخل المحرر' : 'خارج المحرر'}، '
-                    'لوحة المفاتيح ${keyboardVisible ? 'ظاهرة' : 'مخفية'}',
-                child: Text(
-                  'Selection: $_selectionAnchor → $_selectionHead '
-                  '($selectionLength)  •  '
-                  '${_editorFocused ? 'Focus: yes' : 'Focus: no'}  •  '
-                  '${keyboardVisible ? 'Keyboard: visible' : 'Keyboard: hidden'}',
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: WebViewWidget(
-                key: ValueKey<int>(_sessionGeneration),
-                controller: _webView,
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              flex: 2,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: SelectableText(
-                  'Dart mirror (read-only): ${_mirror.length} characters; '
-                  'revision $_lastSequence',
-                  textDirection: TextDirection.rtl,
-                ),
-              ),
-            ),
-            if (!_ready) ...[
-              const LinearProgressIndicator(),
-              if (_status.contains('timed out') ||
-                  _status.contains('failed to load') ||
-                  _status.contains('initialization failed'))
-                TextButton.icon(
-                  onPressed: _startWebViewSession,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('إعادة محاولة تحميل محرر الاختبار'),
-                ),
-            ],
-          ],
+            );
+          },
         ),
       ),
     );
