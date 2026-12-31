@@ -167,3 +167,34 @@ test('rejects oversized renderer SVG before parsing it', async () => {
   ), /svg_sanitization_unavailable/);
   assert.equal(parsed, false);
 });
+
+test('permits only same-SVG fragment references in presentation attributes and styles', () => {
+  const style = element('style', {}, [
+    textNode('.node { marker-end: url(#arrowhead); fill: #fff; }'),
+  ]);
+  const path = element('path', {
+    d: 'M0 0 L10 10',
+    fill: 'url(#safe-gradient)',
+    stroke: 'url(https://evil.test/x)',
+  });
+  const root = element('svg', { viewBox: '0 0 10 10' }, [style, path]);
+  const safe = sanitizeMermaidSvg('<svg/>', outputDocument(), parserFor(root));
+  assert.equal(safe.childNodes.length, 2);
+  assert.equal(safe.childNodes[0].localName, 'style');
+  assert.equal(safe.childNodes[1].attributes.some(item =>
+    item.name === 'fill' && item.value === 'url(#safe-gradient)'), true);
+  assert.equal(safe.childNodes[1].attributes.some(item => item.name === 'stroke'), false);
+});
+
+test('rejects excessive SVG nesting before creating the unsafe subtree', () => {
+  let nested = element('path', { d: 'M0 0 L1 1' });
+  for (let depth = 0; depth < MERMAID_RENDER_LIMITS.svgDepth; depth += 1) {
+    nested = element('g', {}, [nested]);
+  }
+  const root = element('svg', { viewBox: '0 0 1 1' }, [nested]);
+  assert.throws(() => sanitizeMermaidSvg(
+    '<svg/>',
+    outputDocument(),
+    parserFor(root),
+  ), /svg_depth_limit/);
+});
