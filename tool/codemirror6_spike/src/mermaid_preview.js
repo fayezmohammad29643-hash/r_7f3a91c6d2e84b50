@@ -71,8 +71,12 @@ export function validateMermaidSource(source) {
 }
 
 function safeStyleText(value) {
-  if (typeof value !== 'string' || value.length > 32_000 ||
-      /[@<>]|expression\s*\(|javascript\s*:|data\s*:|url\s*\(|behavior\s*:|-moz-binding|\\[\u0000-\u001f]/i.test(value)) {
+  if (typeof value !== 'string' || value.length > 32_000) return false;
+  const withoutLocalReferences = value.replace(
+    /url\(\s*#[A-Za-z_][A-Za-z0-9_.:-]{0,127}\s*\)/gi,
+    '',
+  );
+  if (/@|[<>]|expression\s*\(|javascript\s*:|data\s*:|url\s*\(|behavior\s*:|-moz-binding|\\[\u0000-\u001f]/i.test(withoutLocalReferences)) {
     return false;
   }
   return value.includes('{') && value.includes('}');
