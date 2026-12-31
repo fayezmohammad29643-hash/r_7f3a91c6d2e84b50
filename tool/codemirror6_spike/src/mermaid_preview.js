@@ -1,0 +1,338 @@
+import { Decoration, WidgetType } from '@codemirror/view';
+
+import { ensureMermaidRuntime } from './mermaid_runtime_loader.js';
+
+export const MERMAID_RENDER_LIMITS = Object.freeze({
+  sourceCodeUnits: 16_384,
+  sourceLines: 300,
+  lineCodeUnits: 1_000,
+  edges: 200,
+  svgCodeUnits: 1_000_000,
+  svgElements: 8_000,
+  svgDepth: 48,
+});
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ALLOWED_ELEMENTS = new Set([
+  'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polygon',
+  'polyline', 'text', 'tspan', 'title', 'desc', 'defs', 'marker',
+  'pattern', 'linearGradient', 'radialGradient', 'stop', 'clipPath',
+  'mask', 'style',
+]);
+const ALLOWED_ATTRIBUTES = new Set([
+  'xmlns', 'viewBox', 'width', 'height', 'x', 'y', 'x1', 'x2', 'y1', 'y2',
+  'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'transform', 'fill',
+  'fill-rule', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linecap',
+  'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity',
+  'opacity', 'font-size', 'font-family', 'font-weight', 'font-style',
+  'text-anchor', 'dominant-baseline', 'alignment-baseline', 'class', 'id',
+  'offset', 'stop-color', 'stop-opacity', 'markerWidth', 'markerHeight',
+  'refX', 'refY', 'orient', 'markerUnits', 'preserveAspectRatio',
+  'clip-path', 'mask', 'marker-start', 'marker-mid', 'marker-end',
+]);
+const SAFE_STYLE_PROPERTIES = new Set([
+  'color', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width',
+  'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset',
+  'stroke-opacity', 'opacity', 'font-size', 'font-family', 'font-weight',
+  'font-style', 'text-anchor', 'dominant-baseline', 'alignment-baseline',
+  'letter-spacing', 'word-spacing',
+]);
+const FORBIDDEN_SOURCE = /(?:%%\s*\{|\b(?:click|href|callback|init|classDef|linkStyle)\b|javascript\s*:|data\s*:|https?\s*:|<\s*\/?[a-z!]|&(?:#|[a-z]{2,});)/i;
+
+export function validateMermaidSource(source) {
+  if (typeof source !== 'string' || source.trim().length === 0) {
+    return { ok: false, code: 'empty_source' };
+  }
+  if (source.length > MERMAID_RENDER_LIMITS.sourceCodeUnits) {
+    return { ok: false, code: 'source_too_large' };
+  }
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(source)) {
+    return { ok: false, code: 'control_character' };
+  }
+  const lines = source.split(/\r\n|\n|\r/);
+  if (lines.length > MERMAID_RENDER_LIMITS.sourceLines ||
+      lines.some(line => line.length > MERMAID_RENDER_LIMITS.lineCodeUnits)) {
+    return { ok: false, code: 'source_complexity_limit' };
+  }
+  const first = lines.find(line => line.trim().length > 0)?.trim() ?? '';
+  if (!/^flowchart\s+TD(?:\s|$)/i.test(first)) {
+    return { ok: false, code: 'unsupported_diagram_type' };
+  }
+  if (FORBIDDEN_SOURCE.test(source)) {
+    return { ok: false, code: 'unsafe_source' };
+  }
+  const edges = (source.match(/(?:-->|---|==>|-\.->|~~~)/g) ?? []).length;
+  if (edges > MERMAID_RENDER_LIMITS.edges) {
+    return { ok: false, code: 'edge_limit' };
+  }
+  return { ok: true, code: 'accepted' };
+}
+
+function safeStyleText(value) {
+  if (typeof value !== 'string' || value.length > 32_000 ||
+      /@import|@namespace|expression\s*\(|javascript\s*:|data\s*:|url\s*\(|behavior\s*:|-moz-binding|\\[\u0000-\u001f]/i.test(value)) {
+    return false;
+  }
+  return value.includes('{') && value.includes('}');
+}
+
+function safeStyleAttribute(value) {
+  if (typeof value !== 'string' || value.length > 2_000 ||
+      /url\s*\(|expression\s*\(|javascript\s*:|data\s*:/i.test(value)) return '';
+  const accepted = [];
+  for (const declaration of value.split(';')) {
+    const separator = declaration.indexOf(':');
+    if (separator <= 0) continue;
+    const property = declaration.slice(0, separator).trim().toLowerCase();
+    const content = declaration.slice(separator + 1).trim();
+    if (SAFE_STYLE_PROPERTIES.has(property) &&
+        content.length > 0 && content.length <= 256 &&
+        !/[<>\\{}]/.test(content)) {
+      accepted.push(property + ':' + content);
+    }
+  }
+  return accepted.join(';');
+}
+
+function safeAttributeValue(name, value) {
+  if (typeof value !== 'string' || value.length > 8_192 ||
+      /[\u0000-\u001f\u007f]/.test(value) ||
+      /javascript\s*:|data\s*:|https?\s*:/i.test(value)) return null;
+  if (name === 'id') return /^[A-Za-z_][A-Za-z0-9_.:-]{0,127}$/.test(value) ? value : null;
+  if (name === 'class') return /^[A-Za-z0-9 _-]{0,512}$/.test(value) ? value : null;
+  if (name === 'd') return /^[0-9eE.,+\-\sMmLlHhVvCcSsQqTtAaZz]*$/.test(value) ? value : null;
+  if (name === 'transform') return /^[A-Za-z0-9(),.+\-\s]*$/.test(value) ? value : null;
+  if (['fill', 'stroke', 'clip-path', 'mask', 'marker-start', 'marker-mid', 'marker-end'].includes(name) &&
+      /url\s*\(/i.test(value)) {
+    return /^url\(#[A-Za-z_][A-Za-z0-9_.:-]{0,127}\)$/.test(value) ? value : null;
+  }
+  if (['width', 'height', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
+    'stroke-width', 'opacity', 'fill-opacity', 'stroke-opacity', 'font-size',
+    'offset', 'stop-opacity', 'markerWidth', 'markerHeight', 'refX', 'refY'].includes(name)) {
+    return /^[0-9.eE%+\-\s]+$/.test(value) ? value : null;
+  }
+  if (name === 'points') return /^[0-9.eE,+\-\s]*$/.test(value) ? value : null;
+  return value;
+}
+
+/**
+ * Rebuilds SVG using a strict element/attribute allowlist. It never assigns
+ * renderer output to innerHTML and never imports foreignObject, links, images,
+ * scripts, event handlers, or external resource references.
+ */
+export function sanitizeMermaidSvg(svg, documentRef = globalThis.document,
+  Parser = globalThis.DOMParser) {
+  if (typeof svg !== 'string' || svg.length === 0 ||
+      svg.length > MERMAID_RENDER_LIMITS.svgCodeUnits ||
+      !documentRef || typeof Parser !== 'function') {
+    throw new Error('svg_sanitization_unavailable');
+  }
+  const parsed = new Parser().parseFromString(svg, 'image/svg+xml');
+  const root = parsed?.documentElement;
+  if (!root || root.localName !== 'svg' || root.namespaceURI !== SVG_NS ||
+      parsed.getElementsByTagName('parsererror').length > 0) {
+    throw new Error('svg_parse_failed');
+  }
+
+  let elementCount = 0;
+  function copyNode(sourceNode, depth) {
+    if (depth > MERMAID_RENDER_LIMITS.svgDepth) throw new Error('svg_depth_limit');
+    if (sourceNode.nodeType === 3) {
+      return documentRef.createTextNode(sourceNode.nodeValue ?? '');
+    }
+    if (sourceNode.nodeType !== 1) return null;
+    const name = sourceNode.localName;
+    if (!ALLOWED_ELEMENTS.has(name) || sourceNode.namespaceURI !== SVG_NS) return null;
+    elementCount += 1;
+    if (elementCount > MERMAID_RENDER_LIMITS.svgElements) throw new Error('svg_element_limit');
+    if (name === 'style' && !safeStyleText(sourceNode.textContent ?? '')) return null;
+
+    const target = documentRef.createElementNS(SVG_NS, name);
+    for (const attribute of Array.from(sourceNode.attributes ?? [])) {
+      const key = attribute.name;
+      if (key.toLowerCase().startsWith('on') || key === 'style' ||
+          !ALLOWED_ATTRIBUTES.has(key)) {
+        if (key === 'style') {
+          const cleaned = safeStyleAttribute(attribute.value);
+          if (cleaned) target.setAttribute('style', cleaned);
+        }
+        continue;
+      }
+      const value = safeAttributeValue(key, attribute.value);
+      if (value !== null) target.setAttribute(key, value);
+    }
+    for (const child of Array.from(sourceNode.childNodes ?? [])) {
+      const safeChild = copyNode(child, depth + 1);
+      if (safeChild) target.appendChild(safeChild);
+    }
+    return target;
+  }
+
+  const safeRoot = copyNode(root, 0);
+  if (!safeRoot) throw new Error('svg_root_rejected');
+  return safeRoot;
+}
+
+export async function renderMermaidPreview({
+  runtime, source, documentRef = globalThis.document,
+  Parser = globalThis.DOMParser, id = 'observant-mermaid-preview',
+}) {
+  const validation = validateMermaidSource(source);
+  if (!validation.ok) throw new Error(validation.code);
+  if (!runtime || typeof runtime.render !== 'function') {
+    throw new Error('renderer_unavailable');
+  }
+  if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id)) {
+    throw new Error('renderer_id_invalid');
+  }
+  const result = await runtime.render(id, source);
+  const svg = typeof result === 'string' ? result : result?.svg;
+  if (typeof svg !== 'string') throw new Error('renderer_output_invalid');
+  return sanitizeMermaidSvg(svg, documentRef, Parser);
+}
+
+function childNodes(node) {
+  const result = [];
+  for (let child = node.firstChild; child; child = child.nextSibling) result.push(child);
+  return result;
+}
+
+function readFenceSource(state, node) {
+  const rawSource = state.sliceDoc(node.from, node.to);
+  const firstBreak = /\r\n|\n|\r/.exec(rawSource);
+  if (!firstBreak) return null;
+  const lastBreakPattern = /\r\n|\n|\r/g;
+  let lastBreak = null;
+  for (const match of rawSource.matchAll(lastBreakPattern)) lastBreak = match;
+  if (!lastBreak || lastBreak.index <= firstBreak.index) return null;
+  const closingLine = rawSource.slice(lastBreak.index + lastBreak[0].length);
+  if (!/^[ \t]*(?:`{3,}|~{3,})[ \t]*$/.test(closingLine)) return null;
+  const bodyOffset = firstBreak.index + firstBreak[0].length;
+  const body = rawSource.slice(bodyOffset, lastBreak.index);
+  return {
+    rawSource,
+    source: body,
+    bodyFrom: node.from + bodyOffset,
+  };
+}
+
+function isMermaidInfo(info) {
+  return typeof info === 'string' &&
+    info.trim().split(/\s+/, 1)[0].toLowerCase() === 'mermaid';
+}
+
+function intersectsSelection(node, selection) {
+  return selection.empty
+    ? selection.head >= node.from && selection.head <= node.to
+    : selection.from < node.to && selection.to > node.from;
+}
+
+export class MermaidPreviewWidget extends WidgetType {
+  constructor({ source, rawSource, bodyFrom, loadRuntime = ensureMermaidRuntime }) {
+    super();
+    this.source = source;
+    this.rawSource = rawSource;
+    this.bodyFrom = bodyFrom;
+    this.loadRuntime = loadRuntime;
+  }
+
+  eq(other) {
+    return other instanceof MermaidPreviewWidget &&
+      other.source === this.source && other.rawSource === this.rawSource &&
+      other.bodyFrom === this.bodyFrom && other.loadRuntime === this.loadRuntime;
+  }
+
+  toDOM(view) {
+    const dom = document.createElement('div');
+    dom.className = 'cm-observant-mermaid-widget';
+    dom.tabIndex = 0;
+    dom.textContent = this.rawSource;
+    dom.setAttribute('data-observant-mermaid-state', 'loading');
+    dom.setAttribute('aria-busy', 'true');
+    dom.setAttribute('role', 'group');
+    dom.setAttribute('aria-label', 'Mermaid diagram preview; activate to edit source');
+
+    const revealSource = () => {
+      view.dispatch({ selection: { anchor: this.bodyFrom }, scrollIntoView: true });
+      view.focus();
+    };
+    dom.addEventListener('click', revealSource);
+    dom.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      event.stopPropagation();
+      revealSource();
+    });
+    dom.addEventListener('copy', event => {
+      if (!event.clipboardData?.setData) return;
+      event.clipboardData.setData('text/plain', this.rawSource);
+      event.preventDefault();
+    });
+
+    const documentSnapshot = view.state.doc;
+    const isCurrent = () => view.state.doc === documentSnapshot &&
+      dom.isConnected !== false && view.dom?.isConnected !== false &&
+      view.state.sliceDoc(this.bodyFrom, this.bodyFrom + this.source.length) === this.source;
+
+    Promise.resolve()
+      .then(() => this.loadRuntime())
+      .then(runtime => renderMermaidPreview({
+        runtime,
+        source: this.source,
+        documentRef: dom.ownerDocument,
+        id: 'observant-mermaid-' + Math.abs(this.bodyFrom).toString(36),
+      }))
+      .then(svg => {
+        if (!isCurrent()) return;
+        dom.replaceChildren(svg);
+        dom.setAttribute('data-observant-mermaid-state', 'rendered');
+        dom.setAttribute('aria-busy', 'false');
+      })
+      .catch(error => {
+        if (!isCurrent()) return;
+        const code = error instanceof Error && /^[a-z0-9_]{1,48}$/.test(error.message)
+          ? error.message
+          : 'render_failed';
+        dom.textContent = this.rawSource;
+        dom.setAttribute('data-observant-mermaid-state', 'fallback');
+        dom.setAttribute('data-observant-mermaid-error', code);
+        dom.setAttribute('aria-busy', 'false');
+        dom.setAttribute('aria-label', 'Diagram preview unavailable. Original Markdown source follows.');
+      });
+    return dom;
+  }
+}
+
+export function buildMermaidPreviewDecorations(state, visibleRanges) {
+  const decorations = [];
+  const tree = syntaxTreeForMermaid(state);
+  if (!tree) return Decoration.none;
+  for (const range of visibleRanges) {
+    tree.iterate({
+      from: range.from,
+      to: range.to,
+      enter(nodeRef) {
+        if (nodeRef.name !== 'FencedCode') return;
+        const node = nodeRef.node;
+        if (node.from < range.from || node.to > range.to ||
+            intersectsSelection(node, state.selection.main)) return false;
+        const info = childNodes(node).find(child => child.name === 'CodeInfo');
+        if (!info || !isMermaidInfo(state.sliceDoc(info.from, info.to))) return false;
+        const fence = readFenceSource(state, node);
+        if (!fence) return false;
+        const widget = new MermaidPreviewWidget(fence);
+        decorations.push(Decoration.replace({ widget, block: true }).range(node.from, node.to));
+        return false;
+      },
+    });
+  }
+  return decorations.length ? Decoration.set(decorations, true) : Decoration.none;
+}
+
+function syntaxTreeForMermaid(state) {
+  // Imported lazily through the module-level language API to keep Lezer the
+  // only parser and avoid constructing a second Markdown representation.
+  return syntaxTree(state);
+}
+
+import { syntaxTree } from '@codemirror/language';
