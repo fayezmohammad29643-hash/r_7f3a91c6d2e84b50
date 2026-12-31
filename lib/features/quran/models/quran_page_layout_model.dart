@@ -294,6 +294,7 @@ class QuranLayoutService {
 
   // مشاركة Future واحد للصفحة نفسها لمنع تكرار قراءة الملف أو طلب الشبكة.
   final Map<String, Future<List<QuranRawLineSpec>>> _pageSpecsInFlight = {};
+  final Map<String, String> _pageSpecsInFlightSources = {};
 
   // Validated manifests and explicit full-download operations are scoped to
   // an exact text database and immutable layout-source commit.
@@ -905,14 +906,36 @@ class QuranLayoutService {
 
     final pending = _pageSpecsInFlight[cacheKey];
     if (pending != null) {
+      final pendingSource = _pageSpecsInFlightSources[cacheKey];
+      final promotePrefetch =
+          requestSource == 'foreground' && pendingSource == 'prefetch';
       _recordLayoutPhase(
         pageNumber: pageNumber,
         source: requestSource,
         phase: 'page_specs_in_flight',
         durationUs: 0,
-        outcome: 'joined',
+        outcome: promotePrefetch ? 'foreground_promoted_prefetch' : 'joined',
       );
-      return pending;
+      if (!promotePrefetch) return pending;
+
+      // Let an already-running local prefetch finish. If it did not produce a
+      // validated local page, retry as foreground so the visible page owns the
+      // remote request instead of waiting behind background work.
+      List<QuranRawLineSpec>? prefetchedSpecs;
+      try {
+        prefetchedSpecs = await pending;
+      } catch (_) {
+        // A prefetch failure must not prevent the visible page from loading.
+      }
+      if (prefetchedSpecs != null && prefetchedSpecs.isNotEmpty) {
+        return prefetchedSpecs;
+      }
+      return _loadPageSpecs(
+        pageNumber: pageNumber,
+        riwayahId: riwayahId,
+        client: client,
+        requestSource: requestSource,
+      );
     }
 
     final future = _loadPageSpecsUncached(
@@ -924,12 +947,14 @@ class QuranLayoutService {
       requestSource: requestSource,
     );
     _pageSpecsInFlight[cacheKey] = future;
+    _pageSpecsInFlightSources[cacheKey] = requestSource;
 
     try {
       return await future;
     } finally {
       if (identical(_pageSpecsInFlight[cacheKey], future)) {
         _pageSpecsInFlight.remove(cacheKey);
+        _pageSpecsInFlightSources.remove(cacheKey);
       }
     }
   }
@@ -1007,6 +1032,19 @@ class QuranLayoutService {
         }
         debugPrint('Ignoring invalid cached layout $riwayahSlug/$fileName: $error');
       }
+    }
+
+    // Prefetch is strictly local-only. It must not start a network request
+    // that a newly visible page would then have to wait behind.
+    if (requestSource == 'prefetch') {
+      _recordLayoutPhase(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'prefetch_remote_skipped',
+        durationUs: 0,
+        outcome: 'local_cache_miss',
+      );
+      return const <QuranRawLineSpec>[];
     }
 
     try {
