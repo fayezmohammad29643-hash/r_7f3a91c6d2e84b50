@@ -1,3 +1,4 @@
+import { syntaxTree } from '@codemirror/language';
 import { Decoration, WidgetType } from '@codemirror/view';
 
 import { ensureMermaidRuntime } from './mermaid_runtime_loader.js';
@@ -13,6 +14,7 @@ export const MERMAID_RENDER_LIMITS = Object.freeze({
 });
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+let nextMermaidRenderId = 0;
 const ALLOWED_ELEMENTS = new Set([
   'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polygon',
   'polyline', 'text', 'tspan', 'title', 'desc', 'defs', 'marker',
@@ -280,7 +282,7 @@ export class MermaidPreviewWidget extends WidgetType {
         runtime,
         source: this.source,
         documentRef: dom.ownerDocument,
-        id: 'observant-mermaid-' + Math.abs(this.bodyFrom).toString(36),
+        id: 'observant-mermaid-' + (++nextMermaidRenderId).toString(36),
       }))
       .then(svg => {
         if (!isCurrent()) return;
@@ -330,9 +332,5 @@ export function buildMermaidPreviewDecorations(state, visibleRanges) {
 }
 
 function syntaxTreeForMermaid(state) {
-  // Imported lazily through the module-level language API to keep Lezer the
-  // only parser and avoid constructing a second Markdown representation.
   return syntaxTree(state);
 }
-
-import { syntaxTree } from '@codemirror/language';
