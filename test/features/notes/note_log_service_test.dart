@@ -431,7 +431,7 @@ void main() {
     final record = jsonDecode(lines.last) as Map<String, dynamic>;
     expect(record['event'], 'mermaid_preview_inspection_completed');
     expect(record['metadata']['outcome'], 'CHECK');
-    expect(record['metadata']['source_preserved'], isFalse);
+    expect(record['metadata']['source_preserved'], isNull);
     expect(await exportedFile.readAsString(), isNot(contains('flowchart TD')));
   });
 
