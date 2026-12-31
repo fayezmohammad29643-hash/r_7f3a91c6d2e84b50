@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../services/quran_layout_directory_cache.dart';
 
 import '../../../core/database/quran_db_service.dart';
 import '../../../core/database/quran_layout_package_validator.dart';
@@ -281,6 +282,10 @@ class QuranLayoutService {
   QuranLayoutService._();
   static final QuranLayoutService instance = QuranLayoutService._();
 
+  // Cache only resolved directories; concurrent setup for the same version shares one Future.
+  final QuranLayoutDirectoryCache _layoutDirectoryCache =
+      QuranLayoutDirectoryCache(maxEntries: 8);
+
   // كاش LRU صغير لمواصفات الصفحات؛ لا نحتفظ بتخطيطات المصحف كلها في الذاكرة.
   // المفتاح: "riwayahSlug_databaseSha256_pageNum".
   final Map<String, List<QuranRawLineSpec>> _pageSpecsCache = {};
@@ -361,14 +366,20 @@ class QuranLayoutService {
   Future<Directory> _getLayoutDirectory(
     String riwayahSlug,
     String databaseSha256,
-  ) async {
-    final appDir = await getApplicationDocumentsDirectory();
+  ) {
     final generation = '$databaseSha256-${_layoutSourceCommit.substring(0, 12)}';
-    final dir = Directory(
-      p.join(appDir.path, 'mushaf_layouts', riwayahSlug, generation),
+    final cacheKey = '$riwayahSlug|$generation';
+    return _layoutDirectoryCache.get(
+      cacheKey,
+      create: () async {
+        final appDir = await getApplicationDocumentsDirectory();
+        final dir = Directory(
+          p.join(appDir.path, 'mushaf_layouts', riwayahSlug, generation),
+        );
+        await dir.create(recursive: true);
+        return dir;
+      },
     );
-    await dir.create(recursive: true);
-    return dir;
   }
 
   Future<Map<String, dynamic>?> _loadLayoutManifest({
