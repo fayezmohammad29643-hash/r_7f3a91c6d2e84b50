@@ -28,7 +28,7 @@ test('provides block Mermaid preview decorations from a StateField, not a ViewPl
     '```',
     '',
     'after',
-  ].join('\\n');
+  ].join('\n');
   const extension = createMermaidRuntimeExtension({
     loadRuntime: async () => ({ render: async () => ({ svg: '<svg/>' }) }),
   });
@@ -55,10 +55,10 @@ test('provides block Mermaid preview decorations from a StateField, not a ViewPl
     (from, to, decoration) => ranges.push({ from, to, block: decoration.spec.block }),
   );
 
-  assert.deepEqual(ranges, [{ from: 0, to: source.indexOf('\\n\\nafter'), block: true }]);
+  assert.deepEqual(ranges, [{ from: 0, to: source.indexOf('\n\nafter'), block: true }]);
   assert.equal(decoratedState.doc.toString(), source);
 
-  const prefix = 'new heading\\n\\n';
+  const prefix = 'new heading\n\n';
   const mappedState = decoratedState.update({
     changes: { from: 0, insert: prefix },
   }).state;
@@ -70,7 +70,7 @@ test('provides block Mermaid preview decorations from a StateField, not a ViewPl
   );
   assert.deepEqual(mappedRanges, [{
     from: prefix.length,
-    to: prefix.length + source.indexOf('\\n\\nafter'),
+    to: prefix.length + source.indexOf('\n\nafter'),
   }]);
   assert.equal(mappedState.doc.toString(), prefix + source);
 });
