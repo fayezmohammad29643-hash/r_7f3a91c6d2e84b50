@@ -17,6 +17,11 @@ function element(name, attributes = {}, children = []) {
     namespaceURI: 'http://www.w3.org/2000/svg',
     attributes: Object.entries(attributes).map(([key, value]) => ({ name: key, value })),
     childNodes: children,
+    get textContent() {
+      return this.childNodes.map(child =>
+        child.nodeType === 3 ? child.nodeValue ?? '' : child.textContent ?? '',
+      ).join('');
+    },
     appendChild(child) { this.childNodes.push(child); },
     setAttribute(name, value) { this.attributes.push({ name, value }); },
   };
