@@ -21,12 +21,29 @@ This dedicated Flutter profile APK measures real horizontal Mushaf page turns on
 7. Perform three runs on the same phone. Fully close and relaunch the benchmark app between runs; do not clear its storage.
 8. Share JSONL from the measurement panel and attach it to the conversation.
 
-## Recorded data
+## Recorded data (schema version 2)
 
-- Flutter FrameTiming build, raster, and total frame span; p50/p95/p99, min/max, and counts above 16.67 ms (60 Hz) and 8.33 ms (120 Hz).
-- Actual horizontal Mushaf page-change sequence and elapsed timestamps.
-- Per-page preparation timings for SQLite ayah retrieval, layout canvas preparation, and total preparation.
-- OS/runtime, display geometry, device-pixel ratio, refresh rate, user-entered phone model, build SHA, and elapsed duration.
+The JSONL record retains the summary fields from version 1 and adds correlated diagnostic detail:
+
+- **Raw frame samples**: one record per Flutter `FrameTiming` sample, with frame index, last visible page observed by the callback, callback elapsed time, vsync overhead, UI build duration, raster duration, total span, engine phase timestamps (vsync/build/raster start and finish), and separate 60/120 Hz build/raster/total budget flags. The summary percentiles remain available.
+- **Nested operation trace**: `trace_events` contains operation start/end records and phase spans. Each operation has an ID; child spans carry `operation_id`, and nested operations carry `parent_id`. This links the visible page preparation to SQLite, layout loading, and lower-level work.
+- **Page/layout loading**: memory cache hit/miss, shared in-flight wait and source, database hash, manifest directory/existence/read/validation, local page read and hit/miss, JSON validation, spec materialization, ayah lookup, boundary validation, remote HTTP wait/status/body size, and atomic write sub-steps (parent directory, temp write+flush, target stat/delete, rename, cleanup).
+- **SQLite internals**: page-cache hit/miss, riwayah activation check, bundled/installed database file preparation, SQLite open wall time, SQL page-query wall time and returned row count, row-to-`AyahItem` mapping elapsed time, and cache insertion.
+- **Layout construction**: ayah word-index construction, line/token materialization, canvas-item assembly, plus line, token, ayah, spec, and canvas-item counts.
+- **Widget preparation**: page canvas cache hit/miss/in-flight join, page structure indexing, and synchronous widget-list construction time.
+- **Render diagnostics**: per-page TextPainter measurement calls, width-cache hits/misses, actual TextPainter layout count and accumulated elapsed time, word/ayah-marker counts, page font-size measurement duration, resolved font size, and cache size.
+- **Operation outcome**: successful/error outcome and error type where the traced operation throws. Status codes and cache outcomes are recorded as events rather than inferred later.
+- **Environment**: OS/runtime, display geometry, device-pixel ratio, refresh rate, user-entered phone model, build SHA, and elapsed duration.
+
+### How to interpret durations
+
+- `async_wall_wait` is wall-clock time across an asynchronous operation. It includes I/O/network wait and scheduler delay; it is **not CPU time**.
+- `sync_ui_isolate_elapsed` is elapsed time spent in synchronous Dart/UI-isolate code. It is a useful approximation of work on that isolate, but is not a hardware CPU sample.
+- `async_wait_for_shared_request` isolates time spent waiting for another in-flight page request.
+- Nested spans overlap. Do not add a parent duration to its child durations; compare their intervals and use the child spans to explain the parent.
+- Frame build and raster durations are engine timing signals. They do not by themselves identify a GPU driver, shader, garbage-collection, or OS scheduling cause.
+
+The trace is bounded to 20,000 events per run to avoid unbounded diagnostic memory growth.
 
 The report is stored in the benchmark app's private documents file quran_horizontal_baseline.jsonl. It does not read or write the production app's user data. The benchmark build uses the same Quran screen, bundled database, font, layout service, page cache, and horizontal scroll physics as the application.
 
@@ -35,3 +52,7 @@ Run all three measurements on the same phone, same display refresh setting, same
 Preparation samples are emitted only when a page misses the in-memory canvas cache and must be prepared. The report therefore captures real UI frame timings plus naturally occurring cache-miss preparation timings; it is not a standalone cold-database benchmark.
 
 The overlay is compiled only when OBSERVANT_ENABLE_QURAN_HORIZONTAL_BENCHMARK=true; ordinary builds do not show it.
+
+For a useful comparison, keep the same riwayah, display refresh rate, font scale, power mode, and network conditions across all three runs. The first run after installation may include cold filesystem/cache work and package downloads; record it, but use the later runs to judge the warmed local path. Do not clear application data between runs.
+
+The trace can show where measured wall time is spent and which work overlaps, but it cannot reliably attribute time to CPU scheduling, garbage collection, GPU driver internals, or kernel filesystem internals. Those require a platform profiler/Perfetto or a Flutter DevTools timeline capture.

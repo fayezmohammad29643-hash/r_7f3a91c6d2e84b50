@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import '../diagnostics/quran_horizontal_benchmark.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -875,19 +876,68 @@ class QuranDbService {
   }
 
   Future<Database> _getOrOpenDatabase() async {
+    final benchmark = QuranHorizontalBenchmark.instance;
     if (_activeDatabase != null && _activeDatabase!.isOpen) {
+      benchmark.recordTraceSpan(
+        name: 'sqlite_database_handle',
+        durationUs: 0,
+        measurement: 'event',
+        outcome: 'open_handle_reused',
+      );
       return _activeDatabase!;
     }
 
+    benchmark.recordTraceSpan(
+      name: 'sqlite_database_handle',
+      durationUs: 0,
+      measurement: 'event',
+      outcome: 'open_required',
+    );
+    final readyStopwatch =
+        benchmark.isRecording ? (Stopwatch()..start()) : null;
     if (!await isRiwayahReadyForActivation(_activeRiwayah)) {
       throw StateError(
         'The selected ${_activeRiwayah.id} Quran package is not installed safely.',
       );
     }
+    readyStopwatch?.stop();
+    if (readyStopwatch != null) {
+      benchmark.recordTraceSpan(
+        name: 'sqlite_riwayah_activation_check',
+        durationUs: readyStopwatch.elapsedMicroseconds,
+        measurement: 'async_wall_wait',
+        details: {'riwayah': _activeRiwayah.id},
+      );
+    }
+
+    final fileStopwatch =
+        benchmark.isRecording ? (Stopwatch()..start()) : null;
     final databaseFile = _activeRiwayah.isDefaultAsset
         ? await _ensureBundledHafsDatabase()
         : await _installedDatabaseFile(_activeRiwayah);
+    fileStopwatch?.stop();
+    if (fileStopwatch != null) {
+      benchmark.recordTraceSpan(
+        name: _activeRiwayah.isDefaultAsset
+            ? 'sqlite_bundled_database_file_prepare'
+            : 'sqlite_installed_database_file_resolve',
+        durationUs: fileStopwatch.elapsedMicroseconds,
+        measurement: 'async_wall_wait',
+        details: {'path_length': databaseFile.path.length},
+      );
+    }
+
+    final openStopwatch =
+        benchmark.isRecording ? (Stopwatch()..start()) : null;
     _activeDatabase = await openDatabase(databaseFile.path, readOnly: true);
+    openStopwatch?.stop();
+    if (openStopwatch != null) {
+      benchmark.recordTraceSpan(
+        name: 'sqlite_open_database_read_only',
+        durationUs: openStopwatch.elapsedMicroseconds,
+        measurement: 'async_wall_wait',
+      );
+    }
     return _activeDatabase!;
   }
 
@@ -1092,20 +1142,74 @@ class QuranDbService {
     }
   }
 
-  Future<List<AyahItem>> getAyahsByPage(int pageNumber) async {
+  Future<List<AyahItem>> getAyahsByPage(int pageNumber) {
+    final benchmark = QuranHorizontalBenchmark.instance;
+    if (!benchmark.isRecording) return _getAyahsByPageInternal(pageNumber);
+    return benchmark.traceOperation(
+      name: 'sqlite_get_ayahs_by_page',
+      page: pageNumber,
+      source: 'database',
+      action: () => _getAyahsByPageInternal(pageNumber),
+    );
+  }
+
+  Future<List<AyahItem>> _getAyahsByPageInternal(int pageNumber) async {
     if (_pageCache.containsKey(pageNumber)) {
+      QuranHorizontalBenchmark.instance.recordTraceSpan(
+        name: 'sqlite_page_cache',
+        page: pageNumber,
+        source: 'database',
+        durationUs: 0,
+        measurement: 'event',
+        outcome: 'hit',
+        details: {'ayah_count': _pageCache[pageNumber]!.length},
+      );
       return _pageCache[pageNumber]!;
     }
 
+    QuranHorizontalBenchmark.instance.recordTraceSpan(
+      name: 'sqlite_page_cache',
+      page: pageNumber,
+      source: 'database',
+      durationUs: 0,
+      measurement: 'event',
+      outcome: 'miss',
+    );
     try {
+      final benchmark = QuranHorizontalBenchmark.instance;
+      final openStopwatch = benchmark.isRecording ? (Stopwatch()..start()) : null;
       final db = await _getOrOpenDatabase();
+      openStopwatch?.stop();
+      if (openStopwatch != null) {
+        benchmark.recordTraceSpan(
+          name: 'sqlite_database_open_or_reuse',
+          page: pageNumber,
+          source: 'database',
+          durationUs: openStopwatch.elapsedMicroseconds,
+          measurement: 'async_wall_wait',
+        );
+      }
+
+      final queryStopwatch = benchmark.isRecording ? (Stopwatch()..start()) : null;
       final List<Map<String, dynamic>> rows = await db.query(
         'ayat',
         where: 'page = ?',
         whereArgs: [pageNumber],
         orderBy: 'surah ASC, ayah ASC',
       );
+      queryStopwatch?.stop();
+      if (queryStopwatch != null) {
+        benchmark.recordTraceSpan(
+          name: 'sqlite_page_query',
+          page: pageNumber,
+          source: 'database',
+          durationUs: queryStopwatch.elapsedMicroseconds,
+          measurement: 'async_wall_wait',
+          details: {'row_count': rows.length},
+        );
+      }
 
+      final mappingStopwatch = benchmark.isRecording ? (Stopwatch()..start()) : null;
       final List<AyahItem> ayahs = rows.map((row) {
         final surah = (row['surah'] as num?)?.toInt() ?? 1;
         final ayah = (row['ayah'] as num?)?.toInt() ?? 1;
@@ -1121,10 +1225,39 @@ class QuranDbService {
           text: text,
         );
       }).toList();
+      mappingStopwatch?.stop();
+      if (mappingStopwatch != null) {
+        benchmark.recordTraceSpan(
+          name: 'sqlite_row_to_ayah_materialization',
+          page: pageNumber,
+          source: 'database',
+          durationUs: mappingStopwatch.elapsedMicroseconds,
+          measurement: 'sync_ui_isolate_elapsed',
+          details: {'row_count': rows.length, 'ayah_count': ayahs.length},
+        );
+      }
 
       _pageCache[pageNumber] = ayahs;
+      QuranHorizontalBenchmark.instance.recordTraceSpan(
+        name: 'sqlite_page_cache_store',
+        page: pageNumber,
+        source: 'database',
+        durationUs: 0,
+        measurement: 'event',
+        outcome: 'stored',
+        details: {'ayah_count': ayahs.length},
+      );
       return ayahs;
     } catch (e) {
+      QuranHorizontalBenchmark.instance.recordTraceSpan(
+        name: 'sqlite_page_query_error',
+        page: pageNumber,
+        source: 'database',
+        durationUs: 0,
+        measurement: 'event',
+        outcome: 'caught_error',
+        details: {'error_type': e.runtimeType.toString()},
+      );
       debugPrint('getAyahsByPage error for page $pageNumber: $e');
       return [];
     }

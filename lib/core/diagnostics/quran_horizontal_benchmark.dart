@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FrameTiming;
+import 'dart:ui' show FramePhase, FrameTiming;
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
@@ -19,12 +19,31 @@ class QuranHorizontalBenchmark {
   final _pageSwipes = <Map<String, Object>>[];
   final _preparations = <Map<String, Object>>[];
   final _layoutPhaseTimings = <Map<String, Object>>[];
+  final _traceEvents = <Map<String, Object?>>[];
+  final _frameSamples = <Map<String, Object?>>[];
+  final _renderMetrics = <int, Map<String, Object?>>{};
+  static final Object _traceZoneKey = Object();
+  int _traceSequence = 0;
+  int _frameSequence = 0;
+  int? _visiblePage;
   final _elapsed = Stopwatch();
   Map<String, Object>? _activeSwipe;
   bool _recording = false;
   int _completedRuns = 0;
   String _deviceModel = '';
   bool get isRecording => _recording;
+  int get elapsedMicroseconds => _elapsed.elapsedMicroseconds;
+  @visibleForTesting
+  List<Map<String, Object?>> get debugTraceEvents =>
+      List<Map<String, Object?>>.unmodifiable(_traceEvents);
+
+  @visibleForTesting
+  void stopWithoutSavingForTest() {
+    if (!_recording) return;
+    WidgetsBinding.instance.removeTimingsCallback(_onTimings);
+    _elapsed.stop();
+    _recording = false;
+  }
   int get completedRuns => _completedRuns;
   int get pageChangeCount => _pageChanges.length;
 
@@ -49,6 +68,12 @@ class QuranHorizontalBenchmark {
     _pageSwipes.clear();
     _preparations.clear();
     _layoutPhaseTimings.clear();
+    _traceEvents.clear();
+    _frameSamples.clear();
+    _renderMetrics.clear();
+    _traceSequence = 0;
+    _frameSequence = 0;
+    _visiblePage = null;
     _activeSwipe = null;
     _deviceModel = deviceModel.trim();
     _recording = true;
@@ -57,11 +82,150 @@ class QuranHorizontalBenchmark {
   }
 
   void _onTimings(List<FrameTiming> timings) {
-    if (_recording) _frames.addAll(timings);
+    if (!_recording) return;
+    _frames.addAll(timings);
+    final callbackElapsedMs = _elapsed.elapsedMicroseconds / 1000;
+    for (final timing in timings) {
+      _frameSamples.add({
+        'frame_index': ++_frameSequence,
+        if (_visiblePage != null) 'visible_page': _visiblePage,
+        'callback_elapsed_ms': callbackElapsedMs,
+        'vsync_overhead_ms': timing.vsyncOverhead.inMicroseconds / 1000,
+        'build_ms': timing.buildDuration.inMicroseconds / 1000,
+        'raster_ms': timing.rasterDuration.inMicroseconds / 1000,
+        'total_span_ms': timing.totalSpan.inMicroseconds / 1000,
+        'build_over_16_67ms': timing.buildDuration.inMicroseconds > 16670,
+        'raster_over_16_67ms': timing.rasterDuration.inMicroseconds > 16670,
+        'over_16_67ms': timing.totalSpan.inMicroseconds > 16670,
+        'build_over_8_33ms': timing.buildDuration.inMicroseconds > 8330,
+        'raster_over_8_33ms': timing.rasterDuration.inMicroseconds > 8330,
+        'over_8_33ms': timing.totalSpan.inMicroseconds > 8330,
+        'engine_timestamps_us': {
+          'vsync_start': timing.timestampInMicroseconds(FramePhase.vsyncStart),
+          'build_start': timing.timestampInMicroseconds(FramePhase.buildStart),
+          'build_finish': timing.timestampInMicroseconds(FramePhase.buildFinish),
+          'raster_start': timing.timestampInMicroseconds(FramePhase.rasterStart),
+          'raster_finish': timing.timestampInMicroseconds(FramePhase.rasterFinish),
+        },
+      });
+    }
+  }
+
+  /// Nested operations retain correlation through async gaps via Dart zones.
+  Future<T> traceOperation<T>({
+    required String name,
+    required Future<T> Function() action,
+    int? page,
+    String? source,
+    Map<String, Object?> details = const {},
+  }) async {
+    if (!_recording) return action();
+    final id = 'op-${++_traceSequence}';
+    final parentId = Zone.current[_traceZoneKey] as String?;
+    final startUs = _elapsed.elapsedMicroseconds;
+    if (_traceEvents.length < 20000) {
+      _traceEvents.add({
+        'type': 'operation_start',
+        'id': id,
+        if (parentId != null) 'parent_id': parentId,
+        'name': name,
+        if (page != null) 'page': page,
+        if (source != null) 'source': source,
+        'elapsed_ms': startUs / 1000,
+        if (details.isNotEmpty) 'details': details,
+      });
+    }
+    return runZoned(() async {
+      var outcome = 'success';
+      String? errorType;
+      try {
+        return await action();
+      } catch (error) {
+        outcome = 'error';
+        errorType = error.runtimeType.toString();
+        rethrow;
+      } finally {
+        final endUs = _elapsed.elapsedMicroseconds;
+        if (_traceEvents.length < 20000) {
+          _traceEvents.add({
+            'type': 'operation_end',
+            'id': id,
+            if (parentId != null) 'parent_id': parentId,
+            'name': name,
+            if (page != null) 'page': page,
+            if (source != null) 'source': source,
+            'start_elapsed_ms': startUs / 1000,
+            'end_elapsed_ms': endUs / 1000,
+            'duration_ms': (endUs - startUs) / 1000,
+            'outcome': outcome,
+            if (errorType != null) 'error_type': errorType,
+          });
+        }
+      }
+    }, zoneValues: {_traceZoneKey: id});
+  }
+
+  void recordTraceSpan({
+    required String name,
+    required int durationUs,
+    int? page,
+    String? source,
+    String? measurement,
+    String? outcome,
+    Map<String, Object?> details = const {},
+  }) {
+    if (!_recording || _traceEvents.length >= 20000) return;
+    final operationId = Zone.current[_traceZoneKey] as String?;
+    _traceEvents.add({
+      'type': 'span',
+      'id': 'span-${++_traceSequence}',
+      if (operationId != null) 'operation_id': operationId,
+      'name': name,
+      if (page != null) 'page': page,
+      if (source != null) 'source': source,
+      'elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
+      'duration_ms': durationUs / 1000,
+      if (measurement != null) 'measurement': measurement,
+      if (outcome != null) 'outcome': outcome,
+      if (details.isNotEmpty) 'details': details,
+    });
+  }
+
+  void recordTextMeasurement({
+    required int page,
+    required bool cacheHit,
+    required int durationUs,
+    required int textLength,
+    required bool isMarker,
+  }) {
+    if (!_recording) return;
+    final metric = _renderMetrics.putIfAbsent(page, () => {
+      'page': page,
+      'text_measure_calls': 0,
+      'text_measure_cache_hits': 0,
+      'text_measure_cache_misses': 0,
+      'text_painter_layout_count': 0,
+      'text_painter_layout_ms': 0.0,
+      'measured_text_characters': 0,
+      'ayah_marker_measurements': 0,
+      'word_measurements': 0,
+    });
+    metric['text_measure_calls'] = (metric['text_measure_calls'] as int) + 1;
+    final hitKey = cacheHit ? 'text_measure_cache_hits' : 'text_measure_cache_misses';
+    metric[hitKey] = (metric[hitKey] as int) + 1;
+    metric['measured_text_characters'] = (metric['measured_text_characters'] as int) + textLength;
+    final kindKey = isMarker ? 'ayah_marker_measurements' : 'word_measurements';
+    metric[kindKey] = (metric[kindKey] as int) + 1;
+    if (!cacheHit) {
+      metric['text_painter_layout_count'] = (metric['text_painter_layout_count'] as int) + 1;
+      metric['text_painter_layout_ms'] = (metric['text_painter_layout_ms'] as double) + durationUs / 1000;
+    }
   }
 
   void recordPageChange(int page) {
-    if (_recording) _pageChanges.add({'page': page, 'elapsed_ms': _elapsed.elapsedMicroseconds / 1000});
+    if (!_recording) return;
+    _visiblePage = page;
+    _pageChanges.add({'page': page, 'elapsed_ms': _elapsed.elapsedMicroseconds / 1000, 'frame_index_at_callback': _frameSequence});
   }
 
   void recordSwipeStart({required double pagePosition}) {
@@ -130,18 +294,36 @@ class QuranHorizontalBenchmark {
     required String source,
     required String phase,
     required int durationUs,
+    int? startElapsedUs,
+    String measurement = 'wall_or_sync_elapsed',
     String? outcome,
+    Map<String, Object?> details = const {},
   }) {
     if (!_recording || _layoutPhaseTimings.length >= 6000) return;
+    final endUs = _elapsed.elapsedMicroseconds;
+    final operationId = Zone.current[_traceZoneKey] as String?;
     final event = <String, Object>{
       'page': page,
       'source': source,
       'phase': phase,
       'duration_ms': durationUs / 1000,
-      'elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
+      'elapsed_ms': endUs / 1000,
+      if (startElapsedUs != null) 'start_elapsed_ms': startElapsedUs / 1000,
+      'measurement': measurement,
+      if (operationId != null) 'operation_id': operationId,
     };
     if (outcome != null) event['outcome'] = outcome;
+    if (details.isNotEmpty) event['details'] = details;
     _layoutPhaseTimings.add(event);
+    recordTraceSpan(
+      name: phase,
+      page: page,
+      source: source,
+      durationUs: durationUs,
+      measurement: measurement,
+      outcome: outcome,
+      details: details,
+    );
   }
 
   Future<bool> stopAndSave() async {
@@ -154,7 +336,7 @@ class QuranHorizontalBenchmark {
     final raster = _frames.map((f) => f.rasterDuration.inMicroseconds).toList();
     final total = _frames.map((f) => f.totalSpan.inMicroseconds).toList();
     final report = <String, Object?>{
-      'schema_version': 1,
+      'schema_version': 2,
       'benchmark': 'quran_horizontal_page_turn',
       'run_number': _completedRuns + 1,
       'run_id': DateTime.now().toUtc().toIso8601String(),
@@ -174,7 +356,10 @@ class QuranHorizontalBenchmark {
         'required_page_changes': requiredPageChanges,
         'frame_timing_source': 'WidgetsBinding.addTimingsCallback / FrameTiming',
         'page_preparation_source': 'QuranDbService.getAyahsByPage + QuranLayoutService.getPageCanvasItems',
-        'layout_phase_source': 'QuranLayoutService local file, JSON validation, page lookup, remote fetch, and local cache write timings',
+        'layout_phase_source': 'Nested phase spans with operation correlation.',
+        'trace_semantics': 'Async durations are wall time (work plus waiting); synchronous durations are UI-isolate elapsed time, not pure CPU samples. Nested spans overlap and must not be summed as disjoint time.',
+        'diagnostic_scope': 'SQLite open/query/row mapping, page preparation, manifest and page IO, JSON validation/materialization, ayah mapping, line/canvas construction, widget preparation, text measurement cache behavior, and per-frame engine timestamps.',
+        'trace_event_limit_per_run': 20000,
         'interaction': 'Manual turns on the production MushafPageScreen.',
         'frame_budget_60hz_ms': 16.67,
         'frame_budget_120hz_ms': 8.33,
@@ -194,6 +379,9 @@ class QuranHorizontalBenchmark {
       'page_swipes': _pageSwipes,
       'page_preparations': _preparations,
       'layout_phase_timings': _layoutPhaseTimings,
+      'trace_events': _traceEvents,
+      'frame_samples': _frameSamples,
+      'render_metrics_by_page': _renderMetrics.values.toList(),
     };
     final file = await _reportFile();
     await file.writeAsString(jsonEncode(report) + '\n', mode: FileMode.append, flush: true);

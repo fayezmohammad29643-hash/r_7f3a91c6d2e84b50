@@ -388,57 +388,183 @@ class QuranLayoutService {
     required String riwayahSlug,
     required String databaseSha256,
     http.Client? client,
+    int pageNumber = 0,
+    String requestSource = 'maintenance',
   }) async {
     final cacheKey = '$riwayahSlug-$databaseSha256';
     final cached = _layoutManifestCache[cacheKey];
-    if (cached != null) return cached;
+    if (cached != null) {
+      _recordLayoutPhase(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'manifest_memory_cache',
+        durationUs: 0,
+        outcome: 'hit',
+      );
+      return cached;
+    }
+    _recordLayoutPhase(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'manifest_memory_cache',
+      durationUs: 0,
+      outcome: 'miss',
+    );
 
-    final directory = await _getLayoutDirectory(riwayahSlug, databaseSha256);
+    final directory = await _measureLayoutAsync(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'manifest_directory',
+      action: () => _getLayoutDirectory(riwayahSlug, databaseSha256),
+    );
     final manifestFile = File(p.join(directory.path, 'manifest.json'));
-    if (await manifestFile.exists()) {
+    final manifestExists = await _measureLayoutAsync(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'manifest_local_exists',
+      action: manifestFile.exists,
+    );
+    if (manifestExists) {
       try {
-        final validated = QuranLayoutPackageValidator.validateManifest(
-          await manifestFile.readAsString(),
-          expectedRiwayahId: riwayahSlug,
-          expectedDatabaseSha256: databaseSha256,
+        final manifestText = await _measureLayoutAsync(
+          pageNumber: pageNumber,
+          source: requestSource,
+          phase: 'manifest_local_read',
+          action: manifestFile.readAsString,
+        );
+        final validated = _measureLayoutSync(
+          pageNumber: pageNumber,
+          source: requestSource,
+          phase: 'manifest_local_validation',
+          action: () => QuranLayoutPackageValidator.validateManifest(
+            manifestText,
+            expectedRiwayahId: riwayahSlug,
+            expectedDatabaseSha256: databaseSha256,
+          ),
         );
         _layoutManifestCache[cacheKey] = validated;
         return validated;
       } catch (_) {
-        // An invalid local manifest is never used as an offline fallback.
+        _recordLayoutPhase(
+          pageNumber: pageNumber,
+          source: requestSource,
+          phase: 'manifest_local_invalid',
+          durationUs: 0,
+          outcome: 'fallback_to_remote',
+        );
       }
     }
 
     try {
       final uri = Uri.parse('$_githubBaseUrl/$riwayahSlug/manifest.json');
-      final response = await (client?.get(uri) ?? http.get(uri))
-          .timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) return null;
-      final validated = QuranLayoutPackageValidator.validateManifest(
-        response.body,
-        expectedRiwayahId: riwayahSlug,
-        expectedDatabaseSha256: databaseSha256,
+      final response = await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'manifest_remote_http',
+        action: () => (client?.get(uri) ?? http.get(uri))
+            .timeout(const Duration(seconds: 12)),
       );
-      await _writeAtomically(manifestFile, response.body);
+      if (response.statusCode != 200) {
+        _recordLayoutPhase(
+          pageNumber: pageNumber,
+          source: requestSource,
+          phase: 'manifest_remote_status',
+          durationUs: 0,
+          outcome: response.statusCode.toString(),
+        );
+        return null;
+      }
+      final validated = _measureLayoutSync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'manifest_remote_validation',
+        action: () => QuranLayoutPackageValidator.validateManifest(
+          response.body,
+          expectedRiwayahId: riwayahSlug,
+          expectedDatabaseSha256: databaseSha256,
+        ),
+      );
+      await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'manifest_atomic_write',
+        action: () => _writeAtomically(
+          manifestFile,
+          response.body,
+          pageNumber: pageNumber,
+          requestSource: requestSource,
+        ),
+      );
       _layoutManifestCache[cacheKey] = validated;
       return validated;
     } catch (error) {
       debugPrint('Layout manifest unavailable for $riwayahSlug: $error');
+      _recordLayoutPhase(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'manifest_remote_error',
+        durationUs: 0,
+        outcome: error.runtimeType.toString(),
+      );
       return null;
     }
   }
 
-  Future<void> _writeAtomically(File target, String content) async {
-    await target.parent.create(recursive: true);
+  Future<void> _writeAtomically(
+    File target,
+    String content, {
+    int pageNumber = 0,
+    String requestSource = 'maintenance',
+  }) async {
+    await _measureLayoutAsync(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'atomic_parent_directory_create',
+      action: () => target.parent.create(recursive: true),
+    );
     final temporary = File(
       '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
     );
     try {
-      await temporary.writeAsString(content, flush: true);
-      if (await target.exists()) await target.delete();
-      await temporary.rename(target.path);
+      await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'atomic_temp_write_flush',
+        action: () => temporary.writeAsString(content, flush: true),
+      );
+      final targetExists = await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'atomic_target_exists',
+        action: target.exists,
+      );
+      if (targetExists) {
+        await _measureLayoutAsync(
+          pageNumber: pageNumber,
+          source: requestSource,
+          phase: 'atomic_target_delete',
+          action: target.delete,
+        );
+      }
+      await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'atomic_rename',
+        action: () => temporary.rename(target.path),
+      );
     } finally {
-      if (await temporary.exists()) await temporary.delete();
+      await _measureLayoutAsync(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'atomic_temp_cleanup',
+        action: () async {
+          try {
+            await temporary.delete();
+          } on FileSystemException {
+            // The temporary file was already renamed or removed.
+          }
+        },
+      );
     }
   }
 
@@ -816,14 +942,20 @@ class QuranLayoutService {
     required String source,
     required String phase,
     required int durationUs,
+    int? startElapsedUs,
+    String measurement = 'wall_or_sync_elapsed',
     String? outcome,
+    Map<String, Object?> details = const {},
   }) {
     QuranHorizontalBenchmark.instance.recordLayoutPhase(
       page: pageNumber,
       source: source,
       phase: phase,
       durationUs: durationUs,
+      startElapsedUs: startElapsedUs,
+      measurement: measurement,
       outcome: outcome,
+      details: details,
     );
   }
 
@@ -835,8 +967,13 @@ class QuranLayoutService {
   }) async {
     if (!QuranHorizontalBenchmark.instance.isRecording) return action();
     final stopwatch = Stopwatch()..start();
+    final startElapsedUs = QuranHorizontalBenchmark.instance.elapsedMicroseconds;
+    var outcome = 'success';
     try {
       return await action();
+    } catch (error) {
+      outcome = 'error:${error.runtimeType}';
+      rethrow;
     } finally {
       stopwatch.stop();
       _recordLayoutPhase(
@@ -844,6 +981,9 @@ class QuranLayoutService {
         source: source,
         phase: phase,
         durationUs: stopwatch.elapsedMicroseconds,
+        startElapsedUs: startElapsedUs,
+        measurement: 'async_wall_wait',
+        outcome: outcome,
       );
     }
   }
@@ -856,8 +996,13 @@ class QuranLayoutService {
   }) {
     if (!QuranHorizontalBenchmark.instance.isRecording) return action();
     final stopwatch = Stopwatch()..start();
+    final startElapsedUs = QuranHorizontalBenchmark.instance.elapsedMicroseconds;
+    var outcome = 'success';
     try {
       return action();
+    } catch (error) {
+      outcome = 'error:${error.runtimeType}';
+      rethrow;
     } finally {
       stopwatch.stop();
       _recordLayoutPhase(
@@ -865,12 +1010,44 @@ class QuranLayoutService {
         source: source,
         phase: phase,
         durationUs: stopwatch.elapsedMicroseconds,
+        startElapsedUs: startElapsedUs,
+        measurement: 'sync_ui_isolate_elapsed',
+        outcome: outcome,
       );
     }
   }
 
   /// جلب مواصفات السطور مع مشاركة الطلبات الجارية وتخزين محدود للذاكرة.
   Future<List<QuranRawLineSpec>> _loadPageSpecs({
+    required int pageNumber,
+    required String riwayahId,
+    http.Client? client,
+    String requestSource = 'foreground',
+  }) {
+    final benchmark = QuranHorizontalBenchmark.instance;
+    if (!benchmark.isRecording) {
+      return _loadPageSpecsInternal(
+        pageNumber: pageNumber,
+        riwayahId: riwayahId,
+        client: client,
+        requestSource: requestSource,
+      );
+    }
+    return benchmark.traceOperation(
+      name: 'layout_page_request',
+      page: pageNumber,
+      source: requestSource,
+      details: {'riwayah': _normalizeRiwayahSlug(riwayahId)},
+      action: () => _loadPageSpecsInternal(
+        pageNumber: pageNumber,
+        riwayahId: riwayahId,
+        client: client,
+        requestSource: requestSource,
+      ),
+    );
+  }
+
+  Future<List<QuranRawLineSpec>> _loadPageSpecsInternal({
     required int pageNumber,
     required String riwayahId,
     http.Client? client,
@@ -906,6 +1083,8 @@ class QuranLayoutService {
 
     final pending = _pageSpecsInFlight[cacheKey];
     if (pending != null) {
+      final waitStopwatch = Stopwatch()..start();
+      final waitStartElapsedUs = QuranHorizontalBenchmark.instance.elapsedMicroseconds;
       final pendingSource = _pageSpecsInFlightSources[cacheKey];
       final promotePrefetch =
           requestSource == 'foreground' && pendingSource == 'prefetch';
@@ -916,7 +1095,22 @@ class QuranLayoutService {
         durationUs: 0,
         outcome: promotePrefetch ? 'foreground_promoted_prefetch' : 'joined',
       );
-      if (!promotePrefetch) return pending;
+      if (!promotePrefetch) {
+        try {
+          return await pending;
+        } finally {
+          waitStopwatch.stop();
+          _recordLayoutPhase(
+            pageNumber: pageNumber,
+            source: requestSource,
+            phase: 'in_flight_wait',
+            durationUs: waitStopwatch.elapsedMicroseconds,
+            startElapsedUs: waitStartElapsedUs,
+            measurement: 'async_wait_for_shared_request',
+            outcome: 'joined_$pendingSource',
+          );
+        }
+      }
 
       // Let an already-running local prefetch finish. If it did not produce a
       // validated local page, retry as foreground so the visible page owns the
@@ -927,6 +1121,18 @@ class QuranLayoutService {
       } catch (_) {
         // A prefetch failure must not prevent the visible page from loading.
       }
+      waitStopwatch.stop();
+      _recordLayoutPhase(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'in_flight_wait',
+        durationUs: waitStopwatch.elapsedMicroseconds,
+        startElapsedUs: waitStartElapsedUs,
+        measurement: 'async_wait_for_shared_request',
+        outcome: prefetchedSpecs != null && prefetchedSpecs.isNotEmpty
+            ? 'prefetch_satisfied_foreground'
+            : 'prefetch_empty_retry_foreground',
+      );
       if (prefetchedSpecs != null && prefetchedSpecs.isNotEmpty) {
         return prefetchedSpecs;
       }
@@ -975,6 +1181,8 @@ class QuranLayoutService {
         riwayahSlug: riwayahSlug,
         databaseSha256: databaseSha256,
         client: client,
+        pageNumber: pageNumber,
+        requestSource: requestSource,
       ),
     );
     if (manifest == null || pageNumber > (manifest['total_pages'] as int)) {
@@ -999,6 +1207,16 @@ class QuranLayoutService {
       source: requestSource,
       phase: 'local_file_read',
       action: () => QuranLayoutFileReader.readIfPresent(localFile),
+    );
+    _recordLayoutPhase(
+      pageNumber: pageNumber,
+      source: requestSource,
+      phase: 'local_file_read_result',
+      durationUs: 0,
+      outcome: localJson == null ? 'miss' : 'hit',
+      details: {
+        if (localJson != null) 'character_count': localJson.length,
+      },
     );
     if (localJson != null) {
       try {
@@ -1056,6 +1274,14 @@ class QuranLayoutService {
         action: () => (client?.get(url) ?? http.get(url))
             .timeout(const Duration(seconds: 12)),
       );
+      _recordLayoutPhase(
+        pageNumber: pageNumber,
+        source: requestSource,
+        phase: 'remote_http_response',
+        durationUs: 0,
+        outcome: response.statusCode.toString(),
+        details: {'body_character_count': response.body.length},
+      );
       if (response.statusCode != 200) {
         _recordLayoutPhase(
           pageNumber: pageNumber,
@@ -1088,7 +1314,12 @@ class QuranLayoutService {
         pageNumber: pageNumber,
         source: requestSource,
         phase: 'atomic_local_write',
-        action: () => _writeAtomically(localFile, response.body),
+        action: () => _writeAtomically(
+        localFile,
+        response.body,
+        pageNumber: pageNumber,
+        requestSource: requestSource,
+      ),
       );
       _cachePageSpecs(cacheKey, specs);
       return specs;
@@ -1144,17 +1375,34 @@ class QuranLayoutService {
     );
 
     if (specs.isEmpty) return [];
-    _validateSpecsAgainstPageAyahs(specs, pageAyahs);
+    _measureLayoutSync(
+      pageNumber: pageNumber,
+      source: 'foreground',
+      phase: 'specs_against_ayahs_validation',
+      action: () => _validateSpecsAgainstPageAyahs(specs, pageAyahs),
+    );
 
-    final Map<String, List<String>> wordsBySurahAndAyah = {};
-    for (final a in pageAyahs) {
-      final key = '${a.surahNumber}_${a.ayahNumber}';
-      wordsBySurahAndAyah[key] = extractAyahWords(a.text);
-    }
+    final wordsBySurahAndAyah = _measureLayoutSync(
+      pageNumber: pageNumber,
+      source: 'foreground',
+      phase: 'ayah_word_index_build',
+      action: () {
+        final map = <String, List<String>>{};
+        for (final ayah in pageAyahs) {
+          final key = '${ayah.surahNumber}_${ayah.ayahNumber}';
+          map[key] = extractAyahWords(ayah.text);
+        }
+        return map;
+      },
+    );
 
-    final List<QuranLineLayout> lines = [];
-
-    for (final spec in specs) {
+    final lines = _measureLayoutSync(
+      pageNumber: pageNumber,
+      source: 'foreground',
+      phase: 'line_token_materialization',
+      action: () {
+        final result = <QuranLineLayout>[];
+        for (final spec in specs) {
       final List<QuranDisplayToken> tokens = [];
 
       int currentSurah = spec.start.surahNumber;
@@ -1239,18 +1487,34 @@ class QuranLayoutService {
         );
       }
 
-      lines.add(
-        QuranLineLayout(
-          lineNumber: spec.lineNumber,
-          yTop: spec.yTop,
-          yBottom: spec.yBottom,
-          xStart: spec.xStart,
-          xEnd: spec.xEnd,
-          tokens: tokens,
-        ),
-      );
-    }
+          result.add(
+            QuranLineLayout(
+              lineNumber: spec.lineNumber,
+              yTop: spec.yTop,
+              yBottom: spec.yBottom,
+              xStart: spec.xStart,
+              xEnd: spec.xEnd,
+              tokens: tokens,
+            ),
+          );
+        }
+        return result;
+      },
+    );
 
+    QuranHorizontalBenchmark.instance.recordTraceSpan(
+      name: 'line_token_counts',
+      page: pageNumber,
+      source: 'foreground',
+      durationUs: 0,
+      measurement: 'count',
+      details: {
+        'line_count': lines.length,
+        'token_count': lines.fold<int>(0, (sum, line) => sum + line.tokens.length),
+        'ayah_count': pageAyahs.length,
+        'layout_spec_count': specs.length,
+      },
+    );
     return lines;
   }
 
@@ -1296,11 +1560,16 @@ class QuranLayoutService {
 
     if (lines.isEmpty) return [];
 
-    final List<QuranPageCanvasItem> items = [];
-    final Set<int> introducedSurahs = {};
-    final bool isHafs = riwayahId.toLowerCase() == 'hafs';
+    final items = _measureLayoutSync(
+      pageNumber: pageNumber,
+      source: 'foreground',
+      phase: 'canvas_item_assembly',
+      action: () {
+        final result = <QuranPageCanvasItem>[];
+        final introducedSurahs = <int>{};
+        final isHafs = riwayahId.toLowerCase() == 'hafs';
 
-    for (final line in lines) {
+        for (final line in lines) {
       if (line.tokens.isEmpty) continue;
 
       final firstToken = line.tokens.first;
@@ -1315,7 +1584,7 @@ class QuranLayoutService {
         final diwaniFormattedName = formatSurahNameForDiwani(rawName);
 
         // 1. ترويسة السورة
-        items.add(QuranPageCanvasItem.surahHeader(
+        result.add(QuranPageCanvasItem.surahHeader(
           surahNumber: tokenSurah,
           surahName: diwaniFormattedName,
         ));
@@ -1325,20 +1594,34 @@ class QuranLayoutService {
         final bool skipBasmalahForTawbah = (tokenSurah == 9);
 
         if (!skipBasmalahForFatihahInHafs && !skipBasmalahForTawbah) {
-          items.add(QuranPageCanvasItem.basmalah(
+          result.add(QuranPageCanvasItem.basmalah(
             surahNumber: tokenSurah,
             glyph: '43',
           ));
         }
       }
 
-      // 3. السطر القرآني
-      items.add(QuranPageCanvasItem.verseLine(
-        surahNumber: tokenSurah,
-        lineLayout: line,
-      ));
-    }
+          // 3. السطر القرآني
+          result.add(QuranPageCanvasItem.verseLine(
+            surahNumber: tokenSurah,
+            lineLayout: line,
+          ));
+        }
+        return result;
+      },
+    );
 
+    QuranHorizontalBenchmark.instance.recordTraceSpan(
+      name: 'canvas_item_counts',
+      page: pageNumber,
+      source: 'foreground',
+      durationUs: 0,
+      measurement: 'count',
+      details: {
+        'canvas_item_count': items.length,
+        'line_count': lines.length,
+      },
+    );
     return items;
   }
 }

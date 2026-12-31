@@ -354,14 +354,53 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     final cacheKey = '${riwayahId}_$pageNumber';
     final cachedItems = _horizontalCanvasCache[cacheKey];
     if (cachedItems != null && cachedItems.isNotEmpty) {
+      QuranHorizontalBenchmark.instance.recordTraceSpan(
+        name: 'widget_page_canvas_cache',
+        page: pageNumber,
+        source: 'foreground',
+        durationUs: 0,
+        measurement: 'event',
+        outcome: 'hit',
+        details: {'canvas_item_count': cachedItems.length},
+      );
       return Future<List<QuranPageCanvasItem>>.value(cachedItems);
     }
 
     final running = _horizontalCanvasInFlight[cacheKey];
-    if (running != null) return running;
+    if (running != null) {
+      QuranHorizontalBenchmark.instance.recordTraceSpan(
+        name: 'widget_page_canvas_in_flight',
+        page: pageNumber,
+        source: 'foreground',
+        durationUs: 0,
+        measurement: 'event',
+        outcome: 'joined',
+      );
+      final benchmark = QuranHorizontalBenchmark.instance;
+      if (!benchmark.isRecording) return running;
+      return benchmark.traceOperation(
+        name: 'widget_page_canvas_in_flight_wait',
+        page: pageNumber,
+        source: 'foreground',
+        action: () async => await running,
+      );
+    }
+    QuranHorizontalBenchmark.instance.recordTraceSpan(
+      name: 'widget_page_canvas_cache',
+      page: pageNumber,
+      source: 'foreground',
+      durationUs: 0,
+      measurement: 'event',
+      outcome: 'miss',
+    );
 
     late final Future<List<QuranPageCanvasItem>> future;
-    future = () async {
+    future = QuranHorizontalBenchmark.instance.traceOperation(
+      name: 'mushaf_page_canvas_prepare',
+      page: pageNumber,
+      source: 'foreground',
+      details: {'riwayah': riwayahId},
+      action: () async {
       final trace = developer.TimelineTask()
         ..start(
           'quran.horizontal.page.prepare',
@@ -372,7 +411,12 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       var layoutDurationUs = 0;
       try {
         final databaseStopwatch = Stopwatch()..start();
-        final pageAyahs = await QuranDbService.instance.getAyahsByPage(pageNumber);
+        final pageAyahs = await QuranHorizontalBenchmark.instance.traceOperation(
+          name: 'sqlite_page_ayah_lookup',
+          page: pageNumber,
+          source: 'foreground',
+          action: () => QuranDbService.instance.getAyahsByPage(pageNumber),
+        );
         databaseStopwatch.stop();
         databaseDurationUs = databaseStopwatch.elapsedMicroseconds;
         trace.instant(
@@ -383,7 +427,17 @@ class _MushafPageScreenState extends State<MushafPageScreen>
             'ayah_count': pageAyahs.length,
           },
         );
-        if (pageAyahs.isEmpty) return <QuranPageCanvasItem>[];
+        if (pageAyahs.isEmpty) {
+          QuranHorizontalBenchmark.instance.recordTraceSpan(
+            name: 'page_preparation_empty_ayahs',
+            page: pageNumber,
+            source: 'foreground',
+            durationUs: 0,
+            measurement: 'event',
+            outcome: 'empty',
+          );
+          return <QuranPageCanvasItem>[];
+        }
 
         final layoutStopwatch = Stopwatch()..start();
         final items = await QuranLayoutService.instance.getPageCanvasItems(
@@ -402,6 +456,18 @@ class _MushafPageScreenState extends State<MushafPageScreen>
             'canvas_item_count': items.length,
           },
         );
+        QuranHorizontalBenchmark.instance.recordTraceSpan(
+          name: 'page_canvas_result',
+          page: pageNumber,
+          source: 'foreground',
+          durationUs: 0,
+          measurement: 'event',
+          outcome: items.isEmpty ? 'empty' : 'ready',
+          details: {
+            'ayah_count': pageAyahs.length,
+            'canvas_item_count': items.length,
+          },
+        );
 
         // لا نعيد إدخال صفحة قديمة في الكاش إذا اكتمل تحميلها بعد تقليب عدة صفحات.
         if (items.isNotEmpty && mounted &&
@@ -410,6 +476,15 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         }
         return items;
       } catch (error, stackTrace) {
+        QuranHorizontalBenchmark.instance.recordTraceSpan(
+          name: 'page_preparation_error',
+          page: pageNumber,
+          source: 'foreground',
+          durationUs: 0,
+          measurement: 'event',
+          outcome: 'caught_error',
+          details: {'error_type': error.runtimeType.toString()},
+        );
         debugPrint('Mushaf page preparation failed ($cacheKey): $error\n$stackTrace');
         return <QuranPageCanvasItem>[];
       } finally {
@@ -432,7 +507,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           _horizontalCanvasInFlight.remove(cacheKey);
         }
       }
-    }();
+      },
+    );
 
     _horizontalCanvasInFlight[cacheKey] = future;
     return future;
@@ -1647,6 +1723,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
   double _horizontalTokenWidth({
     required QuranDisplayToken token,
+    required int pageNumber,
     required String fontFamily,
     required TextScaler textScaler,
     required TextStyle defaultTextStyle,
@@ -1681,8 +1758,21 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       _horizontalTokenWidthCache.remove(_horizontalTokenWidthCache.keys.first);
     }
 
-    return _horizontalTokenWidthCache.putIfAbsent(cacheKey, () {
-      final painter = TextPainter(
+    final cachedWidth = _horizontalTokenWidthCache[cacheKey];
+    if (cachedWidth != null) {
+      QuranHorizontalBenchmark.instance.recordTextMeasurement(
+        page: pageNumber,
+        cacheHit: true,
+        durationUs: 0,
+        textLength: text.length,
+        isMarker: isMarker,
+      );
+      return cachedWidth;
+    }
+
+    final benchmark = QuranHorizontalBenchmark.instance;
+    final measureStopwatch = benchmark.isRecording ? (Stopwatch()..start()) : null;
+    final painter = TextPainter(
         text: TextSpan(
           text: text,
           style: defaultTextStyle.merge(
@@ -1697,14 +1787,23 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         textDirection: TextDirection.rtl,
         textScaler: textScaler,
       )..layout();
-      final width = painter.width + (isMarker ? 3.0 : 1.0);
-      painter.dispose();
-      return width;
-    });
+    final width = painter.width + (isMarker ? 3.0 : 1.0);
+    painter.dispose();
+    measureStopwatch?.stop();
+    _horizontalTokenWidthCache[cacheKey] = width;
+    benchmark.recordTextMeasurement(
+      page: pageNumber,
+      cacheHit: false,
+      durationUs: measureStopwatch?.elapsedMicroseconds ?? 0,
+      textLength: text.length,
+      isMarker: isMarker,
+    );
+    return width;
   }
 
   double _calculateHorizontalPageFontSize({
     required List<QuranPageCanvasItem> items,
+    required int pageNumber,
     required String fontFamily,
     required TextScaler textScaler,
   }) {
@@ -1718,6 +1817,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       for (final token in item.lineLayout!.tokens) {
         lineWidth += _horizontalTokenWidth(
           token: token,
+          pageNumber: pageNumber,
           fontFamily: fontFamily,
           textScaler: textScaler,
           defaultTextStyle: defaultTextStyle,
@@ -1757,16 +1857,43 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         return ValueListenableBuilder<int?>(
           valueListenable: QuranAudioService.instance.activeAyahNotifier,
           builder: (context, activeAyah, _) {
+            final benchmark = QuranHorizontalBenchmark.instance;
+            final fontMeasureStopwatch =
+                benchmark.isRecording ? (Stopwatch()..start()) : null;
             final pageFontSize = developer.Timeline.timeSync(
               'quran.horizontal.font_measure',
               () => _calculateHorizontalPageFontSize(
                 items: items,
+                pageNumber: pageNum,
                 fontFamily: fontFamily,
                 textScaler: MediaQuery.textScalerOf(context),
               ),
               arguments: {'page': pageNum, 'canvas_item_count': items.length},
             );
+            fontMeasureStopwatch?.stop();
+            if (fontMeasureStopwatch != null) {
+              final lineCount = items.where((item) => item.isLine).length;
+              final tokenCount = items
+                  .where((item) => item.isLine && item.lineLayout != null)
+                  .fold<int>(0, (sum, item) => sum + item.lineLayout!.tokens.length);
+              benchmark.recordTraceSpan(
+                name: 'page_font_size_measurement',
+                page: pageNum,
+                source: 'foreground_render',
+                durationUs: fontMeasureStopwatch.elapsedMicroseconds,
+                measurement: 'sync_ui_isolate_elapsed',
+                details: {
+                  'line_count': lineCount,
+                  'token_count': tokenCount,
+                  'canvas_item_count': items.length,
+                  'resolved_font_size': pageFontSize,
+                  'text_measure_cache_entries': _horizontalTokenWidthCache.length,
+                },
+              );
+            }
 
+            final structureStopwatch =
+                benchmark.isRecording ? (Stopwatch()..start()) : null;
             final Map<int, List<int>> surahVerseLineIndices = {};
             for (int i = 0; i < items.length; i++) {
               if (items[i].isLine) {
@@ -1793,6 +1920,23 @@ class _MushafPageScreenState extends State<MushafPageScreen>
               shortSurahFinalLineIsExempt[surahNumber] =
                   finalLine != null && _countLineWords(finalLine) <= 7;
             }
+            structureStopwatch?.stop();
+            if (structureStopwatch != null) {
+              benchmark.recordTraceSpan(
+                name: 'canvas_widget_structure_index',
+                page: pageNum,
+                source: 'foreground_render',
+                durationUs: structureStopwatch.elapsedMicroseconds,
+                measurement: 'sync_ui_isolate_elapsed',
+                details: {
+                  'line_count': surahVerseLineIndices.values.fold<int>(
+                    0, (sum, indices) => sum + indices.length,
+                  ),
+                  'surah_count': surahVerseLineIndices.length,
+                  'short_surah_checks': shortSurahFinalLineIsExempt.length,
+                },
+              );
+            }
 
             return GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -1808,7 +1952,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       crossAxisAlignment: CrossAxisAlignment.center,
-                      children: List.generate(items.length, (index) {
+                      children: (() {
+                        final widgetListStopwatch =
+                            benchmark.isRecording ? (Stopwatch()..start()) : null;
+                        final pageChildren = List.generate(items.length, (index) {
                         final item = items[index];
 
                         switch (item.type) {
@@ -1860,7 +2007,23 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                               ),
                             );
                         }
-                      }),
+                        });
+                        widgetListStopwatch?.stop();
+                        if (widgetListStopwatch != null) {
+                          benchmark.recordTraceSpan(
+                            name: 'canvas_widget_list_build',
+                            page: pageNum,
+                            source: 'foreground_render',
+                            durationUs: widgetListStopwatch.elapsedMicroseconds,
+                            measurement: 'sync_ui_isolate_elapsed',
+                            details: {
+                              'canvas_item_count': items.length,
+                              'child_widget_count': pageChildren.length,
+                            },
+                          );
+                        }
+                        return pageChildren;
+                      })(),
                     ),
                   ),
                 ),
