@@ -3028,11 +3028,12 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - Math fences القديمة `math/latex/tex/katex` تبقى FencedCode خاماً وفق العقد.
 - لا تغيير في Flutter Reader أو `flutter_math_fork` أو Bridge أو NotesRepository أو SQLite أو `content_md` أو TextField fallback.
 
-### CI قبل اختبار التكامل
-- CodeMirror #52907078081: 335 Node tests وKaTeX/CSP/assets/Math-disabled/benchmarks — success.
-- Notes consolidated #52907078098: Flutter analyze و791 Flutter tests — success.
-- Android APK #52907078130: ARM32 Release وQA builds/uploads — success؛ Telegram skipped بشرط Workflow.
-- هذه النتائج تخص HEAD السابق لاختبار التكامل؛ تُستبدل بأرقام CI الخاصة بcommit الإغلاق بعد نجاحها.
+### CI النهائي على Code HEAD `8d4ab4de5997b54363e521cf7e092916a19af207`
+- CodeMirror #52910482669: 336 Node tests، 0 failures، 0 skipped؛ asset/manifest، KaTeX/CSP/fonts، Math-disabled وbenchmarks — success.
+- Notes consolidated #52910482687: Flutter analyze و791 Flutter tests — success.
+- Android APK #52910482672: ARM32 Release وTextField Baseline وRenderer/Feature-Flag/P07/P12 QA builds ورفع Artifacts — success؛ Telegram skipped بشرط Workflow.
+- Artifacts: Release `18308485765`، P12 QA `18308445318`، Renderer QA `18308255444`، P07 QA `18308110756`، Feature Flag QA `18307751510`، TextField baseline `18307651744`.
+- Push runs المكررة ألغيت بسبب concurrency؛ جميع Workflows الخاصة بالـPR على Code HEAD اكتملت بنجاح.
 
 ### حدود الإغلاق
 - TalkBack/MathML وlong-press/Clipboard وIME وframe latency وWebView memory على Android الفعلي تبقى في P15.1/P15.2.

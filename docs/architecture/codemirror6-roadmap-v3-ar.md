@@ -1217,4 +1217,4 @@ Cache والمهام غير المتزامنة:
 Math fences المسماة `math/latex/tex/katex` تبقى Code Fences خاماً حسب عقد P13.1؛ لا تفسر محتوياتها كمعادلات.
 
 KaTeX 0.19.4 معتمد داخل Spike فقط، لا كقرار إنتاج نهائي. لا تغيير في Flutter Reader أو `flutter_math_fork` أو Bridge أو `content_md`/SQLite أو TextField fallback. قبول TalkBack/IME/Clipboard وأداء WebView على جهاز فعلي يبقى ضمن P15. لا يجيز P13 تفعيل CodeMirror افتراضياً أو إزالة المكونات القديمة.
-
+**التحقق النهائي على Code HEAD `8d4ab4de5997b54363e521cf7e092916a19af207`:** CodeMirror #52910482669 — 336 Node tests، 0 failures؛ Notes consolidated #52910482687 — Flutter analyze و791 اختباراً؛ Android APK #52910482672 — ARM32 Release وQA APKs ورفع Artifacts. Workflows الخاصة بالـPR كلها Success؛ Telegram skipped بشرط Workflow. Artifacts: Release `18308485765`، P12 QA `18308445318`، Renderer QA `18308255444`، P07 QA `18308110756`، Feature Flag QA `18307751510`، TextField baseline `18307651744`. أُلغيت نسخ Push المكررة بسبب concurrency، وليست إخفاقات.

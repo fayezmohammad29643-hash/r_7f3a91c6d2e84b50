@@ -19,7 +19,7 @@
 - `EditorState` هو مالك النص الحي الوحيد؛ Lezer يحدد الحدود ولا يعيد كتابة المصدر أو ينشئ AST موازياً.
 - `$...$` للمعادلات Inline غير الفارغة ضمن السطر؛ `$$` على سطر مستقل يحدد Display Math متعدد الأسطر. الصيغ المهروبة/غير المكتملة تبقى نصاً خاماً.
 - Math fences المسماة `math` و`latex` و`tex` و`katex` تبقى `FencedCode` خاماً. هذا مقصود ومغطى باختبار `does not parse Math syntax inside fenced code and recognizes legacy Math fence aliases`. التعرف على alias لا يحول محتوى الكتلة إلى Math Widget.
-- لا يدعم العقد `\\(...\\)` أو `\\[...\\]` أو `\\begin{...}` أو `$$...$$` داخل السطر الواحد.
+- لا يدعم العقد `\(...\)` أو `\[...\]` أو `\\begin{...}` أو `$$...$$` داخل السطر الواحد.
 - أضيف اختبار تكامل يجمع Math داخل جسم Callout وخلية GFM Table ويثبت بقاء المصدر حرفياً.
 
 ## Renderer والأمان
@@ -44,12 +44,23 @@
 - **P12 / Callouts:** اختبار تكامل Math مع GFM Table وCallout أضيف ضمن هذا الإغلاق.
 - **Flutter / Bridge / SQLite:** لا تغيير في قارئ Flutter أو `flutter_math_fork` أو Bridge أو NotesRepository أو SQLite schema أو `content_md`.
 
-## CI على HEAD السابق لإضافة اختبار التكامل
+## التحقق النهائي على Code HEAD
 
-- [CodeMirror #52907078081](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52907078081): 335 Node tests، asset/manifest، KaTeX prototype/CSP/fonts، Math-disabled build والـbenchmarks — success.
-- [Notes consolidated #52907078098](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52907078098): Flutter analyze و791 Flutter tests — success.
-- [Android APK #52907078130](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52907078130): ARM32 Release وQA APK builds/artifact uploads — success؛ Telegram skipped بشرط Workflow.
-- هذه النتائج تخص HEAD السابق لاختبار التكامل؛ يجب انتظار CI على commit الإغلاق الجديد قبل تثبيت قبول CI النهائي.
+**Code HEAD الذي اجتاز جميع البوابات الآلية:** `8d4ab4de5997b54363e521cf7e092916a19af207`.
+
+- [CodeMirror 6 spike validation — #52910482669](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52910482669): **Success**؛ 336 اختبار Node، 0 failures، 0 skipped. بناء الأصول والتحقق من Manifest/Hashes، KaTeX 0.19.4 Prototype/CSP/63 ملف محلي، Math-disabled build، وقياسات الجداول/Math كلها نجحت.
+- [Observant Notes consolidated validation — #52910482687](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52910482687): **Success**؛ Flutter analyze و791 اختبار Flutter ناجح، إضافة إلى فحوص التنسيق وP02.3 fixtures.
+- [Build Observant APK — #52910482672](https://github.com/fayezmohammad29643-hash/r_7f3a91c6d2e84b50/actions/runs/52910482672): **Success**؛ Flutter analysis/tests، ARM32 Release، TextField Baseline، Renderer QA، Feature-Flag QA، P07 QA، وP12 install-test QA. جميع عمليات رفع Artifacts نجحت. خطوة Telegram `skipped` بشرط الـWorkflow وليست فشلاً.
+
+### Artifacts الناتجة
+- Release ARM32: `18308485765`.
+- P12 Install Test ARM32: `18308445318`.
+- CodeMirror Renderer QA ARM32: `18308255444`.
+- P07 QA ARM32: `18308110756`.
+- CodeMirror Feature Flag QA ARM32: `18307751510`.
+- TextField Baseline Profile: `18307651744`.
+
+أُلغيت نسختا Push المكررتان من CodeMirror وNotes بسبب `concurrency/cancel-in-progress` بعد بدء تشغيل PR validation؛ لا تمثلان فشلاً. Workflows الخاصة بحدث Pull Request على Code HEAD أعلاه اكتملت جميعها بنجاح.
 
 ## حدود الإغلاق
 
