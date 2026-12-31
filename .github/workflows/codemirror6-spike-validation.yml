@@ -261,7 +261,7 @@ jobs:
           npm run verify:assets
 
       - name: Commit generated Mermaid npm lockfile
-        if: github.event_name == 'push' && github.ref == 'refs/heads/research/codemirror6-integration-architecture-20261219'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: tool/codemirror6_spike
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -272,9 +272,10 @@ jobs:
             exit 0
           fi
           content="$(base64 -w0 package-lock.json)"
+          branch_name="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
           sha="$(gh api "repos/${GITHUB_REPOSITORY}/contents/tool/codemirror6_spike/package-lock.json" --jq .sha)"
           gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/tool/codemirror6_spike/package-lock.json" \
             -f message="chore(codemirror): lock Mermaid runtime dependency" \
             -f content="$content" \
             -f sha="$sha" \
-            -f branch="$GITHUB_REF_NAME"
+            -f branch="$branch_name"
