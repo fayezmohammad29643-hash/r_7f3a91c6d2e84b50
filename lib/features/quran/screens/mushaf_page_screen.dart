@@ -1290,6 +1290,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                       },
                     ),
                   ),
+                  if (quranHorizontalBenchmarkEnabled && isHorizontal)
+                    const QuranHorizontalBenchmarkOverlay(),
                 ],
               ),
             ),
