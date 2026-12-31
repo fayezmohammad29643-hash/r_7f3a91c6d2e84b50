@@ -3056,3 +3056,21 @@ HEAD التنفيذ: ee34046871b4e5d3866cfaee420fee4d05b8f028.
 - CI على فرع PR #13: 344 Node tests، 249 targeted Flutter tests، 794 Flutter tests كاملة، وتحليل/تنسيق Dart، ARM32 Release وجميع QA APKs ورفعها — success. Telegram skipped بشرط Workflow.
 
 تفاصيل النطاق والتنفيذ والحدود في `docs/architecture/codemirror6-p14-2-local-mermaid-runtime-ar.md`.
+
+
+## P14.3 — Mermaid Rendering, Sanitization & Security (31 ديسمبر 2026)
+
+**الحالة:** تنفيذ المعاينة وسياسة الأمان واختبارات المصدر وSVG مضافة؛ CI النهائي واختبار WebView الميداني بوابتان منفصلتان.
+
+- `mermaid_preview.js` ينشئ source-backed Widget من Lezer `FencedCode/CodeInfo` ضمن `visibleRanges` فقط. لا Parser أو AST موازٍ ولا كتابة إلى المصدر.
+- المعاينة تظهر فقط عندما يكون المؤشر والتحديد خارج Fence؛ دخولهما إلى الكتلة يكشف Markdown الأصلي. النقر/Enter/Space يعيد المؤشر إلى المصدر، والنسخ ينسخ Fence الأصلي.
+- النوع المقبول هو `flowchart TD` فقط وفق أدلة P14.1. حدود المصدر: 16,384 UTF-16 units، 300 سطر، 1,000 وحدة للسطر، 200 حافة. حدود SVG: مليون وحدة، 8,000 عنصر، وعمق 48.
+- رفض HTML والكيانات والتعليمات والروابط والمخططات التفاعلية ومحارف التحكم قبل Mermaid. تهيئة Runtime مع `securityLevel: strict` و`htmlLabels: false` و`startOnLoad: false`.
+- SVG لا يمر عبر `innerHTML`: يحلل كـXML ثم يعاد بناؤه من allowlist للعناصر والخصائص. تحذف scripts وforeignObject والروابط والصور وخصائص الأحداث والمراجع الخارجية؛ يسمح فقط بمراجع SVG داخلية محلية. CSS at-rules والروابط الخارجية وexpression مرفوضة.
+- فشل التحميل/التحليل/التنقية يعيد عرض المصدر كما هو. لا HTML/SVG في Markdown أو Bridge أو SQLite.
+- الاختبارات تغطي نطاق النوع المثبت، حدود المدخل، هجمات HTML/URL/init/callback، إسقاط عناصر SVG النشطة، CSS، حجم المخرجات، وعدم تمرير المصدر المرفوض إلى Mermaid.
+- لا تغيير في Flutter Reader أو `mermaid_flutter` أو Bridge أو NotesRepository أو SQLite/`content_md` أو TextField fallback.
+
+التقرير: `docs/architecture/codemirror6-p14-3-mermaid-rendering-security-ar.md`.
+
+**ما لا يغلقه P14.3:** P14.4 ستضيف cache وحراسة document/session/revision/block identity الكاملة؛ P14.5 ستوحد diagnostics/fallback. اختبار WebView على جهاز Android فعلي لا يزال مطلوباً، ونجاح CI وحده لا يثبت قبول الجهاز.
