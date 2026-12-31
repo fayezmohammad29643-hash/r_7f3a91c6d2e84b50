@@ -12,6 +12,7 @@
 - يضاف إلى DOM مؤشر fallback ثابت ورمز خطأ محدود، مع وصف وصول يوضح أن المعاينة غير متاحة وأن المصدر الأصلي ظاهر. لا يستخدم HTML في مسار fallback؛ بل textContent.
 - لا يستطيع فشل DOM update أو إلغاء Widget أثناء dispose أن يتسرب كاستثناء إلى دورة حياة CodeMirror.
 - تظل حراسة document object/revision/session سارية؛ النتائج القديمة لا تغير DOM الحالي.
+- هوية الرسم Fail-Closed: غياب `getCurrentIdentity` أو `documentId` أو `sessionId` الصالح يمنع طلب Cache/Renderer ويُبقي المصدر الخام مع `identity_unavailable`؛ كما يُرفض اكتمال الطلب إذا اختفت الهوية قبل تطبيق النتيجة.
 
 ## مفتاح Math المستقل
 
