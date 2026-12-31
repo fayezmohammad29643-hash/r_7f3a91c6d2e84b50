@@ -27,15 +27,10 @@ class NoteEditorAssetManifest {
   ];
 
   /// Large optional runtime assets verified at the point of native delivery.
-  static const lazyAssetPaths = <String>[
-    'generated/mermaid.runtime.js',
-  ];
+  static const lazyAssetPaths = <String>['generated/mermaid.runtime.js'];
 
   /// Complete, exact asset set permitted by the versioned package manifest.
-  static const assetPaths = <String>[
-    ...eagerAssetPaths,
-    ...lazyAssetPaths,
-  ];
+  static const assetPaths = <String>[...eagerAssetPaths, ...lazyAssetPaths];
 
   /// Loads the manifest and only the small assets needed to start CodeMirror.
   ///
@@ -71,7 +66,9 @@ class NoteEditorAssetManifest {
     final assets = _validateManifest(manifest);
     if (assetBytes.length != eagerAssetPaths.length ||
         eagerAssetPaths.any((path) => !assetBytes.containsKey(path))) {
-      throw const FormatException('note_editor_manifest_eager_asset_set_mismatch');
+      throw const FormatException(
+        'note_editor_manifest_eager_asset_set_mismatch',
+      );
     }
 
     for (final path in eagerAssetPaths) {
@@ -95,9 +92,7 @@ class NoteEditorAssetManifest {
     _validateAssetBytes(path, assets[path], bytes);
   }
 
-  static Map<String, dynamic> _validateManifest(
-    Map<String, dynamic> manifest,
-  ) {
+  static Map<String, dynamic> _validateManifest(Map<String, dynamic> manifest) {
     if (manifest['schemaVersion'] != schemaVersion ||
         manifest['protocolVersion'] != protocolVersion ||
         manifest['entrypoint'] != 'index.html') {
@@ -138,11 +133,7 @@ class NoteEditorAssetManifest {
     return assets;
   }
 
-  static void _validateAssetBytes(
-    String path,
-    dynamic entry,
-    List<int> bytes,
-  ) {
+  static void _validateAssetBytes(String path, dynamic entry, List<int> bytes) {
     if (entry is! Map<String, dynamic>) {
       throw FormatException('note_editor_manifest_entry_invalid:$path');
     }
@@ -155,9 +146,7 @@ class NoteEditorAssetManifest {
         bytes.length != sizeBytes ||
         expectedSha256 is! String ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256)) {
-      throw FormatException(
-        'note_editor_manifest_size_or_hash_invalid:$path',
-      );
+      throw FormatException('note_editor_manifest_size_or_hash_invalid:$path');
     }
     final actualSha256 = sha256.convert(bytes).toString();
     if (actualSha256 != expectedSha256) {

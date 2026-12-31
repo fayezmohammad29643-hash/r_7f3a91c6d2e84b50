@@ -44,9 +44,12 @@ void main() {
   }
 
   group('NoteEditorAssetManifest', () {
-    test('verifies the manifest and eager hashes from Flutter AssetBundle', () async {
-      await NoteEditorAssetManifest.verify(rootBundle);
-    });
+    test(
+      'verifies the manifest and eager hashes from Flutter AssetBundle',
+      () async {
+        await NoteEditorAssetManifest.verify(rootBundle);
+      },
+    );
 
     test('accepts the exact asset manifest while loading only eager bytes', () {
       final files = bytes();
@@ -60,10 +63,7 @@ void main() {
         NoteEditorAssetManifest.lazyAssetPaths,
         contains('generated/mermaid.runtime.js'),
       );
-      NoteEditorAssetManifest.validate(
-        manifest: manifest,
-        assetBytes: files,
-      );
+      NoteEditorAssetManifest.validate(manifest: manifest, assetBytes: files);
     });
 
     test('validates Mermaid bytes only when the lazy asset is requested', () {
@@ -94,7 +94,9 @@ void main() {
       );
     });
 
-    test('rejects a lazy verification request for an eager or unknown path', () {
+    test(
+      'rejects a lazy verification request for an eager or unknown path',
+      () {
       final files = bytes();
       final manifest = manifestFor(files);
 
@@ -104,9 +106,10 @@ void main() {
           path: 'generated/editor.bundle.js',
           bytes: files['generated/editor.bundle.js']!,
         ),
-        throwsFormatException,
-      );
-    });
+          throwsFormatException,
+        );
+      },
+    );
 
     test('rejects a protocol version that differs from the host contract', () {
       final files = bytes();
@@ -121,7 +124,9 @@ void main() {
       );
     });
 
-    test('rejects any eager asset whose bytes do not match its manifest hash', () {
+    test(
+      'rejects any eager asset whose bytes do not match its manifest hash',
+      () {
       final files = bytes();
       final manifest = manifestFor(files);
       files['generated/editor.bundle.js'] = utf8.encode(
@@ -133,9 +138,10 @@ void main() {
           manifest: manifest,
           assetBytes: files,
         ),
-        throwsFormatException,
-      );
-    });
+          throwsFormatException,
+        );
+      },
+    );
 
     test('rejects additional asset paths outside the host allowlist', () {
       final files = bytes();
