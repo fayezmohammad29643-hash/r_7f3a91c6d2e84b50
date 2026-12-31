@@ -74,6 +74,8 @@ class MermaidRuntimeView {
   constructor(view, loadRuntime) {
     this.view = view;
     this.loadRuntime = loadRuntime;
+    this.getRenderContext = () => globalThis.ObservantMermaidRenderContext?.() ?? null;
+    this.lastRenderTheme = this.readRenderTheme();
     this.destroyed = false;
     this.requested = false;
     this.decorationUpdatePending = false;
@@ -81,9 +83,16 @@ class MermaidRuntimeView {
     this.loadIfVisible(view);
   }
 
+  readRenderTheme() {
+    try { return this.getRenderContext()?.theme ?? null; } catch { return null; }
+  }
+
   update(update) {
     this.view = update.view;
-    if (update.docChanged || update.viewportChanged || update.selectionSet || update.reconfigured) {
+    const nextTheme = this.readRenderTheme();
+    const themeChanged = nextTheme !== this.lastRenderTheme;
+    this.lastRenderTheme = nextTheme;
+    if (update.docChanged || update.viewportChanged || update.selectionSet || themeChanged) {
       this.scheduleDecorationUpdate();
       this.loadIfVisible(update.view);
     }
