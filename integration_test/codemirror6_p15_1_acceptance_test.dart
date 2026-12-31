@@ -110,13 +110,19 @@ void main() {
           reason: 'Find/Replace did not transact against the live WebView.',
         );
         await _waitForDurableHostSnapshot(
-          tester, host, fixture, 'Find/Replace transaction was not durably saved.',
+          tester,
+          host,
+          fixture,
+          'Find/Replace transaction was not durably saved.',
         );
 
         for (final extension in ['Callout', 'Table', 'Math', 'Mermaid']) {
           await _tapToolbar(tester, extension);
           await _waitForDurableHostSnapshot(
-            tester, host, fixture, '$extension transaction was not durably saved.',
+            tester,
+            host,
+            fixture,
+            '$extension transaction was not durably saved.',
           );
         }
         final combinedSource = host.acceptedSnapshot!.document;
@@ -177,7 +183,9 @@ void main() {
         );
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         await _waitUntil(
           tester,
@@ -269,7 +277,8 @@ void main() {
         await _waitUntil(
           tester,
           () async => host.isReady,
-          reason: 'The WebView Host did not become ready for conflict acceptance.',
+          reason:
+              'The WebView Host did not become ready for conflict acceptance.',
         );
 
         const externalSource = '# External writer\n\nLatest SQLite version.';
