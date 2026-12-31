@@ -17,42 +17,96 @@ void main() {
     'index.html': utf8.encode(editorHtml),
     'generated/editor.bundle.js': utf8.encode(editorBundle),
     'generated/editor.css': utf8.encode(editorCss),
-    'generated/mermaid.runtime.js': utf8.encode(mermaidRuntime),
     'generated/mermaid.LICENSE.txt': utf8.encode(mermaidLicense),
   };
 
-  Map<String, dynamic> manifestFor(Map<String, List<int>> files) => {
-    'schemaVersion': 1,
-    'protocolVersion': 1,
-    'package': {
-      'name': NoteEditorAssetManifest.packageName,
-      'version': NoteEditorAssetManifest.packageVersion,
-    },
-    'entrypoint': 'index.html',
-    'assets': {
-      for (final entry in files.entries)
-        entry.key: {
-          'sizeBytes': entry.value.length,
-          'sha256': sha256.convert(entry.value).toString(),
-        },
-    },
-  };
+  Map<String, dynamic> manifestFor(Map<String, List<int>> eagerFiles) {
+    final allFiles = <String, List<int>>{
+      ...eagerFiles,
+      'generated/mermaid.runtime.js': utf8.encode(mermaidRuntime),
+    };
+    return {
+      'schemaVersion': 1,
+      'protocolVersion': 1,
+      'package': {
+        'name': NoteEditorAssetManifest.packageName,
+        'version': NoteEditorAssetManifest.packageVersion,
+      },
+      'entrypoint': 'index.html',
+      'assets': {
+        for (final entry in allFiles.entries)
+          entry.key: {
+            'sizeBytes': entry.value.length,
+            'sha256': sha256.convert(entry.value).toString(),
+          },
+      },
+    };
+  }
 
   group('NoteEditorAssetManifest', () {
-    test('verifies the manifest and hashes from Flutter AssetBundle', () async {
+    test('verifies the manifest and eager hashes from Flutter AssetBundle', () async {
       await NoteEditorAssetManifest.verify(rootBundle);
     });
 
-    test(
-      'accepts the exact versioned asset set with matching SHA-256 values',
-      () {
-        final files = bytes();
-        NoteEditorAssetManifest.validate(
-          manifest: manifestFor(files),
-          assetBytes: files,
-        );
-      },
-    );
+    test('accepts the exact asset manifest while loading only eager bytes', () {
+      final files = bytes();
+      final manifest = manifestFor(files);
+
+      expect(
+        NoteEditorAssetManifest.eagerAssetPaths,
+        isNot(contains('generated/mermaid.runtime.js')),
+      );
+      expect(
+        NoteEditorAssetManifest.lazyAssetPaths,
+        contains('generated/mermaid.runtime.js'),
+      );
+      NoteEditorAssetManifest.validate(
+        manifest: manifest,
+        assetBytes: files,
+      );
+    });
+
+    test('validates Mermaid bytes only when the lazy asset is requested', () {
+      final files = bytes();
+      final manifest = manifestFor(files);
+
+      expect(
+        () => NoteEditorAssetManifest.validateLazyAsset(
+          manifest: manifest,
+          path: 'generated/mermaid.runtime.js',
+          bytes: utf8.encode(mermaidRuntime),
+        ),
+        returnsNormally,
+      );
+    });
+
+    test('rejects tampered bytes for a lazy Mermaid runtime asset', () {
+      final files = bytes();
+      final manifest = manifestFor(files);
+
+      expect(
+        () => NoteEditorAssetManifest.validateLazyAsset(
+          manifest: manifest,
+          path: 'generated/mermaid.runtime.js',
+          bytes: utf8.encode('$mermaidRuntime tampered'),
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects a lazy verification request for an eager or unknown path', () {
+      final files = bytes();
+      final manifest = manifestFor(files);
+
+      expect(
+        () => NoteEditorAssetManifest.validateLazyAsset(
+          manifest: manifest,
+          path: 'generated/editor.bundle.js',
+          bytes: files['generated/editor.bundle.js']!,
+        ),
+        throwsFormatException,
+      );
+    });
 
     test('rejects a protocol version that differs from the host contract', () {
       final files = bytes();
@@ -67,7 +121,7 @@ void main() {
       );
     });
 
-    test('rejects any asset whose bytes do not match its manifest hash', () {
+    test('rejects any eager asset whose bytes do not match its manifest hash', () {
       final files = bytes();
       final manifest = manifestFor(files);
       files['generated/editor.bundle.js'] = utf8.encode(

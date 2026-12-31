@@ -32,6 +32,7 @@ import io.flutter.plugin.platform.PlatformViewFactory
 import android.annotation.TargetApi
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.security.MessageDigest
 
 internal class NotesEditorWebViewPlatformViewFactory(
     private val messenger: BinaryMessenger,
@@ -59,6 +60,23 @@ internal class NotesEditorWebViewPlatformView(
         private const val ENTRY_URL =
             "https://flutter-asset/assets/notes_editor/codemirror6/index.html"
         private const val ENTRY_PATH = "/assets/notes_editor/codemirror6/index.html"
+        private const val MERMAID_RUNTIME_PATH =
+            "/assets/notes_editor/codemirror6/generated/mermaid.runtime.js"
+        private const val MERMAID_RUNTIME_MANIFEST_KEY = "generated/mermaid.runtime.js"
+        private const val MANIFEST_ASSET_NAME =
+            "flutter_assets/assets/notes_editor/codemirror6/manifest.json"
+        private const val ASSET_PACKAGE_NAME =
+            "observant-notes-codemirror6-editor-assets"
+        private const val ASSET_PACKAGE_VERSION = "0.2.0"
+        private const val MAX_MERMAID_RUNTIME_BYTES = 8 * 1024 * 1024
+        private val SHA256_PATTERN = Regex("^[a-f0-9]{64}$")
+        private val EXPECTED_MANIFEST_ASSETS = setOf(
+            "index.html",
+            "generated/editor.bundle.js",
+            "generated/editor.css",
+            "generated/mermaid.runtime.js",
+            "generated/mermaid.LICENSE.txt",
+        )
         private const val MAX_BRIDGE_MESSAGE_BYTES =
             2 * 1024 * 1024 * 6 + 64 * 1024
 
@@ -67,7 +85,7 @@ internal class NotesEditorWebViewPlatformView(
             "/assets/notes_editor/codemirror6/manifest.json",
             "/assets/notes_editor/codemirror6/generated/editor.bundle.js",
             "/assets/notes_editor/codemirror6/generated/editor.css",
-            "/assets/notes_editor/codemirror6/generated/mermaid.runtime.js",
+            MERMAID_RUNTIME_PATH,
             "/assets/notes_editor/codemirror6/generated/mermaid.LICENSE.txt",
         )
     }
@@ -313,16 +331,74 @@ internal class NotesEditorWebViewPlatformView(
         }
 
         return try {
+            val responseStream = if (path == MERMAID_RUNTIME_PATH) {
+                val verifiedBytes = readVerifiedMermaidRuntime()
+                    ?: return blockedResponse(403, "Blocked")
+                ByteArrayInputStream(verifiedBytes)
+            } else {
+                assets.open(assetName)
+            }
             WebResourceResponse(
                 mimeType,
                 "UTF-8",
                 200,
                 "OK",
                 mapOf("Cache-Control" to "no-store"),
-                assets.open(assetName),
+                responseStream,
             )
         } catch (_: IOException) {
             blockedResponse(404, "Not Found")
+        }
+    }
+
+    /**
+     * The large Mermaid runtime is intentionally not read during Flutter's
+     * eager editor-manifest check. Verify its exact manifest entry and bytes
+     * only when WebView requests the allowlisted same-origin resource.
+     */
+    private fun readVerifiedMermaidRuntime(): ByteArray? {
+        return try {
+            val manifestText = assets.open(MANIFEST_ASSET_NAME)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            val manifest = JSONObject(manifestText)
+            if (manifest.optInt("schemaVersion") != 1 ||
+                manifest.optInt("protocolVersion") != 1 ||
+                manifest.optString("entrypoint") != "index.html"
+            ) return null
+
+            val packageInfo = manifest.optJSONObject("package") ?: return null
+            if (packageInfo.optString("name") != ASSET_PACKAGE_NAME ||
+                packageInfo.optString("version") != ASSET_PACKAGE_VERSION
+            ) return null
+
+            val manifestAssets = manifest.optJSONObject("assets") ?: return null
+            if (manifestAssets.length() != EXPECTED_MANIFEST_ASSETS.size ||
+                EXPECTED_MANIFEST_ASSETS.any { !manifestAssets.has(it) }
+            ) return null
+
+            val runtimeEntry =
+                manifestAssets.optJSONObject(MERMAID_RUNTIME_MANIFEST_KEY) ?: return null
+            val expectedSize = runtimeEntry.optInt("sizeBytes", -1)
+            val expectedSha256 = runtimeEntry.optString("sha256", "")
+            if (expectedSize <= 0 ||
+                expectedSize > MAX_MERMAID_RUNTIME_BYTES ||
+                !SHA256_PATTERN.matches(expectedSha256)
+            ) return null
+
+            val runtimeBytes = assets.open("flutter_assets$MERMAID_RUNTIME_PATH")
+                .use { it.readBytes() }
+            if (runtimeBytes.size != expectedSize) return null
+
+            val actualSha256 = MessageDigest.getInstance("SHA-256")
+                .digest(runtimeBytes)
+                .joinToString("") { byte ->
+                    "%02x".format(byte.toInt() and 0xff)
+                }
+            if (actualSha256 != expectedSha256) return null
+            runtimeBytes
+        } catch (_: Exception) {
+            null
         }
     }
 
