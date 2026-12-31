@@ -349,6 +349,12 @@ export class MermaidPreviewWidget extends WidgetType {
       fallback('identity_unavailable');
       return dom;
     }
+    const validation = validateMermaidSource(this.source);
+    if (!validation.ok) {
+      fallback(validation.code);
+      return dom;
+    }
+
     const customRender = this.loadRuntime === ensureMermaidRuntime ? undefined :
       async (source, theme) => {
         const runtime = await this.loadRuntime();
