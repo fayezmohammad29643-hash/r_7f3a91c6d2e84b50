@@ -1,9 +1,21 @@
 import mermaid from 'mermaid';
 import { MERMAID_RUNTIME_VERSION } from './mermaid_runtime_version.js';
 
-// Mermaid must never auto-scan or render arbitrary DOM content. P14.3 will
-// supply the final rendering policy; this runtime only exposes the local API.
-mermaid.initialize({ startOnLoad: false });
+// Keep rendering deterministic and fail closed. Mermaid's strict security
+// level disables interactive callbacks and sanitizes generated SVG; Observant
+// additionally rebuilds the SVG through its own element/attribute allowlist.
+mermaid.initialize({
+  startOnLoad: false,
+  securityLevel: 'strict',
+  htmlLabels: false,
+  suppressErrorRendering: true,
+  maxTextSize: 16_384,
+  maxEdges: 200,
+  flowchart: {
+    htmlLabels: false,
+    curve: 'linear',
+  },
+});
 
 window.ObservantMermaidRuntime = Object.freeze({
   version: MERMAID_RUNTIME_VERSION,
