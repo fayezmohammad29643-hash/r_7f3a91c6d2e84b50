@@ -143,3 +143,27 @@ test('renders only after source preflight and returns sanitized SVG nodes', asyn
   }), /unsupported_diagram_type/);
   assert.equal(calls.length, 1, 'rejected source must never reach Mermaid');
 });
+
+test('retains inert renderer styles but drops CSS at-rules and external resource rules', () => {
+  const safeStyle = element('style', {}, [textNode('.node { fill: #fff; stroke: #222; }')]);
+  const unsafeStyle = element('style', {}, [textNode('@import url(https://evil.test/x); .node{fill:red}')]);
+  const root = element('svg', { viewBox: '0 0 10 10' }, [safeStyle, unsafeStyle]);
+  const safe = sanitizeMermaidSvg('<svg/>', outputDocument(), parserFor(root));
+  assert.equal(safe.childNodes.length, 1);
+  assert.equal(safe.childNodes[0].localName, 'style');
+  assert.equal(safe.childNodes[0].childNodes[0].nodeValue,
+    '.node { fill: #fff; stroke: #222; }');
+});
+
+test('rejects oversized renderer SVG before parsing it', async () => {
+  let parsed = false;
+  const Parser = class {
+    parseFromString() { parsed = true; return {}; }
+  };
+  assert.throws(() => sanitizeMermaidSvg(
+    'x'.repeat(MERMAID_RENDER_LIMITS.svgCodeUnits + 1),
+    outputDocument(),
+    Parser,
+  ), /svg_sanitization_unavailable/);
+  assert.equal(parsed, false);
+});
