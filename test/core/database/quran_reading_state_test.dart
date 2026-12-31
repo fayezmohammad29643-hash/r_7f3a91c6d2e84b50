@@ -179,6 +179,56 @@ void main() {
         isEmpty,
       );
     });
+
+    test('stores one logical marker per surah and removes it as one unit', () async {
+      await QuranReadingStateRepository.saveReadingMarker(
+        const QuranReadingMarker(
+          markerId: 'surah-2',
+          surahNumber: 2,
+          originRiwayahId: 'hafs',
+          originAyahNumber: 100,
+          hafsAyahs: [100],
+          mappingToken: 'schema:1',
+        ),
+      );
+      await QuranReadingStateRepository.saveReadingMarker(
+        const QuranReadingMarker(
+          markerId: 'surah-2',
+          surahNumber: 2,
+          originRiwayahId: 'warsh',
+          originAyahNumber: 101,
+          hafsAyahs: [100],
+        ),
+      );
+
+      final stored = await QuranReadingStateRepository.loadReadingMarkers();
+      expect(stored, hasLength(1));
+      expect(stored.single.originRiwayahId, 'warsh');
+      expect(stored.single.originAyahNumber, 101);
+      expect(stored.single.hafsAyahs, [100]);
+
+      await QuranReadingStateRepository.removeReadingMarker(2);
+      expect(await QuranReadingStateRepository.loadReadingMarkers(), isEmpty);
+    });
+
+    test('migrates version two markers using the last opened riwayah', () async {
+      SharedPreferences.setMockInitialValues({
+        'last_mushaf_riwayah': 'warsh',
+        'quran_reading_bookmarks_v1': jsonEncode({
+          'version': 2,
+          'riwayahs': {
+            'hafs': {'2': 100},
+            'warsh': {'2': 101, '3': 5},
+          },
+        }),
+      });
+
+      final markers = await QuranReadingStateRepository.loadReadingMarkers();
+      expect(markers.map((m) => [m.surahNumber, m.originRiwayahId, m.originAyahNumber]),
+          [[2, 'warsh', 101], [3, 'warsh', 5]]);
+      expect(markers.every((m) => m.hafsAyahs.isEmpty), isTrue);
+    });
+
     test('does not allow an older asynchronous position write to overwrite a newer one',
         () async {
       const newer = QuranReadingPosition(

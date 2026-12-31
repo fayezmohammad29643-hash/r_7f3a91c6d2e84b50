@@ -45,6 +45,12 @@ Future<Uint8List> _mappingFixtureBytes(String path) async {
       'ayah': 1,
       'hafs_ayah': 2,
     });
+    await database.insert('ayah_hafs_map', {
+      'edition_id': 2,
+      'surah': 1,
+      'ayah': 2,
+      'hafs_ayah': 2,
+    });
   } finally {
     await database.close();
   }
@@ -104,6 +110,27 @@ void main() {
       await File(p.join(tempDirectory.path, 'app-db', 'ayah_mapping.sqlite')).exists(),
       isTrue,
     );
+  });
+
+
+  test('reverse lookup returns every source ayah for one Hafs reference', () async {
+    final fixturePath = p.join(tempDirectory.path, 'mapping-reverse.sqlite');
+    final bytes = await _mappingFixtureBytes(fixturePath);
+    final downloadUrl = Uri.parse('https://example.test/other/ayah_mapping.sqlite');
+    service = AyahMappingService.forTesting(
+      client: MockClient((request) async => http.Response.bytes(bytes, 200)),
+      databasesPathProvider: () async => p.join(tempDirectory.path, 'reverse-db'),
+      downloadUrl: downloadUrl,
+      expectedSha256: sha256.convert(bytes).toString(),
+    );
+
+    final result = await service.resolveSourceAyahsFromHafs(
+      riwayahId: 'warsh',
+      surahNumber: 1,
+      hafsAyahNumber: 2,
+    );
+    expect(result.status, AyahMappingStatus.mapped);
+    expect(result.ayahs, [1, 2]);
   });
 
   test('rejects downloaded mapping with a mismatched SHA before installation', () async {
