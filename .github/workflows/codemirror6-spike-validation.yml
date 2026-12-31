@@ -273,7 +273,7 @@ jobs:
           fi
           content="$(base64 -w0 package-lock.json)"
           branch_name="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-          sha="$(gh api "repos/${GITHUB_REPOSITORY}/contents/tool/codemirror6_spike/package-lock.json" --jq .sha)"
+          sha="$(gh api "repos/${GITHUB_REPOSITORY}/contents/tool/codemirror6_spike/package-lock.json" -f ref="$branch_name" --jq .sha)"
           gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/tool/codemirror6_spike/package-lock.json" \
             -f message="chore(codemirror): lock Mermaid runtime dependency" \
             -f content="$content" \
