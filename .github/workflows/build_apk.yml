@@ -11,6 +11,7 @@ on:
     # Keep continuous integration focused on the single active update branch.
     branches:
       - updates
+      - dev/quran-main-20261230
 
   # Build an installable CodeMirror P01 test APK for Notes PRs.
   pull_request:
@@ -671,7 +672,7 @@ jobs:
 
       # Build a separate phone-only Profile APK using the real Mushaf screen.
       - name: Build P02.3 Quran horizontal phone benchmark APK
-        if: success() && github.event_name == 'workflow_dispatch' && github.ref_name == 'dev/quran-main-20261230'
+        if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref_name == 'dev/quran-main-20261230'
         shell: bash
         env:
           BASELINE_COMMIT: ${{ github.sha }}
@@ -702,7 +703,7 @@ jobs:
             build/app/outputs/flutter-apk/Observant-Quran-Horizontal-Baseline-Profile.apk
 
       - name: Upload P02.3 Quran horizontal phone benchmark APK
-        if: success() && github.event_name == 'workflow_dispatch' && github.ref_name == 'dev/quran-main-20261230'
+        if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref_name == 'dev/quran-main-20261230'
         uses: actions/upload-artifact@v4
         with:
           name: Observant-Quran-Horizontal-Baseline-Profile
