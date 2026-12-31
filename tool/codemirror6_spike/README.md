@@ -221,3 +221,14 @@ The runtime is requested only when a canonical `mermaid` fenced block is inside 
 The Flutter asset verifier checks the manifest and the small eager editor assets at WebView startup; it does **not** read the 5.5 MiB Mermaid file then. Android's exact local-resource interceptor verifies the package identity, exact manifest asset set, runtime byte length, and SHA-256 before returning the runtime only when WebView requests it. A mismatch fails closed and the editor source remains available.
 
 P14.2 only packages and loads the runtime; it does not render diagrams yet. The Flutter Reader and `mermaid_flutter` remain unchanged. Bridge protocol, NotesRepository, SQLite/`content_md`, and the TextField production fallback are untouched. Rendering/sanitization, stale-result/cache guards, and diagnostics/source fallback remain in P14.3–P14.5. Physical-device WebView runtime execution is still a separate acceptance check; CI build success is not claimed as device verification.
+
+
+## P14.3 — Mermaid rendering and SVG security
+
+The canonical `mermaid` fence is rendered as a source-backed CodeMirror block widget only while the caret/selection is outside the fence and the complete block is visible. Entering the block reveals the original Markdown source in the same EditorView. Activating the preview returns the caret to the source; copying the preview copies the original fenced block.
+
+The accepted diagram grammar is intentionally limited to the evidence-backed `flowchart TD` form. Source preflight bounds the source to 16,384 UTF-16 code units, 300 lines, 1,000 code units per line, and 200 edges. SVG output is capped at 1,000,000 code units, 8,000 elements, and 48 levels of nesting.
+
+Mermaid runs with `securityLevel: 'strict'`, `htmlLabels: false`, and `startOnLoad: false`. Input containing HTML, encoded entities, init directives, links, or interactive callbacks is rejected before rendering. Generated SVG is parsed as XML and rebuilt through a strict SVG element/attribute allowlist; active elements, event attributes, links, images, external references, and unsafe CSS are removed. Renderer output is never assigned to `innerHTML`. Any failure falls back to the untouched Markdown source.
+
+P14.4 still owns the full document/session/revision/block identity cache guard; P14.5 owns consolidated diagnostics/fallback. Physical Android WebView smoke testing remains a separate acceptance gate.
