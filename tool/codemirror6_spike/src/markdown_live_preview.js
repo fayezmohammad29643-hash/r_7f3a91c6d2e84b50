@@ -275,7 +275,7 @@ function createMathPreviewWidget(state, node, options = {}) {
       documentId: identity?.documentId,
       sessionId: identity?.sessionId,
       revision: readMathDocumentRevision(state),
-      theme: identity.theme,
+      theme: identity?.theme,
     },
     getCurrentIdentity: options.getMathRenderContext,
   });
