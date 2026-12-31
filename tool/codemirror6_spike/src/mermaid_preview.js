@@ -322,6 +322,7 @@ export function buildMermaidPreviewDecorations(state, visibleRanges, {
   loadRuntime = ensureMermaidRuntime,
 } = {}) {
   const decorations = [];
+  const seenFences = new Set();
   const tree = syntaxTreeForMermaid(state);
   if (!tree) return Decoration.none;
   for (const range of visibleRanges) {
@@ -331,8 +332,11 @@ export function buildMermaidPreviewDecorations(state, visibleRanges, {
       enter(nodeRef) {
         if (nodeRef.name !== 'FencedCode') return;
         const node = nodeRef.node;
-        if (node.from < range.from || node.to > range.to ||
+        if (node.to <= range.from || node.from >= range.to ||
             intersectsSelection(node, state.selection.main)) return false;
+        const fenceKey = node.from + ':' + node.to;
+        if (seenFences.has(fenceKey)) return false;
+        seenFences.add(fenceKey);
         const info = childNodes(node).find(child => child.name === 'CodeInfo');
         if (!info || !isMermaidInfo(state.sliceDoc(info.from, info.to))) return false;
         const fence = readFenceSource(state, node);
