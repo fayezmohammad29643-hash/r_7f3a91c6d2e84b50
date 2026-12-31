@@ -67,13 +67,23 @@ class _BookmarkRibbonPainter extends CustomPainter {
 class SnappyMushafScrollPhysics extends ScrollPhysics {
   final int? anchorIndex;
 
-  const SnappyMushafScrollPhysics({super.parent, this.anchorIndex});
+  /// Reads a stable page index that is updated only at drag start/scroll end.
+  /// PageView.onPageChanged can fire mid-drag when the viewport centre crosses
+  /// a page boundary, so the selected page must not become the snap anchor yet.
+  final int Function()? anchorIndexProvider;
+
+  const SnappyMushafScrollPhysics({
+    super.parent,
+    this.anchorIndex,
+    this.anchorIndexProvider,
+  });
 
   @override
   SnappyMushafScrollPhysics applyTo(ScrollPhysics? ancestor) {
     return SnappyMushafScrollPhysics(
       parent: buildParent(ancestor),
       anchorIndex: anchorIndex,
+      anchorIndexProvider: anchorIndexProvider,
     );
   }
 
@@ -94,15 +104,18 @@ class SnappyMushafScrollPhysics extends ScrollPhysics {
     } else if (velocity > 80.0) {
       targetPage = page.ceilToDouble();
     } else {
-      // 2. عند السحب البطيء أو الإفلات عند السكون التام: نعتمد عتبة 10% فقط (0.10)
-      if (anchorIndex != null) {
-        final double delta = page - anchorIndex!;
+      // 2. At low velocity, compare against the page where this drag began.
+      // Keep that anchor stable until the scroll settles; the centred page can
+      // change before the user's finger is lifted.
+      final resolvedAnchorIndex = anchorIndexProvider?.call() ?? anchorIndex;
+      if (resolvedAnchorIndex != null) {
+        final double delta = page - resolvedAnchorIndex;
         if (delta >= 0.10) {
-          targetPage = (anchorIndex! + (delta <= 1.0 ? 1 : delta.ceil())).toDouble();
+          targetPage = (resolvedAnchorIndex + (delta <= 1.0 ? 1 : delta.ceil())).toDouble();
         } else if (delta <= -0.10) {
-          targetPage = (anchorIndex! - (delta >= -1.0 ? 1 : (-delta).ceil())).toDouble();
+          targetPage = (resolvedAnchorIndex - (delta >= -1.0 ? 1 : (-delta).ceil())).toDouble();
         } else {
-          targetPage = anchorIndex!.toDouble();
+          targetPage = resolvedAnchorIndex.toDouble();
         }
       } else {
         final double fraction = page - page.floorToDouble();
@@ -162,6 +175,9 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
   late final PageController _horizontalPageController;
   late final PageController _verticalSurahsPageController;
+  // Stable drag anchor; unlike _currentPageNumber, this is not changed by
+  // PageView.onPageChanged while the finger is still moving.
+  late int _horizontalSnapAnchorIndex;
 
   late int _currentSurahNumber;
   late DynamicSurahItem _currentSurahMeta;
@@ -243,6 +259,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
 
     _currentAyahNumber = widget.initialAyahNumber ?? 1;
     _currentJuzNumber = null;
+    _horizontalSnapAnchorIndex = _currentPageNumber - 1;
 
     _horizontalPageController = PageController(
       initialPage: (_currentPageNumber - 1).clamp(0, widget.dynamicIndex.totalPages - 1),
@@ -1405,12 +1422,41 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       for (final s in widget.dynamicIndex.surahs) s.number: s.nameAr
     };
 
-    return PageView.builder(
-      key: const ValueKey<String>('quran.horizontal.page_view'),
-      controller: _horizontalPageController,
-      physics: SnappyMushafScrollPhysics(
-        anchorIndex: _currentPageNumber - 1,
-      ),
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.depth != 0) return false;
+        final metrics = notification.metrics;
+        if (metrics is! PageMetrics || metrics.page == null) return false;
+        final pagePosition = metrics.page!;
+
+        if (notification is ScrollStartNotification &&
+            notification.dragDetails != null) {
+          // A new drag may interrupt a partially completed ballistic scroll.
+          // Re-anchor to the page currently nearest the viewport centre.
+          _horizontalSnapAnchorIndex = pagePosition.round();
+          QuranHorizontalBenchmark.instance.recordSwipeStart(
+            pagePosition: pagePosition,
+          );
+        } else if (notification is ScrollUpdateNotification &&
+            notification.dragDetails != null) {
+          QuranHorizontalBenchmark.instance.recordSwipeUpdate(
+            pagePosition: pagePosition,
+          );
+        } else if (notification is ScrollEndNotification) {
+          // Commit the new anchor only after the page has actually settled.
+          _horizontalSnapAnchorIndex = pagePosition.round();
+          QuranHorizontalBenchmark.instance.recordSwipeEnd(
+            pagePosition: pagePosition,
+          );
+        }
+        return false;
+      },
+      child: PageView.builder(
+        key: const ValueKey<String>('quran.horizontal.page_view'),
+        controller: _horizontalPageController,
+        physics: SnappyMushafScrollPhysics(
+          anchorIndexProvider: () => _horizontalSnapAnchorIndex,
+        ),
       itemCount: widget.dynamicIndex.totalPages,
       onPageChanged: (pageIndex) {
         final pageNum = pageIndex + 1;
@@ -1573,6 +1619,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           ),
         );
       },
+      ),
     );
   }
 
