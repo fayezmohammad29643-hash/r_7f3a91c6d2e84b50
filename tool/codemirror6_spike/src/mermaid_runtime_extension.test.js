@@ -89,3 +89,46 @@ test('does not confuse inline code or a non-Mermaid fence with a Mermaid diagram
     false,
   );
 });
+
+test('builds a source-backed preview only for a complete visible Mermaid fence outside the selection', async () => {
+  const { buildMermaidPreviewDecorations, MermaidPreviewWidget } =
+    await import('./mermaid_preview.js');
+  const source = [
+    'before',
+    '',
+    '```mermaid',
+    'flowchart TD',
+    '  A --> B',
+    '```',
+    '',
+    'after',
+  ].join('\n');
+  const state = stateFor(source);
+  const from = source.indexOf('```mermaid');
+  const to = source.indexOf('```', from + 3) + 3;
+  const decorations = [];
+  buildMermaidPreviewDecorations(state, [{ from, to }])
+    .between(from, to, (start, end, decoration) => {
+      decorations.push({ start, end, decoration });
+    });
+  assert.equal(decorations.length, 1);
+  assert.equal(decorations[0].start, from);
+  assert.equal(decorations[0].end, to);
+  assert.ok(decorations[0].decoration.spec.widget instanceof MermaidPreviewWidget);
+  assert.equal(state.doc.toString(), source);
+});
+
+test('keeps the original source visible when the selection enters a Mermaid fence', async () => {
+  const { buildMermaidPreviewDecorations } = await import('./mermaid_preview.js');
+  const source = '```mermaid\nflowchart TD\n A --> B\n```';
+  const state = EditorState.create({
+    doc: source,
+    selection: { anchor: source.indexOf('A -->') + 1 },
+    extensions: [observantMarkdownSupport],
+  });
+  const decorations = [];
+  buildMermaidPreviewDecorations(state, [{ from: 0, to: state.doc.length }])
+    .between(0, state.doc.length, (from, to, decoration) => decorations.push(decoration));
+  assert.equal(decorations.length, 0);
+  assert.equal(state.doc.toString(), source);
+});
