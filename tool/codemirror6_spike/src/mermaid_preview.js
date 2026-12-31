@@ -309,7 +309,7 @@ export class MermaidPreviewWidget extends WidgetType {
   }
 }
 
-export function buildMermaidPreviewDecorations(state, visibleRanges) {
+export function buildMermaidPreviewDecorations(state, visibleRanges, {\n  loadRuntime = ensureMermaidRuntime,\n} = {}) {
   const decorations = [];
   const tree = syntaxTreeForMermaid(state);
   if (!tree) return Decoration.none;
@@ -326,7 +326,7 @@ export function buildMermaidPreviewDecorations(state, visibleRanges) {
         if (!info || !isMermaidInfo(state.sliceDoc(info.from, info.to))) return false;
         const fence = readFenceSource(state, node);
         if (!fence) return false;
-        const widget = new MermaidPreviewWidget(fence);
+        const widget = new MermaidPreviewWidget({ ...fence, loadRuntime });
         decorations.push(Decoration.replace({ widget, block: true }).range(node.from, node.to));
         return false;
       },
