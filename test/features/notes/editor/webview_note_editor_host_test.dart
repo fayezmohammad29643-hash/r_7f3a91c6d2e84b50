@@ -381,6 +381,36 @@ void main() {
       },
     );
 
+    test('Undo and Redo preserve focus and keyboard when IME composition is inactive', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'history-focus-preserved-note',
+        sessionId: 'history-focus-preserved-session',
+        markdown: 'typed source',
+      );
+      final driver = drivers.single;
+      await driver.initializeDocument();
+      driver.returningScriptHandler = (_) => true;
+
+      await host.executeCommand(NoteEditorCommand.undo);
+      await host.executeCommand(NoteEditorCommand.redo);
+
+      expect(
+        driver.returningScripts.where((source) => source.contains('blurEditor')),
+        isEmpty,
+      );
+      expect(driver.operations, isNot(contains('hideKeyboard')));
+      expect(
+        driver.returningScripts,
+        contains('window.ObservantCodeMirror.undo();'),
+      );
+      expect(
+        driver.returningScripts,
+        contains('window.ObservantCodeMirror.redo();'),
+      );
+      expect(host.isReady, isTrue);
+    });
+
     test('Undo and Redo blur the WebView before waiting for Android IME composition', () async {
       await host.initialize();
       await host.openDocument(
