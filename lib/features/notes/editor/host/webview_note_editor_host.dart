@@ -2394,10 +2394,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           scope: 'notes.editor.webview.history',
           event: 'editor_history_no_change',
           sessionId: _sessionId,
-          metadata: {
-            'component': command.name,
-            'revision': _revision,
-          },
+          metadata: {'component': command.name, 'revision': _revision},
         );
       }
     }
