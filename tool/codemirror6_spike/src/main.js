@@ -21,6 +21,7 @@ import {
   createEditorStateFromDocument,
 } from './single_editor_view.js';
 import { sha256Utf8 } from './snapshot_checksum.js';
+import { createInitializedMessage } from './initialized_message.js';
 import { summarizeDeviceProbes, summarizeSamples } from './table_performance_metrics.js';
 import {
   buildLivePreviewDecorations,
@@ -1402,11 +1403,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         return;
       }
 
-      post({
-        type: 'initialized',
-        sequence: revision,
-        ...readRuntimeDiagnostics(),
-      });
+      post(createInitializedMessage(revision, readRuntimeDiagnostics()));
       postSelection();
       return;
     }
@@ -1444,11 +1441,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       suppressOutboundChanges = previousSuppress;
     }
 
-    post({
-      type: 'initialized',
-      sequence: revision,
-      ...readRuntimeDiagnostics(),
-    });
+    post(createInitializedMessage(revision, readRuntimeDiagnostics()));
     postSelection();
   },
 
