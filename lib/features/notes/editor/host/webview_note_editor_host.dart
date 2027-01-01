@@ -1387,7 +1387,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         );
         watch.stop();
         if (!_currentPage(hostGeneration, pageGeneration) ||
-            documentGeneration != _documentGeneration) return;
+            documentGeneration != _documentGeneration)
+          return;
         if (result is! String) {
           NoteLogService.instance.log(
             level: 'warning',
@@ -1401,8 +1402,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               'result_type': result.runtimeType.toString(),
             },
           );
-          _beginMirrorResync('change_ack_invalid_response',
-              observedRevision: revision);
+          _beginMirrorResync(
+            'change_ack_invalid_response',
+            observedRevision: revision,
+          );
           return;
         }
 
@@ -1452,8 +1455,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         NoteLogService.instance.log(
           level: accepted ? 'debug' : 'warning',
           scope: 'notes.editor.webview.ack',
-          event: accepted ? 'change_batch_acknowledged' :
-              'change_batch_ack_rejected',
+          event: accepted
+              ? 'change_batch_acknowledged'
+              : 'change_batch_ack_rejected',
           sessionId: _sessionId,
           durationMs: watch.elapsedMilliseconds,
           metadata: ackMetadata,
