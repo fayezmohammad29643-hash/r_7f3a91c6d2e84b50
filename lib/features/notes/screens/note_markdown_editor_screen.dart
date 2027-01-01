@@ -1868,19 +1868,56 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   ) async {
     // Keep History commands in the same FIFO as Flutter-originated
     // replacements so a rapid toolbar Undo/Redo cannot overtake an edit.
+    final queueWatch = Stopwatch()..start();
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.markdown_editor.history',
+      operation: 'editor_history_command',
+      sessionId: _diagnosticSessionId,
+      metadata: {
+        'component': command.name,
+        'editor_mode': 'codemirror',
+        'is_ready': host.isReady,
+        'is_composing': host.isComposing,
+      },
+    );
     final operation = _hostUpdateQueue.then((_) async {
-      if (!mounted || !identical(_editorHost, host)) return;
+      final queueWaitMs = queueWatch.elapsedMilliseconds;
+      if (!mounted || !identical(_editorHost, host)) {
+        span.succeed(metadata: {
+          'outcome': 'retired_before_execution',
+          'queue_wait_ms': queueWaitMs,
+        });
+        return;
+      }
       if (!host.isReady) throw StateError('editor_not_ready');
+      final commandWatch = Stopwatch()..start();
       await host.executeCommand(command);
+      final commandDurationMs = commandWatch.elapsedMilliseconds;
+      var focusDurationMs = 0;
       if (command == NoteEditorCommand.undo ||
           command == NoteEditorCommand.redo) {
+        final focusWatch = Stopwatch()..start();
         await host.executeCommand(NoteEditorCommand.focus);
+        focusDurationMs = focusWatch.elapsedMilliseconds;
       }
+      span.succeed(metadata: {
+        'queue_wait_ms': queueWaitMs,
+        'command_duration_ms': commandDurationMs,
+        'focus_duration_ms': focusDurationMs,
+        'is_composing_after': host.isComposing,
+        'revision': _hostRevision,
+      });
     });
     _hostUpdateQueue = operation.catchError((
       Object error,
       StackTrace stackTrace,
     ) {
+      span.fail(error, stackTrace, metadata: {
+        'queue_wait_ms': queueWatch.elapsedMilliseconds,
+        'is_ready': host.isReady,
+        'is_composing': host.isComposing,
+        'revision': _hostRevision,
+      });
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.history',
         event: 'editor_history_command_failed',
@@ -1889,10 +1926,25 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         error: error,
         stackTrace: stackTrace,
         sessionId: _diagnosticSessionId,
-        metadata: {'component': 'history', 'editor_mode': 'codemirror'},
+        metadata: {
+          'component': 'history',
+          'outcome': command.name,
+          'editor_mode': 'codemirror',
+          'is_ready': host.isReady,
+          'is_composing': host.isComposing,
+          'revision': _hostRevision,
+        },
       );
+      // History/IME failures are not persistence failures and must not poison
+      // _saveError or PopScope. The accepted mirror remains autosave-protected.
       if (mounted && identical(_editorHost, host)) {
-        setState(() => _saveError = error.toString());
+        _message(
+          _rtl
+              ? (command == NoteEditorCommand.undo
+                    ? 'تعذر تنفيذ التراجع الآن. حاول مجدداً بعد انتهاء إدخال النص.'
+                    : 'تعذرت إعادة التغيير الآن. حاول مجدداً بعد انتهاء إدخال النص.')
+              : 'The ${command.name} command could not complete. Try again after text input settles.',
+        );
       }
     });
     await _hostUpdateQueue;
