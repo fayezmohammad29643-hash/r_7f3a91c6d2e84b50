@@ -381,9 +381,24 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Future<void> _initialize() async {
     _recoveryAttempts = 0;
     final generation = _generation;
+    final assetVerificationWatch = Stopwatch()..start();
     try {
       await NoteEditorAssetManifest.verify(rootBundle);
-    } catch (_) {
+      NoteLogService.instance.log(
+        level: 'info',
+        scope: 'notes.editor.webview.init',
+        event: 'editor_init_assets_verified',
+        durationMs: assetVerificationWatch.elapsedMilliseconds,
+        metadata: {'revision': _revision},
+      );
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.editor.webview.init',
+        event: 'editor_init_assets_verification_failed',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (_current(generation)) {
         _emit(
           NoteEditorHostEventType.error,
@@ -417,12 +432,15 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     _driver = null;
     if (previousDriver != null) unawaited(previousDriver.dispose());
 
+    var initializationStage = 'driver_factory';
+    final initializationWatch = Stopwatch()..start();
     try {
       final driver = _driverFactory(
         surfaceKey: ValueKey<String>('observant-note-editor-$pageGeneration'),
       );
       _driver = driver;
       _emit(NoteEditorHostEventType.surfaceChanged);
+      initializationStage = 'driver_configure';
       await driver.configure(
         onPageStarted: () => _onPageStarted(hostGeneration, pageGeneration),
         onMainFrameError: (code, description) => unawaited(
@@ -444,8 +462,23 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             _onMessage(message, hostGeneration, pageGeneration),
       );
       if (!_currentPage(hostGeneration, pageGeneration)) return;
+      initializationStage = 'load_editor_asset';
       await driver.loadEditorAsset();
-    } catch (_) {
+      NoteLogService.instance.log(
+        level: 'info',
+        scope: 'notes.editor.webview.init',
+        event: 'editor_init_page_load_requested',
+        durationMs: initializationWatch.elapsedMilliseconds,
+        metadata: {'revision': _revision},
+      );
+    } catch (error, stackTrace) {
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.editor.webview.init',
+        event: 'editor_init_driver_failed_${initializationStage}',
+        level: 'error',
+        error: error,
+        stackTrace: stackTrace,
+      );
       await _handlePageFailure(
         hostGeneration,
         pageGeneration,
@@ -1396,7 +1429,31 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   void _handleEditorError(Map<String, dynamic> decoded) {
     const baseKeys = {'protocolVersion', 'editorId', 'type', 'code'};
+    const diagnosticKeys = {'diagnosticStage', 'exceptionType', 'exceptionStack'};
     final rawCode = decoded['code'];
+    final hasDiagnostics = diagnosticKeys.any(decoded.containsKey);
+    if (hasDiagnostics) {
+      if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {...baseKeys, ...diagnosticKeys})) {
+        throw const FormatException('invalid_editor_diagnostic_shape');
+      }
+      final stage = decoded['diagnosticStage'];
+      final exceptionType = decoded['exceptionType'];
+      final exceptionStack = decoded['exceptionStack'];
+      if (stage is! String || stage.length > 80 ||
+          (exceptionType != null && (exceptionType is! String || exceptionType.length > 80)) ||
+          (exceptionStack != null && (exceptionStack is! String || exceptionStack.length > 6000))) {
+        throw const FormatException('invalid_editor_diagnostic_fields');
+      }
+      NoteLogService.instance.recordCaught(
+        scope: 'notes.editor.webview.init',
+        event: 'editor_init_javascript_failed_${stage}',
+        level: 'error',
+        error: StateError(exceptionType is String ? exceptionType : 'JavaScriptException'),
+        stackTrace: exceptionStack is String && exceptionStack.isNotEmpty
+            ? StackTrace.fromString(exceptionStack)
+            : StackTrace.current,
+      );
+    }
     if (!NoteEditorHostSecurity.isSafeErrorCode(rawCode) ||
         !NoteEditorBridgeErrorContract.isKnownCode(rawCode)) {
       _applyBridgeError('protocol_mismatch', _generation, _pageGeneration);
@@ -1409,7 +1466,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final hasSessionId = decoded.containsKey('sessionId');
     final hasCorrelation = hasRequestId || hasDocumentId || hasSessionId;
     if (!hasCorrelation) {
-      if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, baseKeys)) {
+      if (!NoteEditorHostSecurity.hasOnlyKeys(
+        decoded,
+        hasDiagnostics ? {...baseKeys, ...diagnosticKeys} : baseKeys,
+      )) {
         throw const FormatException('invalid_editor_error');
       }
       _applyBridgeError(decision.canonicalCode, _generation, _pageGeneration);

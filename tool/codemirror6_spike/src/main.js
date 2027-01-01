@@ -106,6 +106,18 @@ function post(message) {
   }
 }
 
+function postInitializationError(code, stage, error = null) {
+  post({
+    type: 'error',
+    code,
+    diagnosticStage: stage,
+    ...(error ? {
+      exceptionType: String(error.name || 'Error').slice(0, 80),
+      exceptionStack: String(error.stack || `${error.name || 'Error'}: ${error.message || error}`).slice(0, 6000),
+    } : {}),
+  });
+}
+
 const attachmentBridge = createAttachmentBridge({
   post,
   getIdentity: () => ({ editorId, documentId, sessionId }),
@@ -1342,7 +1354,7 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         (payload.readOnly !== undefined && typeof payload.readOnly !== 'boolean') ||
         !Number.isSafeInteger(payload.revision) ||
         payload.revision < 0) {
-      post({ type: 'error', code: 'invalid_initialize_payload' });
+      postInitializationError('invalid_initialize_payload', 'payload_validation');
       return;
     }
 
@@ -1352,8 +1364,8 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       initialDocumentUtf8ByteLength = measureDocumentUtf8Bytes(
         payload.document,
       );
-    } catch {
-      post({ type: 'error', code: 'invalid_initialize_payload' });
+    } catch (error) {
+      postInitializationError('invalid_initialize_payload', 'document_size_validation', error);
       return;
     }
 
@@ -1368,18 +1380,25 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
         editorReadOnly === requestedReadOnly &&
         view.state.doc.toString() === payload.document;
       if (!sameSession) {
-        post({ type: 'error', code: 'protocol_mismatch' });
+        postInitializationError('protocol_mismatch', 'repeated_session_invariant');
         return;
       }
 
       const previousSuppress = suppressOutboundChanges;
       suppressOutboundChanges = true;
-      const presentationAccepted = applyPresentation(
-        payload.presentation ?? DEFAULT_PRESENTATION,
-      );
-      suppressOutboundChanges = previousSuppress;
+      let presentationAccepted = false;
+      try {
+        presentationAccepted = applyPresentation(
+          payload.presentation ?? DEFAULT_PRESENTATION,
+        );
+      } catch (error) {
+        postInitializationError('protocol_mismatch', 'presentation_apply', error);
+        return;
+      } finally {
+        suppressOutboundChanges = previousSuppress;
+      }
       if (!presentationAccepted) {
-        post({ type: 'error', code: 'protocol_mismatch' });
+        postInitializationError('protocol_mismatch', 'presentation_validation');
         return;
       }
 
@@ -1414,12 +1433,12 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
     suppressOutboundChanges = true;
     try {
       if (!applyPresentation(payload.presentation ?? DEFAULT_PRESENTATION)) {
-        post({ type: 'error', code: 'protocol_mismatch' });
+        postInitializationError('protocol_mismatch', 'presentation_validation');
         return;
       }
       initializeEditor(payload.document);
-    } catch {
-      post({ type: 'error', code: 'protocol_mismatch' });
+    } catch (error) {
+      postInitializationError('protocol_mismatch', 'editor_state_or_view_creation', error);
       return;
     } finally {
       suppressOutboundChanges = previousSuppress;
