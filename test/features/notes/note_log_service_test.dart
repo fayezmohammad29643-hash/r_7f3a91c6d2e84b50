@@ -131,6 +131,38 @@ void main() {
     expect(jsonEncode(service.entries.single.toJson()), isNot(contains('must never be persisted')));
   });
 
+  test('attributes editor sessions and retains high-resolution history timings', () async {
+    final sessionId = service.startSession(scope: 'notes.markdown_editor');
+    expect(
+      service.entries.last.metadata['surface_family'],
+      'note_markdown_editor',
+    );
+
+    service.log(
+      level: 'debug',
+      scope: 'notes.editor.history',
+      event: 'editor_history_command_succeeded',
+      sessionId: sessionId,
+      metadata: const {
+        'queue_wait_us': 2450,
+        'queue_depth_at_enqueue': 2,
+        'queue_depth_at_start': 1,
+        'command_duration_us': 870,
+        'focus_restoration': 'not_requested',
+        'editor_ready_total_ms': 1420,
+      },
+    );
+    final metadata = service.entries.last.metadata;
+    expect(metadata['queue_wait_us'], 2450);
+    expect(metadata['queue_depth_at_enqueue'], 2);
+    expect(metadata['queue_depth_at_start'], 1);
+    expect(metadata['command_duration_us'], 870);
+    expect(metadata['focus_restoration'], 'not_requested');
+    expect(metadata['editor_ready_total_ms'], 1420);
+
+    service.endSession(sessionId);
+  });
+
   test('maps note page and category routes to stable safe route families', () async {
     service.setActiveRoute('/notes/page/private-page-id-42');
     expect(service.entries.last.metadata['route_family'], '/notes/editor');
