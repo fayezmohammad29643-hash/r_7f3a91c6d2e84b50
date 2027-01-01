@@ -729,6 +729,18 @@ void main() {
     );
     span.succeed();
 
+    final successfulSpan = service.beginSpan(
+      scope: 'notes.editor.save',
+      operation: 'high_resolution_probe',
+    );
+    successfulSpan.succeed();
+
+    final successfulEntry = service.entries.last;
+    expect(successfulEntry.event, 'high_resolution_probe_succeeded');
+    expect(successfulEntry.durationMs, isNotNull);
+    expect(successfulEntry.metadata['duration_us'], isA<int>());
+    expect(successfulEntry.metadata['duration_us'], greaterThanOrEqualTo(0));
+
     final correlated = service.entries
         .where((entry) => entry.traceId == span.traceId)
         .toList();
