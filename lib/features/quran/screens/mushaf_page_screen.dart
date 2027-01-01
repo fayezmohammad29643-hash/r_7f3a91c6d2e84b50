@@ -579,18 +579,17 @@ class _MushafPageScreenState extends State<MushafPageScreen>
   void _triggerPrefetchForSurroundings(int page) {
     final riwayahId = QuranDbService.instance.activeRiwayah.id;
 
-    // نكتفي بنافذة قريبة لتجنب منافسة تجهيز الصفحات الظاهرة على واجهة المستخدم.
-    QuranLayoutService.instance.prefetchAdjacentPages(
-      currentPage: page,
-      riwayahId: riwayahId,
-      window: 2,
-    );
-
+    // Use one prefetch pipeline for each adjacent page. The full-canvas Future
+    // below is shared with PageView and fills the widget cache. Starting the
+    // lower-level specs-only prefetch here first creates a second request for
+    // the same page; the foreground canvas request then waits on that Future
+    // without gaining any additional prepared UI content.
     final Map<int, String> surahNamesMap = {
       for (final s in widget.dynamicIndex.surahs) s.number: s.nameAr
     };
 
-    // تجهيز أقرب صفحتين فقط (سابقة ولاحقة) ومشاركة نفس Future مع PageView.
+    // Prepare only the immediate previous and next canvases. PageView reuses
+    // the same in-flight Future or the completed canvas cache when it builds.
     for (final offset in [-1, 1]) {
       final pNum = page + offset;
       if (pNum >= 1 && pNum <= widget.dynamicIndex.totalPages) {
