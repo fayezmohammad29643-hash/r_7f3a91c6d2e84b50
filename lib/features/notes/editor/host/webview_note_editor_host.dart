@@ -694,6 +694,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
 
     final documentGeneration = _documentGeneration;
+    _editorHandshakeWatch = Stopwatch()..start();
     final payload = jsonEncode({
       'editorId': editorId,
       'documentId': _documentId,
@@ -792,7 +793,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           final pageLoadMs = _pageLoadWatch?.elapsedMilliseconds;
           _pageLoadWatch?.stop();
           _pageLoadWatch = null;
-          _editorHandshakeWatch = Stopwatch()..start();
           NoteLogService.instance.log(
             level: 'info',
             scope: 'notes.editor.webview.init',
