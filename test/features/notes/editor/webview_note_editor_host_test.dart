@@ -74,14 +74,16 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     returningScripts.add(source);
     operations.add('javascript-result:$source');
     final handler = returningScriptHandler;
-    if (handler != null) return await handler(source);
     if (source.startsWith(
       'window.ObservantCodeMirror.acknowledgeChangeBatchWithDiagnostics(',
     )) {
       final match = RegExp(r'\((\d+)\);').firstMatch(source);
       if (match == null) throw StateError('ack_revision_missing');
       final revision = int.parse(match.group(1)!);
-      final accepted = healthCheckResult == true || healthCheckResult == 'true';
+      final response = handler == null
+          ? healthCheckResult
+          : await handler(source);
+      final accepted = response == true || response == 'true';
       return jsonEncode({
         'accepted': accepted,
         'pendingBatches': 0,
@@ -97,6 +99,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
         'lastAckLatencyMs': accepted ? 4 : 0,
       });
     }
+    if (handler != null) return await handler(source);
     return healthCheckResult;
   }
 
