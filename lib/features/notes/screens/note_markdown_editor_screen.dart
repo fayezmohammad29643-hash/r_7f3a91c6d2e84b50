@@ -2494,25 +2494,22 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(Icons.attach_file_rounded, 'Attach file', _pickFile),
   ];
 
+  bool get _toolbarDisabled =>
+      _preview || _saving || _picking || (_editorHost != null && !_ready);
+
   Widget _tool(IconData icon, String name, VoidCallback action) => Focus(
-        // Toolbar actions must not steal the WebView's input focus. Keeping
-        // the native text client attached prevents Android from dismissing
-        // and reopening the IME around each history command.
-        canRequestFocus: false,
-        descendantsAreFocusable: false,
-        child: IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: name,
-          onPressed:
-              _preview ||
-                  _saving ||
-                  _picking ||
-                  (_editorHost != null && !_ready)
-              ? null
-              : action,
-          icon: Icon(icon, size: 20),
-        ),
-      );
+    // Toolbar actions must not steal the WebView's input focus. Keeping the
+    // native text client attached prevents Android from dismissing and
+    // reopening the IME around each history command.
+    canRequestFocus: false,
+    descendantsAreFocusable: false,
+    child: IconButton(
+      visualDensity: VisualDensity.compact,
+      tooltip: name,
+      onPressed: _toolbarDisabled ? null : action,
+      icon: Icon(icon, size: 20),
+    ),
+  );
 
   String _escapeLabel(String value) => value
       .replaceAll(r'\', r'\\')
