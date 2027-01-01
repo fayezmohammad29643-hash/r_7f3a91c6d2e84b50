@@ -82,7 +82,8 @@ void main() {
       expect(read['page'], 404);
       expect(read['outcome'], 'missing_or_unreadable');
       final phases = read['phases'] as Map<String, Object?>;
-      expect(phases['file_open']?['outcome'], 'error');
+      final openPhase = phases['file_open'] as Map<String, Object?>;
+      expect(openPhase['outcome'], 'error');
       expect(read['file_size_bytes'], isNull);
     });
   });
