@@ -1908,6 +1908,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'command_duration_ms': commandDurationMs,
           'focus_duration_ms': focusDurationMs,
           'is_composing_after': host.isComposing,
+          'is_ready': host.isReady,
           'revision': _hostRevision,
         },
       );
@@ -1923,6 +1924,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'queue_wait_ms': queueWatch.elapsedMilliseconds,
           'is_ready': host.isReady,
           'is_composing': host.isComposing,
+          'is_composing_after': host.isComposing,
           'revision': _hostRevision,
         },
       );

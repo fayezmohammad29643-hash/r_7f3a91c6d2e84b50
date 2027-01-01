@@ -92,6 +92,45 @@ void main() {
     expect(encoded, isNot(contains('sqlite_message')));
   });
 
+  test('persists editor queue, IME and frame phase timing without private content', () async {
+    service.log(
+      level: 'debug',
+      scope: 'notes.editor.webview.ime',
+      event: 'ime_composition_state_changed',
+      metadata: const {
+        'composition_sequence': 4,
+        'composition_duration_ms': 318,
+        'composition_revision_fence': 9,
+        'composing': false,
+        'queue_wait_ms': 12,
+        'command_duration_ms': 7,
+        'focus_duration_ms': 3,
+        'wait_duration_ms': 318,
+        'timeout_ms': 5000,
+        'ime_blur_duration_ms': 2,
+        'frame_phase_sum_us': 16600,
+        'frame_unattributed_us': 66,
+        'note_body': 'must never be persisted',
+      },
+    );
+
+    final metadata = service.entries.single.metadata;
+    expect(metadata['composition_sequence'], 4);
+    expect(metadata['composition_duration_ms'], 318);
+    expect(metadata['composition_revision_fence'], 9);
+    expect(metadata['composing'], false);
+    expect(metadata['queue_wait_ms'], 12);
+    expect(metadata['command_duration_ms'], 7);
+    expect(metadata['focus_duration_ms'], 3);
+    expect(metadata['wait_duration_ms'], 318);
+    expect(metadata['timeout_ms'], 5000);
+    expect(metadata['ime_blur_duration_ms'], 2);
+    expect(metadata['frame_phase_sum_us'], 16600);
+    expect(metadata['frame_unattributed_us'], 66);
+    expect(metadata.containsKey('note_body'), isFalse);
+    expect(jsonEncode(service.entries.single.toJson()), isNot(contains('must never be persisted')));
+  });
+
   test('maps note page and category routes to stable safe route families', () async {
     service.setActiveRoute('/notes/page/private-page-id-42');
     expect(service.entries.last.metadata['route_family'], '/notes/editor');

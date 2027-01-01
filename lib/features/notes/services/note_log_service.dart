@@ -37,7 +37,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   static const int _persistBatchSize = 48;
   static const Duration _persistInterval = Duration(milliseconds: 250);
   static const int _fallbackFrameBudgetMicros = 16667;
-  static const int _slowFrameLogIntervalMicros = 1000000;
+  static const int _slowFrameLogIntervalMicros = 250000;
   static const int _maxFlushPasses = 8;
   static const int _maximumPersistenceRetrySeconds = 30;
 
@@ -733,6 +733,8 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       final buildUs = timing.buildDuration.inMicroseconds;
       final rasterUs = timing.rasterDuration.inMicroseconds;
       final vsyncUs = timing.vsyncOverhead.inMicroseconds;
+      final phaseSumUs = buildUs + rasterUs + vsyncUs;
+      final unattributedUs = math.max(0, totalUs - phaseSumUs);
       final buildOverBudget = buildUs >= frameBudgetUs;
       final rasterOverBudget = rasterUs >= frameBudgetUs;
       final vsyncOverBudget = vsyncUs >= frameBudgetUs;
@@ -756,6 +758,8 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
           'frame_build_us': buildUs,
           'frame_raster_us': rasterUs,
           'frame_vsync_overhead_us': vsyncUs,
+          'frame_phase_sum_us': phaseSumUs,
+          'frame_unattributed_us': unattributedUs,
           'frame_number': timing.frameNumber,
           'frame_refresh_rate_hz': refreshRate,
           'frame_build_over_budget': buildOverBudget,
@@ -1178,6 +1182,20 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'frame_build_us',
     'frame_raster_us',
     'frame_vsync_overhead_us',
+    'frame_phase_sum_us',
+    'frame_unattributed_us',
+    'queue_wait_ms',
+    'command_duration_ms',
+    'focus_duration_ms',
+    'wait_duration_ms',
+    'timeout_ms',
+    'composition_sequence',
+    'composition_duration_ms',
+    'composition_revision_fence',
+    'ime_blur_duration_ms',
+    'host_generation',
+    'page_generation',
+    'document_generation',
     'frame_number',
     'frame_refresh_rate_hz',
     'layer_cache_count',
@@ -1309,6 +1327,9 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'storage_ready',
     'is_ready',
     'is_composing',
+    'is_composing_after',
+    'composing',
+    'resync_required',
     'has_active_session',
     'diagnostics_handlers_installed',
   };

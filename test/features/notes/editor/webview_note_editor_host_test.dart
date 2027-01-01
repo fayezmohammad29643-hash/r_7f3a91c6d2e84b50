@@ -381,6 +381,51 @@ void main() {
       },
     );
 
+    test('Undo and Redo blur the WebView before waiting for Android IME composition', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'ime-history-note',
+        sessionId: 'ime-history-session',
+        markdown: 'typed source',
+      );
+      final driver = drivers.single;
+      final initialized = await driver.initializeDocument();
+      final editorId = initialized['editorId'] as String;
+
+      driver.sendComposition(
+        editorId: editorId,
+        revision: 0,
+        compositionSequence: 1,
+        composing: true,
+      );
+      expect(host.isComposing, isTrue);
+
+      driver.returningScriptHandler = (source) {
+        if (source.contains('blurEditor')) {
+          driver.sendComposition(
+            editorId: editorId,
+            revision: 0,
+            compositionSequence: 2,
+            composing: false,
+          );
+        }
+        return true;
+      };
+
+      await host.executeCommand(NoteEditorCommand.undo);
+
+      final blurIndex = driver.returningScripts.indexWhere(
+        (source) => source.contains('blurEditor'),
+      );
+      final undoIndex = driver.returningScripts.indexWhere(
+        (source) => source.contains('ObservantCodeMirror.undo'),
+      );
+      expect(blurIndex, greaterThanOrEqualTo(0));
+      expect(undoIndex, greaterThan(blurIndex));
+      expect(driver.operations, contains('hideKeyboard'));
+      expect(host.isComposing, isFalse);
+    });
+
     test('semantic toolbar command dispatches without document replacement and reconciles its revision', () async {
       await host.initialize();
       await host.openDocument(

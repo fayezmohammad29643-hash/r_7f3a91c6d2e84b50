@@ -78,6 +78,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   int _selectionSequence = 0;
   Map<String, Object?>? _pendingSelection;
   int _compositionRevisionFence = 0;
+  Stopwatch? _compositionActiveWatch;
   Completer<void>? _compositionEndedWaiter;
   Completer<void>? _compositionSettledWaiter;
   bool _mirrorResyncInFlight = false;
@@ -179,6 +180,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   void _resetCompositionState() {
     _compositionActive = false;
+    _compositionActiveWatch?.stop();
+    _compositionActiveWatch = null;
     _compositionSequence = 0;
     _compositionRevisionFence = _revision;
     final endedWaiter = _compositionEndedWaiter;
@@ -233,34 +236,73 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   Future<void> _waitForComposition({
     Duration timeout = const Duration(seconds: 5),
   }) async {
+    if (!isComposing) return;
     final stopwatch = Stopwatch()..start();
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.editor.webview.ime',
+      operation: 'ime_composition_wait',
+      sessionId: _sessionId,
+      metadata: {
+        'revision': _revision,
+        'composition_revision_fence': _compositionRevisionFence,
+        'is_composing': _compositionActive,
+        'resync_required': _resyncRequired,
+        'timeout_ms': timeout.inMilliseconds,
+      },
+    );
 
-    while (isComposing) {
-      final remaining = timeout - stopwatch.elapsed;
-      if (remaining <= Duration.zero) {
-        throw StateError('editor_composition_active_timeout');
-      }
-
-      if (_compositionActive) {
-        await _waitForImeEnd(timeout: remaining);
-        continue;
-      }
-
-      if (_resyncRequired) {
-        final waiter = _compositionSettledWaiter ??= Completer<void>();
-        try {
-          await waiter.future.timeout(remaining);
-        } on TimeoutException {
+    try {
+      while (isComposing) {
+        final remaining = timeout - stopwatch.elapsed;
+        if (remaining <= Duration.zero) {
           throw StateError('editor_composition_active_timeout');
         }
-        continue;
-      }
 
-      // compositionend may carry a revision that has not reached the
-      // incremental mirror (for example if its change event was delayed or
-      // dropped). Reconcile from CodeMirror before releasing a Flutter
-      // replacement/undo/selection operation.
-      await _requestSnapshotInternal(timeout: remaining, isResync: false);
+        if (_compositionActive) {
+          await _waitForImeEnd(timeout: remaining);
+          continue;
+        }
+
+        if (_resyncRequired) {
+          final waiter = _compositionSettledWaiter ??= Completer<void>();
+          try {
+            await waiter.future.timeout(remaining);
+          } on TimeoutException {
+            throw StateError('editor_composition_active_timeout');
+          }
+          continue;
+        }
+
+        // compositionend may carry a revision that has not reached the
+        // incremental mirror. Reconcile from CodeMirror before releasing
+        // a Flutter replacement/undo/selection operation.
+        await _requestSnapshotInternal(timeout: remaining, isResync: false);
+      }
+      span.succeed(
+        metadata: {
+          'wait_duration_ms': stopwatch.elapsedMilliseconds,
+          'revision': _revision,
+          'composition_revision_fence': _compositionRevisionFence,
+          'is_composing': _compositionActive,
+          'resync_required': _resyncRequired,
+          'outcome': 'settled',
+        },
+      );
+    } catch (error, stackTrace) {
+      span.fail(
+        error,
+        stackTrace,
+        metadata: {
+          'wait_duration_ms': stopwatch.elapsedMilliseconds,
+          'revision': _revision,
+          'composition_revision_fence': _compositionRevisionFence,
+          'is_composing': _compositionActive,
+          'resync_required': _resyncRequired,
+          'timeout_ms': timeout.inMilliseconds,
+          'outcome': 'timeout_or_failure',
+        },
+      );
+      rethrow;
     }
   }
 
@@ -299,7 +341,33 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     if (revision > _compositionRevisionFence) {
       _compositionRevisionFence = revision;
     }
-    _compositionActive = decoded['composing'] as bool;
+    final wasComposing = _compositionActive;
+    final isComposingNow = decoded['composing'] as bool;
+    if (!wasComposing && isComposingNow) {
+      _compositionActiveWatch = Stopwatch()..start();
+    }
+    final compositionDurationMs = wasComposing && !isComposingNow
+        ? _compositionActiveWatch?.elapsedMilliseconds
+        : null;
+    if (wasComposing && !isComposingNow) {
+      _compositionActiveWatch?.stop();
+      _compositionActiveWatch = null;
+    }
+    _compositionActive = isComposingNow;
+    NoteLogService.instance.log(
+      level: 'debug',
+      scope: 'notes.editor.webview.ime',
+      event: 'ime_composition_state_changed',
+      sessionId: _sessionId,
+      metadata: {
+        'composition_sequence': sequence,
+        'revision': revision,
+        'composition_revision_fence': _compositionRevisionFence,
+        'composing': isComposingNow,
+        if (compositionDurationMs != null)
+          'composition_duration_ms': compositionDurationMs,
+      },
+    );
     _refreshCompositionSettlement();
   }
 
@@ -2236,6 +2304,36 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final sessionId = _sessionId;
     final hostGeneration = _generation;
     final pageGeneration = _pageGeneration;
+    final driver = _driver!;
+
+    if (command == NoteEditorCommand.undo ||
+        command == NoteEditorCommand.redo) {
+      // Toolbar taps move focus from the WebView to Flutter. On Android,
+      // compositionend is not guaranteed to arrive until contentDOM is
+      // explicitly blurred. Ask CodeMirror to finish the IME session before
+      // waiting for its final revision and invoking history.
+      final blurWatch = Stopwatch()..start();
+      await _runEditorScript(
+        'window.ObservantCodeMirror.blurEditor();',
+        waitForExecution: true,
+      );
+      await driver.hideKeyboard();
+      NoteLogService.instance.log(
+        level: 'debug',
+        scope: 'notes.editor.webview.ime',
+        event: 'ime_blur_requested_for_history',
+        sessionId: _sessionId,
+        durationMs: blurWatch.elapsedMilliseconds,
+        metadata: {
+          'component': command.name,
+          'ime_blur_duration_ms': blurWatch.elapsedMilliseconds,
+          'is_composing': _compositionActive,
+          'revision': _revision,
+          'composition_revision_fence': _compositionRevisionFence,
+        },
+      );
+    }
+
     if (command == NoteEditorCommand.selectAll ||
         command == NoteEditorCommand.undo ||
         command == NoteEditorCommand.redo) {
@@ -2247,7 +2345,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         throw StateError('stale_session');
       }
     }
-    final driver = _driver!;
+
     if (command == NoteEditorCommand.focus) {
       // Android WebView must own native input focus before its contenteditable
       // DOM node is focused; otherwise the IME can remain hidden after a
@@ -2287,6 +2385,20 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       );
       if (result == 'composition_active') {
         throw StateError('editor_composition_active');
+      }
+      if ((command == NoteEditorCommand.undo ||
+              command == NoteEditorCommand.redo) &&
+          result == false) {
+        NoteLogService.instance.log(
+          level: 'debug',
+          scope: 'notes.editor.webview.history',
+          event: 'editor_history_no_change',
+          sessionId: _sessionId,
+          metadata: {
+            'component': command.name,
+            'revision': _revision,
+          },
+        );
       }
     }
 

@@ -85,3 +85,58 @@ P15.1 remains open until the automated suite passes on Android and all required
 physical-device scenarios have recorded outcomes. Any FAIL must be corrected
 and rerun; WAIVED requires an explicit owner decision and rationale. P15.2 and
 later P15 units must not be inferred complete from this report.
+
+
+## Device diagnostic investigation — 2027-01-01
+
+Source: owner-provided `notes-debug-20270101_152438.jsonl` (393 records,
+Profile mode, Android, approximately 60 Hz). This is diagnostic evidence from
+one device session, not a passing acceptance run.
+
+### Findings
+
+- 12 `editor_history_command_failed` warnings were recorded. Every stack
+  begins in `WebViewNoteEditorHost._waitForImeEnd` and reports
+  `StateError`; failures recur at approximately five-second intervals. This
+  is consistent with the Dart-side composition fence remaining active until
+  its five-second wait expires.
+- The editor route's final `editor_exit_flush_succeeded` event completed in
+  652 ms after an authoritative Host Snapshot completed in 173 ms. The log
+  therefore proves that this exit flush succeeded; it does not prove that
+  every earlier edit had been persisted at the exact moment the user first
+  attempted to leave.
+- 42 over-budget frame records were retained and reported 185 additional
+  suppressed frames (at least 227 over-budget frames observed by the sampler).
+  Among the 42 retained samples: mean total span 61.74 ms, median 28.33 ms,
+  maximum 537.48 ms; mean Build 13.69 ms (maximum 86.33 ms), mean Raster
+  11.79 ms (maximum 96.16 ms), and mean Vsync overhead 35.85 ms (maximum
+  408.27 ms). These phase values must be read separately: Vsync overhead is
+  not Flutter build or GPU raster work.
+- The retained sample bottleneck classifications were 19 pipeline,
+  13 Build, 7 Vsync, 2 Raster and 1 mixed. Phase-over-budget flags overlapped:
+  14 Build, 3 Raster and 10 Vsync samples. The log does not justify attributing
+  all long frame spans to CodeMirror or to Flutter widget rebuilds.
+- WebView page-load request took 2,730 ms; total editor load took 3,235 ms.
+  Asset verification took 416 ms. These are separate stages and should not be
+  added as if they were independent critical-path durations.
+- SQLite snapshot persistence events in this session were mostly 108–291 ms.
+  No autosave failure event was present in the supplied session.
+
+### Corrective implementation in progress
+
+- Undo/Redo now explicitly blur CodeMirror and request Android keyboard dismissal
+  before awaiting composition settlement. The final IME revision remains
+  fail-closed: the host will not execute history against an unsettled pre-edit
+  range.
+- Composition transitions and wait spans now record sequence, revision fence,
+  active duration, wait duration and timeout state without recording text.
+- The strict diagnostic metadata allowlist now retains history queue/command/
+  focus durations and IME timings; previously those newly-added duration keys
+  would have been silently discarded.
+- Frame sampling is more granular (250 ms suppression window) and records
+  measured phase sum plus unattributed time, keeping Build, Raster and Vsync
+  distinct.
+
+The automated host and diagnostic tests are supporting evidence only. The
+real Android P15.1 integration journey and physical-device IME/undo/redo/route
+exit checks must still pass on the rebuilt QA APK before P15.1 can close.
