@@ -1485,8 +1485,10 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               'ack_call_round_trip_ms': watch.elapsedMilliseconds,
             },
           );
-          _beginMirrorResync('change_ack_invalid_response',
-              observedRevision: revision);
+          _beginMirrorResync(
+            'change_ack_invalid_response',
+            observedRevision: revision,
+          );
           return;
         }
 
