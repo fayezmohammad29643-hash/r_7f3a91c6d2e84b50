@@ -1241,10 +1241,15 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           'editorId',
           'type',
           'sequence',
+          'observedRevision',
           'lastSentRevision',
           'acknowledgedRevision',
           'queueDepth',
           'queuedBytes',
+          'pendingBatches',
+          'pendingBytes',
+          'inFlight',
+          'lastAckLatencyMs',
           'queueAgeMs',
           'inFlightAgeMs',
           'reason',
@@ -1252,6 +1257,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           'sessionId',
         }) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['sequence']) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['observedRevision'],
+        ) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(
           decoded['lastSentRevision'],
         ) ||
@@ -1270,15 +1278,30 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(
           decoded['queuedBytes'],
         ) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['pendingBatches'],
+        ) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['pendingBytes'],
+        ) ||
+        !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+          decoded['lastAckLatencyMs'],
+        ) ||
+        decoded['inFlight'] is! bool ||
         !NoteEditorHostSecurity.isSafeOutboxOverflowReason(decoded['reason'])) {
       throw const FormatException('invalid_outbox_overflow_message');
     }
 
     final sequence = decoded['sequence'] as int;
+    final observedRevision = decoded['observedRevision'] as int;
     final lastSentRevision = decoded['lastSentRevision'] as int;
     final acknowledgedRevision = decoded['acknowledgedRevision'] as int;
     final queueDepth = decoded['queueDepth'] as int;
     final queuedBytes = decoded['queuedBytes'] as int;
+    final pendingBatches = decoded['pendingBatches'] as int;
+    final pendingBytes = decoded['pendingBytes'] as int;
+    final inFlight = decoded['inFlight'] as bool;
+    final lastAckLatencyMs = decoded['lastAckLatencyMs'] as int;
     final queueAgeMs = decoded['queueAgeMs'] as int;
     final inFlightAgeMs = decoded['inFlightAgeMs'] as int;
     final mirror = _mirror;
@@ -1286,17 +1309,23 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
     if (decoded['documentId'] != mirror.documentId ||
         decoded['sessionId'] != mirror.sessionId ||
+        observedRevision != sequence ||
         acknowledgedRevision > lastSentRevision ||
         lastSentRevision > sequence ||
         acknowledgedRevision > mirror.revision ||
         queueDepth > NoteEditorHostSecurity.maxOutboxPendingBatches + 1 ||
+        pendingBatches > NoteEditorHostSecurity.maxOutboxPendingBatches ||
+        pendingBytes > NoteEditorHostSecurity.maxOutboxPendingBytes ||
         queuedBytes > NoteEditorHostSecurity.maxBridgeMessageBytes ||
+        lastAckLatencyMs > 24 * 60 * 60 * 1000 ||
         (decoded['reason'] == 'max_pending_batches' &&
             queueDepth <= NoteEditorHostSecurity.maxOutboxPendingBatches) ||
         (decoded['reason'] == 'max_pending_bytes' &&
             queuedBytes <= NoteEditorHostSecurity.maxOutboxPendingBytes) ||
         (decoded['reason'] == 'batch_too_large' &&
             queuedBytes <= NoteEditorHostSecurity.maxOutboxBatchBytes) ||
+        (decoded['reason'] == 'ack_timeout' &&
+            (!inFlight || inFlightAgeMs == 0)) ||
         queueAgeMs > 24 * 60 * 60 * 1000 ||
         inFlightAgeMs > 24 * 60 * 60 * 1000) {
       throw const FormatException('invalid_outbox_overflow_metrics');
@@ -1310,9 +1339,13 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         'reason': decoded['reason'] as String,
         'lastSentRevision': lastSentRevision,
         'acknowledgedRevision': acknowledgedRevision,
-        'observedRevision': sequence,
+        'observedRevision': observedRevision,
         'queueDepth': queueDepth,
         'queuedBytes': queuedBytes,
+        'pendingBatches': pendingBatches,
+        'pendingBytes': pendingBytes,
+        'inFlight': inFlight,
+        'lastAckLatencyMs': lastAckLatencyMs,
         'queueAgeMs': queueAgeMs,
         'inFlightAgeMs': inFlightAgeMs,
       },
