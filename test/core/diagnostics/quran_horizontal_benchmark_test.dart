@@ -90,7 +90,7 @@ void main() {
     expect(wait['outcome'], 'prefetch_satisfied_foreground');
   });
 
-  test('records failed operation outcome and error type', async () {
+  test('records failed operation outcome and error type', () async {
     await benchmark.start(deviceModel: 'test-device');
 
     await expectLater(

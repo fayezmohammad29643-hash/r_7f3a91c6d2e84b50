@@ -6,6 +6,8 @@ import 'package:observant/core/diagnostics/quran_horizontal_benchmark.dart';
 import 'package:observant/features/quran/services/quran_layout_file_reader.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('QuranLayoutFileReader', () {
     late Directory temporaryDirectory;
 
@@ -65,10 +67,23 @@ void main() {
 
     test('does not create a missing cache file while checking it', () async {
       final file = File('${temporaryDirectory.path}/missing.json');
+      final benchmark = QuranHorizontalBenchmark.instance;
+      await benchmark.start(deviceModel: 'test-device');
 
-      await QuranLayoutFileReader.readIfPresent(file);
+      await QuranLayoutFileReader.readIfPresent(
+        file,
+        pageNumber: 404,
+        source: 'foreground',
+        requestId: 'missing-page-request',
+      );
 
       expect(await file.exists(), isFalse);
+      final read = benchmark.debugLocalFileReads.single;
+      expect(read['page'], 404);
+      expect(read['outcome'], 'missing_or_unreadable');
+      final phases = read['phases'] as Map<String, Object?>;
+      expect(phases['file_open']?['outcome'], 'error');
+      expect(read['file_size_bytes'], isNull);
     });
   });
 }

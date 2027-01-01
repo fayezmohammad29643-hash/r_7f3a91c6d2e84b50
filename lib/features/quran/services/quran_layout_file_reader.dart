@@ -22,9 +22,9 @@ class QuranLayoutFileReader {
       fileName: file.uri.pathSegments.isEmpty ? 'unknown' : file.uri.pathSegments.last,
     );
     RandomAccessFile? handle;
-    var fileSizeBytes = 0;
-    var bytesRead = 0;
-    var decodedCharacters = 0;
+    int? fileSizeBytes;
+    int? bytesRead;
+    int? decodedCharacters;
     var outcome = 'error';
     String? errorType;
 
@@ -62,10 +62,12 @@ class QuranLayoutFileReader {
         () => file.open(mode: FileMode.read),
       );
       handle = openedHandle;
-      fileSizeBytes = await measure('file_length', openedHandle.length);
+      final measuredFileSizeBytes =
+          await measure('file_length', openedHandle.length);
+      fileSizeBytes = measuredFileSizeBytes;
       final data = await measure(
         'file_read_bytes',
-        () => openedHandle.read(fileSizeBytes),
+        () => openedHandle.read(measuredFileSizeBytes),
       );
       bytesRead = data.length;
       final decodeStartUs = benchmark.elapsedMicroseconds;
@@ -108,7 +110,7 @@ class QuranLayoutFileReader {
       if (handle != null) {
         try {
           await measure('file_close', handle.close);
-        } on FileSystemException catch (error) {
+        } catch (error) {
           if (outcome == 'success') {
             outcome = 'close_error';
             errorType = error.runtimeType.toString();
