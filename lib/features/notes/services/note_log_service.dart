@@ -1206,6 +1206,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'command_duration_ms',
     'command_duration_us',
     'focus_duration_ms',
+    'focus_duration_us',
     'wait_duration_ms',
     'timeout_ms',
     'composition_sequence',
