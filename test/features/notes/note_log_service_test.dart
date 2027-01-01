@@ -729,6 +729,12 @@ void main() {
     );
     span.succeed();
 
+    final failedEntry = service.entries.last;
+    expect(failedEntry.event, 'save_transaction_failed');
+    expect(failedEntry.metadata['duration_ms'], isA<int>());
+    expect(failedEntry.metadata['duration_us'], isA<int>());
+    expect(failedEntry.metadata['duration_us'], greaterThanOrEqualTo(0));
+
     final successfulSpan = service.beginSpan(
       scope: 'notes.editor.save',
       operation: 'high_resolution_probe',
