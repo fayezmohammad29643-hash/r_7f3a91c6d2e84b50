@@ -1429,26 +1429,38 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   void _handleEditorError(Map<String, dynamic> decoded) {
     const baseKeys = {'protocolVersion', 'editorId', 'type', 'code'};
-    const diagnosticKeys = {'diagnosticStage', 'exceptionType', 'exceptionStack'};
+    const diagnosticKeys = {
+      'diagnosticStage',
+      'exceptionType',
+      'exceptionStack',
+    };
     final rawCode = decoded['code'];
     final hasDiagnostics = diagnosticKeys.any(decoded.containsKey);
     if (hasDiagnostics) {
-      if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {...baseKeys, ...diagnosticKeys})) {
+      if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
+        ...baseKeys,
+        ...diagnosticKeys,
+      })) {
         throw const FormatException('invalid_editor_diagnostic_shape');
       }
       final stage = decoded['diagnosticStage'];
       final exceptionType = decoded['exceptionType'];
       final exceptionStack = decoded['exceptionStack'];
-      if (stage is! String || stage.length > 80 ||
-          (exceptionType != null && (exceptionType is! String || exceptionType.length > 80)) ||
-          (exceptionStack != null && (exceptionStack is! String || exceptionStack.length > 6000))) {
+      if (stage is! String ||
+          stage.length > 80 ||
+          (exceptionType != null &&
+              (exceptionType is! String || exceptionType.length > 80)) ||
+          (exceptionStack != null &&
+              (exceptionStack is! String || exceptionStack.length > 6000))) {
         throw const FormatException('invalid_editor_diagnostic_fields');
       }
       NoteLogService.instance.recordCaught(
         scope: 'notes.editor.webview.init',
         event: 'editor_init_javascript_failed_${stage}',
         level: 'error',
-        error: StateError(exceptionType is String ? exceptionType : 'JavaScriptException'),
+        error: StateError(
+          exceptionType is String ? exceptionType : 'JavaScriptException',
+        ),
         stackTrace: exceptionStack is String && exceptionStack.isNotEmpty
             ? StackTrace.fromString(exceptionStack)
             : StackTrace.current,
