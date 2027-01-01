@@ -152,6 +152,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   StreamSubscription<NoteEditorHostEvent>? _hostSubscription;
   late NoteEditorHost? _editorHost;
   Future<void> _hostUpdateQueue = Future<void>.value();
+  int _pendingHistoryCommands = 0;
   Future<void> _flushQueue = Future<void>.value();
   Future<void> _presentationUpdateQueue = Future<void>.value();
   // Lifecycle flushes are owned by the screen until their full snapshot and
@@ -1869,6 +1870,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     // Keep History commands in the same FIFO as Flutter-originated
     // replacements so a rapid toolbar Undo/Redo cannot overtake an edit.
     final queueWatch = Stopwatch()..start();
+    final queueDepthAtEnqueue = _pendingHistoryCommands;
+    _pendingHistoryCommands++;
     final span = NoteLogService.instance.beginSpan(
       scope: 'notes.markdown_editor.history',
       operation: 'editor_history_command',
@@ -1887,26 +1890,27 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           metadata: {
             'outcome': 'retired_before_execution',
             'queue_wait_ms': queueWaitMs,
+            'queue_wait_us': queueWatch.elapsedMicroseconds,
+            'queue_depth_at_enqueue': queueDepthAtEnqueue,
+            'outcome': 'retired_before_execution',
           },
         );
         return;
       }
       if (!host.isReady) throw StateError('editor_not_ready');
       final commandWatch = Stopwatch()..start();
+      final queueDepthAtStart = _pendingHistoryCommands;
       await host.executeCommand(command);
       final commandDurationMs = commandWatch.elapsedMilliseconds;
-      var focusDurationMs = 0;
-      if (command == NoteEditorCommand.undo ||
-          command == NoteEditorCommand.redo) {
-        final focusWatch = Stopwatch()..start();
-        await host.executeCommand(NoteEditorCommand.focus);
-        focusDurationMs = focusWatch.elapsedMilliseconds;
-      }
       span.succeed(
         metadata: {
           'queue_wait_ms': queueWaitMs,
+          'queue_wait_us': queueWatch.elapsedMicroseconds,
+          'queue_depth_at_enqueue': queueDepthAtEnqueue,
+          'queue_depth_at_start': queueDepthAtStart,
           'command_duration_ms': commandDurationMs,
-          'focus_duration_ms': focusDurationMs,
+          'command_duration_us': commandWatch.elapsedMicroseconds,
+          'focus_restoration': 'not_requested',
           'is_composing_after': host.isComposing,
           'is_ready': host.isReady,
           'revision': _hostRevision,
@@ -1922,6 +1926,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         stackTrace,
         metadata: {
           'queue_wait_ms': queueWatch.elapsedMilliseconds,
+          'queue_wait_us': queueWatch.elapsedMicroseconds,
+          'queue_depth_at_enqueue': queueDepthAtEnqueue,
           'is_ready': host.isReady,
           'is_composing': host.isComposing,
           'is_composing_after': host.isComposing,
@@ -1957,7 +1963,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         );
       }
     });
-    await _hostUpdateQueue;
+    try {
+      await _hostUpdateQueue;
+    } finally {
+      _pendingHistoryCommands =
+          (_pendingHistoryCommands - 1).clamp(0, 1 << 30);
+    }
   }
 
   Future<void> _replaceHostDocument({
@@ -2464,15 +2475,23 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(Icons.attach_file_rounded, 'Attach file', _pickFile),
   ];
 
-  Widget _tool(IconData icon, String name, VoidCallback action) => IconButton(
-    visualDensity: VisualDensity.compact,
-    tooltip: name,
-    onPressed:
-        _preview || _saving || _picking || (_editorHost != null && !_ready)
-        ? null
-        : action,
-    icon: Icon(icon, size: 20),
-  );
+  Widget _tool(IconData icon, String name, VoidCallback action) =>
+      Focus(
+        // Toolbar actions must not steal the WebView's input focus. Keeping
+        // the native text client attached prevents Android from dismissing
+        // and reopening the IME around each history command.
+        canRequestFocus: false,
+        descendantsAreFocusable: false,
+        child: IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: name,
+          onPressed:
+              _preview || _saving || _picking || (_editorHost != null && !_ready)
+              ? null
+              : action,
+          icon: Icon(icon, size: 20),
+        ),
+      );
 
   String _escapeLabel(String value) => value
       .replaceAll(r'\', r'\\')
