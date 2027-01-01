@@ -182,16 +182,22 @@ class QuranRecitersService {
   }
 
   Future<bool> isFullQuranDownloaded(int reciterId) async {
+    final directory = await _getReciterDirectory(reciterId);
     for (var surah = 1; surah <= 114; surah++) {
-      if (!await isSurahDownloaded(reciterId, surah)) return false;
+      final name = surah.toString().padLeft(3, '0');
+      final file = File(p.join(directory.path, '$name.mp3'));
+      if (!await file.exists() || await file.length() <= 10000) return false;
     }
     return true;
   }
 
   Future<int> getDownloadedSurahsCount(int reciterId) async {
+    final directory = await _getReciterDirectory(reciterId);
     var count = 0;
     for (var surah = 1; surah <= 114; surah++) {
-      if (await isSurahDownloaded(reciterId, surah)) count++;
+      final name = surah.toString().padLeft(3, '0');
+      final file = File(p.join(directory.path, '$name.mp3'));
+      if (await file.exists() && await file.length() > 10000) count++;
     }
     return count;
   }
@@ -335,12 +341,14 @@ class QuranRecitersService {
     for (int s = 1; s <= 114; s++) {
       if (_activeCancellations[reciter.id] == true) {
         _fullQuranProgress.remove(reciter.id);
+        _activeCancellations.remove(reciter.id);
         return false;
       }
 
       final isAlreadyDownloaded = await isSurahDownloaded(reciter.id, s);
       if (_activeCancellations[reciter.id] == true) {
         _fullQuranProgress.remove(reciter.id);
+        _activeCancellations.remove(reciter.id);
         return false;
       }
       if (!isAlreadyDownloaded) {
@@ -353,6 +361,7 @@ class QuranRecitersService {
       }
       if (_activeCancellations[reciter.id] == true) {
         _fullQuranProgress.remove(reciter.id);
+        _activeCancellations.remove(reciter.id);
         return false;
       }
 
@@ -372,10 +381,12 @@ class QuranRecitersService {
       }
     }
 
+    _activeCancellations.remove(reciter.id);
     return allSuccess;
   }
 
   void cancelFullQuranDownload(int reciterId) {
+    if (!_fullQuranProgress.containsKey(reciterId)) return;
     _activeCancellations[reciterId] = true;
     _fullQuranProgress.remove(reciterId);
     final prefix = '${reciterId}_';

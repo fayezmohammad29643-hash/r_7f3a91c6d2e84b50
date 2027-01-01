@@ -377,7 +377,9 @@ class QuranAudioService {
   }
 
   Future<void> setPlaybackRate(double rate) async {
-    if (!rate.isFinite || rate < 0.5 || rate > 2.0) throw RangeError.range(rate, 0.5, 2.0, 'rate');
+    if (!rate.isFinite || rate < 0.5 || rate > 2.0) {
+      throw ArgumentError.value(rate, 'rate', 'must be finite and between 0.5 and 2.0');
+    }
     _currentPlaybackRate = rate;
     playbackRateNotifier.value = rate;
     try {
