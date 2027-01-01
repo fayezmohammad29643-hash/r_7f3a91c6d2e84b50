@@ -2494,8 +2494,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     _tool(Icons.attach_file_rounded, 'Attach file', _pickFile),
   ];
 
-  Widget _tool(IconData icon, String name, VoidCallback action) =>
-      Focus(
+  Widget _tool(IconData icon, String name, VoidCallback action) => Focus(
         // Toolbar actions must not steal the WebView's input focus. Keeping
         // the native text client attached prevents Android from dismissing
         // and reopening the IME around each history command.
