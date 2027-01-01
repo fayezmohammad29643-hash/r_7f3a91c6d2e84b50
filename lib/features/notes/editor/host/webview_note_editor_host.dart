@@ -2308,30 +2308,48 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
     if (command == NoteEditorCommand.undo ||
         command == NoteEditorCommand.redo) {
-      // Toolbar taps move focus from the WebView to Flutter. On Android,
-      // compositionend is not guaranteed to arrive until contentDOM is
-      // explicitly blurred. Ask CodeMirror to finish the IME session before
-      // waiting for its final revision and invoking history.
-      final blurWatch = Stopwatch()..start();
-      await _runEditorScript(
-        'window.ObservantCodeMirror.blurEditor();',
-        waitForExecution: true,
-      );
-      await driver.hideKeyboard();
-      NoteLogService.instance.log(
-        level: 'debug',
-        scope: 'notes.editor.webview.ime',
-        event: 'ime_blur_requested_for_history',
-        sessionId: _sessionId,
-        durationMs: blurWatch.elapsedMilliseconds,
-        metadata: {
-          'component': command.name,
-          'ime_blur_duration_ms': blurWatch.elapsedMilliseconds,
-          'is_composing': _compositionActive,
-          'revision': _revision,
-          'composition_revision_fence': _compositionRevisionFence,
-        },
-      );
+      // A history command does not require the editor to lose focus. Blurring
+      // on every toolbar tap dismisses Android's IME and the screen's former
+      // focus restoration immediately opens it again. Only force composition
+      // to end when an IME composition is actually active; a revision fence
+      // without an active composition is reconciled by _waitForComposition.
+      final compositionWasActive = _compositionActive;
+      if (compositionWasActive) {
+        final blurWatch = Stopwatch()..start();
+        await _runEditorScript(
+          'window.ObservantCodeMirror.blurEditor();',
+          waitForExecution: true,
+        );
+        await driver.hideKeyboard();
+        NoteLogService.instance.log(
+          level: 'debug',
+          scope: 'notes.editor.webview.ime',
+          event: 'ime_blur_requested_for_active_history_composition',
+          sessionId: _sessionId,
+          durationMs: blurWatch.elapsedMilliseconds,
+          metadata: {
+            'component': command.name,
+            'ime_blur_duration_ms': blurWatch.elapsedMilliseconds,
+            'is_composing': compositionWasActive,
+            'revision': _revision,
+            'composition_revision_fence': _compositionRevisionFence,
+            'outcome': 'composition_end_requested',
+          },
+        );
+      } else {
+        NoteLogService.instance.log(
+          level: 'debug',
+          scope: 'notes.editor.webview.history',
+          event: 'editor_history_focus_preserved',
+          sessionId: _sessionId,
+          metadata: {
+            'component': command.name,
+            'is_composing': false,
+            'composition_revision_fence': _compositionRevisionFence,
+            'revision': _revision,
+          },
+        );
+      }
     }
 
     if (command == NoteEditorCommand.selectAll ||
