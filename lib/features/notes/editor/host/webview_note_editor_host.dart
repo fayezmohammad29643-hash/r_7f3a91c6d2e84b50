@@ -74,6 +74,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   bool _resyncRequired = false;
   bool _readOnly = false;
   bool _compositionActive = false;
+  Stopwatch? _pageLoadWatch;
+  Stopwatch? _editorHandshakeWatch;
+  Stopwatch? _editorReadyTotalWatch;
   int _compositionSequence = 0;
   int _selectionSequence = 0;
   Map<String, Object?>? _pendingSelection;
@@ -557,6 +560,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
 
   void _onPageStarted(int hostGeneration, int pageGeneration) {
     if (!_currentPage(hostGeneration, pageGeneration)) return;
+    _pageLoadWatch = Stopwatch()..start();
+    _editorHandshakeWatch = null;
+    _editorReadyTotalWatch = Stopwatch()..start();
 
     // A second main-frame load means the current JavaScript realm is no longer
     // authoritative. Replace the platform WebView instead of reusing it.
@@ -783,6 +789,22 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         }
         if (!_pageReady) {
           _pageReady = true;
+          final pageLoadMs = _pageLoadWatch?.elapsedMilliseconds;
+          _pageLoadWatch?.stop();
+          _pageLoadWatch = null;
+          _editorHandshakeWatch = Stopwatch()..start();
+          NoteLogService.instance.log(
+            level: 'info',
+            scope: 'notes.editor.webview.init',
+            event: 'editor_page_loaded',
+            sessionId: _sessionId,
+            durationMs: pageLoadMs,
+            metadata: {
+              'page_generation': pageGeneration,
+              'editor_ready': false,
+              'stage': 'page_bridge_ready',
+            },
+          );
           if (_documentId != null) {
             unawaited(_sendInitialize(hostGeneration, pageGeneration));
           }
@@ -827,6 +849,27 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           _resyncObservedRevision = _revision;
           _recovering = false;
           _recoveryAttempts = 0;
+          final handshakeMs = _editorHandshakeWatch?.elapsedMilliseconds;
+          final readyTotalMs = _editorReadyTotalWatch?.elapsedMilliseconds;
+          _editorHandshakeWatch?.stop();
+          _editorReadyTotalWatch?.stop();
+          _editorHandshakeWatch = null;
+          _editorReadyTotalWatch = null;
+          NoteLogService.instance.log(
+            level: 'info',
+            scope: 'notes.editor.webview.init',
+            event: 'editor_initialized',
+            sessionId: _sessionId,
+            durationMs: handshakeMs,
+            metadata: {
+              'page_generation': pageGeneration,
+              'revision': _revision,
+              'editor_ready': true,
+              'stage': 'initialized_message_accepted',
+              if (readyTotalMs != null)
+                'editor_ready_total_ms': readyTotalMs,
+            },
+          );
           _emit(NoteEditorHostEventType.ready, revision: _revision);
           _flushPendingSelection();
           break;
