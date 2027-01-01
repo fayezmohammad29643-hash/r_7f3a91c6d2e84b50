@@ -75,6 +75,24 @@ class QuranAyahTiming {
     return List<AyahTimingItem>.unmodifiable(items);
   }
 
+  /// Requires an exact timing record for every requested mushaf ayah.
+  /// Gaps on the audio timeline are allowed; missing ayah identifiers are not.
+  static bool coversAyahRange({
+    required List<AyahTimingItem> timings,
+    required int surah,
+    required int fromAyah,
+    required int toAyah,
+    required int readId,
+    int? expectedAyahCount,
+  }) {
+    if (surah < 1 || surah > 114 || fromAyah < 1 || toAyah < fromAyah) return false;
+    if (expectedAyahCount != null && (expectedAyahCount < 1 || toAyah > expectedAyahCount)) return false;
+    for (var ayah = fromAyah; ayah <= toAyah; ayah++) {
+      if (findForAyah(timings: timings, surah: surah, ayah: ayah, readId: readId) == null) return false;
+    }
+    return true;
+  }
+
   /// Resolves a mushaf ayah to an API timing entry without a first-item fallback.
   static AyahTimingItem? findForAyah({
     required List<AyahTimingItem> timings,

@@ -12,6 +12,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/services/quran_ayah_timing.dart';
+
 class QuranReciter {
   final int id;
   final int readId;
@@ -145,6 +147,8 @@ class QuranRecitersService {
   final Map<String, double> _surahProgress = {};
   final Map<int, double> _fullQuranProgress = {};
   final Map<int, bool> _activeCancellations = {};
+  final Map<String, http.Client> _activeClients = {};
+  final Set<String> _activeDownloads = {};
 
   Future<Directory> _getReciterDirectory(int reciterId) async {
     final dir = await getApplicationDocumentsDirectory();
@@ -168,31 +172,28 @@ class QuranRecitersService {
   }
 
   Future<bool> isSurahDownloaded(int reciterId, int surahNumber) async {
-    final path = await getLocalSurahPath(reciterId, surahNumber);
-    final file = File(path);
-    return file.existsSync() && file.lengthSync() > 10000;
+    if (surahNumber < 1 || surahNumber > 114) return false;
+    try {
+      final file = File(await getLocalSurahPath(reciterId, surahNumber));
+      return await file.exists() && await file.length() > 10000;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<bool> isFullQuranDownloaded(int reciterId) async {
-    final dir = await _getReciterDirectory(reciterId);
-    if (!dir.existsSync()) return false;
-    final files = dir
-        .listSync()
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.mp3') && f.lengthSync() > 10000)
-        .toList();
-    return files.length >= 114;
+    for (var surah = 1; surah <= 114; surah++) {
+      if (!await isSurahDownloaded(reciterId, surah)) return false;
+    }
+    return true;
   }
 
   Future<int> getDownloadedSurahsCount(int reciterId) async {
-    final dir = await _getReciterDirectory(reciterId);
-    if (!dir.existsSync()) return 0;
-    final files = dir
-        .listSync()
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.mp3') && f.lengthSync() > 10000)
-        .toList();
-    return files.length;
+    var count = 0;
+    for (var surah = 1; surah <= 114; surah++) {
+      if (await isSurahDownloaded(reciterId, surah)) count++;
+    }
+    return count;
   }
 
   double? getFullQuranProgress(int reciterId) => _fullQuranProgress[reciterId];
@@ -203,97 +204,120 @@ class QuranRecitersService {
     return QuranReciter.getCuratedRecitersForRiwayah(riwayahId);
   }
 
-  /// تنزيل سورة واحدة مع جدول توقيتاتها الزمني بكتابة ذرية آمنة (Atomic Safe Write)
+  Future<void> _installFileAtomically(File temporary, File destination) async {
+    final backup = File('${destination.path}.backup');
+    if (await backup.exists()) {
+      if (await destination.exists()) {
+        await backup.delete();
+      } else {
+        await backup.rename(destination.path);
+      }
+    }
+    final hadDestination = await destination.exists();
+    if (hadDestination) await destination.rename(backup.path);
+    try {
+      await temporary.rename(destination.path);
+      if (await backup.exists()) await backup.delete();
+    } catch (_) {
+      if (hadDestination && await backup.exists()) await backup.rename(destination.path);
+      rethrow;
+    }
+  }
+
+  /// Downloads to temporary files, validates timing payloads and publishes only
+  /// completed resources. Closing the active client interrupts an in-flight request.
   Future<bool> downloadSurah({
     required QuranReciter reciter,
     required int surahNumber,
     required void Function(double progress) onProgress,
   }) async {
+    if (surahNumber < 1 || surahNumber > 114) return false;
     final key = '${reciter.id}_$surahNumber';
+    if (!_activeDownloads.add(key)) return false;
     _surahProgress[key] = 0.0;
     onProgress(0.0);
 
-    final url = reciter.getSurahAudioUrl(surahNumber);
-    final finalPath = await getLocalSurahPath(reciter.id, surahNumber);
-    final timingPath = await getLocalTimingPath(reciter.id, surahNumber);
-    final tempPath = '$finalPath.tmp';
-    final timingTempPath = '$timingPath.tmp';
-    final client = http.Client();
-
+    http.Client? client;
+    File? audioTemp;
+    File? timingTemp;
     try {
-      // 1. تنزيل ملف السورة الصوتي MP3
-      final request = http.Request('GET', Uri.parse(url));
-      request.headers['User-Agent'] = 'Observant-App/1.0';
-      request.followRedirects = true;
-      request.maxRedirects = 5;
+      final audioPath = await getLocalSurahPath(reciter.id, surahNumber);
+      final timingPath = await getLocalTimingPath(reciter.id, surahNumber);
+      audioTemp = File('$audioPath.download.tmp');
+      timingTemp = File('$timingPath.download.tmp');
+      client = http.Client();
+      _activeClients[key] = client;
 
-      final response = await client.send(request);
+      final request = http.Request('GET', Uri.parse(reciter.getSurahAudioUrl(surahNumber)))
+        ..headers['User-Agent'] = 'Observant-App/1.0'
+        ..headers['Accept-Encoding'] = 'identity'
+        ..followRedirects = true
+        ..maxRedirects = 5;
+      final response = await client.send(request).timeout(const Duration(seconds: 90));
+      if (response.statusCode != 200) {
+        await response.stream.drain<void>();
+        return false;
+      }
 
-      if (response.statusCode == 200) {
-        final contentLength = response.contentLength ?? 0;
-        final tempFile = File(tempPath);
-        if (tempFile.existsSync()) tempFile.deleteSync();
-
-        final sink = tempFile.openWrite();
-        int received = 0;
-
-        await response.stream.listen((chunk) {
+      if (await audioTemp.exists()) await audioTemp.delete();
+      final sink = audioTemp.openWrite();
+      var received = 0;
+      try {
+        await for (final chunk in response.stream.timeout(const Duration(seconds: 30))) {
+          if (_activeCancellations[reciter.id] == true) throw StateError('Quran download cancelled.');
           sink.add(chunk);
           received += chunk.length;
-          if (contentLength > 0) {
-            final progress = (received / contentLength).clamp(0.0, 1.0);
+          final total = response.contentLength;
+          if (total != null && total > 0) {
+            final progress = (received / total).clamp(0.0, 1.0);
             _surahProgress[key] = progress;
             onProgress(progress);
           }
-        }).asFuture();
-
-        await sink.flush();
-        await sink.close();
-
-        if (tempFile.existsSync() && tempFile.lengthSync() > 10000) {
-          final finalFile = File(finalPath);
-          if (finalFile.existsSync()) finalFile.deleteSync();
-          await tempFile.rename(finalPath);
-
-          // 2. تنزيل وفحص وحفظ ملف التوقيتات الزمني للسورة ذرياً
-          try {
-            final timingUrl = reciter.getTimingApiUrl(surahNumber);
-            final timingRes = await http.get(Uri.parse(timingUrl), headers: {
-              'User-Agent': 'Observant-App/1.0',
-            }).timeout(const Duration(seconds: 10));
-
-            if (timingRes.statusCode == 200 && timingRes.body.length > 5) {
-              final parsed = json.decode(timingRes.body);
-              if (parsed is List) {
-                final timingTempFile = File(timingTempPath);
-                if (timingTempFile.existsSync()) timingTempFile.deleteSync();
-                await timingTempFile.writeAsString(timingRes.body, flush: true);
-
-                final timingFinalFile = File(timingPath);
-                if (timingFinalFile.existsSync()) timingFinalFile.deleteSync();
-                await timingTempFile.rename(timingPath);
-              }
-            }
-          } catch (_) {
-            final timingTempFile = File(timingTempPath);
-            if (timingTempFile.existsSync()) timingTempFile.deleteSync();
-          }
-
-          _surahProgress.remove(key);
-          return true;
-        } else {
-          if (tempFile.existsSync()) tempFile.deleteSync();
         }
+        await sink.flush();
+      } finally {
+        await sink.close();
       }
-      return false;
-    } catch (e) {
-      debugPrint('Error downloading surah $surahNumber: $e');
-      final tempFile = File(tempPath);
-      if (tempFile.existsSync()) tempFile.deleteSync();
+
+      if (_activeCancellations[reciter.id] == true ||
+          !await audioTemp.exists() ||
+          await audioTemp.length() <= 10000) return false;
+
+      // Timing is optional for whole-surah offline playback. Malformed timing
+      // payloads never overwrite a previously valid local copy.
+      try {
+        final timingResponse = await client.get(
+          Uri.parse(reciter.getTimingApiUrl(surahNumber)),
+          headers: const {'User-Agent': 'Observant-App/1.0'},
+        ).timeout(const Duration(seconds: 15));
+        if (timingResponse.statusCode == 200) {
+          final timingText = utf8.decode(timingResponse.bodyBytes);
+          final parsed = QuranAyahTiming.parse(json.decode(timingText));
+          if (parsed.isNotEmpty) {
+            if (await timingTemp.exists()) await timingTemp.delete();
+            await timingTemp.writeAsString(timingText, flush: true);
+            await _installFileAtomically(timingTemp, File(timingPath));
+          }
+        }
+      } catch (error) {
+        debugPrint('Optional timing download failed for surah $surahNumber: $error');
+      }
+
+      if (_activeCancellations[reciter.id] == true) return false;
+      await _installFileAtomically(audioTemp, File(audioPath));
+      _surahProgress[key] = 1.0;
+      onProgress(1.0);
+      return true;
+    } catch (error) {
+      debugPrint('Error downloading surah $surahNumber: $error');
       return false;
     } finally {
+      if (audioTemp != null && await audioTemp.exists()) await audioTemp.delete();
+      if (timingTemp != null && await timingTemp.exists()) await timingTemp.delete();
       _surahProgress.remove(key);
-      client.close();
+      if (identical(_activeClients[key], client)) _activeClients.remove(key);
+      client?.close();
+      _activeDownloads.remove(key);
     }
   }
 
@@ -315,6 +339,10 @@ class QuranRecitersService {
       }
 
       final isAlreadyDownloaded = await isSurahDownloaded(reciter.id, s);
+      if (_activeCancellations[reciter.id] == true) {
+        _fullQuranProgress.remove(reciter.id);
+        return false;
+      }
       if (!isAlreadyDownloaded) {
         final ok = await downloadSurah(
           reciter: reciter,
@@ -322,6 +350,10 @@ class QuranRecitersService {
           onProgress: (_) {},
         );
         if (!ok) allSuccess = false;
+      }
+      if (_activeCancellations[reciter.id] == true) {
+        _fullQuranProgress.remove(reciter.id);
+        return false;
       }
 
       final progress = s / 114.0;
@@ -346,5 +378,9 @@ class QuranRecitersService {
   void cancelFullQuranDownload(int reciterId) {
     _activeCancellations[reciterId] = true;
     _fullQuranProgress.remove(reciterId);
+    final prefix = '${reciterId}_';
+    for (final entry in _activeClients.entries.toList()) {
+      if (entry.key.startsWith(prefix)) entry.value.close();
+    }
   }
 }

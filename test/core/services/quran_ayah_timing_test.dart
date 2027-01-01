@@ -49,6 +49,46 @@ void main() {
     });
   });
 
+  group('QuranAyahTiming.coversAyahRange', () {
+    test('requires every ayah while allowing gaps on the audio timeline', () {
+      final timings = QuranAyahTiming.parse([
+        {'ayah': 1, 'start_time': 0, 'end_time': 400},
+        {'ayah': 2, 'start_time': 600, 'end_time': 1000},
+        {'ayah': 3, 'start_time': 1200, 'end_time': 1600},
+      ]);
+      expect(QuranAyahTiming.coversAyahRange(
+        timings: timings, surah: 2, fromAyah: 1, toAyah: 3,
+        readId: 5, expectedAyahCount: 3,
+      ), isTrue);
+    });
+
+    test('rejects missing middle ayahs and requests beyond the known count', () {
+      final timings = QuranAyahTiming.parse([
+        {'ayah': 1, 'start_time': 0, 'end_time': 400},
+        {'ayah': 3, 'start_time': 600, 'end_time': 1000},
+      ]);
+      expect(QuranAyahTiming.coversAyahRange(
+        timings: timings, surah: 2, fromAyah: 1, toAyah: 3, readId: 5,
+      ), isFalse);
+      expect(QuranAyahTiming.coversAyahRange(
+        timings: timings, surah: 2, fromAyah: 1, toAyah: 3,
+        readId: 5, expectedAyahCount: 2,
+      ), isFalse);
+    });
+
+    test('preserves the read 118 Al-Fatihah index mapping', () {
+      final timings = QuranAyahTiming.parse([
+        {'ayah': 0, 'start_time': 0, 'end_time': 400},
+        {'ayah': 1, 'start_time': 400, 'end_time': 800},
+        {'ayah': 2, 'start_time': 800, 'end_time': 1200},
+      ]);
+      expect(QuranAyahTiming.coversAyahRange(
+        timings: timings, surah: 1, fromAyah: 1, toAyah: 3,
+        readId: 118, expectedAyahCount: 7,
+      ), isTrue);
+    });
+  });
+
   group('QuranAyahTiming.findForAyah', () {
     final timings = QuranAyahTiming.parse([
       {'ayah': 0, 'start_time': 0, 'end_time': 500},

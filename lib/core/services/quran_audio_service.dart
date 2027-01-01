@@ -58,10 +58,13 @@ class QuranAudioService {
 
   // إدارة المسار والتوقيتات
   int? _loadedSurah;
+  int? _loadedReciterId;
   int? _loadedReciterReadId;
   int? _targetEndTimeMs;
   int _playSessionId = 0;
   final Map<String, List<AyahTimingItem>> _timingCache = {};
+  StreamSubscription<PlayerState>? _playerStateSubscription;
+  StreamSubscription<void>? _playerCompleteSubscription;
   StreamSubscription<Duration>? _positionSubscription;
 
   // صمامات أمان لإدارة الانتقال ومنع تكرار الإيقاف والوميض
@@ -104,7 +107,7 @@ class QuranAudioService {
   double get playbackRate => _currentPlaybackRate;
 
   void _initPlayerListeners() {
-    _player.onPlayerStateChanged.listen((state) {
+    _playerStateSubscription = _player.onPlayerStateChanged.listen((state) {
       isPlayingNotifier.value = (state == PlayerState.playing);
       if (state == PlayerState.playing ||
           state == PlayerState.paused ||
@@ -113,7 +116,7 @@ class QuranAudioService {
       }
     });
 
-    _player.onPlayerComplete.listen((_) {
+    _playerCompleteSubscription = _player.onPlayerComplete.listen((_) {
       if (_isChangingTrack || _isStopping) return;
       _onPlaybackFinished();
     });
@@ -131,7 +134,7 @@ class QuranAudioService {
       return;
     }
 
-    final timings = _timingCache['${_loadedReciterReadId}_$_loadedSurah'];
+    final timings = _timingCache['${_loadedReciterId}_${_loadedReciterReadId}_$_loadedSurah'];
     if (timings == null || timings.isEmpty) return;
 
     // A queue that continues into the immediately following ayah of the same
@@ -273,7 +276,7 @@ class QuranAudioService {
         nextTarget.ayahNumber == currentTarget.ayahNumber + 1 &&
         _loadedSurah == nextTarget.surahNumber &&
         _loadedReciterReadId != null) {
-      final timings = _timingCache['${_loadedReciterReadId}_${nextTarget.surahNumber}'];
+      final timings = _timingCache['${_loadedReciterId}_${_loadedReciterReadId}_${nextTarget.surahNumber}'];
       if (timings != null) {
         final nextTiming = _findTimingForAyah(
           timings: timings,
@@ -323,7 +326,7 @@ class QuranAudioService {
     required QuranReciter reciter,
     required int surahNumber,
   }) async {
-    final key = '${reciter.readId}_$surahNumber';
+    final key = '${reciter.id}_${reciter.readId}_$surahNumber';
     if (_timingCache.containsKey(key)) {
       return _timingCache[key]!;
     }
@@ -374,6 +377,7 @@ class QuranAudioService {
   }
 
   Future<void> setPlaybackRate(double rate) async {
+    if (!rate.isFinite || rate < 0.5 || rate > 2.0) throw RangeError.range(rate, 0.5, 2.0, 'rate');
     _currentPlaybackRate = rate;
     playbackRateNotifier.value = rate;
     try {
@@ -400,6 +404,7 @@ class QuranAudioService {
     activeAyahNotifier.value = null;
     _targetEndTimeMs = null;
     _loadedSurah = null;
+    _loadedReciterId = null;
     _loadedReciterReadId = null;
     _isRangeMode = false;
     _rangeSurah = null;
@@ -424,7 +429,8 @@ class QuranAudioService {
       final prefs = await SharedPreferences.getInstance();
       final defaultList = QuranReciter.getCuratedRecitersForRiwayah(riwayahId);
       final defaultId = defaultList.isNotEmpty ? defaultList.first.id : 123;
-      return prefs.getInt('selected_reciter_id_for_$riwayahId') ?? defaultId;
+      final savedId = prefs.getInt('selected_reciter_id_for_$riwayahId');
+      return defaultList.any((item) => item.id == savedId) ? savedId! : defaultId;
     } catch (_) {
       return 123;
     }
@@ -494,18 +500,14 @@ class QuranAudioService {
             throw StateError('لا يوجد توقيت موثوق لنهاية النطاق المحدد.');
           }
 
-          // Validate the full range before starting so a missing middle entry
-          // can never make the engine jump to an unrelated first timestamp.
-          for (var ayah = ayahNumber; ayah <= _rangeToAyah!; ayah++) {
-            if (_findTimingForAyah(
-                  timings: timings,
-                  surah: surahNumber,
-                  ayah: ayah,
-                  readId: reciter.readId,
-                ) ==
-                null) {
-              throw StateError('توقيت الآية $surahNumber:$ayah غير متوفر.');
-            }
+          if (!QuranAyahTiming.coversAyahRange(
+            timings: timings,
+            surah: surahNumber,
+            fromAyah: ayahNumber,
+            toAyah: _rangeToAyah!,
+            readId: reciter.readId,
+          )) {
+            throw StateError('توقيت آية واحدة أو أكثر داخل النطاق غير متوفر.');
           }
         }
       }
@@ -519,7 +521,7 @@ class QuranAudioService {
       final bool hasLocalSurah =
           localFile.existsSync() && localFile.lengthSync() > 10000;
 
-      if (_loadedSurah != surahNumber || _loadedReciterReadId != reciter.readId) {
+      if (_loadedSurah != surahNumber || _loadedReciterId != reciter.id || _loadedReciterReadId != reciter.readId) {
         if (hasLocalSurah) {
           await _player.setSource(DeviceFileSource(localPath));
         } else {
@@ -527,6 +529,7 @@ class QuranAudioService {
         }
         if (currentSession != _playSessionId) return false;
         _loadedSurah = surahNumber;
+        _loadedReciterId = reciter.id;
         _loadedReciterReadId = reciter.readId;
       }
 
@@ -567,6 +570,7 @@ class QuranAudioService {
     required int ayahNumber,
     required String riwayahId,
   }) async {
+    if (surahNumber < 1 || surahNumber > 114 || ayahNumber < 1) return false;
     _activeRiwayahId = riwayahId;
     _isRangeMode = false;
     _isFullSurahPlayback = false;
@@ -595,14 +599,15 @@ class QuranAudioService {
     required String riwayahId,
     int startIndex = 0,
   }) async {
-    if (queue.isEmpty) return false;
+    if (queue.isEmpty || startIndex < 0 || startIndex >= queue.length) return false;
+    if (queue.any((target) => target.surahNumber < 1 || target.surahNumber > 114 || target.ayahNumber < 1)) return false;
 
     _activeRiwayahId = riwayahId;
     _isRangeMode = false;
     _isFullSurahPlayback = false;
     _isQueueMode = true;
     _queue = queue;
-    _queueIndex = startIndex.clamp(0, queue.length - 1);
+    _queueIndex = startIndex;
     _verseRepeatCount = 1;
     _currentVerseRepeat = 1;
     _rangeRepeatCount = 1;
@@ -626,6 +631,7 @@ class QuranAudioService {
     int rangeRepeatCount = 1,
     bool isStartOfFullSurah = false,
   }) async {
+    if (surahNumber < 1 || surahNumber > 114 || fromAyah < 1 || toAyah < fromAyah || verseRepeatCount < 1 || rangeRepeatCount < 1 || (isStartOfFullSurah && fromAyah != 1)) return false;
     _activeRiwayahId = riwayahId;
     _isRangeMode = true;
     _isFullSurahPlayback = isStartOfFullSurah;
@@ -653,6 +659,7 @@ class QuranAudioService {
     required int totalVerses,
     required String riwayahId,
   }) async {
+    if (surahNumber < 1 || surahNumber > 114 || totalVerses < 1) return false;
     return playRange(
       surahNumber: surahNumber,
       fromAyah: 1,
@@ -747,7 +754,9 @@ class QuranAudioService {
   }
 
   void dispose() {
-    _positionSubscription?.cancel();
+    unawaited(_playerStateSubscription?.cancel());
+    unawaited(_playerCompleteSubscription?.cancel());
+    unawaited(_positionSubscription?.cancel());
     _player.dispose();
     isPlayingNotifier.dispose();
     isBufferingNotifier.dispose();
