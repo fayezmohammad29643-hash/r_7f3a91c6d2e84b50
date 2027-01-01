@@ -1335,8 +1335,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             queuedBytes <= NoteEditorHostSecurity.maxOutboxPendingBytes) ||
         (decoded['reason'] == 'batch_too_large' &&
             queuedBytes <= NoteEditorHostSecurity.maxOutboxBatchBytes) ||
-        (decoded['reason'] == 'ack_timeout' &&
-            (!inFlight || inFlightAgeMs == 0)) ||
+        (decoded['reason'] == 'ack_timeout' && !inFlight) ||
         queueAgeMs > 24 * 60 * 60 * 1000 ||
         inFlightAgeMs > 24 * 60 * 60 * 1000) {
       throw const FormatException('invalid_outbox_overflow_metrics');
