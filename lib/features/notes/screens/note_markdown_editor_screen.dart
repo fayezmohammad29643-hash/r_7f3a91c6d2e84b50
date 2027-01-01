@@ -2505,7 +2505,10 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           visualDensity: VisualDensity.compact,
           tooltip: name,
           onPressed:
-              _preview || _saving || _picking || (_editorHost != null && !_ready)
+              _preview ||
+                  _saving ||
+                  _picking ||
+                  (_editorHost != null && !_ready)
               ? null
               : action,
           icon: Icon(icon, size: 20),
