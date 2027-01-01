@@ -37,7 +37,7 @@ The JSONL record retains the summary fields from version 1 and adds correlated d
 
 ### Horizontal typography contract
 
-Every horizontal Mushaf page uses the same 12-unit design font size and the same 327-unit usable verse-line width. The 345x550 design canvas is uniformly scaled to the current viewport, so the rendered size adapts to the phone while remaining identical across pages during that session. Every verse line is distributed across the full usable line width, including opening pages and short-surah endings. Ayah markers retain their deliberate 1.16 emphasis scale.
+Every horizontal Mushaf page uses the same 12-unit design font size and the same 327-unit usable verse-line width. The 345x550 design canvas is uniformly scaled to the current viewport, so the rendered size adapts to the phone while remaining identical across pages during that session. Ordinary verse lines are distributed across the full usable line width. Historical centered exceptions are preserved: all verse lines on Mushaf pages 1 and 2, plus the final line (and the penultimate line when it also has at most seven words) on the end page of short surahs 78–114, provided the final line itself has at most seven words. Ayah markers retain their deliberate 1.16 emphasis scale.
 
 The baseline report's sampled minimum (12.43 design units) informed the conservative 12-unit choice; it is not an exhaustive proof across all 604 pages and all riwayah fonts. Inspect long lines on the target device before accepting the typography visually.
 

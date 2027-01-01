@@ -22,6 +22,44 @@ class QuranHorizontalTypography {
   /// Ayah markers retain their deliberate visual emphasis.
   static const double ayahMarkerScale = 1.16;
 
+  /// The opening two Mushaf pages retain their historical centered line layout.
+  static const int centeredOpeningPageCount = 2;
+
+  /// Short-surah ending alignment starts at An-Naba (surah 78).
+  static const int firstShortSurahNumber = 78;
+
+  /// The final line, and an eligible penultimate line, are centered at <= 7 words.
+  static const int maxCenteredEndingLineWords = 7;
+
+  static bool shouldCenterVerseLine({
+    required int pageNumber,
+    required bool isShortSurahEnding,
+  }) =>
+      pageNumber <= centeredOpeningPageCount || isShortSurahEnding;
+
+  /// Mirrors the historical short-surah ending rule:
+  /// the last line must be <= 7 words; the penultimate line is also centered
+  /// only when it independently contains <= 7 words.
+  static bool isShortSurahEndingLine({
+    required int pageNumber,
+    required int surahNumber,
+    required int surahEndPage,
+    required bool isLastLineInSurah,
+    required bool isPenultimateLineInSurah,
+    required int currentLineWordCount,
+    required int finalLineWordCount,
+  }) {
+    if (surahNumber < firstShortSurahNumber ||
+        pageNumber != surahEndPage ||
+        finalLineWordCount > maxCenteredEndingLineWords) {
+      return false;
+    }
+
+    return isLastLineInSurah ||
+        (isPenultimateLineInSurah &&
+            currentLineWordCount <= maxCenteredEndingLineWords);
+  }
+
   /// Matches BoxFit.contain for the fixed design canvas.
   static double scaleToFit(Size viewport) {
     if (!viewport.width.isFinite ||

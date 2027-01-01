@@ -70,6 +70,128 @@ void main() {
       expect(QuranHorizontalTypography.designFontSize, 12.0);
     });
 
+    group('historical verse-line alignment exceptions', () {
+      test('centers every verse line on the first two Mushaf pages', () {
+        expect(
+          QuranHorizontalTypography.shouldCenterVerseLine(
+            pageNumber: 1,
+            isShortSurahEnding: false,
+          ),
+          isTrue,
+        );
+        expect(
+          QuranHorizontalTypography.shouldCenterVerseLine(
+            pageNumber: 2,
+            isShortSurahEnding: false,
+          ),
+          isTrue,
+        );
+        expect(
+          QuranHorizontalTypography.shouldCenterVerseLine(
+            pageNumber: 3,
+            isShortSurahEnding: false,
+          ),
+          isFalse,
+        );
+      });
+
+      test('centers the final line of a short surah only on its end page', () {
+        expect(
+          QuranHorizontalTypography.isShortSurahEndingLine(
+            pageNumber: 604,
+            surahNumber: 114,
+            surahEndPage: 604,
+            isLastLineInSurah: true,
+            isPenultimateLineInSurah: false,
+            currentLineWordCount: 4,
+            finalLineWordCount: 7,
+          ),
+          isTrue,
+        );
+        expect(
+          QuranHorizontalTypography.isShortSurahEndingLine(
+            pageNumber: 603,
+            surahNumber: 114,
+            surahEndPage: 604,
+            isLastLineInSurah: true,
+            isPenultimateLineInSurah: false,
+            currentLineWordCount: 4,
+            finalLineWordCount: 7,
+          ),
+          isFalse,
+        );
+      });
+
+      test('centers the penultimate line only when both ending lines qualify', () {
+        expect(
+          QuranHorizontalTypography.isShortSurahEndingLine(
+            pageNumber: 604,
+            surahNumber: 114,
+            surahEndPage: 604,
+            isLastLineInSurah: false,
+            isPenultimateLineInSurah: true,
+            currentLineWordCount: 7,
+            finalLineWordCount: 6,
+          ),
+          isTrue,
+        );
+        expect(
+          QuranHorizontalTypography.isShortSurahEndingLine(
+            pageNumber: 604,
+            surahNumber: 114,
+            surahEndPage: 604,
+            isLastLineInSurah: false,
+            isPenultimateLineInSurah: true,
+            currentLineWordCount: 8,
+            finalLineWordCount: 6,
+          ),
+          isFalse,
+        );
+      });
+
+      test('does not center either ending line when the final line exceeds seven words', () {
+        expect(
+          QuranHorizontalTypography.isShortSurahEndingLine(
+            pageNumber: 604,
+            surahNumber: 114,
+            surahEndPage: 604,
+            isLastLineInSurah: true,
+            isPenultimateLineInSurah: false,
+            currentLineWordCount: 8,
+            finalLineWordCount: 8,
+          ),
+          isFalse,
+        );
+        expect(
+          QuranHorizontalTypography.isShortSurahEndingLine(
+            pageNumber: 604,
+            surahNumber: 114,
+            surahEndPage: 604,
+            isLastLineInSurah: false,
+            isPenultimateLineInSurah: true,
+            currentLineWordCount: 7,
+            finalLineWordCount: 8,
+          ),
+          isFalse,
+        );
+      });
+
+      test('does not apply the short-surah exception before surah 78', () {
+        expect(
+          QuranHorizontalTypography.isShortSurahEndingLine(
+            pageNumber: 50,
+            surahNumber: 77,
+            surahEndPage: 50,
+            isLastLineInSurah: true,
+            isPenultimateLineInSurah: false,
+            currentLineWordCount: 3,
+            finalLineWordCount: 3,
+          ),
+          isFalse,
+        );
+      });
+    });
+
     test('returns a safe scale for invalid or unconstrained dimensions', () {
       expect(
         QuranHorizontalTypography.scaleToFit(

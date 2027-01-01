@@ -1729,13 +1729,71 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     required bool isBold,
     required Map<int, String> surahNamesMap,
   }) {
+    final benchmark = QuranHorizontalBenchmark.instance;
+    final lineIndexStopwatch =
+        benchmark.isRecording ? (Stopwatch()..start()) : null;
+    final Map<int, int> lastLineIndexBySurah = {};
+    final Map<int, int> penultimateLineIndexBySurah = {};
+    var verseLineCount = 0;
+
+    // Keep only the final two line positions per surah. A single forward pass
+    // avoids the old per-line indexOf lookup while preserving the same rule.
+    for (var index = 0; index < items.length; index++) {
+      final item = items[index];
+      if (!item.isLine) continue;
+
+      verseLineCount++;
+      final surahNumber = item.surahNumber;
+      final previousLastIndex = lastLineIndexBySurah[surahNumber];
+      if (previousLastIndex != null) {
+        penultimateLineIndexBySurah[surahNumber] = previousLastIndex;
+      }
+      lastLineIndexBySurah[surahNumber] = index;
+    }
+
+    // Only the ending page of short surahs can use the short-line exception.
+    final Map<int, int> shortSurahEndPageByNumber = {};
+    final Map<int, int> shortSurahFinalLineWordCountByNumber = {};
+    for (final entry in lastLineIndexBySurah.entries) {
+      final surahNumber = entry.key;
+      if (surahNumber < QuranHorizontalTypography.firstShortSurahNumber) {
+        continue;
+      }
+
+      final meta = widget.dynamicIndex.surahs
+          .where((surah) => surah.number == surahNumber)
+          .firstOrNull;
+      if (meta == null || pageNum != meta.endPage) continue;
+
+      final finalLine = items[entry.value].lineLayout;
+      if (finalLine == null) continue;
+      shortSurahEndPageByNumber[surahNumber] = meta.endPage;
+      shortSurahFinalLineWordCountByNumber[surahNumber] =
+          _countLineWords(finalLine);
+    }
+    lineIndexStopwatch?.stop();
+    if (lineIndexStopwatch != null) {
+      benchmark.recordTraceSpan(
+        name: 'canvas_line_alignment_index',
+        page: pageNum,
+        source: 'foreground_render',
+        durationUs: lineIndexStopwatch.elapsedMicroseconds,
+        measurement: 'sync_ui_isolate_elapsed',
+        details: {
+          'verse_line_count': verseLineCount,
+          'surah_count': lastLineIndexBySurah.length,
+          'short_surah_endings_checked':
+              shortSurahFinalLineWordCountByNumber.length,
+        },
+      );
+    }
+
     return ValueListenableBuilder<int?>(
       valueListenable: QuranAudioService.instance.activeSurahNotifier,
       builder: (context, activeSurah, _) {
         return ValueListenableBuilder<int?>(
           valueListenable: QuranAudioService.instance.activeAyahNotifier,
           builder: (context, activeAyah, _) {
-            final benchmark = QuranHorizontalBenchmark.instance;
             const pageFontSize = QuranHorizontalTypography.designFontSize;
 
             return GestureDetector(
@@ -1813,6 +1871,45 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                     );
 
                                   case CanvasItemType.verseLine:
+                                    final isLastLineInSurah =
+                                        lastLineIndexBySurah[item.surahNumber] ==
+                                            index;
+                                    final isPenultimateLineInSurah =
+                                        penultimateLineIndexBySurah[
+                                                item.surahNumber] ==
+                                            index;
+                                    final currentLineWordCount =
+                                        isPenultimateLineInSurah
+                                            ? _countLineWords(item.lineLayout!)
+                                            : 0;
+                                    final isShortSurahEnding =
+                                        QuranHorizontalTypography
+                                            .isShortSurahEndingLine(
+                                      pageNumber: pageNum,
+                                      surahNumber: item.surahNumber,
+                                      surahEndPage:
+                                          shortSurahEndPageByNumber[
+                                                  item.surahNumber] ??
+                                              -1,
+                                      isLastLineInSurah: isLastLineInSurah,
+                                      isPenultimateLineInSurah:
+                                          isPenultimateLineInSurah,
+                                      currentLineWordCount:
+                                          currentLineWordCount,
+                                      finalLineWordCount:
+                                          shortSurahFinalLineWordCountByNumber[
+                                                  item.surahNumber] ??
+                                              QuranHorizontalTypography
+                                                  .maxCenteredEndingLineWords +
+                                                  1,
+                                    );
+                                    final centerLine =
+                                        QuranHorizontalTypography
+                                            .shouldCenterVerseLine(
+                                      pageNumber: pageNum,
+                                      isShortSurahEnding: isShortSurahEnding,
+                                    );
+
                                     return SizedBox(
                                       width: _kMushafLineWidth,
                                       height: _kMushafLineHeight,
@@ -1825,6 +1922,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                         isAr: isAr,
                                         fontFamily: fontFamily,
                                         pageFontSize: pageFontSize,
+                                        centerLine: centerLine,
                                         isBold: isBold,
                                       ),
                                     );
@@ -1954,6 +2052,9 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     );
   }
 
+  int _countLineWords(QuranLineLayout line) =>
+      line.tokens.where((token) => token.isWord).length;
+
   Widget _buildHorizontalSingleLine({
     required QuranLineLayout line,
     required int? activeSurah,
@@ -1963,6 +2064,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     required bool isAr,
     required String fontFamily,
     required double pageFontSize,
+    required bool centerLine,
     required bool isBold,
   }) {
     final tokens = line.tokens;
@@ -2074,6 +2176,21 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           ),
         );
       }
+    }
+
+    if (centerLine) {
+      return SizedBox(
+        width: _kMushafLineWidth,
+        height: _kMushafLineHeight,
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            textDirection: TextDirection.rtl,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: widgets,
+          ),
+        ),
+      );
     }
 
     return SizedBox(
