@@ -86,7 +86,7 @@ class MainActivity : FlutterActivity() {
                         val name = call.argument<String>("name")
                         if (name.isNullOrBlank() || name.length > 127) result.error("invalid_trace_marker", "Invalid instant trace marker", null)
                         else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) result.success(null)
-                        else { Trace.instant(name); result.success(mapOf("elapsed_realtime_ns" to SystemClock.elapsedRealtimeNanos())) }
+                        else { Trace.beginSection(name); Trace.endSection(); result.success(mapOf("elapsed_realtime_ns" to SystemClock.elapsedRealtimeNanos())) }
                     }
                     else -> result.notImplemented()
                 }
