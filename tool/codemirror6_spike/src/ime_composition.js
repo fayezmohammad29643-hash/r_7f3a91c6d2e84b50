@@ -219,6 +219,12 @@ export function createImeCompositionExtension(fence) {
     compositionend(_event, view) {
       fence.end(view);
     },
+    // Android WebView may omit compositionend when focus moves to a
+    // Flutter-owned toolbar. Blur is an additional end signal; the fence
+    // still waits until CodeMirror clears its composing range.
+    blur(_event, view) {
+      fence.blur(view);
+    },
     input(event, view) {
       fence.observeInput(event, view);
     },
