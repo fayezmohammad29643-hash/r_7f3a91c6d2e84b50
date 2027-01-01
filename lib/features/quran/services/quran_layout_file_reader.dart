@@ -57,9 +57,16 @@ class QuranLayoutFileReader {
     }
 
     try {
-      handle = await measure('file_open', () => file.open(mode: FileMode.read));
-      fileSizeBytes = await measure('file_length', handle.length);
-      final data = await measure('file_read_bytes', () => handle!.read(fileSizeBytes));
+      final openedHandle = await measure(
+        'file_open',
+        () => file.open(mode: FileMode.read),
+      );
+      handle = openedHandle;
+      fileSizeBytes = await measure('file_length', openedHandle.length);
+      final data = await measure(
+        'file_read_bytes',
+        () => openedHandle.read(fileSizeBytes),
+      );
       bytesRead = data.length;
       final decodeStartUs = benchmark.elapsedMicroseconds;
       final decodeStopwatch = Stopwatch()..start();
