@@ -1,17 +1,122 @@
+import 'dart:convert';
 import 'dart:io';
 
+import '../../../core/diagnostics/quran_horizontal_benchmark.dart';
+
 /// Reads an optional cached layout without a separate filesystem stat.
-///
-/// A missing or unreadable cache entry is treated as a cache miss so the
-/// caller can fall back to the authoritative remote package.
+/// Each I/O and decoding stage is measured independently during a benchmark.
 class QuranLayoutFileReader {
   const QuranLayoutFileReader._();
 
-  static Future<String?> readIfPresent(File file) async {
+  static Future<String?> readIfPresent(
+    File file, {
+    int? pageNumber,
+    String source = 'unknown',
+    String requestId = 'untracked',
+  }) async {
+    final benchmark = QuranHorizontalBenchmark.instance;
+    final readId = benchmark.beginLocalFileRead(
+      page: pageNumber ?? -1,
+      source: source,
+      requestId: requestId,
+      fileName: file.uri.pathSegments.isEmpty ? 'unknown' : file.uri.pathSegments.last,
+    );
+    RandomAccessFile? handle;
+    var fileSizeBytes = 0;
+    var bytesRead = 0;
+    var decodedCharacters = 0;
+    var outcome = 'error';
+    String? errorType;
+
+    Future<T> measure<T>(String phase, Future<T> Function() action) async {
+      final startElapsedUs = benchmark.elapsedMicroseconds;
+      final stopwatch = Stopwatch()..start();
+      try {
+        final value = await action();
+        stopwatch.stop();
+        if (readId != null) {
+          benchmark.recordLocalFileReadPhase(
+            readId: readId, phase: phase,
+            durationUs: stopwatch.elapsedMicroseconds,
+            startElapsedUs: startElapsedUs, outcome: 'success',
+          );
+        }
+        return value;
+      } catch (error) {
+        stopwatch.stop();
+        if (readId != null) {
+          benchmark.recordLocalFileReadPhase(
+            readId: readId, phase: phase,
+            durationUs: stopwatch.elapsedMicroseconds,
+            startElapsedUs: startElapsedUs, outcome: 'error',
+            details: {'error_type': error.runtimeType.toString()},
+          );
+        }
+        rethrow;
+      }
+    }
+
     try {
-      return await file.readAsString();
-    } on FileSystemException {
+      handle = await measure('file_open', () => file.open(mode: FileMode.read));
+      fileSizeBytes = await measure('file_length', handle.length);
+      final data = await measure('file_read_bytes', () => handle!.read(fileSizeBytes));
+      bytesRead = data.length;
+      final decodeStartUs = benchmark.elapsedMicroseconds;
+      final decodeStopwatch = Stopwatch()..start();
+      try {
+        final contents = utf8.decode(data);
+        decodeStopwatch.stop();
+        decodedCharacters = contents.length;
+        if (readId != null) {
+          benchmark.recordLocalFileReadPhase(
+            readId: readId, phase: 'utf8_decode',
+            durationUs: decodeStopwatch.elapsedMicroseconds,
+            startElapsedUs: decodeStartUs, outcome: 'success',
+            details: {'bytes_read': bytesRead, 'decoded_characters': decodedCharacters},
+          );
+        }
+        outcome = 'success';
+        return contents;
+      } catch (error) {
+        decodeStopwatch.stop();
+        if (readId != null) {
+          benchmark.recordLocalFileReadPhase(
+            readId: readId, phase: 'utf8_decode',
+            durationUs: decodeStopwatch.elapsedMicroseconds,
+            startElapsedUs: decodeStartUs, outcome: 'error',
+            details: {'error_type': error.runtimeType.toString()},
+          );
+        }
+        rethrow;
+      }
+    } on FileSystemException catch (error) {
+      outcome = 'missing_or_unreadable';
+      errorType = error.runtimeType.toString();
       return null;
+    } catch (error) {
+      outcome = 'error';
+      errorType = error.runtimeType.toString();
+      rethrow;
+    } finally {
+      if (handle != null) {
+        try {
+          await measure('file_close', handle.close);
+        } on FileSystemException catch (error) {
+          if (outcome == 'success') {
+            outcome = 'close_error';
+            errorType = error.runtimeType.toString();
+          }
+        }
+      }
+      if (readId != null) {
+        benchmark.finishLocalFileRead(
+          readId: readId, outcome: outcome,
+          fileSizeBytes: handle == null ? null : fileSizeBytes,
+          bytesRead: handle == null ? null : bytesRead,
+          decodedCharacters: handle == null ? null : decodedCharacters,
+          errorType: errorType,
+        );
+      }
     }
   }
 }

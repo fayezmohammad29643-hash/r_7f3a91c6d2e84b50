@@ -295,6 +295,8 @@ class QuranLayoutService {
   // مشاركة Future واحد للصفحة نفسها لمنع تكرار قراءة الملف أو طلب الشبكة.
   final Map<String, Future<List<QuranRawLineSpec>>> _pageSpecsInFlight = {};
   final Map<String, String> _pageSpecsInFlightSources = {};
+  final Map<String, String> _pageSpecsInFlightRequestIds = {};
+  int _pageSpecsRequestSequence = 0;
 
   // Validated manifests and explicit full-download operations are scoped to
   // an exact text database and immutable layout-source commit.
@@ -1085,7 +1087,8 @@ class QuranLayoutService {
     if (pending != null) {
       final waitStopwatch = Stopwatch()..start();
       final waitStartElapsedUs = QuranHorizontalBenchmark.instance.elapsedMicroseconds;
-      final pendingSource = _pageSpecsInFlightSources[cacheKey];
+      final pendingSource = _pageSpecsInFlightSources[cacheKey] ?? 'unknown';
+      final ownerRequestId = _pageSpecsInFlightRequestIds[cacheKey];
       final promotePrefetch =
           requestSource == 'foreground' && pendingSource == 'prefetch';
       _recordLayoutPhase(
@@ -1109,6 +1112,15 @@ class QuranLayoutService {
             measurement: 'async_wait_for_shared_request',
             outcome: 'joined_$pendingSource',
           );
+          benchmark.recordSharedLayoutRequestWait(
+            page: pageNumber,
+            source: requestSource,
+            ownerSource: pendingSource,
+            ownerRequestId: ownerRequestId,
+            durationUs: waitStopwatch.elapsedMicroseconds,
+            startElapsedUs: waitStartElapsedUs,
+            outcome: 'joined_$pendingSource',
+          );
         }
       }
 
@@ -1122,6 +1134,9 @@ class QuranLayoutService {
         // A prefetch failure must not prevent the visible page from loading.
       }
       waitStopwatch.stop();
+      final waitOutcome = prefetchedSpecs != null && prefetchedSpecs.isNotEmpty
+          ? 'prefetch_satisfied_foreground'
+          : 'prefetch_empty_retry_foreground';
       _recordLayoutPhase(
         pageNumber: pageNumber,
         source: requestSource,
@@ -1129,9 +1144,16 @@ class QuranLayoutService {
         durationUs: waitStopwatch.elapsedMicroseconds,
         startElapsedUs: waitStartElapsedUs,
         measurement: 'async_wait_for_shared_request',
-        outcome: prefetchedSpecs != null && prefetchedSpecs.isNotEmpty
-            ? 'prefetch_satisfied_foreground'
-            : 'prefetch_empty_retry_foreground',
+        outcome: waitOutcome,
+      );
+      benchmark.recordSharedLayoutRequestWait(
+        page: pageNumber,
+        source: requestSource,
+        ownerSource: pendingSource,
+        ownerRequestId: ownerRequestId,
+        durationUs: waitStopwatch.elapsedMicroseconds,
+        startElapsedUs: waitStartElapsedUs,
+        outcome: waitOutcome,
       );
       if (prefetchedSpecs != null && prefetchedSpecs.isNotEmpty) {
         return prefetchedSpecs;
@@ -1144,8 +1166,10 @@ class QuranLayoutService {
       );
     }
 
+    final requestId = 'layout-request-${++_pageSpecsRequestSequence}';
     final future = _loadPageSpecsUncached(
       pageNumber: pageNumber,
+      requestId: requestId,
       riwayahSlug: slug,
       databaseSha256: databaseHash,
       cacheKey: cacheKey,
@@ -1154,6 +1178,7 @@ class QuranLayoutService {
     );
     _pageSpecsInFlight[cacheKey] = future;
     _pageSpecsInFlightSources[cacheKey] = requestSource;
+    _pageSpecsInFlightRequestIds[cacheKey] = requestId;
 
     try {
       return await future;
@@ -1161,12 +1186,14 @@ class QuranLayoutService {
       if (identical(_pageSpecsInFlight[cacheKey], future)) {
         _pageSpecsInFlight.remove(cacheKey);
         _pageSpecsInFlightSources.remove(cacheKey);
+        _pageSpecsInFlightRequestIds.remove(cacheKey);
       }
     }
   }
 
   Future<List<QuranRawLineSpec>> _loadPageSpecsUncached({
     required int pageNumber,
+    required String requestId,
     required String riwayahSlug,
     required String databaseSha256,
     required String cacheKey,
@@ -1206,7 +1233,12 @@ class QuranLayoutService {
       pageNumber: pageNumber,
       source: requestSource,
       phase: 'local_file_read',
-      action: () => QuranLayoutFileReader.readIfPresent(localFile),
+      action: () => QuranLayoutFileReader.readIfPresent(
+        localFile,
+        pageNumber: pageNumber,
+        source: requestSource,
+        requestId: requestId,
+      ),
     );
     _recordLayoutPhase(
       pageNumber: pageNumber,

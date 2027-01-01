@@ -50,7 +50,47 @@ void main() {
     expect(end['outcome'], 'success');
   });
 
-  test('records failed operation outcome and error type', () async {
+  test('records overlapping reads across different pages', () async {
+    await benchmark.start(deviceModel: 'test-device');
+    final first = benchmark.beginLocalFileRead(
+      page: 10, source: 'foreground', requestId: 'request-10',
+      fileName: 'page_010.json',
+    )!;
+    final second = benchmark.beginLocalFileRead(
+      page: 11, source: 'prefetch', requestId: 'request-11',
+      fileName: 'page_011.json',
+    )!;
+
+    expect(benchmark.debugLocalFileReads.first['overlapping_pages'], [11]);
+    expect(benchmark.debugLocalFileReads.last['overlapping_pages'], [10]);
+
+    benchmark.finishLocalFileRead(
+      readId: second, outcome: 'success', fileSizeBytes: 120, bytesRead: 120,
+    );
+    benchmark.finishLocalFileRead(
+      readId: first, outcome: 'success', fileSizeBytes: 100, bytesRead: 100,
+    );
+    expect(benchmark.debugLocalFileReads, hasLength(2));
+    expect(benchmark.debugLocalFileReads.first['total_duration_ms'], isA<double>());
+  });
+
+  test('records shared page request wait and its owner correlation', () async {
+    await benchmark.start(deviceModel: 'test-device');
+    benchmark.recordSharedLayoutRequestWait(
+      page: 52, source: 'foreground', ownerSource: 'prefetch',
+      ownerRequestId: 'layout-request-7', durationUs: 51000,
+      startElapsedUs: 1000, outcome: 'prefetch_satisfied_foreground',
+    );
+
+    final wait = benchmark.debugSharedLayoutWaits.single;
+    expect(wait['page'], 52);
+    expect(wait['owner_source'], 'prefetch');
+    expect(wait['owner_request_id'], 'layout-request-7');
+    expect(wait['wait_duration_ms'], 51.0);
+    expect(wait['outcome'], 'prefetch_satisfied_foreground');
+  });
+
+  test('records failed operation outcome and error type', async () {
     await benchmark.start(deviceModel: 'test-device');
 
     await expectLater(

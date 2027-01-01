@@ -23,6 +23,10 @@ class QuranHorizontalBenchmark {
   final _traceEvents = <Map<String, Object?>>[];
   final _frameSamples = <Map<String, Object?>>[];
   final _renderMetrics = <int, Map<String, Object?>>{};
+  final _localFileReads = <Map<String, Object?>>[];
+  final _sharedLayoutWaits = <Map<String, Object?>>[];
+  final Map<String, Map<String, Object?>> _activeLocalFileReads = {};
+  int _maxConcurrentLocalFileReads = 0;
   static final Object _traceZoneKey = Object();
   int _traceSequence = 0;
   int _frameSequence = 0;
@@ -37,6 +41,12 @@ class QuranHorizontalBenchmark {
   @visibleForTesting
   List<Map<String, Object?>> get debugTraceEvents =>
       List<Map<String, Object?>>.unmodifiable(_traceEvents);
+  @visibleForTesting
+  List<Map<String, Object?>> get debugLocalFileReads =>
+      List<Map<String, Object?>>.unmodifiable(_localFileReads);
+  @visibleForTesting
+  List<Map<String, Object?>> get debugSharedLayoutWaits =>
+      List<Map<String, Object?>>.unmodifiable(_sharedLayoutWaits);
 
   @visibleForTesting
   void stopWithoutSavingForTest() {
@@ -76,6 +86,10 @@ class QuranHorizontalBenchmark {
     _traceEvents.clear();
     _frameSamples.clear();
     _renderMetrics.clear();
+    _localFileReads.clear();
+    _sharedLayoutWaits.clear();
+    _activeLocalFileReads.clear();
+    _maxConcurrentLocalFileReads = 0;
     _traceSequence = 0;
     _frameSequence = 0;
     _visiblePage = null;
@@ -198,6 +212,118 @@ class QuranHorizontalBenchmark {
     });
   }
 
+  /// Starts one physical local-file read. Overlap is tracked across pages.
+  String? beginLocalFileRead({
+    required int page,
+    required String source,
+    required String requestId,
+    required String fileName,
+  }) {
+    if (!_recording) return null;
+    final id = 'file-read-${++_traceSequence}';
+    final startUs = _elapsed.elapsedMicroseconds;
+    final overlappingIds = _activeLocalFileReads.keys.toList(growable: false);
+    final overlappingPages = _activeLocalFileReads.values
+        .map((read) => read['page'] as int).toSet().toList()..sort();
+    final record = <String, Object?>{
+      'read_id': id, 'request_id': requestId, 'page': page,
+      'source': source, 'file_name': fileName,
+      'start_elapsed_ms': startUs / 1000,
+      'overlapping_read_ids': <String>[...overlappingIds],
+      'overlapping_pages': <int>[...overlappingPages],
+      'phases': <String, Object?>{},
+    };
+    _localFileReads.add(record);
+    _activeLocalFileReads[id] = record;
+    for (final active in _activeLocalFileReads.values) {
+      if (identical(active, record)) continue;
+      final ids = active['overlapping_read_ids'] as List<String>;
+      if (!ids.contains(id)) ids.add(id);
+      final pages = active['overlapping_pages'] as List<int>;
+      if (!pages.contains(page)) { pages.add(page); pages.sort(); }
+    }
+    if (_activeLocalFileReads.length > _maxConcurrentLocalFileReads) {
+      _maxConcurrentLocalFileReads = _activeLocalFileReads.length;
+    }
+    record['active_reads_at_start'] = _activeLocalFileReads.length;
+    record['max_concurrent_reads_so_far'] = _maxConcurrentLocalFileReads;
+    return id;
+  }
+
+  void recordLocalFileReadPhase({
+    required String readId, required String phase, required int durationUs,
+    required int startElapsedUs, required String outcome,
+    Map<String, Object?> details = const {},
+  }) {
+    if (!_recording) return;
+    final record = _localFileReads.firstWhere(
+      (entry) => entry['read_id'] == readId, orElse: () => <String, Object?>{},
+    );
+    if (record.isEmpty) return;
+    (record['phases'] as Map<String, Object?>)[phase] = <String, Object?>{
+      'duration_ms': durationUs / 1000,
+      'start_elapsed_ms': startElapsedUs / 1000,
+      'outcome': outcome,
+      if (details.isNotEmpty) 'details': details,
+    };
+    recordTraceSpan(
+      name: 'local_file_$phase', page: record['page'] as int?,
+      source: record['source'] as String?, durationUs: durationUs,
+      startElapsedUs: startElapsedUs,
+      measurement: 'async_or_sync_stage_elapsed', outcome: outcome,
+      details: {'read_id': readId, 'request_id': record['request_id'], ...details},
+    );
+  }
+
+  void finishLocalFileRead({
+    required String readId, required String outcome,
+    int? fileSizeBytes, int? bytesRead, int? decodedCharacters,
+    String? errorType,
+  }) {
+    if (!_recording) return;
+    final record = _localFileReads.firstWhere(
+      (entry) => entry['read_id'] == readId, orElse: () => <String, Object?>{},
+    );
+    if (record.isEmpty) return;
+    final endUs = _elapsed.elapsedMicroseconds;
+    final startUs = ((record['start_elapsed_ms'] as num) * 1000).round();
+    record.addAll({
+      'end_elapsed_ms': endUs / 1000,
+      'total_duration_ms': (endUs - startUs) / 1000,
+      'outcome': outcome,
+      if (fileSizeBytes != null) 'file_size_bytes': fileSizeBytes,
+      if (bytesRead != null) 'bytes_read': bytesRead,
+      if (decodedCharacters != null) 'decoded_characters': decodedCharacters,
+      if (errorType != null) 'error_type': errorType,
+      'active_reads_at_end': _activeLocalFileReads.length,
+    });
+    _activeLocalFileReads.remove(readId);
+    record['active_reads_after_end'] = _activeLocalFileReads.length;
+  }
+
+  void recordSharedLayoutRequestWait({
+    required int page, required String source, required String ownerSource,
+    required String? ownerRequestId, required int durationUs,
+    required int startElapsedUs, required String outcome,
+  }) {
+    if (!_recording) return;
+    final event = <String, Object?>{
+      'page': page, 'request_source': source, 'owner_source': ownerSource,
+      if (ownerRequestId != null) 'owner_request_id': ownerRequestId,
+      'wait_duration_ms': durationUs / 1000,
+      'start_elapsed_ms': startElapsedUs / 1000,
+      'end_elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
+      'outcome': outcome,
+    };
+    _sharedLayoutWaits.add(event);
+    recordTraceSpan(
+      name: 'shared_layout_request_wait', page: page, source: source,
+      durationUs: durationUs, startElapsedUs: startElapsedUs,
+      measurement: 'async_wait_for_shared_request', outcome: outcome,
+      details: {'owner_source': ownerSource,
+        if (ownerRequestId != null) 'owner_request_id': ownerRequestId},
+    );
+  }
   void recordTextMeasurement({
     required int page,
     required bool cacheHit,
@@ -390,6 +516,12 @@ class QuranHorizontalBenchmark {
       'trace_events': _traceEvents,
       'frame_samples': _frameSamples,
       'render_metrics_by_page': _renderMetrics.values.toList(),
+      'local_file_reads': _localFileReads,
+      'shared_layout_request_waits': _sharedLayoutWaits,
+      'local_file_read_concurrency': {
+        'max_concurrent_reads': _maxConcurrentLocalFileReads,
+        'unfinished_reads_at_save': _activeLocalFileReads.length,
+      },
     };
     final file = await _reportFile();
     await file.writeAsString(jsonEncode(report) + '\n', mode: FileMode.append, flush: true);
