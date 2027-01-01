@@ -31,6 +31,6 @@ class QuranHorizontalTypography {
     return math.min(
       viewport.width / designCanvasSize.width,
       viewport.height / designCanvasSize.height,
-    );
+    ).toDouble();
   }
 }
