@@ -1883,10 +1883,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     final operation = _hostUpdateQueue.then((_) async {
       final queueWaitMs = queueWatch.elapsedMilliseconds;
       if (!mounted || !identical(_editorHost, host)) {
-        span.succeed(metadata: {
-          'outcome': 'retired_before_execution',
-          'queue_wait_ms': queueWaitMs,
-        });
+        span.succeed(
+          metadata: {
+            'outcome': 'retired_before_execution',
+            'queue_wait_ms': queueWaitMs,
+          },
+        );
         return;
       }
       if (!host.isReady) throw StateError('editor_not_ready');
@@ -1900,24 +1902,30 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         await host.executeCommand(NoteEditorCommand.focus);
         focusDurationMs = focusWatch.elapsedMilliseconds;
       }
-      span.succeed(metadata: {
-        'queue_wait_ms': queueWaitMs,
-        'command_duration_ms': commandDurationMs,
-        'focus_duration_ms': focusDurationMs,
-        'is_composing_after': host.isComposing,
-        'revision': _hostRevision,
-      });
+      span.succeed(
+        metadata: {
+          'queue_wait_ms': queueWaitMs,
+          'command_duration_ms': commandDurationMs,
+          'focus_duration_ms': focusDurationMs,
+          'is_composing_after': host.isComposing,
+          'revision': _hostRevision,
+        },
+      );
     });
     _hostUpdateQueue = operation.catchError((
       Object error,
       StackTrace stackTrace,
     ) {
-      span.fail(error, stackTrace, metadata: {
-        'queue_wait_ms': queueWatch.elapsedMilliseconds,
-        'is_ready': host.isReady,
-        'is_composing': host.isComposing,
-        'revision': _hostRevision,
-      });
+      span.fail(
+        error,
+        stackTrace,
+        metadata: {
+          'queue_wait_ms': queueWatch.elapsedMilliseconds,
+          'is_ready': host.isReady,
+          'is_composing': host.isComposing,
+          'revision': _hostRevision,
+        },
+      );
       NoteLogService.instance.recordCaught(
         scope: 'notes.screens.note_markdown_editor_screen.history',
         event: 'editor_history_command_failed',
