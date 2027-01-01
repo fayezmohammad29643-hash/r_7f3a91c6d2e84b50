@@ -1192,6 +1192,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'table_width',
     'table_height',
     'column_width',
+    'editor_ready_total_ms',
     'frame_total_us',
     'frame_build_us',
     'frame_raster_us',
