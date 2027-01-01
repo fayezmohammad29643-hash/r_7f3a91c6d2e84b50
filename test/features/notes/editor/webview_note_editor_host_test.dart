@@ -381,7 +381,9 @@ void main() {
       },
     );
 
-    test('Undo and Redo preserve focus and keyboard when IME composition is inactive', () async {
+    test(
+      'Undo and Redo preserve focus and keyboard when IME composition is inactive',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'history-focus-preserved-note',
@@ -396,7 +398,9 @@ void main() {
       await host.executeCommand(NoteEditorCommand.redo);
 
       expect(
-        driver.returningScripts.where((source) => source.contains('blurEditor')),
+        driver.returningScripts.where(
+          (source) => source.contains('blurEditor'),
+        ),
         isEmpty,
       );
       expect(driver.operations, isNot(contains('hideKeyboard')));
@@ -411,7 +415,9 @@ void main() {
       expect(host.isReady, isTrue);
     });
 
-    test('Undo and Redo blur the WebView before waiting for Android IME composition', () async {
+    test(
+      'Undo and Redo blur the WebView before waiting for Android IME composition',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'ime-history-note',
@@ -456,7 +462,9 @@ void main() {
       expect(host.isComposing, isFalse);
     });
 
-    test('semantic toolbar command dispatches without document replacement and reconciles its revision', () async {
+    test(
+      'semantic toolbar command dispatches without document replacement and reconciles its revision',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'toolbar-note',
@@ -673,7 +681,9 @@ void main() {
       },
     );
 
-    test('native focus channel failure invalidates the page and recovers a fresh driver', () async {
+    test(
+      'native focus channel failure invalidates the page and recovers a fresh driver',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'native-focus-failure-note',
@@ -789,7 +799,9 @@ void main() {
       },
     );
 
-    test('opening another document waits until the active IME pre-edit range settles', () async {
+    test(
+      'opening another document waits until the active IME pre-edit range settles',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'ime-open-current-note',
@@ -840,7 +852,9 @@ void main() {
       expect(host.isReady, isTrue);
     });
 
-    test('composition end is not settled until the final document revision reaches the mirror', () async {
+    test(
+      'composition end is not settled until the final document revision reaches the mirror',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'ime-fence-note',
@@ -891,7 +905,9 @@ void main() {
       expect(host.isComposing, isFalse);
     });
 
-    test('stale Flutter replacement waits for composition then rejects its old revision', () async {
+    test(
+      'stale Flutter replacement waits for composition then rejects its old revision',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'ime-stale-replace-note',
@@ -963,7 +979,9 @@ void main() {
       );
     });
 
-    test('snapshot waits for platform composition end and reconciles the final mirror', () async {
+    test(
+      'snapshot waits for platform composition end and reconciles the final mirror',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'ime-snapshot-note',
@@ -1013,7 +1031,9 @@ void main() {
       expect(host.isComposing, isFalse);
     });
 
-    test('external replacement is a compare-and-swap transaction acknowledged by the mirror', () async {
+    test(
+      'external replacement is a compare-and-swap transaction acknowledged by the mirror',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'replace-cas-note',
@@ -1262,7 +1282,9 @@ void main() {
       },
     );
 
-    test('rejects malformed UTF-16 and surrogate-splitting replacements before JavaScript', () async {
+    test(
+      'rejects malformed UTF-16 and surrogate-splitting replacements before JavaScript',
+      () async {
       await host.initialize();
       await expectLater(
         host.openDocument(
@@ -1355,7 +1377,9 @@ void main() {
       await subscription.cancel();
     });
 
-    test('recreates the WebView after main-frame failure and restores the accepted mirror', () async {
+    test(
+      'recreates the WebView after main-frame failure and restores the accepted mirror',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-1',
@@ -1406,7 +1430,9 @@ void main() {
       await subscription.cancel();
     });
 
-    test('treats a local main-frame reload as a new page generation and restores the accepted mirror', () async {
+    test(
+      'treats a local main-frame reload as a new page generation and restores the accepted mirror',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-reload',
@@ -1504,7 +1530,9 @@ void main() {
       },
     );
 
-    test('rejects malformed or overlapping changes without mutating the recovery mirror', () async {
+    test(
+      'rejects malformed or overlapping changes without mutating the recovery mirror',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-security',
@@ -1597,7 +1625,9 @@ void main() {
       },
     );
 
-    test('retries a resync snapshot that predates a change already observed by Dart', () async {
+    test(
+      'retries a resync snapshot that predates a change already observed by Dart',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-resync-race',
@@ -1655,7 +1685,9 @@ void main() {
       expect(host.documentMirrorSnapshot!.document, 'third revision');
     });
 
-    test('does not advance the resync high-water mark for a malformed change batch', () async {
+    test(
+      'does not advance the resync high-water mark for a malformed change batch',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-resync-invalid-observation',
@@ -1795,7 +1827,9 @@ void main() {
       },
     );
 
-    test('bounds repeated stale resync snapshots and restores the last accepted mirror', () async {
+    test(
+      'bounds repeated stale resync snapshots and restores the last accepted mirror',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-stale-snapshot',
@@ -1958,7 +1992,9 @@ void main() {
       },
     );
 
-    test('buffers a future selection until its document revision reaches the mirror', () async {
+    test(
+      'buffers a future selection until its document revision reaches the mirror',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-selection-future',
@@ -2082,7 +2118,9 @@ void main() {
       await subscription.cancel();
     });
 
-    test('rejects a selection boundary inside a UTF-16 surrogate pair without poisoning the host', () async {
+    test(
+      'rejects a selection boundary inside a UTF-16 surrogate pair without poisoning the host',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-selection-surrogate',
@@ -2250,7 +2288,9 @@ void main() {
       },
     );
 
-    test('ignores an unknown snapshot request ID without consuming the pending request', () async {
+    test(
+      'ignores an unknown snapshot request ID without consuming the pending request',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-correlation-request-id',
@@ -2513,7 +2553,9 @@ void main() {
       },
     );
 
-    test('an acknowledgement rejection enters snapshot recovery without losing mirror state', () async {
+    test(
+      'an acknowledgement rejection enters snapshot recovery without losing mirror state',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-outbox-ack-rejected',
@@ -2552,7 +2594,9 @@ void main() {
       expect(host.isReady, isTrue);
     });
 
-    test('outbox pressure triggers bounded snapshot resync and resumes from its fence', () async {
+    test(
+      'outbox pressure triggers bounded snapshot resync and resumes from its fence',
+      () async {
       await host.initialize();
       await host.openDocument(
         documentId: 'note-outbox-pressure',
