@@ -2077,7 +2077,10 @@ class NoteDiagnosticSpan {
     _service.recordCaught(scope: scope, event: '${operation}_failed', error: error,
       stackTrace: stackTrace, level: level, sessionId: sessionId,
       traceId: traceId, parentTraceId: parentTraceId,
-      durationMs: elapsedUs ~/ 1000,
-      metadata: {...metadata, 'duration_us': elapsedUs});
+      metadata: {
+        ...metadata,
+        'duration_ms': elapsedUs ~/ 1000,
+        'duration_us': elapsedUs,
+      });
   }
 }
