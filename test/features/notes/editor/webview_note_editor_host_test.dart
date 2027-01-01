@@ -81,8 +81,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       final match = RegExp(r'\((\d+)\);').firstMatch(source);
       if (match == null) throw StateError('ack_revision_missing');
       final revision = int.parse(match.group(1)!);
-      final accepted = healthCheckResult == true ||
-          healthCheckResult == 'true';
+      final accepted = healthCheckResult == true || healthCheckResult == 'true';
       return jsonEncode({
         'accepted': accepted,
         'pendingBatches': 0,
