@@ -442,7 +442,7 @@ class QuranHorizontalBenchmark {
     _pageChanges.add({'page': page, 'sequence': sequence,
       'elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
       'frame_index_at_callback': _frameSequence,
-      if (_activeSwipe != null) 'swipe_id': _activeSwipe!['swipe_id']});
+      if (_activeSwipe != null) 'swipe_id': _activeSwipe!['swipe_id'] as String});
     unawaited(recordPerfettoInstant(name: 'page_change', page: page, details: {'sequence': sequence}));
   }
 

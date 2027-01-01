@@ -4,7 +4,7 @@ PACKAGE="${PACKAGE:-com.example.observant.quranbaseline}"
 DURATION_MS="${DURATION_MS:-240000}"
 ADB="${ADB:-adb}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OUTPUT="${OUTPUT:-quran-horizontal-$(date -u +%Y%m%dT%H%M%SZ).pftrace"
+OUTPUT="${OUTPUT:-quran-horizontal-$(date -u +%Y%m%dT%H%M%SZ).pftrace}"
 REMOTE="/data/misc/perfetto-traces/$(basename "$OUTPUT")"
 TMP_CONFIG="$(mktemp)"
 trap 'rm -f "$TMP_CONFIG"' EXIT
