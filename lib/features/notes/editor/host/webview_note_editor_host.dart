@@ -1093,17 +1093,6 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   void _handleChangeBatch(Map<String, dynamic> decoded) {
     final observedRevision = _observedRevisionFromChange(decoded);
     if (_resyncRequired) {
-      NoteLogService.instance.log(
-        level: 'warning',
-        scope: 'notes.editor.webview',
-        event: 'mirror_resync_additional_signal_${reasonCode}',
-        sessionId: _sessionId,
-        metadata: {
-          'revision': _revision,
-          'observed_revision': observedRevision ?? _revision,
-          if (diagnostics != null) ...diagnostics,
-        },
-      );
       if (observedRevision != null &&
           observedRevision > _resyncObservedRevision) {
         _resyncObservedRevision = observedRevision;
@@ -1633,6 +1622,17 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }) {
     if (_disposed) return;
     if (_resyncRequired) {
+      NoteLogService.instance.log(
+        level: 'warning',
+        scope: 'notes.editor.webview',
+        event: 'mirror_resync_additional_signal_${reasonCode}',
+        sessionId: _sessionId,
+        metadata: {
+          'revision': _revision,
+          'observed_revision': observedRevision ?? _revision,
+          if (diagnostics != null) ...diagnostics,
+        },
+      );
       if (observedRevision != null &&
           observedRevision > _resyncObservedRevision) {
         _resyncObservedRevision = observedRevision;
