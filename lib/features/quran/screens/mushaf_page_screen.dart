@@ -163,11 +163,13 @@ class MushafPageScreen extends StatefulWidget {
 
 class _MushafPageScreenState extends State<MushafPageScreen>
     with WidgetsBindingObserver {
-  static const double _kMushafLineWidth = 327.0;
+  static const double _kMushafLineWidth =
+      QuranHorizontalTypography.lineContentWidth;
   static const double _kMushafLineHeight = 26.0;
 
   // يمنع تكرار تسجيل سياسة الخط الموحدة لكل صفحة أثناء جلسة القياس.
-  final Set<int> _horizontalTypographyTracePages = {};
+  // Trace each page once per benchmark run, not once for the lifetime of the screen.
+  final Set<String> _horizontalTypographyTracePages = {};
 
   late final PageController _horizontalPageController;
   late final PageController _verticalSurahsPageController;
@@ -1746,8 +1748,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                     final scale = QuranHorizontalTypography.scaleToFit(
                       Size(constraints.maxWidth, constraints.maxHeight),
                     );
+                    final typographyTraceKey =
+                        '${benchmark.completedRuns + 1}:$pageNum';
                     if (benchmark.isRecording &&
-                        _horizontalTypographyTracePages.add(pageNum)) {
+                        _horizontalTypographyTracePages.add(typographyTraceKey)) {
                       benchmark.recordTraceSpan(
                         name: 'horizontal_typography_policy',
                         page: pageNum,
@@ -1756,8 +1760,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                         measurement: 'configuration',
                         outcome: 'applied',
                         details: {
+                          'run_number': benchmark.completedRuns + 1,
                           'font_size_scope': 'all_horizontal_pages',
                           'design_font_size': pageFontSize,
+                          'line_content_width': _kMushafLineWidth,
                           'page_scale': scale,
                           'scaled_font_size': pageFontSize * scale,
                           'design_canvas_width': designSize.width,

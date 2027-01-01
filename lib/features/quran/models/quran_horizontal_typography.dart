@@ -13,6 +13,9 @@ class QuranHorizontalTypography {
 
   static const Size designCanvasSize = Size(345.0, 550.0);
 
+  /// Full usable verse-line width inside the page's horizontal padding.
+  static const double lineContentWidth = 327.0;
+
   /// Shared base size, selected below the narrowest sampled size in baseline 7.
   static const double designFontSize = 12.0;
 

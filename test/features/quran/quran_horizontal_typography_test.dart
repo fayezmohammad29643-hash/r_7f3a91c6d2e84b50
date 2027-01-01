@@ -9,6 +9,12 @@ void main() {
       // The policy has no page-number input: every page uses the same base.
       expect(QuranHorizontalTypography.designFontSize, 12.0);
       expect(QuranHorizontalTypography.ayahMarkerScale, 1.16);
+      expect(QuranHorizontalTypography.designCanvasSize, const Size(345, 550));
+      expect(QuranHorizontalTypography.lineContentWidth, 327.0);
+      expect(
+        QuranHorizontalTypography.lineContentWidth,
+        lessThan(QuranHorizontalTypography.designCanvasSize.width),
+      );
     });
 
     test('fits the whole canvas to a narrow phone viewport uniformly', () {
@@ -48,6 +54,20 @@ void main() {
         QuranHorizontalTypography.scaleToFit(const Size(690, 1100)),
         2.0,
       );
+    });
+
+    test('keeps every page uniform while adapting effective size to the device', () {
+      const compactViewport = Size(360, 800);
+      const largeViewport = Size(720, 1200);
+
+      final compactSize = QuranHorizontalTypography.designFontSize *
+          QuranHorizontalTypography.scaleToFit(compactViewport);
+      final largeSize = QuranHorizontalTypography.designFontSize *
+          QuranHorizontalTypography.scaleToFit(largeViewport);
+
+      expect(compactSize, lessThan(largeSize));
+      // The design font size itself does not depend on a page index.
+      expect(QuranHorizontalTypography.designFontSize, 12.0);
     });
 
     test('returns a safe scale for invalid or unconstrained dimensions', () {

@@ -31,9 +31,15 @@ The JSONL record retains the summary fields from version 1 and adds correlated d
 - **SQLite internals**: page-cache hit/miss, riwayah activation check, bundled/installed database file preparation, SQLite open wall time, SQL page-query wall time and returned row count, row-to-`AyahItem` mapping elapsed time, and cache insertion.
 - **Layout construction**: ayah word-index construction, line/token materialization, canvas-item assembly, plus line, token, ayah, spec, and canvas-item counts.
 - **Widget preparation**: page canvas cache hit/miss/in-flight join, page structure indexing, and synchronous widget-list construction time.
-- **Render diagnostics**: per-page TextPainter measurement calls, width-cache hits/misses, actual TextPainter layout count and accumulated elapsed time, word/ayah-marker counts, page font-size measurement duration, resolved font size, and cache size.
+- **Horizontal typography policy**: `horizontal_typography_policy` spans record the shared design font size, page-wide viewport scale, resulting effective font size, canvas dimensions, and line content width. There is deliberately no per-token `TextPainter.layout` sizing pass or page-specific font-size calculation anymore. The legacy `render_metrics_by_page` and text-measurement counters remain schema-compatible but are expected to be empty for the horizontal reader.
 - **Operation outcome**: successful/error outcome and error type where the traced operation throws. Status codes and cache outcomes are recorded as events rather than inferred later.
 - **Environment**: OS/runtime, display geometry, device-pixel ratio, refresh rate, user-entered phone model, build SHA, and elapsed duration.
+
+### Horizontal typography contract
+
+Every horizontal Mushaf page uses the same 12-unit design font size and the same 327-unit usable verse-line width. The 345x550 design canvas is uniformly scaled to the current viewport, so the rendered size adapts to the phone while remaining identical across pages during that session. Every verse line is distributed across the full usable line width, including opening pages and short-surah endings. Ayah markers retain their deliberate 1.16 emphasis scale.
+
+The baseline report's sampled minimum (12.43 design units) informed the conservative 12-unit choice; it is not an exhaustive proof across all 604 pages and all riwayah fonts. Inspect long lines on the target device before accepting the typography visually.
 
 ### How to interpret durations
 
