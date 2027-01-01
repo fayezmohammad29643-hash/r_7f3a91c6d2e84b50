@@ -62,6 +62,8 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   int _suppressedSlowFrameCount = 0;
   String? _activeRoute;
   String? _activeRouteFamily;
+  String? _activeSurfaceFamily;
+  final Map<String, String> _sessionSurfaceFamilies = <String, String>{};
   String? _activeSessionId;
   int? _activeSessionStartedAtMicros;
   final List<String> _activeSessionStack = <String>[];
@@ -500,6 +502,13 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     _activeSessionStartedAtMicros = _monotonicClock.elapsedMicroseconds;
     _activeSessionStack.add(sessionId);
     _sessionStartedAtMicros[sessionId] = _activeSessionStartedAtMicros!;
+    final surfaceFamily = switch (scope) {
+      'notes.markdown_editor' => 'note_markdown_editor',
+      'notes.quill_editor' => 'note_quill_editor',
+      _ => 'notes_editor_other',
+    };
+    _sessionSurfaceFamilies[sessionId] = surfaceFamily;
+    _activeSurfaceFamily = surfaceFamily;
     log(
       level: 'info',
       scope: scope,
@@ -509,6 +518,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       metadata: {
         if (noteReference != null && noteReference.isNotEmpty)
           'note_ref': privateReference('note', noteReference),
+        'surface_family': surfaceFamily,
       },
     );
     _flushInBackground();
@@ -537,13 +547,16 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       },
     );
     _activeSessionStack.remove(sessionId);
+    _sessionSurfaceFamilies.remove(sessionId);
     if (_activeSessionStack.isEmpty) {
       _activeSessionId = null;
       _activeSessionStartedAtMicros = null;
+      _activeSurfaceFamily = null;
     } else {
       _activeSessionId = _activeSessionStack.last;
       _activeSessionStartedAtMicros =
           _sessionStartedAtMicros[_activeSessionId];
+      _activeSurfaceFamily = _sessionSurfaceFamilies[_activeSessionId];
     }
     _flushInBackground();
   }
@@ -768,6 +781,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
           'frame_bottleneck': bottleneck,
           'flutter_mode': _flutterBuildMode(),
           'route_family': _activeRouteFamily ?? '/notes/other',
+          'surface_family': _activeSurfaceFamily ?? 'notes_editor_other',
           'layer_cache_count': timing.layerCacheCount,
           'layer_cache_bytes': timing.layerCacheBytes,
           'picture_cache_count': timing.pictureCacheCount,
@@ -1185,7 +1199,11 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'frame_phase_sum_us',
     'frame_unattributed_us',
     'queue_wait_ms',
+    'queue_wait_us',
+    'queue_depth_at_enqueue',
+    'queue_depth_at_start',
     'command_duration_ms',
+    'command_duration_us',
     'focus_duration_ms',
     'wait_duration_ms',
     'timeout_ms',
@@ -1430,6 +1448,12 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       'vsync',
       'pipeline',
     },
+    'surface_family': <String>{
+      'note_markdown_editor',
+      'note_quill_editor',
+      'notes_editor_other',
+    },
+    'focus_restoration': <String>{'not_requested', 'requested', 'restored'},
     'flutter_mode': <String>{'debug', 'profile', 'release'},
     'clipboard_source': <String>{'plain_text', 'html', 'plain_text_and_html', 'native_uri', 'none'},
     'parser_type': <String>{'markdown_text', 'html_markdown', 'mixed_markdown', 'native_quill'},
