@@ -342,10 +342,15 @@ export class RevisionChangeOutbox {
       this.onOverflow({
         reason,
         sequence: observedRevision,
+        observedRevision: this._observedRevision,
         lastSentRevision: this._lastSentRevision,
         acknowledgedRevision: this._lastAcknowledgedRevision,
         queueDepth,
         queuedBytes,
+        pendingBatches: this._queue.length,
+        pendingBytes: this._queuedBytes,
+        inFlight: this._inFlight,
+        lastAckLatencyMs: this._lastAckLatencyMs,
         queueAgeMs,
         inFlightAgeMs,
       });
