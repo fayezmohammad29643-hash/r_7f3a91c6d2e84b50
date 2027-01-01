@@ -1775,71 +1775,76 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                         child: Container(
                           width: designSize.width,
                           height: designSize.height,
-                    padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 4.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: (() {
-                        final widgetListStopwatch =
-                            benchmark.isRecording ? (Stopwatch()..start()) : null;
-                        final pageChildren = List.generate(items.length, (index) {
-                        final item = items[index];
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9.0,
+                            vertical: 4.0,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: (() {
+                              final widgetListStopwatch =
+                                  benchmark.isRecording ? (Stopwatch()..start()) : null;
+                              final pageChildren = List.generate(items.length, (index) {
+                                final item = items[index];
 
-                        switch (item.type) {
-                          case CanvasItemType.surahHeader:
-                            final surahName = surahNamesMap[item.surahNumber] ?? '';
-                            return _buildSurahHeaderBanner(
-                              surahNumber: item.surahNumber,
-                              surahName: surahName,
-                              fontFamily: fontFamily,
-                              palette: palette,
-                            );
+                                switch (item.type) {
+                                  case CanvasItemType.surahHeader:
+                                    final surahName =
+                                        surahNamesMap[item.surahNumber] ?? '';
+                                    return _buildSurahHeaderBanner(
+                                      surahNumber: item.surahNumber,
+                                      surahName: surahName,
+                                      fontFamily: fontFamily,
+                                      palette: palette,
+                                    );
 
-                          case CanvasItemType.basmalah:
-                            return _buildBasmalahBanner(
-                              fontFamily: fontFamily,
-                              isBold: isBold,
-                              fontSize: pageFontSize,
-                            );
+                                  case CanvasItemType.basmalah:
+                                    return _buildBasmalahBanner(
+                                      fontFamily: fontFamily,
+                                      isBold: isBold,
+                                      fontSize: pageFontSize,
+                                    );
 
-                          case CanvasItemType.verseLine:
-                            return SizedBox(
-                              width: _kMushafLineWidth,
-                              height: _kMushafLineHeight,
-                              child: _buildHorizontalSingleLine(
-                                line: item.lineLayout!,
-                                activeSurah: activeSurah,
-                                activeAyah: activeAyah,
-                                paletteId: paletteId,
-                                palette: palette,
-                                isAr: isAr,
-                                fontFamily: fontFamily,
-                                                                pageFontSize: pageFontSize,
-                                                                isBold: isBold,
-                              ),
-                            );
-                        }
-                        });
-                        widgetListStopwatch?.stop();
-                        if (widgetListStopwatch != null) {
-                          benchmark.recordTraceSpan(
-                            name: 'canvas_widget_list_build',
-                            page: pageNum,
-                            source: 'foreground_render',
-                            durationUs: widgetListStopwatch.elapsedMicroseconds,
-                            measurement: 'sync_ui_isolate_elapsed',
-                            details: {
-                              'canvas_item_count': items.length,
-                              'child_widget_count': pageChildren.length,
-                            },
-                          );
-                        }
-                        return pageChildren;
-                      })(),
-                    ),
-                  ),
-                ),
-              );
+                                  case CanvasItemType.verseLine:
+                                    return SizedBox(
+                                      width: _kMushafLineWidth,
+                                      height: _kMushafLineHeight,
+                                      child: _buildHorizontalSingleLine(
+                                        line: item.lineLayout!,
+                                        activeSurah: activeSurah,
+                                        activeAyah: activeAyah,
+                                        paletteId: paletteId,
+                                        palette: palette,
+                                        isAr: isAr,
+                                        fontFamily: fontFamily,
+                                        pageFontSize: pageFontSize,
+                                        isBold: isBold,
+                                      ),
+                                    );
+                                }
+                              });
+                              widgetListStopwatch?.stop();
+                              if (widgetListStopwatch != null) {
+                                benchmark.recordTraceSpan(
+                                  name: 'canvas_widget_list_build',
+                                  page: pageNum,
+                                  source: 'foreground_render',
+                                  durationUs:
+                                      widgetListStopwatch.elapsedMicroseconds,
+                                  measurement: 'sync_ui_isolate_elapsed',
+                                  details: {
+                                    'canvas_item_count': items.length,
+                                    'child_widget_count': pageChildren.length,
+                                  },
+                                );
+                              }
+                              return pageChildren;
+                            })(),
+                          ),
+                        ),
+                      ),
+                    );
                   },
                 ),
               ),
