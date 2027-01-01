@@ -1466,12 +1466,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
                 NoteEditorHostSecurity.maxOutboxPendingBatches ||
             (decoded['pendingBytes'] as int) >
                 NoteEditorHostSecurity.maxOutboxPendingBytes ||
-            (decoded['lastAckLatencyMs'] as int) >
-                24 * 60 * 60 * 1000 ||
-            (decoded['oldestPendingAgeMs'] as int) >
-                24 * 60 * 60 * 1000 ||
-            (decoded['inFlightAgeMs'] as int) >
-                24 * 60 * 60 * 1000 ||
+            (decoded['lastAckLatencyMs'] as int) > 24 * 60 * 60 * 1000 ||
+            (decoded['oldestPendingAgeMs'] as int) > 24 * 60 * 60 * 1000 ||
+            (decoded['inFlightAgeMs'] as int) > 24 * 60 * 60 * 1000 ||
             (decoded['accepted'] == true &&
                 decoded['lastAcknowledgedRevision'] != revision)) {
           NoteLogService.instance.log(
