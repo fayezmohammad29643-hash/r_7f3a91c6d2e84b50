@@ -399,6 +399,11 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       source: 'foreground',
       details: {'riwayah': riwayahId},
       action: () async {
+      final benchmark = QuranHorizontalBenchmark.instance;
+      final pagePreparePerfettoSpan = await benchmark.beginPerfettoSpan(
+        name: 'quran.page_prepare', page: pageNumber, source: 'foreground',
+        requestId: 'canvas-$cacheKey', details: {'riwayah': riwayahId},
+      );
       final trace = developer.TimelineTask()
         ..start(
           'quran.horizontal.page.prepare',
@@ -438,12 +443,19 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         }
 
         final layoutStopwatch = Stopwatch()..start();
-        final items = await QuranLayoutService.instance.getPageCanvasItems(
-          pageNumber: pageNumber,
-          pageAyahs: pageAyahs,
-          riwayahId: riwayahId,
-          surahNamesMap: surahNamesMap,
+        final layoutPerfettoSpan = await benchmark.beginPerfettoSpan(
+          name: 'quran.layout_canvas_build', page: pageNumber,
+          source: 'foreground', requestId: 'canvas-$cacheKey',
         );
+        late final List<QuranPageCanvasItem> items;
+        try {
+          items = await QuranLayoutService.instance.getPageCanvasItems(
+            pageNumber: pageNumber, pageAyahs: pageAyahs, riwayahId: riwayahId,
+            surahNamesMap: surahNamesMap,
+          );
+        } finally {
+          await benchmark.endPerfettoSpan(layoutPerfettoSpan);
+        }
         layoutStopwatch.stop();
         layoutDurationUs = layoutStopwatch.elapsedMicroseconds;
         trace.instant(
@@ -501,6 +513,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           },
         );
         trace.finish();
+        await benchmark.endPerfettoSpan(pagePreparePerfettoSpan);
         if (identical(_horizontalCanvasInFlight[cacheKey], future)) {
           _horizontalCanvasInFlight.remove(cacheKey);
         }

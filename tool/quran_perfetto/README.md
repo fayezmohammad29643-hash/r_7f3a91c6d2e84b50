@@ -2,7 +2,7 @@
 
 This diagnostic build adds native Android trace markers to the existing JSONL benchmark. It does not change file loading, caching, page layout, typography, or rendering behavior.
 
-Captured: native async slices for local file read and open/length/read/decode/close stages; page/request IDs and matching marker cookies; Android device/build metadata, PID, API level and thermal status; Dart-to-Android BOOTTIME clock sync; existing operation spans, file sizes, overlap/wait ownership and FrameTiming; per-page FrameTiming summaries with callback batch size/index.
+Captured: native async slices for page preparation, canvas layout construction, local file read and open/length/read/decode/close stages; page/request IDs and matching marker cookies; Android device/build metadata, PID, API level and thermal status; Dart-to-Android BOOTTIME clock sync; existing operation spans, file sizes, overlap/wait ownership and FrameTiming; per-page FrameTiming summaries with callback batch size/index.
 
 Native markers require Android 10/API 29+. Older devices still produce JSONL and explicitly report native tracing as unsupported.
 
@@ -47,4 +47,4 @@ ORDER BY s.ts;
 Use JSONL `perfetto.clock_sync_samples` to map Dart elapsed microseconds to Perfetto BOOTTIME nanoseconds. Uncertainty is half the MethodChannel round-trip; native marker timestamps are preferred for exact boundaries.
 
 ## Limits
-An async marker is a wall interval, not proof of a blocked kernel syscall. Inspect scheduler/disk/page-cache tracks to see whether the thread was running, runnable or sleeping. Frame page labels are the visible-page snapshot when Flutter delivered the timing callback; batch size/index are included, but this is not exact compositor presentation-page identity. Marker channel round-trips are outside each measured file-stage stopwatch.
+An async marker is a wall interval, not proof of a blocked kernel syscall. Inspect scheduler/disk/page-cache tracks to see whether the thread was running, runnable or sleeping. Frame page labels are the visible-page snapshot when Flutter delivered the timing callback; batch size/index are included, but this is not exact compositor presentation-page identity. Marker channel round-trips are outside each measured file-stage stopwatch. Their overhead is subtracted from the whole-file duration and retained separately as `perfetto_marker_overhead_ms`.

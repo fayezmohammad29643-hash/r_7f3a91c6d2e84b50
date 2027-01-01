@@ -21,7 +21,7 @@ class QuranLayoutFileReader {
     );
     final fileReadTrace = await benchmark.beginPerfettoSpan(
       name: 'quran.local_file_read', page: pageNumber, source: source, requestId: requestId,
-      details: {'file_name': file.uri.pathSegments.isEmpty ? 'unknown' : file.uri.pathSegments.last},
+      details: {'read_id': readId ?? 'untracked', 'file_name': file.uri.pathSegments.isEmpty ? 'unknown' : file.uri.pathSegments.last},
     );
     benchmark.markLocalFileReadStarted(readId);
     RandomAccessFile? handle;
@@ -79,11 +79,16 @@ class QuranLayoutFileReader {
         () => openedHandle.read(measuredFileSizeBytes),
       );
       bytesRead = data.length;
+      final decodeTrace = await benchmark.beginPerfettoSpan(
+        name: 'quran.file.utf8_decode', page: pageNumber, source: source,
+        requestId: requestId, details: {'read_id': readId ?? 'untracked'},
+      );
       final decodeStartUs = benchmark.elapsedMicroseconds;
       final decodeStopwatch = Stopwatch()..start();
       try {
         final contents = utf8.decode(data);
         decodeStopwatch.stop();
+        await benchmark.endPerfettoSpan(decodeTrace);
         decodedCharacters = contents.length;
         if (readId != null) {
           benchmark.recordLocalFileReadPhase(
@@ -97,6 +102,7 @@ class QuranLayoutFileReader {
         return contents;
       } catch (error) {
         decodeStopwatch.stop();
+        await benchmark.endPerfettoSpan(decodeTrace);
         if (readId != null) {
           benchmark.recordLocalFileReadPhase(
             readId: readId, phase: 'utf8_decode',

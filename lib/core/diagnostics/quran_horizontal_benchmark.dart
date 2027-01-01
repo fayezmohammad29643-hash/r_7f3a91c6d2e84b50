@@ -279,23 +279,29 @@ class QuranHorizontalBenchmark {
 
   Future<QuranPerfettoSpan?> beginPerfettoSpan({required String name, int? page, String? source, String? requestId, Map<String, Object?> details = const {}}) async {
     if (!_recording || !QuranPerfettoTrace.instance.isEnabled) return null;
+    final beginCallStartUs = _elapsed.elapsedMicroseconds;
     final span = await QuranPerfettoTrace.instance.beginAsyncSpan(name: name, page: page, requestId: requestId);
+    final beginCallOverheadMs = (_elapsed.elapsedMicroseconds - beginCallStartUs) / 1000;
     if (span == null) return null;
     _perfettoTraceMarkers.add({'name': span.name, 'cookie': span.cookie,
       if (page != null) 'page': page, if (source != null) 'source': source,
       if (requestId != null) 'request_id': requestId,
       'start_elapsed_realtime_ns': span.startElapsedRealtimeNs,
       'start_dart_elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
+      'begin_channel_overhead_ms': beginCallOverheadMs,
       if (details.isNotEmpty) 'details': details, 'status': 'open'});
     return span;
   }
 
   Future<void> endPerfettoSpan(QuranPerfettoSpan? span) async {
     if (span == null) return;
+    final endCallStartUs = _elapsed.elapsedMicroseconds;
     final endNs = await QuranPerfettoTrace.instance.endAsyncSpan(span);
+    final endCallOverheadMs = (_elapsed.elapsedMicroseconds - endCallStartUs) / 1000;
     final record = _perfettoTraceMarkers.firstWhere((entry) => entry['cookie'] == span.cookie, orElse: () => <String, Object?>{});
     if (record.isEmpty) return;
     record['end_dart_elapsed_ms'] = _elapsed.elapsedMicroseconds / 1000;
+    record['end_channel_overhead_ms'] = endCallOverheadMs;
     if (endNs != null) {
       record['end_elapsed_realtime_ns'] = endNs;
       record['native_duration_ms'] = (endNs - span.startElapsedRealtimeNs) / 1000000;
@@ -324,7 +330,8 @@ class QuranHorizontalBenchmark {
     _perfettoDeviceMetadata = Map<String, Object?>.from(metadata)..remove('elapsed_realtime_ns');
     final midpointUs = (beforeUs + afterUs) / 2;
     _perfettoClockSyncSamples.add({'label': label, 'dart_elapsed_midpoint_us': midpointUs.round(),
-      'android_elapsed_realtime_ns': nativeNs.toInt(), 'dart_call_round_trip_us': afterUs - beforeUs,
+      'android_elapsed_realtime_ns': nativeNs.toInt(), 'device_state': _perfettoDeviceMetadata,
+      'dart_call_round_trip_us': afterUs - beforeUs,
       'android_minus_dart_offset_ns': nativeNs.toInt() - (midpointUs * 1000).round(),
       'uncertainty_ns': ((afterUs - beforeUs) * 500).round(), 'clock_source': 'BOOTTIME'});
   }
@@ -366,8 +373,18 @@ class QuranHorizontalBenchmark {
     if (record.isEmpty) return;
     final endUs = _elapsed.elapsedMicroseconds;
     final startUs = (((record['io_start_elapsed_ms'] ?? record['start_elapsed_ms']) as num) * 1000).round();
+    final rawTotalMs = (endUs - startUs) / 1000;
+    final phaseMarkerOverheadMs = _perfettoTraceMarkers.where((marker) =>
+      (marker['name'] as String).startsWith('quran.file.') &&
+      marker['details'] is Map && (marker['details'] as Map)['read_id'] == readId
+    ).fold<double>(0.0, (total, marker) => total +
+      ((marker['begin_channel_overhead_ms'] as num?)?.toDouble() ?? 0.0) +
+      ((marker['end_channel_overhead_ms'] as num?)?.toDouble() ?? 0.0));
+    final adjustedTotalMs = rawTotalMs - phaseMarkerOverheadMs;
     record.addAll({'end_elapsed_ms': endUs / 1000, 'io_end_elapsed_ms': endUs / 1000,
-      'total_duration_ms': (endUs - startUs) / 1000,
+      'raw_total_duration_ms': rawTotalMs,
+      'perfetto_marker_overhead_ms': phaseMarkerOverheadMs,
+      'total_duration_ms': adjustedTotalMs > 0 ? adjustedTotalMs : 0.0,
       'outcome': outcome,
       if (fileSizeBytes != null) 'file_size_bytes': fileSizeBytes,
       if (bytesRead != null) 'bytes_read': bytesRead,
