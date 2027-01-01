@@ -75,6 +75,29 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     operations.add('javascript-result:$source');
     final handler = returningScriptHandler;
     if (handler != null) return await handler(source);
+    if (source.startsWith(
+      'window.ObservantCodeMirror.acknowledgeChangeBatchWithDiagnostics(',
+    )) {
+      final match = RegExp(r'\((\d+)\);').firstMatch(source);
+      if (match == null) throw StateError('ack_revision_missing');
+      final revision = int.parse(match.group(1)!);
+      final accepted = healthCheckResult == true ||
+          healthCheckResult == 'true';
+      return jsonEncode({
+        'accepted': accepted,
+        'pendingBatches': 0,
+        'pendingBytes': 0,
+        'inFlight': false,
+        'blocked': !accepted,
+        'awaitingSnapshotAck': false,
+        'lastSentRevision': revision,
+        'lastAcknowledgedRevision': accepted ? revision : revision - 1,
+        'observedRevision': revision,
+        'oldestPendingAgeMs': 0,
+        'inFlightAgeMs': 0,
+        'lastAckLatencyMs': accepted ? 4 : 0,
+      });
+    }
     return healthCheckResult;
   }
 
@@ -193,10 +216,15 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       'type': 'outboxOverflow',
       'editorId': editorId,
       'sequence': sequence,
+      'observedRevision': sequence,
       'lastSentRevision': acknowledgedRevision,
       'acknowledgedRevision': acknowledgedRevision,
       'queueDepth': queueDepth,
       'queuedBytes': queuedBytes,
+      'pendingBatches': queueDepth.clamp(0, 32),
+      'pendingBytes': queuedBytes.clamp(0, 256 * 1024),
+      'inFlight': true,
+      'lastAckLatencyMs': 3,
       'queueAgeMs': 12,
       'inFlightAgeMs': 5,
       'reason': reason,
@@ -2510,7 +2538,9 @@ void main() {
         expect(host.documentMirrorSnapshot!.revision, 1);
         expect(
           drivers.single.returningScripts,
-          contains('window.ObservantCodeMirror.acknowledgeChangeBatch(1);'),
+          contains(
+            'window.ObservantCodeMirror.acknowledgeChangeBatchWithDiagnostics(1);',
+          ),
         );
       },
     );
