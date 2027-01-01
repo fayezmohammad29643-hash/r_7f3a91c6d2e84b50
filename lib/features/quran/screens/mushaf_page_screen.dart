@@ -165,8 +165,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     with WidgetsBindingObserver {
   static const double _kMushafLineWidth = 327.0;
   static const double _kMushafLineHeight = 26.0;
-  // يبدأ استثناء نهايات السور القصيرة من سورة النبأ إلى سورة الناس.
-  static const int _kFirstShortSurahNumber = 78;
 
   // يمنع تكرار تسجيل سياسة الخط الموحدة لكل صفحة أثناء جلسة القياس.
   final Set<int> _horizontalTypographyTracePages = {};
@@ -1719,9 +1717,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     );
   }
 
-  int _countLineWords(QuranLineLayout line) =>
-      line.tokens.where((token) => token.isWord).length;
-
   Widget _buildCanvasPageContent({
     required List<QuranPageCanvasItem> items,
     required int pageNum,
@@ -1740,52 +1735,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           builder: (context, activeAyah, _) {
             final benchmark = QuranHorizontalBenchmark.instance;
             const pageFontSize = QuranHorizontalTypography.designFontSize;
-
-            final structureStopwatch =
-                benchmark.isRecording ? (Stopwatch()..start()) : null;
-            final Map<int, List<int>> surahVerseLineIndices = {};
-            for (int i = 0; i < items.length; i++) {
-              if (items[i].isLine) {
-                surahVerseLineIndices.putIfAbsent(items[i].surahNumber, () => []).add(i);
-              }
-            }
-
-            // الاستثناء يبدأ من آخر السور فقط، ولا يعتمد على عدد كلمات السطر الحالي وحده.
-            final Map<int, bool> shortSurahFinalLineIsExempt = {};
-            for (final entry in surahVerseLineIndices.entries) {
-              final surahNumber = entry.key;
-              final lineIndices = entry.value;
-              if (surahNumber < _kFirstShortSurahNumber ||
-                  lineIndices.isEmpty) {
-                continue;
-              }
-
-              final meta = widget.dynamicIndex.surahs
-                  .where((surah) => surah.number == surahNumber)
-                  .firstOrNull;
-              if (meta == null || pageNum != meta.endPage) continue;
-
-              final finalLine = items[lineIndices.last].lineLayout;
-              shortSurahFinalLineIsExempt[surahNumber] =
-                  finalLine != null && _countLineWords(finalLine) <= 7;
-            }
-            structureStopwatch?.stop();
-            if (structureStopwatch != null) {
-              benchmark.recordTraceSpan(
-                name: 'canvas_widget_structure_index',
-                page: pageNum,
-                source: 'foreground_render',
-                durationUs: structureStopwatch.elapsedMicroseconds,
-                measurement: 'sync_ui_isolate_elapsed',
-                details: {
-                  'line_count': surahVerseLineIndices.values.fold<int>(
-                    0, (sum, indices) => sum + indices.length,
-                  ),
-                  'surah_count': surahVerseLineIndices.length,
-                  'short_surah_checks': shortSurahFinalLineIsExempt.length,
-                },
-              );
-            }
 
             return GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -1854,19 +1803,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                             );
 
                           case CanvasItemType.verseLine:
-                            final lineList = surahVerseLineIndices[item.surahNumber] ?? [];
-                            final int posInSurah = lineList.indexOf(index);
-                            final bool isLastLineInSurah =
-                                lineList.isNotEmpty && posInSurah == lineList.length - 1;
-                            final bool isPenultimateLineInSurah =
-                                lineList.length >= 2 && posInSurah == lineList.length - 2;
-                            final bool finalLineIsExempt =
-                                shortSurahFinalLineIsExempt[item.surahNumber] ?? false;
-                            final bool isShortSurahEnding = finalLineIsExempt &&
-                                (isLastLineInSurah ||
-                                    (isPenultimateLineInSurah &&
-                                        _countLineWords(item.lineLayout!) <= 7));
-
                             return SizedBox(
                               width: _kMushafLineWidth,
                               height: _kMushafLineHeight,
@@ -1878,10 +1814,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                 palette: palette,
                                 isAr: isAr,
                                 fontFamily: fontFamily,
-                                pageNumber: pageNum,
-                                pageFontSize: pageFontSize,
-                                isShortSurahEnding: isShortSurahEnding,
-                                isBold: isBold,
+                                                                pageFontSize: pageFontSize,
+                                                                isBold: isBold,
                               ),
                             );
                         }
@@ -2017,9 +1951,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     required AppPalette palette,
     required bool isAr,
     required String fontFamily,
-    required int pageNumber,
     required double pageFontSize,
-    required bool isShortSurahEnding,
     required bool isBold,
   }) {
     final tokens = line.tokens;
@@ -2030,9 +1962,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       );
     }
 
-    final isFirstTwoPages = pageNumber == 1 || pageNumber == 2;
-    final isExemptFromJustification =
-        isFirstTwoPages || isShortSurahEnding;
     final markerFontSize = pageFontSize * QuranHorizontalTypography.ayahMarkerScale;
     final widgets = <Widget>[];
 
@@ -2134,21 +2063,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           ),
         );
       }
-    }
-
-    if (isExemptFromJustification) {
-      return SizedBox(
-        width: _kMushafLineWidth,
-        height: _kMushafLineHeight,
-        child: Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            textDirection: TextDirection.rtl,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: widgets,
-          ),
-        ),
-      );
     }
 
     return SizedBox(
