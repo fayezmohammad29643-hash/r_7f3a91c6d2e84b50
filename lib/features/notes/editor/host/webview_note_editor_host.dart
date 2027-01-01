@@ -866,8 +866,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               'revision': _revision,
               'editor_ready': true,
               'phase': 'initialized_message_accepted',
-              if (readyTotalMs != null)
-                'editor_ready_total_ms': readyTotalMs,
+              if (readyTotalMs != null) 'editor_ready_total_ms': readyTotalMs,
             },
           );
           _emit(NoteEditorHostEventType.ready, revision: _revision);
