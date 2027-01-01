@@ -1904,8 +1904,22 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       if (!host.isReady) throw StateError('editor_not_ready');
       final commandWatch = Stopwatch()..start();
       final queueDepthAtStart = _pendingHistoryCommands;
+      // Only a command that interrupted an active/revision-fenced IME session
+      // needs focus restoration. Normal Undo/Redo must not reopen a keyboard
+      // that the user or Android intentionally dismissed.
+      final restoreImeFocus = host.isComposing;
       await host.executeCommand(command);
       final commandDurationMs = commandWatch.elapsedMilliseconds;
+      var focusDurationMs = 0;
+      var focusDurationUs = 0;
+      var focusRestoration = 'not_requested';
+      if (restoreImeFocus) {
+        final focusWatch = Stopwatch()..start();
+        await host.executeCommand(NoteEditorCommand.focus);
+        focusDurationMs = focusWatch.elapsedMilliseconds;
+        focusDurationUs = focusWatch.elapsedMicroseconds;
+        focusRestoration = 'restored';
+      }
       span.succeed(
         metadata: {
           'queue_wait_ms': queueWaitMs,
@@ -1914,7 +1928,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'queue_depth_at_start': queueDepthAtStart,
           'command_duration_ms': commandDurationMs,
           'command_duration_us': commandWatch.elapsedMicroseconds,
-          'focus_restoration': 'not_requested',
+          'focus_duration_ms': focusDurationMs,
+          'focus_duration_us': focusDurationUs,
+          'focus_restoration': focusRestoration,
           'is_composing_after': host.isComposing,
           'is_ready': host.isReady,
           'revision': _hostRevision,
