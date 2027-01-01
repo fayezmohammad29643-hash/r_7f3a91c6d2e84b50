@@ -1128,6 +1128,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'deleted_attachment_count',
     'elapsed_ms',
     'duration_ms',
+    'duration_us',
     'snapshot_bytes',
     'title_char_count',
     'summary_char_count',
@@ -2061,17 +2062,22 @@ class NoteDiagnosticSpan {
     if (_completed) return;
     _completed = true;
     _stopwatch.stop();
+    final elapsedUs = _stopwatch.elapsedMicroseconds;
     _service.log(level: 'info', scope: scope, event: '${operation}_succeeded',
       traceId: traceId, parentTraceId: parentTraceId, sessionId: sessionId,
-      durationMs: _stopwatch.elapsedMilliseconds, metadata: metadata);
+      durationMs: elapsedUs ~/ 1000,
+      metadata: {...metadata, 'duration_us': elapsedUs});
   }
   void fail(Object error, StackTrace stackTrace, {
     Map<String, Object?> metadata = const <String, Object?>{}, String level = 'error'}) {
     if (_completed) return;
     _completed = true;
     _stopwatch.stop();
+    final elapsedUs = _stopwatch.elapsedMicroseconds;
     _service.recordCaught(scope: scope, event: '${operation}_failed', error: error,
       stackTrace: stackTrace, level: level, sessionId: sessionId,
-      traceId: traceId, parentTraceId: parentTraceId, metadata: metadata);
+      traceId: traceId, parentTraceId: parentTraceId,
+      durationMs: elapsedUs ~/ 1000,
+      metadata: {...metadata, 'duration_us': elapsedUs});
   }
 }
