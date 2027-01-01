@@ -1112,7 +1112,7 @@ class QuranLayoutService {
             measurement: 'async_wait_for_shared_request',
             outcome: 'joined_$pendingSource',
           );
-          benchmark.recordSharedLayoutRequestWait(
+          QuranHorizontalBenchmark.instance.recordSharedLayoutRequestWait(
             page: pageNumber,
             source: requestSource,
             ownerSource: pendingSource,
@@ -1146,7 +1146,7 @@ class QuranLayoutService {
         measurement: 'async_wait_for_shared_request',
         outcome: waitOutcome,
       );
-      benchmark.recordSharedLayoutRequestWait(
+      QuranHorizontalBenchmark.instance.recordSharedLayoutRequestWait(
         page: pageNumber,
         source: requestSource,
         ownerSource: pendingSource,
