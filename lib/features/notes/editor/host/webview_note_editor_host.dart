@@ -1358,25 +1358,127 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     final pageGeneration = _pageGeneration;
     final documentGeneration = _documentGeneration;
     if (driver == null || !_currentPage(hostGeneration, pageGeneration)) {
+      NoteLogService.instance.log(
+        level: 'warning',
+        scope: 'notes.editor.webview.ack',
+        event: 'change_batch_ack_unavailable',
+        sessionId: _sessionId,
+        metadata: {'revision': revision},
+      );
       _beginMirrorResync('change_ack_unavailable', observedRevision: revision);
       return;
     }
 
     unawaited(() async {
+      final watch = Stopwatch()..start();
       try {
         final result = await driver.runJavaScriptReturningResult(
-          'window.ObservantCodeMirror.acknowledgeChangeBatch($revision);',
+          'window.ObservantCodeMirror.acknowledgeChangeBatchWithDiagnostics($revision);',
         );
-        if (result != true &&
-            result != 'true' &&
-            _currentPage(hostGeneration, pageGeneration) &&
-            documentGeneration == _documentGeneration) {
-          _beginMirrorResync('change_ack_rejected', observedRevision: revision);
+        watch.stop();
+        if (!_currentPage(hostGeneration, pageGeneration) ||
+            documentGeneration != _documentGeneration) return;
+        if (result is! String) {
+          NoteLogService.instance.log(
+            level: 'warning',
+            scope: 'notes.editor.webview.ack',
+            event: 'change_batch_ack_invalid_response',
+            sessionId: _sessionId,
+            durationMs: watch.elapsedMilliseconds,
+            metadata: {
+              'revision': revision,
+              'ack_call_round_trip_ms': watch.elapsedMilliseconds,
+              'result_type': result.runtimeType.toString(),
+            },
+          );
+          _beginMirrorResync('change_ack_invalid_response',
+              observedRevision: revision);
+          return;
         }
-      } catch (_) {
+
+        final decoded = jsonDecode(result);
+        if (decoded is! Map<String, dynamic> ||
+            decoded['accepted'] is! bool ||
+            decoded['pendingBatches'] is! int ||
+            decoded['pendingBytes'] is! int ||
+            decoded['lastSentRevision'] is! int ||
+            decoded['lastAcknowledgedRevision'] is! int ||
+            decoded['lastAckLatencyMs'] is! int ||
+            decoded['oldestPendingAgeMs'] is! int ||
+            decoded['inFlightAgeMs'] is! int) {
+          NoteLogService.instance.log(
+            level: 'warning',
+            scope: 'notes.editor.webview.ack',
+            event: 'change_batch_ack_invalid_response',
+            sessionId: _sessionId,
+            durationMs: watch.elapsedMilliseconds,
+            metadata: {
+              'revision': revision,
+              'ack_call_round_trip_ms': watch.elapsedMilliseconds,
+            },
+          );
+          _beginMirrorResync('change_ack_invalid_response',
+              observedRevision: revision);
+          return;
+        }
+
+        final accepted = decoded['accepted'] as bool;
+        final ackMetadata = {
+          'revision': revision,
+          'accepted': accepted,
+          'ack_call_round_trip_ms': watch.elapsedMilliseconds,
+          'last_ack_latency_ms': decoded['lastAckLatencyMs'] as int,
+          'last_sent_revision': decoded['lastSentRevision'] as int,
+          'last_acknowledged_revision':
+              decoded['lastAcknowledgedRevision'] as int,
+          'pending_batches': decoded['pendingBatches'] as int,
+          'pending_bytes': decoded['pendingBytes'] as int,
+          'oldest_pending_age_ms': decoded['oldestPendingAgeMs'] as int,
+          'in_flight_age_ms': decoded['inFlightAgeMs'] as int,
+          'in_flight': decoded['inFlight'] == true,
+          'blocked': decoded['blocked'] == true,
+          'awaiting_snapshot_ack': decoded['awaitingSnapshotAck'] == true,
+        };
+        NoteLogService.instance.log(
+          level: accepted ? 'debug' : 'warning',
+          scope: 'notes.editor.webview.ack',
+          event: accepted ? 'change_batch_acknowledged' :
+              'change_batch_ack_rejected',
+          sessionId: _sessionId,
+          durationMs: watch.elapsedMilliseconds,
+          metadata: ackMetadata,
+        );
+        if (!accepted) {
+          _beginMirrorResync(
+            'change_ack_rejected',
+            observedRevision: revision,
+            diagnostics: ackMetadata,
+          );
+        }
+      } catch (error, stackTrace) {
+        watch.stop();
         if (_currentPage(hostGeneration, pageGeneration) &&
             documentGeneration == _documentGeneration) {
-          _beginMirrorResync('change_ack_failed', observedRevision: revision);
+          NoteLogService.instance.recordCaught(
+            scope: 'notes.editor.webview.ack',
+            event: 'change_batch_ack_call_failed',
+            level: 'error',
+            error: error,
+            stackTrace: stackTrace,
+            sessionId: _sessionId,
+            metadata: {
+              'revision': revision,
+              'ack_call_round_trip_ms': watch.elapsedMilliseconds,
+            },
+          );
+          _beginMirrorResync(
+            'change_ack_failed',
+            observedRevision: revision,
+            diagnostics: {
+              'revision': revision,
+              'ack_call_round_trip_ms': watch.elapsedMilliseconds,
+            },
+          );
         }
       }
     }());
