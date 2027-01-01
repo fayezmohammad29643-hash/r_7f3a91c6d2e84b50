@@ -1897,7 +1897,6 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
             'queue_wait_ms': queueWaitMs,
             'queue_wait_us': queueWaitUs,
             'queue_depth_at_enqueue': queueDepthAtEnqueue,
-            'outcome': 'retired_before_execution',
           },
         );
         return;
@@ -1910,7 +1909,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       span.succeed(
         metadata: {
           'queue_wait_ms': queueWaitMs,
-          'queue_wait_us': queueWatch.elapsedMicroseconds,
+          'queue_wait_us': queueWaitUs,
           'queue_depth_at_enqueue': queueDepthAtEnqueue,
           'queue_depth_at_start': queueDepthAtStart,
           'command_duration_ms': commandDurationMs,
