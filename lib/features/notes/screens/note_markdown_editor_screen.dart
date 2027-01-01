@@ -383,11 +383,12 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
   Future<void> _load() async {
     final span = NoteLogService.instance.beginSpan(
       scope: 'notes.markdown_editor',
-      operation: 'editor_load',
+      operation: 'editor_data_load',
       sessionId: _diagnosticSessionId,
       metadata: {
         'is_ready': _ready,
         'editor_mode': _editorHost == null ? 'textfield' : 'codemirror',
+        'phase': 'document_data_loading',
       },
     );
     try {
@@ -583,6 +584,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       metadata: {
         if (event.revision != null) 'revision': event.revision!,
         'is_ready': _editorHost?.isReady ?? false,
+        if (event.type == NoteEditorHostEventType.ready)
+          'phase': 'codemirror_initialized',
       },
     );
 
@@ -1883,14 +1886,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         'is_composing': host.isComposing,
       },
     );
+    var queueWaitUs = 0;
     final operation = _hostUpdateQueue.then((_) async {
       final queueWaitMs = queueWatch.elapsedMilliseconds;
+      queueWaitUs = queueWatch.elapsedMicroseconds;
       if (!mounted || !identical(_editorHost, host)) {
         span.succeed(
           metadata: {
             'outcome': 'retired_before_execution',
             'queue_wait_ms': queueWaitMs,
-            'queue_wait_us': queueWatch.elapsedMicroseconds,
+            'queue_wait_us': queueWaitUs,
             'queue_depth_at_enqueue': queueDepthAtEnqueue,
             'outcome': 'retired_before_execution',
           },
@@ -1966,8 +1971,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
     try {
       await _hostUpdateQueue;
     } finally {
-      _pendingHistoryCommands =
-          (_pendingHistoryCommands - 1).clamp(0, 1 << 30);
+      if (_pendingHistoryCommands > 0) _pendingHistoryCommands--;
     }
   }
 
