@@ -1340,7 +1340,30 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         inFlightAgeMs > 24 * 60 * 60 * 1000) {
       throw const FormatException('invalid_outbox_overflow_metrics');
     }
-    if (sequence < mirror.revision) return;
+    if (sequence < mirror.revision) {
+      NoteLogService.instance.log(
+        level: 'debug',
+        scope: 'notes.editor.webview',
+        event: 'editor_outbox_overflow_stale_ignored',
+        sessionId: mirror.sessionId,
+        metadata: {
+          'reason': decoded['reason'] as String,
+          'observed_revision': observedRevision,
+          'mirror_revision': mirror.revision,
+          'last_sent_revision': lastSentRevision,
+          'acknowledged_revision': acknowledgedRevision,
+          'queue_depth': queueDepth,
+          'queued_bytes': queuedBytes,
+          'pending_batches': pendingBatches,
+          'pending_bytes': pendingBytes,
+          'in_flight': inFlight,
+          'last_ack_latency_ms': lastAckLatencyMs,
+          'queue_age_ms': queueAgeMs,
+          'in_flight_age_ms': inFlightAgeMs,
+        },
+      );
+      return;
+    }
 
     _beginMirrorResync(
       'editor_outbox_overflow',
@@ -1412,13 +1435,45 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         final decoded = jsonDecode(result);
         if (decoded is! Map<String, dynamic> ||
             decoded['accepted'] is! bool ||
-            decoded['pendingBatches'] is! int ||
-            decoded['pendingBytes'] is! int ||
-            decoded['lastSentRevision'] is! int ||
-            decoded['lastAcknowledgedRevision'] is! int ||
-            decoded['lastAckLatencyMs'] is! int ||
-            decoded['oldestPendingAgeMs'] is! int ||
-            decoded['inFlightAgeMs'] is! int) {
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+              decoded['pendingBatches'],
+            ) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+              decoded['pendingBytes'],
+            ) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+              decoded['lastSentRevision'],
+            ) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+              decoded['lastAcknowledgedRevision'],
+            ) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+              decoded['observedRevision'],
+            ) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+              decoded['lastAckLatencyMs'],
+            ) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+              decoded['oldestPendingAgeMs'],
+            ) ||
+            !NoteEditorHostSecurity.isSafeJavaScriptInteger(
+              decoded['inFlightAgeMs'],
+            ) ||
+            decoded['inFlight'] is! bool ||
+            decoded['blocked'] is! bool ||
+            decoded['awaitingSnapshotAck'] is! bool ||
+            (decoded['pendingBatches'] as int) >
+                NoteEditorHostSecurity.maxOutboxPendingBatches ||
+            (decoded['pendingBytes'] as int) >
+                NoteEditorHostSecurity.maxOutboxPendingBytes ||
+            (decoded['lastAckLatencyMs'] as int) >
+                24 * 60 * 60 * 1000 ||
+            (decoded['oldestPendingAgeMs'] as int) >
+                24 * 60 * 60 * 1000 ||
+            (decoded['inFlightAgeMs'] as int) >
+                24 * 60 * 60 * 1000 ||
+            (decoded['accepted'] == true &&
+                decoded['lastAcknowledgedRevision'] != revision)) {
           NoteLogService.instance.log(
             level: 'warning',
             scope: 'notes.editor.webview.ack',
@@ -1589,6 +1644,18 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         !_pageReady ||
         _editorId == null ||
         _driver == null) {
+      NoteLogService.instance.log(
+        level: 'error',
+        scope: 'notes.editor.webview',
+        event: 'mirror_resync_unavailable_${reasonCode}',
+        sessionId: _sessionId,
+        metadata: {
+          'revision': _revision,
+          'observed_revision': observedRevision ?? _revision,
+          'reason_code': reasonCode,
+          if (diagnostics != null) ...diagnostics,
+        },
+      );
       _ready = false;
       _emit(NoteEditorHostEventType.error, errorCode: reasonCode);
       unawaited(
