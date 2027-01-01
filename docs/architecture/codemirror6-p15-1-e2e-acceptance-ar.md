@@ -41,6 +41,14 @@ The edit operation uses the public Host transaction contract to deterministicall
 mutate the real CodeMirror document. It is not physical keyboard typing or IME
 acceptance.
 
+## User-reported device smoke check — 2027-01-01
+
+| ID | Scenario | Result | Evidence / limitation |
+|---|---|---|---|
+| M01 | Install/run the CodeMirror feature-flag QA build and open the editor after the initialized-message contract fix | **PASS — user-reported** | The user confirmed in chat that the editor opened on the phone. This is evidence that the editor startup path now gets past the previously observed initialization handshake failure. The exact device model, Android/WebView versions, APK artifact ID/hash, note-content assertion and a fresh diagnostic log were not supplied here, so they are not claimed. |
+
+M01 is a focused smoke check, not completion of P15.1. It does not establish IME/RTL editing, durable autosave, lifecycle recovery, renderer recovery, route reopen or the full automated Android integration suite. Keep those scenarios NOT RUN until their evidence is recorded.
+
 ## Required physical-device checks — separate evidence
 
 Execute on the target Android device and record PASS, FAIL, WAIVED or NOT RUN.
