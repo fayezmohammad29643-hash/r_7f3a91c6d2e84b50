@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show FramePhase, FrameTiming;
 import 'package:flutter/material.dart';
+import 'quran_perfetto_trace.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -14,7 +15,7 @@ class QuranHorizontalBenchmark {
   static final instance = QuranHorizontalBenchmark._();
   static const requiredPageChanges = 12;
   static const maximumRuns = 3;
-  static const schemaVersion = 2;
+  static const schemaVersion = 3;
   final _frames = <FrameTiming>[];
   final _pageChanges = <Map<String, Object>>[];
   final _pageSwipes = <Map<String, Object>>[];
@@ -25,6 +26,12 @@ class QuranHorizontalBenchmark {
   final _renderMetrics = <int, Map<String, Object?>>{};
   final _localFileReads = <Map<String, Object?>>[];
   final _sharedLayoutWaits = <Map<String, Object?>>[];
+  final _perfettoTraceMarkers = <Map<String, Object?>>[];
+  final _perfettoInstantEvents = <Map<String, Object?>>[];
+  final _perfettoClockSyncSamples = <Map<String, Object?>>[];
+  Map<String, Object?>? _perfettoDeviceMetadata;
+  int _pageChangeSequence = 0;
+  int _swipeSequence = 0;
   final Map<String, Map<String, Object?>> _activeLocalFileReads = {};
   int _maxConcurrentLocalFileReads = 0;
   static final Object _traceZoneKey = Object();
@@ -47,6 +54,8 @@ class QuranHorizontalBenchmark {
   @visibleForTesting
   List<Map<String, Object?>> get debugSharedLayoutWaits =>
       List<Map<String, Object?>>.unmodifiable(_sharedLayoutWaits);
+  @visibleForTesting
+  List<Map<String, Object?>> get debugPerfettoTraceMarkers => List<Map<String, Object?>>.unmodifiable(_perfettoTraceMarkers);
 
   @visibleForTesting
   void stopWithoutSavingForTest() {
@@ -88,6 +97,12 @@ class QuranHorizontalBenchmark {
     _renderMetrics.clear();
     _localFileReads.clear();
     _sharedLayoutWaits.clear();
+    _perfettoTraceMarkers.clear();
+    _perfettoInstantEvents.clear();
+    _perfettoClockSyncSamples.clear();
+    _perfettoDeviceMetadata = null;
+    _pageChangeSequence = 0;
+    _swipeSequence = 0;
     _activeLocalFileReads.clear();
     _maxConcurrentLocalFileReads = 0;
     _traceSequence = 0;
@@ -97,6 +112,7 @@ class QuranHorizontalBenchmark {
     _deviceModel = deviceModel.trim();
     _recording = true;
     _elapsed..reset()..start();
+    await _capturePerfettoClockSync('start');
     WidgetsBinding.instance.addTimingsCallback(_onTimings);
   }
 
@@ -104,10 +120,15 @@ class QuranHorizontalBenchmark {
     if (!_recording) return;
     _frames.addAll(timings);
     final callbackElapsedMs = _elapsed.elapsedMicroseconds / 1000;
-    for (final timing in timings) {
+    for (var batchIndex = 0; batchIndex < timings.length; batchIndex++) {
+      final timing = timings[batchIndex];
       _frameSamples.add({
         'frame_index': ++_frameSequence,
         if (_visiblePage != null) 'visible_page': _visiblePage,
+        'page_change_sequence': _pageChangeSequence,
+        if (_activeSwipe != null) 'active_swipe_id': _activeSwipe!['swipe_id'],
+        'timing_callback_batch_size': timings.length,
+        'timing_callback_batch_index': batchIndex,
         'callback_elapsed_ms': callbackElapsedMs,
         'vsync_overhead_ms': timing.vsyncOverhead.inMicroseconds / 1000,
         'build_ms': timing.buildDuration.inMicroseconds / 1000,
@@ -250,6 +271,64 @@ class QuranHorizontalBenchmark {
     return id;
   }
 
+  void markLocalFileReadStarted(String? readId) {
+    if (!_recording || readId == null) return;
+    final record = _localFileReads.firstWhere((entry) => entry['read_id'] == readId, orElse: () => <String, Object?>{});
+    if (record.isNotEmpty) record['io_start_elapsed_ms'] = _elapsed.elapsedMicroseconds / 1000;
+  }
+
+  Future<QuranPerfettoSpan?> beginPerfettoSpan({required String name, int? page, String? source, String? requestId, Map<String, Object?> details = const {}}) async {
+    if (!_recording || !QuranPerfettoTrace.instance.isEnabled) return null;
+    final span = await QuranPerfettoTrace.instance.beginAsyncSpan(name: name, page: page, requestId: requestId);
+    if (span == null) return null;
+    _perfettoTraceMarkers.add({'name': span.name, 'cookie': span.cookie,
+      if (page != null) 'page': page, if (source != null) 'source': source,
+      if (requestId != null) 'request_id': requestId,
+      'start_elapsed_realtime_ns': span.startElapsedRealtimeNs,
+      'start_dart_elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
+      if (details.isNotEmpty) 'details': details, 'status': 'open'});
+    return span;
+  }
+
+  Future<void> endPerfettoSpan(QuranPerfettoSpan? span) async {
+    if (span == null) return;
+    final endNs = await QuranPerfettoTrace.instance.endAsyncSpan(span);
+    final record = _perfettoTraceMarkers.firstWhere((entry) => entry['cookie'] == span.cookie, orElse: () => <String, Object?>{});
+    if (record.isEmpty) return;
+    record['end_dart_elapsed_ms'] = _elapsed.elapsedMicroseconds / 1000;
+    if (endNs != null) {
+      record['end_elapsed_realtime_ns'] = endNs;
+      record['native_duration_ms'] = (endNs - span.startElapsedRealtimeNs) / 1000000;
+      record['status'] = 'complete';
+    } else { record['status'] = 'end_marker_unavailable'; }
+  }
+
+  Future<void> recordPerfettoInstant({required String name, int? page, Map<String, Object?> details = const {}}) async {
+    if (!_recording || !QuranPerfettoTrace.instance.isEnabled) return;
+    final timestamp = await QuranPerfettoTrace.instance.instant('quran.$name${page == null ? '' : ' page=$page'}');
+    _perfettoInstantEvents.add({'name': name, if (page != null) 'page': page,
+      'dart_elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
+      if (timestamp != null) 'android_elapsed_realtime_ns': timestamp,
+      if (details.isNotEmpty) 'details': details,
+      'status': timestamp == null ? 'unavailable' : 'recorded'});
+  }
+
+  Future<void> _capturePerfettoClockSync(String label) async {
+    if (!QuranPerfettoTrace.instance.isEnabled) return;
+    final beforeUs = _elapsed.elapsedMicroseconds;
+    final metadata = await QuranPerfettoTrace.instance.readDeviceMetadata();
+    final afterUs = _elapsed.elapsedMicroseconds;
+    if (metadata == null) return;
+    final nativeNs = metadata['elapsed_realtime_ns'];
+    if (nativeNs is! num) return;
+    _perfettoDeviceMetadata = Map<String, Object?>.from(metadata)..remove('elapsed_realtime_ns');
+    final midpointUs = (beforeUs + afterUs) / 2;
+    _perfettoClockSyncSamples.add({'label': label, 'dart_elapsed_midpoint_us': midpointUs.round(),
+      'android_elapsed_realtime_ns': nativeNs.toInt(), 'dart_call_round_trip_us': afterUs - beforeUs,
+      'android_minus_dart_offset_ns': nativeNs.toInt() - (midpointUs * 1000).round(),
+      'uncertainty_ns': ((afterUs - beforeUs) * 500).round(), 'clock_source': 'BOOTTIME'});
+  }
+
   void recordLocalFileReadPhase({
     required String readId, required String phase, required int durationUs,
     required int startElapsedUs, required String outcome,
@@ -286,9 +365,8 @@ class QuranHorizontalBenchmark {
     );
     if (record.isEmpty) return;
     final endUs = _elapsed.elapsedMicroseconds;
-    final startUs = ((record['start_elapsed_ms'] as num) * 1000).round();
-    record.addAll({
-      'end_elapsed_ms': endUs / 1000,
+    final startUs = (((record['io_start_elapsed_ms'] ?? record['start_elapsed_ms']) as num) * 1000).round();
+    record.addAll({'end_elapsed_ms': endUs / 1000, 'io_end_elapsed_ms': endUs / 1000,
       'total_duration_ms': (endUs - startUs) / 1000,
       'outcome': outcome,
       if (fileSizeBytes != null) 'file_size_bytes': fileSizeBytes,
@@ -303,13 +381,14 @@ class QuranHorizontalBenchmark {
 
   void recordSharedLayoutRequestWait({
     required int page, required String source, required String ownerSource,
-    required String? ownerRequestId, required int durationUs,
+    required String? ownerRequestId, required String waiterRequestId, required int durationUs,
     required int startElapsedUs, required String outcome,
   }) {
     if (!_recording) return;
     final event = <String, Object?>{
       'page': page, 'request_source': source, 'owner_source': ownerSource,
       if (ownerRequestId != null) 'owner_request_id': ownerRequestId,
+      'waiter_request_id': waiterRequestId,
       'wait_duration_ms': durationUs / 1000,
       'start_elapsed_ms': startElapsedUs / 1000,
       'end_elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
@@ -321,7 +400,8 @@ class QuranHorizontalBenchmark {
       durationUs: durationUs, startElapsedUs: startElapsedUs,
       measurement: 'async_wait_for_shared_request', outcome: outcome,
       details: {'owner_source': ownerSource,
-        if (ownerRequestId != null) 'owner_request_id': ownerRequestId},
+        if (ownerRequestId != null) 'owner_request_id': ownerRequestId,
+        'waiter_request_id': waiterRequestId},
     );
   }
   void recordTextMeasurement({
@@ -358,7 +438,12 @@ class QuranHorizontalBenchmark {
   void recordPageChange(int page) {
     if (!_recording) return;
     _visiblePage = page;
-    _pageChanges.add({'page': page, 'elapsed_ms': _elapsed.elapsedMicroseconds / 1000, 'frame_index_at_callback': _frameSequence});
+    final sequence = ++_pageChangeSequence;
+    _pageChanges.add({'page': page, 'sequence': sequence,
+      'elapsed_ms': _elapsed.elapsedMicroseconds / 1000,
+      'frame_index_at_callback': _frameSequence,
+      if (_activeSwipe != null) 'swipe_id': _activeSwipe!['swipe_id']});
+    unawaited(recordPerfettoInstant(name: 'page_change', page: page, details: {'sequence': sequence}));
   }
 
   void recordSwipeStart({required double pagePosition}) {
@@ -371,6 +456,7 @@ class QuranHorizontalBenchmark {
     }
     final nowMs = _elapsed.elapsedMicroseconds / 1000;
     final swipe = <String, Object>{
+      'swipe_id': 'swipe-${++_swipeSequence}',
       'start_page_position': pagePosition,
       'last_drag_page': pagePosition,
       'max_drag_distance_pages': 0.0,
@@ -406,7 +492,8 @@ class QuranHorizontalBenchmark {
       ..['page_changed'] = pagePosition.round() != startPage.round()
       ..['end_elapsed_ms'] = endMs
       ..['duration_ms'] = endMs - startMs
-      ..['interrupted'] = interrupted;
+      ..['interrupted'] = interrupted
+      ..['page_change_sequence_end'] = _pageChangeSequence;
     _activeSwipe = null;
   }
 
@@ -462,6 +549,7 @@ class QuranHorizontalBenchmark {
 
   Future<bool> stopAndSave() async {
     if (!_recording || _pageChanges.length < requiredPageChanges) return false;
+    await _capturePerfettoClockSync('end');
     WidgetsBinding.instance.removeTimingsCallback(_onTimings);
     _elapsed.stop();
     _recording = false;
@@ -494,6 +582,9 @@ class QuranHorizontalBenchmark {
         'trace_semantics': 'Async durations are wall time (work plus waiting); synchronous durations are UI-isolate elapsed time, not pure CPU samples. Nested spans overlap and must not be summed as disjoint time.',
         'diagnostic_scope': 'SQLite open/query/row mapping, page preparation, manifest and page IO, JSON validation/materialization, ayah mapping, line/canvas construction, widget preparation, uniform per-device typography policy (without per-page token-width measurement), and per-frame engine timestamps.',
         'trace_event_limit_per_run': 20000,
+        'frame_page_attribution': 'Visible-page snapshot at FrameTiming callback; batch size/index are included because a callback may deliver multiple completed frames.',
+        'perfetto_marker_semantics': 'Native Android Trace async sections use BOOTTIME timestamps. Marker channel round-trips are outside each measured file-stage stopwatch.',
+        'perfetto_clock_correlation': 'Use perfetto.clock_sync_samples to map Dart elapsed microseconds to Android BOOTTIME nanoseconds; uncertainty is half the channel round-trip.',
         'interaction': 'Manual turns on the production MushafPageScreen.',
         'frame_budget_60hz_ms': 16.67,
         'frame_budget_120hz_ms': 8.33,
@@ -516,6 +607,16 @@ class QuranHorizontalBenchmark {
       'trace_events': _traceEvents,
       'frame_samples': _frameSamples,
       'render_metrics_by_page': _renderMetrics.values.toList(),
+      'frame_metrics_by_page': _summarizeFramesByPage(),
+      'perfetto': {'enabled_in_build': QuranPerfettoTrace.instance.isEnabled,
+        'native_trace_supported': _perfettoDeviceMetadata?['trace_supported'] == true,
+        'clock_source': 'BOOTTIME', 'device_metadata': _perfettoDeviceMetadata,
+        'clock_sync_samples': _perfettoClockSyncSamples,
+        'marker_count': _perfettoTraceMarkers.length,
+        'instant_event_count': _perfettoInstantEvents.length,
+        'method_channel_errors': QuranPerfettoTrace.instance.methodErrors},
+      'perfetto_trace_markers': _perfettoTraceMarkers,
+      'perfetto_instant_events': _perfettoInstantEvents,
       'local_file_reads': _localFileReads,
       'shared_layout_request_waits': _sharedLayoutWaits,
       'local_file_read_concurrency': {
@@ -527,6 +628,25 @@ class QuranHorizontalBenchmark {
     await file.writeAsString(jsonEncode(report) + '\n', mode: FileMode.append, flush: true);
     _completedRuns++;
     return true;
+  }
+
+  List<Map<String, Object?>> _summarizeFramesByPage() {
+    final byPage = <int, List<Map<String, Object?>>>{};
+    for (final sample in _frameSamples) {
+      final page = sample['visible_page'];
+      if (page is int) byPage.putIfAbsent(page, () => []).add(sample);
+    }
+    final pages = byPage.keys.toList()..sort();
+    return pages.map((page) {
+      final samples = byPage[page]!;
+      List<int> micros(String key) => samples.map((sample) => ((sample[key] as num) * 1000).round()).toList();
+      final build = micros('build_ms'), raster = micros('raster_ms'), total = micros('total_span_ms');
+      return <String, Object?>{'page': page, 'frame_count': samples.length,
+        'build_ms': _summarize(build), 'raster_ms': _summarize(raster), 'total_span_ms': _summarize(total),
+        'raster_over_16_67ms': raster.where((value) => value > 16670).length,
+        'total_over_16_67ms': total.where((value) => value > 16670).length,
+        'callback_batch_sizes': (samples.map((sample) => sample['timing_callback_batch_size'] as int).toSet().toList()..sort())};
+    }).toList();
   }
 
   Map<String, Object?> _summarize(List<int> values) {

@@ -78,7 +78,7 @@ void main() {
     await benchmark.start(deviceModel: 'test-device');
     benchmark.recordSharedLayoutRequestWait(
       page: 52, source: 'foreground', ownerSource: 'prefetch',
-      ownerRequestId: 'layout-request-7', durationUs: 51000,
+      ownerRequestId: 'layout-request-7', waiterRequestId: 'layout-waiter-8', durationUs: 51000,
       startElapsedUs: 1000, outcome: 'prefetch_satisfied_foreground',
     );
 
@@ -86,6 +86,7 @@ void main() {
     expect(wait['page'], 52);
     expect(wait['owner_source'], 'prefetch');
     expect(wait['owner_request_id'], 'layout-request-7');
+    expect(wait['waiter_request_id'], 'layout-waiter-8');
     expect(wait['wait_duration_ms'], 51.0);
     expect(wait['outcome'], 'prefetch_satisfied_foreground');
   });

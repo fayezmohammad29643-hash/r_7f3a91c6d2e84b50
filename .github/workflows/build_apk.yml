@@ -698,16 +698,21 @@ jobs:
           flutter build apk --profile --target-platform android-arm \
             --target=lib/main.dart \
             --dart-define=OBSERVANT_ENABLE_QURAN_HORIZONTAL_BENCHMARK=true \
+            --dart-define=OBSERVANT_ENABLE_QURAN_PERFETTO=true \
             --dart-define="OBSERVANT_QURAN_BENCHMARK_GIT_SHA=$BASELINE_COMMIT"
           cp build/app/outputs/flutter-apk/app-profile.apk \
             build/app/outputs/flutter-apk/Observant-Quran-Horizontal-Baseline-Profile.apk
+          sha256sum build/app/outputs/flutter-apk/Observant-Quran-Horizontal-Baseline-Profile.apk \
+            > build/app/outputs/flutter-apk/Observant-Quran-Horizontal-Baseline-Profile.apk.sha256
 
       - name: Upload P02.3 Quran horizontal phone benchmark APK
         if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref_name == 'dev/quran-main-20261230'
         uses: actions/upload-artifact@v4
         with:
           name: Observant-Quran-Horizontal-Baseline-Profile
-          path: build/app/outputs/flutter-apk/Observant-Quran-Horizontal-Baseline-Profile.apk
+          path: |
+            build/app/outputs/flutter-apk/Observant-Quran-Horizontal-Baseline-Profile.apk
+            build/app/outputs/flutter-apk/Observant-Quran-Horizontal-Baseline-Profile.apk.sha256
           if-no-files-found: error
           retention-days: 7
 

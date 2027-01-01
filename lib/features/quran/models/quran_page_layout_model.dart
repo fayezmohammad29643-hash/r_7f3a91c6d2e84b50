@@ -1085,6 +1085,7 @@ class QuranLayoutService {
 
     final pending = _pageSpecsInFlight[cacheKey];
     if (pending != null) {
+      final waiterRequestId = 'layout-waiter-${++_pageSpecsRequestSequence}';
       final waitStopwatch = Stopwatch()..start();
       final waitStartElapsedUs = QuranHorizontalBenchmark.instance.elapsedMicroseconds;
       final pendingSource = _pageSpecsInFlightSources[cacheKey] ?? 'unknown';
@@ -1117,6 +1118,7 @@ class QuranLayoutService {
             source: requestSource,
             ownerSource: pendingSource,
             ownerRequestId: ownerRequestId,
+            waiterRequestId: waiterRequestId,
             durationUs: waitStopwatch.elapsedMicroseconds,
             startElapsedUs: waitStartElapsedUs,
             outcome: 'joined_$pendingSource',
@@ -1151,6 +1153,7 @@ class QuranLayoutService {
         source: requestSource,
         ownerSource: pendingSource,
         ownerRequestId: ownerRequestId,
+        waiterRequestId: waiterRequestId,
         durationUs: waitStopwatch.elapsedMicroseconds,
         startElapsedUs: waitStartElapsedUs,
         outcome: waitOutcome,

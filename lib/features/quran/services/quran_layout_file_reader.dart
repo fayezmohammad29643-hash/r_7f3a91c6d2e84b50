@@ -16,11 +16,14 @@ class QuranLayoutFileReader {
   }) async {
     final benchmark = QuranHorizontalBenchmark.instance;
     final readId = benchmark.beginLocalFileRead(
-      page: pageNumber ?? -1,
-      source: source,
-      requestId: requestId,
+      page: pageNumber ?? -1, source: source, requestId: requestId,
       fileName: file.uri.pathSegments.isEmpty ? 'unknown' : file.uri.pathSegments.last,
     );
+    final fileReadTrace = await benchmark.beginPerfettoSpan(
+      name: 'quran.local_file_read', page: pageNumber, source: source, requestId: requestId,
+      details: {'file_name': file.uri.pathSegments.isEmpty ? 'unknown' : file.uri.pathSegments.last},
+    );
+    benchmark.markLocalFileReadStarted(readId);
     RandomAccessFile? handle;
     int? fileSizeBytes;
     int? bytesRead;
@@ -29,11 +32,16 @@ class QuranLayoutFileReader {
     String? errorType;
 
     Future<T> measure<T>(String phase, Future<T> Function() action) async {
+      final phaseTrace = await benchmark.beginPerfettoSpan(
+        name: 'quran.file.$phase', page: pageNumber, source: source,
+        requestId: requestId, details: {'read_id': readId ?? 'untracked'},
+      );
       final startElapsedUs = benchmark.elapsedMicroseconds;
       final stopwatch = Stopwatch()..start();
       try {
         final value = await action();
         stopwatch.stop();
+        await benchmark.endPerfettoSpan(phaseTrace);
         if (readId != null) {
           benchmark.recordLocalFileReadPhase(
             readId: readId, phase: phase,
@@ -44,6 +52,7 @@ class QuranLayoutFileReader {
         return value;
       } catch (error) {
         stopwatch.stop();
+        await benchmark.endPerfettoSpan(phaseTrace);
         if (readId != null) {
           benchmark.recordLocalFileReadPhase(
             readId: readId, phase: phase,
@@ -126,6 +135,7 @@ class QuranLayoutFileReader {
           errorType: errorType,
         );
       }
+      await benchmark.endPerfettoSpan(fileReadTrace);
     }
   }
 }

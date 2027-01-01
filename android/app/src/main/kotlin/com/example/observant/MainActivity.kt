@@ -12,6 +12,10 @@ import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
+import android.os.Trace
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -44,6 +48,49 @@ class MainActivity : FlutterActivity() {
                 applicationContext.assets,
             ),
         )
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "observant/quran_perfetto")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getTraceMetadata" -> {
+                        val sdk = Build.VERSION.SDK_INT
+                        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+                        result.success(mapOf(
+                            "trace_supported" to (sdk >= Build.VERSION_CODES.Q),
+                            "api_level" to sdk, "manufacturer" to Build.MANUFACTURER,
+                            "brand" to Build.BRAND, "model" to Build.MODEL,
+                            "device" to Build.DEVICE, "fingerprint" to Build.FINGERPRINT,
+                            "package_name" to packageName,
+                            "process_name" to if (sdk >= Build.VERSION_CODES.P) android.app.Application.getProcessName() else packageName,
+                            "pid" to Process.myPid(),
+                            "elapsed_realtime_ns" to SystemClock.elapsedRealtimeNanos(),
+                            "uptime_ms" to SystemClock.uptimeMillis(),
+                            "thermal_status" to if (sdk >= Build.VERSION_CODES.Q) power.currentThermalStatus else null,
+                        ))
+                    }
+                    "beginAsyncSection" -> {
+                        val name = call.argument<String>("name")
+                        val cookie = call.argument<Int>("cookie")
+                        if (name.isNullOrBlank() || name.length > 127 || cookie == null) result.error("invalid_trace_marker", "Invalid async trace marker", null)
+                        else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) result.success(mapOf("supported" to false))
+                        else { Trace.beginAsyncSection(name, cookie); result.success(mapOf("supported" to true, "elapsed_realtime_ns" to SystemClock.elapsedRealtimeNanos())) }
+                    }
+                    "endAsyncSection" -> {
+                        val name = call.argument<String>("name")
+                        val cookie = call.argument<Int>("cookie")
+                        if (name.isNullOrBlank() || cookie == null) result.error("invalid_trace_marker", "Invalid async trace marker", null)
+                        else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) result.success(null)
+                        else { Trace.endAsyncSection(name, cookie); result.success(mapOf("elapsed_realtime_ns" to SystemClock.elapsedRealtimeNanos())) }
+                    }
+                    "instant" -> {
+                        val name = call.argument<String>("name")
+                        if (name.isNullOrBlank() || name.length > 127) result.error("invalid_trace_marker", "Invalid instant trace marker", null)
+                        else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) result.success(null)
+                        else { Trace.instant(name); result.success(mapOf("elapsed_realtime_ns" to SystemClock.elapsedRealtimeNanos())) }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
