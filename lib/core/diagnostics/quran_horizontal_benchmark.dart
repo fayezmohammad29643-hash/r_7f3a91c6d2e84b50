@@ -366,7 +366,7 @@ class QuranHorizontalBenchmark {
         'page_preparation_source': 'QuranDbService.getAyahsByPage + QuranLayoutService.getPageCanvasItems',
         'layout_phase_source': 'Nested phase spans with operation correlation.',
         'trace_semantics': 'Async durations are wall time (work plus waiting); synchronous durations are UI-isolate elapsed time, not pure CPU samples. Nested spans overlap and must not be summed as disjoint time.',
-        'diagnostic_scope': 'SQLite open/query/row mapping, page preparation, manifest and page IO, JSON validation/materialization, ayah mapping, line/canvas construction, widget preparation, text measurement cache behavior, and per-frame engine timestamps.',
+        'diagnostic_scope': 'SQLite open/query/row mapping, page preparation, manifest and page IO, JSON validation/materialization, ayah mapping, line/canvas construction, widget preparation, uniform per-device typography policy (without per-page token-width measurement), and per-frame engine timestamps.',
         'trace_event_limit_per_run': 20000,
         'interaction': 'Manual turns on the production MushafPageScreen.',
         'frame_budget_60hz_ms': 16.67,

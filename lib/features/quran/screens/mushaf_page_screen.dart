@@ -22,6 +22,7 @@ import '../../../core/services/number_formatter_service.dart';
 import '../../../core/services/quran_audio_service.dart';
 import '../../../core/theme/app_text_scaler.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../models/quran_horizontal_typography.dart';
 import '../models/quran_page_layout_model.dart';
 import '../models/quran_surah_index.dart';
 import '../widgets/ayah_attachments_dialog.dart';
@@ -164,14 +165,11 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     with WidgetsBindingObserver {
   static const double _kMushafLineWidth = 327.0;
   static const double _kMushafLineHeight = 26.0;
-  static const double _kHorizontalQuranFontSize = 14.0;
-  static const double _kHorizontalAyahMarkerScale = 1.16;
-  static const double _kHorizontalSafeLineWidth = _kMushafLineWidth - 8.0;
   // يبدأ استثناء نهايات السور القصيرة من سورة النبأ إلى سورة الناس.
   static const int _kFirstShortSurahNumber = 78;
 
-  // نعيد استخدام قياسات الكلمات عند إعادة بناء الصفحة أثناء التلاوة.
-  final Map<String, double> _horizontalTokenWidthCache = {};
+  // يمنع تكرار تسجيل سياسة الخط الموحدة لكل صفحة أثناء جلسة القياس.
+  final Set<int> _horizontalTypographyTracePages = {};
 
   late final PageController _horizontalPageController;
   late final PageController _verticalSurahsPageController;
@@ -1721,123 +1719,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     );
   }
 
-  double _horizontalTokenWidth({
-    required QuranDisplayToken token,
-    required int pageNumber,
-    required String fontFamily,
-    required TextScaler textScaler,
-    required TextStyle defaultTextStyle,
-    double? baseFontSize,
-    FontWeight? wordWeight,
-  }) {
-    final isMarker = token.isAyahMarker;
-    final effectiveBaseFontSize = baseFontSize ?? _kHorizontalQuranFontSize;
-    final text = isMarker
-        ? NumberFormatterService.format(token.text, isArabicDigits: true)
-        : token.text;
-    final fontSize = isMarker
-        ? effectiveBaseFontSize * _kHorizontalAyahMarkerScale
-        : effectiveBaseFontSize;
-    // Page sizing defaults to bold for safety; line spacing can request the
-    // exact current weight so normal-weight pages retain the same justification.
-    final weight = isMarker
-        ? (defaultTextStyle.fontWeight ?? FontWeight.normal)
-        : (wordWeight ?? FontWeight.bold);
-    final cacheKey = <Object>[
-      fontFamily,
-      text,
-      fontSize,
-      textScaler.scale(fontSize),
-      weight.value,
-      defaultTextStyle.hashCode,
-      isMarker,
-    ].join('\\u0000');
-
-    if (!_horizontalTokenWidthCache.containsKey(cacheKey) &&
-        _horizontalTokenWidthCache.length >= 4096) {
-      _horizontalTokenWidthCache.remove(_horizontalTokenWidthCache.keys.first);
-    }
-
-    final cachedWidth = _horizontalTokenWidthCache[cacheKey];
-    if (cachedWidth != null) {
-      QuranHorizontalBenchmark.instance.recordTextMeasurement(
-        page: pageNumber,
-        cacheHit: true,
-        durationUs: 0,
-        textLength: text.length,
-        isMarker: isMarker,
-      );
-      return cachedWidth;
-    }
-
-    final benchmark = QuranHorizontalBenchmark.instance;
-    final measureStopwatch = benchmark.isRecording ? (Stopwatch()..start()) : null;
-    final painter = TextPainter(
-        text: TextSpan(
-          text: text,
-          style: defaultTextStyle.merge(
-            TextStyle(
-              fontFamily: fontFamily,
-              fontSize: fontSize,
-              fontWeight: weight,
-              height: 1.0,
-            ),
-          ),
-        ),
-        textDirection: TextDirection.rtl,
-        textScaler: textScaler,
-      )..layout();
-    final width = painter.width + (isMarker ? 3.0 : 1.0);
-    painter.dispose();
-    measureStopwatch?.stop();
-    _horizontalTokenWidthCache[cacheKey] = width;
-    benchmark.recordTextMeasurement(
-      page: pageNumber,
-      cacheHit: false,
-      durationUs: measureStopwatch?.elapsedMicroseconds ?? 0,
-      textLength: text.length,
-      isMarker: isMarker,
-    );
-    return width;
-  }
-
-  double _calculateHorizontalPageFontSize({
-    required List<QuranPageCanvasItem> items,
-    required int pageNumber,
-    required String fontFamily,
-    required TextScaler textScaler,
-  }) {
-    final defaultTextStyle = DefaultTextStyle.of(context).style;
-    var pageFontSize = _kHorizontalQuranFontSize;
-
-    for (final item in items) {
-      if (!item.isLine || item.lineLayout == null) continue;
-
-      var lineWidth = 0.0;
-      for (final token in item.lineLayout!.tokens) {
-        lineWidth += _horizontalTokenWidth(
-          token: token,
-          pageNumber: pageNumber,
-          fontFamily: fontFamily,
-          textScaler: textScaler,
-          defaultTextStyle: defaultTextStyle,
-        );
-      }
-      if (lineWidth <= _kHorizontalSafeLineWidth || lineWidth <= 0) continue;
-
-      final requiredFontSize =
-          _kHorizontalQuranFontSize * _kHorizontalSafeLineWidth / lineWidth;
-      pageFontSize = math.min(pageFontSize, requiredFontSize).toDouble();
-    }
-
-    if (pageFontSize >= _kHorizontalQuranFontSize) {
-      return _kHorizontalQuranFontSize;
-    }
-
-    // Round down to the nearest hundredth to retain a small edge-safety margin.
-    return (pageFontSize * 100).floorToDouble() / 100.0;
-  }
-
   int _countLineWords(QuranLineLayout line) =>
       line.tokens.where((token) => token.isWord).length;
 
@@ -1858,39 +1739,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           valueListenable: QuranAudioService.instance.activeAyahNotifier,
           builder: (context, activeAyah, _) {
             final benchmark = QuranHorizontalBenchmark.instance;
-            final fontMeasureStopwatch =
-                benchmark.isRecording ? (Stopwatch()..start()) : null;
-            final pageFontSize = developer.Timeline.timeSync(
-              'quran.horizontal.font_measure',
-              () => _calculateHorizontalPageFontSize(
-                items: items,
-                pageNumber: pageNum,
-                fontFamily: fontFamily,
-                textScaler: MediaQuery.textScalerOf(context),
-              ),
-              arguments: {'page': pageNum, 'canvas_item_count': items.length},
-            );
-            fontMeasureStopwatch?.stop();
-            if (fontMeasureStopwatch != null) {
-              final lineCount = items.where((item) => item.isLine).length;
-              final tokenCount = items
-                  .where((item) => item.isLine && item.lineLayout != null)
-                  .fold<int>(0, (sum, item) => sum + item.lineLayout!.tokens.length);
-              benchmark.recordTraceSpan(
-                name: 'page_font_size_measurement',
-                page: pageNum,
-                source: 'foreground_render',
-                durationUs: fontMeasureStopwatch.elapsedMicroseconds,
-                measurement: 'sync_ui_isolate_elapsed',
-                details: {
-                  'line_count': lineCount,
-                  'token_count': tokenCount,
-                  'canvas_item_count': items.length,
-                  'resolved_font_size': pageFontSize,
-                  'text_measure_cache_entries': _horizontalTokenWidthCache.length,
-                },
-              );
-            }
+            const pageFontSize = QuranHorizontalTypography.designFontSize;
 
             final structureStopwatch =
                 benchmark.isRecording ? (Stopwatch()..start()) : null;
@@ -1942,12 +1791,41 @@ class _MushafPageScreenState extends State<MushafPageScreen>
               behavior: HitTestBehavior.translucent,
               onTap: _handleMarginTap,
               child: Center(
-                child: FittedBox(
-                  fit: BoxFit.contain,
-                  alignment: Alignment.center,
-                  child: Container(
-                    width: 345.0,
-                    height: 550.0,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final designSize = QuranHorizontalTypography.designCanvasSize;
+                    final scale = QuranHorizontalTypography.scaleToFit(
+                      Size(constraints.maxWidth, constraints.maxHeight),
+                    );
+                    if (benchmark.isRecording &&
+                        _horizontalTypographyTracePages.add(pageNum)) {
+                      benchmark.recordTraceSpan(
+                        name: 'horizontal_typography_policy',
+                        page: pageNum,
+                        source: 'foreground_render',
+                        durationUs: 0,
+                        measurement: 'configuration',
+                        outcome: 'applied',
+                        details: {
+                          'font_size_scope': 'all_horizontal_pages',
+                          'design_font_size': pageFontSize,
+                          'page_scale': scale,
+                          'scaled_font_size': pageFontSize * scale,
+                          'design_canvas_width': designSize.width,
+                          'design_canvas_height': designSize.height,
+                          'per_page_text_measurement': false,
+                        },
+                      );
+                    }
+                    return SizedBox(
+                      width: designSize.width * scale,
+                      height: designSize.height * scale,
+                      child: FittedBox(
+                        fit: BoxFit.fill,
+                        alignment: Alignment.center,
+                        child: Container(
+                          width: designSize.width,
+                          height: designSize.height,
                     padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 4.0),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -2026,6 +1904,9 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                       })(),
                     ),
                   ),
+                ),
+              );
+                  },
                 ),
               ),
             );
@@ -2152,7 +2033,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     final isFirstTwoPages = pageNumber == 1 || pageNumber == 2;
     final isExemptFromJustification =
         isFirstTwoPages || isShortSurahEnding;
-    final markerFontSize = pageFontSize * _kHorizontalAyahMarkerScale;
+    final markerFontSize = pageFontSize * QuranHorizontalTypography.ayahMarkerScale;
     final widgets = <Widget>[];
 
     // Keep the original per-token render tree. RichText/WidgetSpan changed

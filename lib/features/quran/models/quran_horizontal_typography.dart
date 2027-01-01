@@ -1,0 +1,36 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+/// Typography contract for the horizontal Mushaf page canvas.
+///
+/// The font size is expressed in design-canvas units and is shared by every
+/// page. The full 345x550 canvas is then uniformly fitted to the current
+/// viewport, so the effective on-screen size adapts to each device without
+/// changing from page to page.
+class QuranHorizontalTypography {
+  const QuranHorizontalTypography._();
+
+  static const Size designCanvasSize = Size(345.0, 550.0);
+
+  /// Shared base size, selected below the narrowest sampled size in baseline 7.
+  static const double designFontSize = 12.0;
+
+  /// Ayah markers retain their deliberate visual emphasis.
+  static const double ayahMarkerScale = 1.16;
+
+  /// Matches BoxFit.contain for the fixed design canvas.
+  static double scaleToFit(Size viewport) {
+    if (!viewport.width.isFinite ||
+        !viewport.height.isFinite ||
+        viewport.width <= 0 ||
+        viewport.height <= 0) {
+      return 1.0;
+    }
+
+    return math.min(
+      viewport.width / designCanvasSize.width,
+      viewport.height / designCanvasSize.height,
+    );
+  }
+}
