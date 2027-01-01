@@ -802,7 +802,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
             metadata: {
               'page_generation': pageGeneration,
               'editor_ready': false,
-              'stage': 'page_bridge_ready',
+              'phase': 'page_bridge_ready',
             },
           );
           if (_documentId != null) {
@@ -865,7 +865,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
               'page_generation': pageGeneration,
               'revision': _revision,
               'editor_ready': true,
-              'stage': 'initialized_message_accepted',
+              'phase': 'initialized_message_accepted',
               if (readyTotalMs != null)
                 'editor_ready_total_ms': readyTotalMs,
             },
