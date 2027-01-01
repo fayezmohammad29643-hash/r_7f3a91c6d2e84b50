@@ -163,9 +163,14 @@ function createChangeOutbox() {
     onOverflow: detail => post({
       type: 'outboxOverflow',
       sequence: detail.sequence,
+      observedRevision: detail.observedRevision,
       acknowledgedRevision: detail.acknowledgedRevision,
       queueDepth: detail.queueDepth,
       queuedBytes: detail.queuedBytes,
+      pendingBatches: detail.pendingBatches,
+      pendingBytes: detail.pendingBytes,
+      inFlight: detail.inFlight,
+      lastAckLatencyMs: detail.lastAckLatencyMs,
       queueAgeMs: detail.queueAgeMs,
       inFlightAgeMs: detail.inFlightAgeMs,
       lastSentRevision: detail.lastSentRevision,
@@ -1568,6 +1573,15 @@ const runtime = ensureSingletonRuntime(window, protocolVersion, () => {
       return false;
     }
     return changeOutbox.acknowledge(acceptedRevision);
+  },
+
+  // Diagnostic variant keeps ACK acceptance and queue timing correlated to
+  // the exact revision without changing the existing boolean API.
+  acknowledgeChangeBatchWithDiagnostics(acceptedRevision) {
+    const accepted = Number.isSafeInteger(acceptedRevision) &&
+      acceptedRevision >= 0 &&
+      changeOutbox.acknowledge(acceptedRevision);
+    return JSON.stringify({ accepted, ...changeOutbox.stats });
   },
 
   resumeOutboxFromSnapshot(requestId, acceptedRevision, acceptedDocumentId, acceptedSessionId) {
