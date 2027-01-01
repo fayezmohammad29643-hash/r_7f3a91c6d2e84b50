@@ -122,21 +122,42 @@ one device session, not a passing acceptance run.
 - SQLite snapshot persistence events in this session were mostly 108–291 ms.
   No autosave failure event was present in the supplied session.
 
-### Corrective implementation in progress
+### Corrective implementation — 2027-01-01
 
-- Undo/Redo now explicitly blur CodeMirror and request Android keyboard dismissal
-  before awaiting composition settlement. The final IME revision remains
-  fail-closed: the host will not execute history against an unsettled pre-edit
-  range.
-- Composition transitions and wait spans now record sequence, revision fence,
-  active duration, wait duration and timeout state without recording text.
-- The strict diagnostic metadata allowlist now retains history queue/command/
-  focus durations and IME timings; previously those newly-added duration keys
-  would have been silently discarded.
-- Frame sampling is more granular (250 ms suppression window) and records
-  measured phase sum plus unattributed time, keeping Build, Raster and Vsync
-  distinct.
+The owner supplied a second device log, `notes-debug-20270101_185032.jsonl`.
+It contained 3,135 valid JSONL records across two editor sessions. The editor
+was in CodeMirror mode. Undo/Redo completed, but every history command requested
+an IME blur even when no composition was active; the user independently
+reported the keyboard visibly hiding and reopening for each command.
 
-The automated host and diagnostic tests are supporting evidence only. The
-real Android P15.1 integration journey and physical-device IME/undo/redo/route
-exit checks must still pass on the rebuilt QA APK before P15.1 can close.
+The corrective implementation on the PR branch now:
+
+- Preserves the WebView/CodeMirror input focus for normal Undo/Redo. It no
+  longer blurs the editor or hides Android's keyboard unless an IME composition
+  is actually active.
+- Keeps the composition-safe path fail-closed: when composition is active, it
+  requests composition end, waits for the revision fence/snapshot to settle,
+  executes history, and restores native focus only for that interrupted
+  composition path.
+- Prevents toolbar IconButtons from taking focus away from the editor, so a
+  normal toolbar history tap does not trigger a native text-client transition.
+- Keeps every history operation in the existing FIFO. It records queue wait
+  in milliseconds and microseconds, queue depth at enqueue/start, command
+  duration, and whether focus restoration was required. No history commands
+  are coalesced or dropped.
+- Separates repository/document data loading from actual CodeMirror readiness.
+  WebView page-bridge readiness and the editor initialization handshake now
+  have distinct events and timings, including total time from page start to
+  the accepted initialized message.
+- Adds a safe `surface_family` dimension to frame diagnostics. The route family
+  remains available, but frames can now be attributed to the actual Markdown
+  editor surface rather than only the parent category route.
+- Extends the diagnostic metadata allowlist for the new high-resolution timings
+  and adds regression tests for inactive-composition history and diagnostics
+  privacy/attribution.
+
+The fix is automated-testable, but the absence of keyboard hide/show must still
+be confirmed on a physical Android device. The device log that motivated the
+change remains the before-fix baseline; no post-fix device log is claimed yet.
+P15.1 remains open until the rebuilt QA APK passes the physical IME/Undo/Redo
+and route-exit checks plus the Android integration acceptance suite.
