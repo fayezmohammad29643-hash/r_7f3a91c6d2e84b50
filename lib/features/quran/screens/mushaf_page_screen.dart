@@ -2660,6 +2660,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       duration: const Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
       height: capsuleHeight,
+      // Reuse the active palette gradient for both the player and range UI,
+      // so changing themes updates the entire control surface consistently.
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: palette.cardGradient,
