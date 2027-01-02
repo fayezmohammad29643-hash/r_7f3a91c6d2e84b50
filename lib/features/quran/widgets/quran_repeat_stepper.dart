@@ -12,6 +12,7 @@ class QuranRepeatStepper extends StatefulWidget {
   final bool isArabicDigits;
   final bool compact;
   final bool labelAbove;
+  final bool labelOnDarkBackground;
   final AppPalette? palette;
   final ValueChanged<int> onChanged;
 
@@ -23,6 +24,7 @@ class QuranRepeatStepper extends StatefulWidget {
     required this.onChanged,
     this.compact = false,
     this.labelAbove = false,
+    this.labelOnDarkBackground = false,
     this.palette,
   });
 
@@ -127,10 +129,10 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
     final controlSize = widget.compact ? 22.0 : 28.0;
     final fieldWidth = widget.compact ? 34.0 : 42.0;
     final fieldHeight = widget.compact ? 27.0 : 32.0;
-    final accentColor = widget.labelAbove
+    final accentColor = widget.labelOnDarkBackground
         ? Colors.white
         : (widget.palette?.primary ?? AppColors.textPrimary);
-    final labelColor = widget.labelAbove
+    final labelColor = widget.labelOnDarkBackground
         ? Colors.white
         : (widget.palette?.dark ?? AppColors.textSecondary);
     final labelStyle = TextStyle(
@@ -175,7 +177,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
             border: Border.all(
               color: _focusNode.hasFocus
                   ? (widget.palette?.primary ?? AppColors.textSecondary)
-                  : (widget.labelAbove
+                  : (widget.labelOnDarkBackground
                       ? Colors.white.withValues(alpha: 0.35)
                       : AppColors.borderLight),
             ),

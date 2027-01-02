@@ -8,6 +8,8 @@ void main() {
     required bool isArabicDigits,
     required ValueChanged<int> onChanged,
     bool labelAbove = false,
+    bool compact = false,
+    bool labelOnDarkBackground = false,
   }) {
     var currentValue = value;
 
@@ -20,6 +22,8 @@ void main() {
               value: currentValue,
               isArabicDigits: isArabicDigits,
               labelAbove: labelAbove,
+              compact: compact,
+              labelOnDarkBackground: labelOnDarkBackground,
               onChanged: (nextValue) {
                 onChanged(nextValue);
                 setState(() => currentValue = nextValue);
@@ -60,6 +64,34 @@ void main() {
     expect(label.dy, lessThan(field.dy));
     expect(find.byTooltip('Increase repeat'), findsOneWidget);
     expect(find.byTooltip('Decrease repeat'), findsOneWidget);
+  });
+
+  testWidgets('compact labels stay above the controls on a light range surface', (tester) async {
+    await tester.pumpWidget(buildHarness(
+      value: 3,
+      isArabicDigits: false,
+      labelAbove: true,
+      compact: true,
+      onChanged: (_) {},
+    ));
+
+    final label = tester.getTopLeft(find.text('Verse repeat'));
+    final control = tester.getTopLeft(find.byTooltip('Decrease repeat'));
+    expect(label.dy, lessThan(control.dy));
+    expect(tester.getSize(find.text('Verse repeat')).width, lessThan(90));
+  });
+
+  testWidgets('inverse label colors can be enabled for the dark capsule', (tester) async {
+    await tester.pumpWidget(buildHarness(
+      value: 3,
+      isArabicDigits: false,
+      labelAbove: true,
+      labelOnDarkBackground: true,
+      onChanged: (_) {},
+    ));
+
+    final label = tester.widget<Text>(find.text('Verse repeat'));
+    expect(label.style?.color, Colors.white);
   });
 
   testWidgets('repeat value is clamped to the supported maximum', (tester) async {

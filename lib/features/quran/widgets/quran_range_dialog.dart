@@ -368,22 +368,40 @@ class _QuranRangeDialogState extends State<QuranRangeDialog> {
                 const Divider(height: 1, color: AppColors.borderLight),
                 const SizedBox(height: 10),
 
-                // 3. تكرار الآية
-                QuranRepeatStepper(
-                  label: widget.isAr ? 'تكرار الآية' : 'Verse Repeat',
-                  value: _verseRepeat,
-                  isArabicDigits: widget.isArabicDigits,
-                  onChanged: (value) => setState(() => _verseRepeat = value),
-                ),
-
-                const SizedBox(height: 6),
-
-                // 4. تكرار النطاق
-                QuranRepeatStepper(
-                  label: widget.isAr ? 'تكرار النطاق' : 'Range Repeat',
-                  value: _rangeRepeat,
-                  isArabicDigits: widget.isArabicDigits,
-                  onChanged: (value) => setState(() => _rangeRepeat = value),
+                // تكرار الآية وتكرار النطاق: تسمية صغيرة فوق كل تحكم.
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: QuranRepeatStepper(
+                          label: widget.isAr ? 'الآية' : 'Verse',
+                          value: _verseRepeat,
+                          isArabicDigits: widget.isArabicDigits,
+                          compact: true,
+                          labelAbove: true,
+                          palette: widget.palette,
+                          onChanged: (value) =>
+                              setState(() => _verseRepeat = value),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Center(
+                        child: QuranRepeatStepper(
+                          label: widget.isAr ? 'النطاق' : 'Range',
+                          value: _rangeRepeat,
+                          isArabicDigits: widget.isArabicDigits,
+                          compact: true,
+                          labelAbove: true,
+                          palette: widget.palette,
+                          onChanged: (value) =>
+                              setState(() => _rangeRepeat = value),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 14),

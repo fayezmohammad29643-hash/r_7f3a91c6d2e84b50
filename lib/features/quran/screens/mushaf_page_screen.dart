@@ -2661,7 +2661,11 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       curve: Curves.easeOutCubic,
       height: capsuleHeight,
       decoration: BoxDecoration(
-        color: palette.primary,
+        gradient: LinearGradient(
+          colors: palette.cardGradient,
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ),
         borderRadius: BorderRadius.circular(_isRangeActive ? 20 : 24),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.24),
@@ -2736,8 +2740,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   // Next ayah is leftward in the right-to-left Quran reading flow.
                   icon: SvgPicture.asset(
                     'assets/icons/quran_audio_previous.svg',
-                    width: 20,
-                    height: 20,
+                    width: 16,
+                    height: 16,
                     colorFilter: ColorFilter.mode(
                       Colors.white,
                       BlendMode.srcIn,
@@ -2798,8 +2802,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                             child: isPlaying
                                 ? SvgPicture.asset(
                                     'assets/icons/quran_audio_pause.svg',
-                                    width: 22,
-                                    height: 22,
+                                    width: 18,
+                                    height: 18,
                                     colorFilter: ColorFilter.mode(
                                       Colors.white,
                                       BlendMode.srcIn,
@@ -2807,7 +2811,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                   )
                                 : Icon(
                                     Icons.play_arrow_rounded,
-                                    size: 22,
+                                    size: 18,
                                     color: Colors.white,
                                   ),
                           ),
@@ -2823,8 +2827,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   // Previous ayah is rightward in the right-to-left reading flow.
                   icon: SvgPicture.asset(
                     'assets/icons/quran_audio_next.svg',
-                    width: 20,
-                    height: 20,
+                    width: 16,
+                    height: 16,
                     colorFilter: ColorFilter.mode(
                       Colors.white,
                       BlendMode.srcIn,
@@ -3042,6 +3046,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                 isArabicDigits: isArabicDigits,
                 compact: true,
                 labelAbove: true,
+                labelOnDarkBackground: true,
                 palette: palette,
                 onChanged: (value) => setState(() => _rangeVerseRepeat = value),
               ),
@@ -3051,6 +3056,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                 isArabicDigits: isArabicDigits,
                 compact: true,
                 labelAbove: true,
+                labelOnDarkBackground: true,
                 palette: palette,
                 onChanged: (value) => setState(() => _rangeRangeRepeat = value),
               ),
