@@ -391,7 +391,7 @@ class QuranAudioService {
     }
 
     if (_timingProvider != null) {
-      final timings = await _timingProvider!(reciter, surahNumber);
+      final timings = await _timingProvider(reciter, surahNumber);
       final validated = List<AyahTimingItem>.unmodifiable(timings);
       _timingCache[key] = validated;
       return validated;
@@ -598,7 +598,7 @@ class QuranAudioService {
       }
 
       final localPath = _localSurahPathProvider != null
-          ? await _localSurahPathProvider!(reciter.id, surahNumber)
+          ? await _localSurahPathProvider(reciter.id, surahNumber)
           : await QuranRecitersService.instance.getLocalSurahPath(
               reciter.id,
               surahNumber,
