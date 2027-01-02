@@ -79,6 +79,57 @@ class NoteEditorHostSecurity {
       value.length <= maxSnapshotRequestIdLength &&
       RegExp(r'^host-snapshot-[1-9][0-9]*$').hasMatch(value);
 
+  static const _safeChangeBatchDiagnosticStages = <String>{
+    'change_batch_creation',
+    'outbox_enqueue',
+    'outbox_validation',
+    'outbox_revision',
+    'outbox_encoding',
+    'outbox_capacity',
+    'bridge_transport',
+    'outbox_acknowledgement',
+    'outbox_queue',
+  };
+
+  static const _safeChangeBatchFailureCodes = <String>{
+    'invalid_max_document_bytes',
+    'invalid_document',
+    'malformed_utf16',
+    'document_too_large',
+    'invalid_change_transaction',
+    'revision_exhausted',
+    'invalid_base_document_size',
+    'empty_changes',
+    'invalid_change_range',
+    'invalid_change_order',
+    'split_surrogate_pair',
+    'transaction_length_mismatch',
+    'invalid_result_document_size',
+    'invalid_document_change_filter',
+    'change_serialization_failed',
+    'unexpected_exception',
+    'invalid_message_shape',
+    'invalid_revision',
+    'invalid_revision_transition',
+    'invalid_changes',
+    'message_encoding_failed',
+    'batch_too_large',
+    'max_pending_batches',
+    'max_pending_bytes',
+    'transport_unavailable',
+    'ack_timeout',
+    'recovery_queue_overflow',
+    'revision_discontinuity',
+    'enqueue_exception',
+    'enqueue_rejected_without_overflow',
+  };
+
+  static bool isSafeChangeBatchDiagnosticStage(Object? value) =>
+      value is String && _safeChangeBatchDiagnosticStages.contains(value);
+
+  static bool isSafeChangeBatchFailureCode(Object? value) =>
+      value is String && _safeChangeBatchFailureCodes.contains(value);
+
   static bool isSafeOutboxOverflowReason(Object? value) => const {
     'invalid_batch',
     'revision_discontinuity',
