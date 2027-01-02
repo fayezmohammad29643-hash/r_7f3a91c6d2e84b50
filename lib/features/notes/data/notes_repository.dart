@@ -277,7 +277,14 @@ class NotesRepository {
         );
         late final int referencesIndexed;
         try {
-          referencesIndexed = await NoteReferenceIndex.rebuildPending(db);
+          // _initializeInternal awaited _ensureDerivedIndexes for this same
+          // Database object before entering maintenance, so trigger/schema
+          // setup must not be repeated in this pass.
+          referencesIndexed = await NoteReferenceIndex.rebuildPending(
+            db,
+            ensureSchema: false,
+            parentTraceId: referenceSpan.traceId,
+          );
           referenceSpan.succeed(
             metadata: {'reference_indexed_count': referencesIndexed},
           );
@@ -1779,6 +1786,7 @@ class NotesRepository {
         final indexed = await NoteReferenceIndex.rebuildPage(
           db,
           normalizedPageId,
+          parentTraceId: referenceIndexSpan.traceId,
         );
         referenceIndexSpan.succeed(
           metadata: {'reference_index_succeeded': indexed},

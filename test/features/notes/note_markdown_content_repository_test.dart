@@ -169,6 +169,32 @@ void main() {
           (entry) =>
               entry.event == 'notes_markdown_save_sql_transaction_started',
         );
+        final referenceIndexStarted = emitted.singleWhere(
+          (entry) =>
+              entry.event == 'notes_markdown_save_reference_index_started',
+        );
+        final pageRebuildStarted = emitted.singleWhere(
+          (entry) =>
+              entry.event == 'notes_reference_index_page_rebuild_started',
+        );
+        expect(pageRebuildStarted.parentTraceId, referenceIndexStarted.traceId);
+        for (final stage in [
+          'notes_reference_index_source_load',
+          'notes_reference_index_markdown_parse',
+          'notes_reference_index_resolve_targets',
+          'notes_reference_index_replace_projection',
+        ]) {
+          final started = emitted.singleWhere(
+            (entry) => entry.event == '${stage}_started',
+          );
+          final succeeded = emitted.singleWhere(
+            (entry) => entry.event == '${stage}_succeeded',
+          );
+          expect(started.parentTraceId, pageRebuildStarted.traceId);
+          expect(succeeded.parentTraceId, pageRebuildStarted.traceId);
+          expect(succeeded.metadata['duration_us'], isA<num>());
+        }
+
         final ftsBatchStarted = emitted.singleWhere(
           (entry) => entry.event == 'notes_search_index_page_batch_started',
         );
@@ -197,6 +223,15 @@ void main() {
         expect(saveSucceeded.traceId, saveStart.traceId);
         expect(saveSucceeded.metadata['content_changed'], isTrue);
         expect(saveSucceeded.metadata['text_length'], isNull);
+        expect(
+          emitted
+              .singleWhere(
+                (entry) =>
+                    entry.event == 'notes_reference_index_markdown_parse_succeeded',
+              )
+              .metadata['markdown_length'],
+          isA<num>(),
+        );
         final encoded = emitted.map((entry) => entry.toJson()).toList();
         expect(
           encoded.toString(),

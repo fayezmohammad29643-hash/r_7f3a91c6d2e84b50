@@ -301,7 +301,11 @@ void main() {
           'suppressed_build_bottleneck_count': 1,
           'suppressed_raster_bottleneck_count': 1,
           'suppressed_vsync_bottleneck_count': 2,
-          'suppressed_mixed_bottleneck_count': 0,
+          'suppressed_mixed_bottleneck_count': 4,
+          'suppressed_build_raster_bottleneck_count': 1,
+          'suppressed_build_vsync_bottleneck_count': 1,
+          'suppressed_raster_vsync_bottleneck_count': 1,
+          'suppressed_all_phase_bottleneck_count': 1,
           'suppressed_pipeline_bottleneck_count': 0,
           'note_text': 'never persist raw note text',
         },
@@ -331,11 +335,45 @@ void main() {
       expect(metadata, containsPair('suppressed_build_bottleneck_count', 1));
       expect(metadata, containsPair('suppressed_raster_bottleneck_count', 1));
       expect(metadata, containsPair('suppressed_vsync_bottleneck_count', 2));
-      expect(metadata, containsPair('suppressed_mixed_bottleneck_count', 0));
+      expect(metadata, containsPair('suppressed_mixed_bottleneck_count', 4));
+      expect(
+        metadata,
+        containsPair('suppressed_build_raster_bottleneck_count', 1),
+      );
+      expect(
+        metadata,
+        containsPair('suppressed_build_vsync_bottleneck_count', 1),
+      );
+      expect(
+        metadata,
+        containsPair('suppressed_raster_vsync_bottleneck_count', 1),
+      );
+      expect(
+        metadata,
+        containsPair('suppressed_all_phase_bottleneck_count', 1),
+      );
       expect(metadata, containsPair('suppressed_pipeline_bottleneck_count', 0));
       expect(await logFile.readAsString(), isNot(contains('never persist raw note text')));
     },
   );
+
+  test('classifies each over-budget frame phase combination exactly', () {
+    String classify(bool build, bool raster, bool vsync) =>
+        service.frameBottleneckForTesting(
+          buildOverBudget: build,
+          rasterOverBudget: raster,
+          vsyncOverBudget: vsync,
+        );
+
+    expect(classify(false, false, false), 'pipeline');
+    expect(classify(true, false, false), 'build');
+    expect(classify(false, true, false), 'raster');
+    expect(classify(false, false, true), 'vsync');
+    expect(classify(true, true, false), 'build_raster');
+    expect(classify(true, false, true), 'build_vsync');
+    expect(classify(false, true, true), 'raster_vsync');
+    expect(classify(true, true, true), 'build_raster_vsync');
+  });
 
   test('attributes editor sessions and retains high-resolution history timings', () async {
     final sessionId = service.startSession(scope: 'notes.markdown_editor');

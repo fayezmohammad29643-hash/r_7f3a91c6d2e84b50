@@ -416,32 +416,74 @@ class NoteReferenceIndex {
     Database db,
     String pageId, {
     Future<void> Function()? beforeCommit,
+    int? parentTraceId,
   }) async {
+    final log = NoteLogService.instance;
+    final rebuildSpan = log.beginSpan(
+      scope: 'notes.data.note_reference_index',
+      operation: 'notes_reference_index_page_rebuild',
+      parentTraceId: parentTraceId,
+    );
     try {
-      final pageRows = await db.query(
-        'note_pages',
-        columns: ['content_md', 'content_version'],
-        where: 'id = ? AND deleted_at IS NULL',
-        whereArgs: [pageId],
-        limit: 1,
+      final sourceLoadSpan = log.beginSpan(
+        scope: 'notes.data.note_reference_index',
+        operation: 'notes_reference_index_source_load',
+        parentTraceId: rebuildSpan.traceId,
       );
+      late final List<Map<String, Object?>> pageRows;
+      try {
+        pageRows = await db.query(
+          'note_pages',
+          columns: ['content_md', 'content_version'],
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [pageId],
+          limit: 1,
+        );
+        sourceLoadSpan.succeed(
+          metadata: {'source_found': pageRows.isNotEmpty},
+        );
+      } catch (error, stackTrace) {
+        sourceLoadSpan.fail(error, stackTrace);
+        rethrow;
+      }
+
       if (pageRows.isEmpty) {
         await db.delete(
           'note_markdown_references',
           where: 'source_page_id = ?',
           whereArgs: [pageId],
         );
+        rebuildSpan.succeed(metadata: {'indexed': false});
         return false;
       }
 
       final source = pageRows.single;
       final sourceVersion = (source['content_version'] as num?)?.toInt() ?? 1;
       final markdown = source['content_md']?.toString() ?? '';
-      final document = _engine.parse(markdown);
+      final parseSpan = log.beginSpan(
+        scope: 'notes.data.note_reference_index',
+        operation: 'notes_reference_index_markdown_parse',
+        parentTraceId: rebuildSpan.traceId,
+      );
+      late final NoteMarkdownDocument document;
+      try {
+        document = _engine.parse(markdown);
+        parseSpan.succeed(
+          metadata: {
+            'markdown_length': markdown.length,
+            'reference_count': document.references.length,
+          },
+        );
+      } catch (error, stackTrace) {
+        parseSpan.fail(error, stackTrace);
+        rethrow;
+      }
+
       final indexedAt = DateTime.now().toIso8601String();
       if (beforeCommit != null) await beforeCommit();
 
-      return await db.transaction((txn) async {
+      var staleSnapshot = false;
+      final indexed = await db.transaction((txn) async {
         final latestRows = await txn.query(
           'note_pages',
           columns: ['content_version'],
@@ -460,6 +502,7 @@ class NoteReferenceIndex {
         final latestVersion =
             (latestRows.single['content_version'] as num?)?.toInt() ?? 1;
         if (latestVersion != sourceVersion) {
+          staleSnapshot = true;
           await _markPending(
             txn,
             pageId,
@@ -469,39 +512,73 @@ class NoteReferenceIndex {
           return false;
         }
 
-        final indexedRows = await _resolveReferences(
-          txn,
-          pageId,
-          sourceVersion,
-          document,
-          indexedAt,
+        final resolveSpan = log.beginSpan(
+          scope: 'notes.data.note_reference_index',
+          operation: 'notes_reference_index_resolve_targets',
+          parentTraceId: rebuildSpan.traceId,
         );
-        await txn.delete(
-          'note_markdown_references',
-          where: 'source_page_id = ?',
-          whereArgs: [pageId],
-        );
-        for (final row in indexedRows) {
-          await txn.insert(
-            'note_markdown_references',
-            row,
-            conflictAlgorithm: ConflictAlgorithm.replace,
+        late final List<Map<String, Object?>> indexedRows;
+        try {
+          indexedRows = await _resolveReferences(
+            txn,
+            pageId,
+            sourceVersion,
+            document,
+            indexedAt,
           );
+          resolveSpan.succeed(
+            metadata: {'reference_count': indexedRows.length},
+          );
+        } catch (error, stackTrace) {
+          resolveSpan.fail(error, stackTrace);
+          rethrow;
         }
-        await txn.insert('note_index_state', {
-          'page_id': pageId,
-          'index_name': _indexName,
-          'source_content_version': sourceVersion,
-          'indexed_at': indexedAt,
-          'status': 'indexed',
-          'last_error': null,
-          'updated_at': indexedAt,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+        final replaceSpan = log.beginSpan(
+          scope: 'notes.data.note_reference_index',
+          operation: 'notes_reference_index_replace_projection',
+          parentTraceId: rebuildSpan.traceId,
+        );
+        try {
+          await txn.delete(
+            'note_markdown_references',
+            where: 'source_page_id = ?',
+            whereArgs: [pageId],
+          );
+          for (final row in indexedRows) {
+            await txn.insert(
+              'note_markdown_references',
+              row,
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+          await txn.insert('note_index_state', {
+            'page_id': pageId,
+            'index_name': _indexName,
+            'source_content_version': sourceVersion,
+            'indexed_at': indexedAt,
+            'status': 'indexed',
+            'last_error': null,
+            'updated_at': indexedAt,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+          replaceSpan.succeed(
+            metadata: {'indexed_row_count': indexedRows.length},
+          );
+        } catch (error, stackTrace) {
+          replaceSpan.fail(error, stackTrace);
+          rethrow;
+        }
         return true;
       });
+
+      rebuildSpan.succeed(
+        metadata: {'indexed': indexed, 'stale_snapshot': staleSnapshot},
+      );
+      return indexed;
     } catch (error, stackTrace) {
+      rebuildSpan.fail(error, stackTrace);
       // Persist only the error class. Never write note content to diagnostics.
-      NoteLogService.instance.recordCaught(
+      log.recordCaught(
         scope: 'notes.data.note_reference_index',
         event: 'reference_index_rebuild_failed',
         level: 'error',
@@ -524,33 +601,93 @@ class NoteReferenceIndex {
     }
   }
 
-  static Future<int> rebuildPending(Database db, {int limit = 1000}) async {
+  /// Rebuilds stale reference projections.
+  ///
+  /// The repository passes [ensureSchema] as false only after it has awaited
+  /// [ensure] for this same Database connection during repository setup.
+  /// Standalone callers retain the safe default and always ensure the schema.
+  static Future<int> rebuildPending(
+    Database db, {
+    int limit = 1000,
+    bool ensureSchema = true,
+    int? parentTraceId,
+  }) async {
+    final log = NoteLogService.instance;
+    final rebuildSpan = log.beginSpan(
+      scope: 'notes.data.note_reference_index',
+      operation: 'notes_reference_index_pending_rebuild',
+      parentTraceId: parentTraceId,
+    );
     try {
-      await ensure(db);
-      final rows = await db.rawQuery(
-        '''
-        SELECT p.id
-        FROM note_pages p
-        LEFT JOIN note_index_state s
-          ON s.page_id = p.id AND s.index_name = 'references'
-        WHERE p.deleted_at IS NULL
-          AND (
-            s.page_id IS NULL
-            OR s.status != 'indexed'
-            OR s.source_content_version != p.content_version
-          )
-        ORDER BY p.updated_at ASC, p.id ASC
-        LIMIT ?
-        ''',
-        [limit.clamp(1, 1000000).toInt()],
+      if (ensureSchema) {
+        final ensureSpan = log.beginSpan(
+          scope: 'notes.data.note_reference_index',
+          operation: 'notes_reference_index_schema_ensure',
+          parentTraceId: rebuildSpan.traceId,
+        );
+        try {
+          await ensure(db);
+          ensureSpan.succeed();
+        } catch (error, stackTrace) {
+          ensureSpan.fail(error, stackTrace);
+          rethrow;
+        }
+      }
+
+      final safeLimit = limit.clamp(1, 1000000).toInt();
+      final querySpan = log.beginSpan(
+        scope: 'notes.data.note_reference_index',
+        operation: 'notes_reference_index_pending_query',
+        parentTraceId: rebuildSpan.traceId,
       );
+      late final List<Map<String, Object?>> rows;
+      try {
+        rows = await db.rawQuery(
+          '''
+          SELECT p.id
+          FROM note_pages p
+          LEFT JOIN note_index_state s
+            ON s.page_id = p.id AND s.index_name = 'references'
+          WHERE p.deleted_at IS NULL
+            AND (
+              s.page_id IS NULL
+              OR s.status != 'indexed'
+              OR s.source_content_version != p.content_version
+            )
+          ORDER BY p.updated_at ASC, p.id ASC
+          LIMIT ?
+          ''',
+          [safeLimit],
+        );
+        querySpan.succeed(
+          metadata: {
+            'pending_page_count': rows.length,
+            'rebuild_limit': safeLimit,
+          },
+        );
+      } catch (error, stackTrace) {
+        querySpan.fail(error, stackTrace);
+        rethrow;
+      }
+
       var rebuilt = 0;
       for (final row in rows) {
         final pageId = row['id']?.toString() ?? '';
-        if (pageId.isNotEmpty && await rebuildPage(db, pageId)) rebuilt++;
+        if (pageId.isNotEmpty &&
+            await rebuildPage(db, pageId, parentTraceId: rebuildSpan.traceId)) {
+          rebuilt++;
+        }
       }
+      rebuildSpan.succeed(
+        metadata: {
+          'pending_page_count': rows.length,
+          'reference_indexed_count': rebuilt,
+          'rebuild_limit': safeLimit,
+        },
+      );
       return rebuilt;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      rebuildSpan.fail(error, stackTrace);
       return 0;
     }
   }
@@ -591,7 +728,11 @@ class NoteReferenceIndex {
         where: 'index_name = ?',
         whereArgs: [_indexName],
       );
-      return await rebuildPending(db, limit: 1000000);
+      return await rebuildPending(
+        db,
+        limit: 1000000,
+        ensureSchema: false,
+      );
     } catch (_) {
       return 0;
     }

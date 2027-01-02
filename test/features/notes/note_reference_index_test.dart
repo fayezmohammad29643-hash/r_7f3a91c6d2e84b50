@@ -303,6 +303,28 @@ void main() {
     );
 
     test(
+      'standalone pending rebuild ensures the reference schema and triggers',
+      () async {
+        await database.execute(
+          'DROP TRIGGER IF EXISTS trg_note_references_content_update',
+        );
+        final before = await database.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+          "AND name = 'trg_note_references_content_update'",
+        );
+        expect(before, isEmpty);
+
+        await NoteReferenceIndex.rebuildPending(database);
+
+        final after = await database.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+          "AND name = 'trg_note_references_content_update'",
+        );
+        expect(after, hasLength(1));
+      },
+    );
+
+    test(
       'single and full rebuilds are idempotent and never mutate Markdown',
       () async {
         final target = await repository.createPage(

@@ -1909,7 +1909,8 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       // that the user or Android intentionally dismissed.
       final restoreImeFocus = host.isComposing;
       await host.executeCommand(command);
-      final commandDurationMs = commandWatch.elapsedMilliseconds;
+      final commandDurationUs = commandWatch.elapsedMicroseconds;
+      final commandDurationMs = commandDurationUs ~/ 1000;
       var focusDurationMs = 0;
       var focusDurationUs = 0;
       var focusRestoration = 'not_requested';
@@ -1927,7 +1928,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'queue_depth_at_enqueue': queueDepthAtEnqueue,
           'queue_depth_at_start': queueDepthAtStart,
           'command_duration_ms': commandDurationMs,
-          'command_duration_us': commandWatch.elapsedMicroseconds,
+          'command_duration_us': commandDurationUs,
           'focus_duration_ms': focusDurationMs,
           'focus_duration_us': focusDurationUs,
           'focus_restoration': focusRestoration,

@@ -68,6 +68,10 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   int _suppressedRasterBottleneckCount = 0;
   int _suppressedVsyncBottleneckCount = 0;
   int _suppressedMixedBottleneckCount = 0;
+  int _suppressedBuildRasterBottleneckCount = 0;
+  int _suppressedBuildVsyncBottleneckCount = 0;
+  int _suppressedRasterVsyncBottleneckCount = 0;
+  int _suppressedAllPhaseBottleneckCount = 0;
   int _suppressedPipelineBottleneckCount = 0;
   String? _activeRoute;
   String? _activeRouteFamily;
@@ -813,12 +817,29 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     required bool rasterOverBudget,
     required bool vsyncOverBudget,
   }) {
-    if (buildOverBudget && rasterOverBudget) return 'mixed';
+    if (buildOverBudget && rasterOverBudget && vsyncOverBudget) {
+      return 'build_raster_vsync';
+    }
+    if (buildOverBudget && rasterOverBudget) return 'build_raster';
+    if (buildOverBudget && vsyncOverBudget) return 'build_vsync';
+    if (rasterOverBudget && vsyncOverBudget) return 'raster_vsync';
     if (buildOverBudget) return 'build';
     if (rasterOverBudget) return 'raster';
     if (vsyncOverBudget) return 'vsync';
     return 'pipeline';
   }
+
+  @visibleForTesting
+  String frameBottleneckForTesting({
+    required bool buildOverBudget,
+    required bool rasterOverBudget,
+    required bool vsyncOverBudget,
+  }) =>
+      _frameBottleneck(
+        buildOverBudget: buildOverBudget,
+        rasterOverBudget: rasterOverBudget,
+        vsyncOverBudget: vsyncOverBudget,
+      );
 
   void _accumulateSuppressedFrame({
     required int totalUs,
@@ -846,7 +867,24 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       case 'vsync':
         _suppressedVsyncBottleneckCount++;
         break;
+      case 'build_raster':
+        _suppressedMixedBottleneckCount++;
+        _suppressedBuildRasterBottleneckCount++;
+        break;
+      case 'build_vsync':
+        _suppressedMixedBottleneckCount++;
+        _suppressedBuildVsyncBottleneckCount++;
+        break;
+      case 'raster_vsync':
+        _suppressedMixedBottleneckCount++;
+        _suppressedRasterVsyncBottleneckCount++;
+        break;
+      case 'build_raster_vsync':
+        _suppressedMixedBottleneckCount++;
+        _suppressedAllPhaseBottleneckCount++;
+        break;
       case 'mixed':
+        // Retain compatibility with any previously accumulated mixed label.
         _suppressedMixedBottleneckCount++;
         break;
       default:
@@ -867,6 +905,14 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       'suppressed_raster_bottleneck_count': _suppressedRasterBottleneckCount,
       'suppressed_vsync_bottleneck_count': _suppressedVsyncBottleneckCount,
       'suppressed_mixed_bottleneck_count': _suppressedMixedBottleneckCount,
+      'suppressed_build_raster_bottleneck_count':
+          _suppressedBuildRasterBottleneckCount,
+      'suppressed_build_vsync_bottleneck_count':
+          _suppressedBuildVsyncBottleneckCount,
+      'suppressed_raster_vsync_bottleneck_count':
+          _suppressedRasterVsyncBottleneckCount,
+      'suppressed_all_phase_bottleneck_count':
+          _suppressedAllPhaseBottleneckCount,
       'suppressed_pipeline_bottleneck_count':
           _suppressedPipelineBottleneckCount,
     };
@@ -884,6 +930,10 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     _suppressedRasterBottleneckCount = 0;
     _suppressedVsyncBottleneckCount = 0;
     _suppressedMixedBottleneckCount = 0;
+    _suppressedBuildRasterBottleneckCount = 0;
+    _suppressedBuildVsyncBottleneckCount = 0;
+    _suppressedRasterVsyncBottleneckCount = 0;
+    _suppressedAllPhaseBottleneckCount = 0;
     _suppressedPipelineBottleneckCount = 0;
   }
 
@@ -1347,6 +1397,11 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'category_count',
     'search_indexed_count',
     'reference_indexed_count',
+    'markdown_length',
+    'reference_count',
+    'indexed_row_count',
+    'pending_page_count',
+    'rebuild_limit',
     'page_count',
     'archived_page_count',
     'preview_count',
@@ -1380,6 +1435,10 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'suppressed_raster_bottleneck_count',
     'suppressed_vsync_bottleneck_count',
     'suppressed_mixed_bottleneck_count',
+    'suppressed_build_raster_bottleneck_count',
+    'suppressed_build_vsync_bottleneck_count',
+    'suppressed_raster_vsync_bottleneck_count',
+    'suppressed_all_phase_bottleneck_count',
     'suppressed_pipeline_bottleneck_count',
     'build_count',
     'raster_count',
@@ -1498,6 +1557,9 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'reconciliation_failed',
     'search_index_rebuilt',
     'reference_index_succeeded',
+    'indexed',
+    'source_found',
+    'stale_snapshot',
   };
 
   static const Map<String, Set<String>> _enumMetadataValues =
@@ -1595,6 +1657,10 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       'mixed',
       'vsync',
       'pipeline',
+      'build_raster',
+      'build_vsync',
+      'raster_vsync',
+      'build_raster_vsync',
     },
     'surface_family': <String>{
       'note_markdown_editor',
