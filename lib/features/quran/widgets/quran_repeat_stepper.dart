@@ -127,6 +127,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
   @override
   Widget build(BuildContext context) {
     final controlSize = widget.compact ? 22.0 : 28.0;
+    const controlHitTargetSize = 40.0;
     final fieldWidth = widget.compact ? 34.0 : 42.0;
     final fieldHeight = widget.compact ? 27.0 : 32.0;
     final accentColor = widget.labelOnDarkBackground
@@ -153,12 +154,12 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
           onPressed: widget.value > _minimum ? () => _changeBy(-1) : null,
           padding: EdgeInsets.zero,
           constraints: BoxConstraints.tightFor(
-            width: controlSize,
-            height: controlSize,
+            width: controlHitTargetSize,
+            height: controlHitTargetSize,
           ),
           style: IconButton.styleFrom(
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            minimumSize: Size(controlSize, controlSize),
+            minimumSize: const Size(controlHitTargetSize, controlHitTargetSize),
             padding: EdgeInsets.zero,
             visualDensity: VisualDensity.compact,
           ),
@@ -222,12 +223,12 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
           onPressed: widget.value < _maximum ? () => _changeBy(1) : null,
           padding: EdgeInsets.zero,
           constraints: BoxConstraints.tightFor(
-            width: controlSize,
-            height: controlSize,
+            width: controlHitTargetSize,
+            height: controlHitTargetSize,
           ),
           style: IconButton.styleFrom(
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            minimumSize: Size(controlSize, controlSize),
+            minimumSize: const Size(controlHitTargetSize, controlHitTargetSize),
             padding: EdgeInsets.zero,
             visualDensity: VisualDensity.compact,
           ),
