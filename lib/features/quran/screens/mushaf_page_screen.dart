@@ -1598,7 +1598,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     required String riwayahId,
     required bool isBold,
   }) {
-    final isAr = context.read<SettingsProvider>().languageCode == 'ar';
     final Map<int, String> surahNamesMap = {
       for (final s in widget.dynamicIndex.surahs)
         s.number: isAr ? s.nameAr : s.nameEn,
