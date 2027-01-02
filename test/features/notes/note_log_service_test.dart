@@ -131,6 +131,126 @@ void main() {
     expect(jsonEncode(service.entries.single.toJson()), isNot(contains('must never be persisted')));
   });
 
+  test(
+    'persists CodeMirror ACK and Outbox metrics through JSONL without unsafe data',
+    () async {
+      service.log(
+        level: 'debug',
+        scope: 'notes.editor.webview.ack',
+        event: 'change_batch_acknowledged',
+        durationMs: 17,
+        metadata: const {
+          'revision': 12,
+          'accepted': true,
+          'ack_call_round_trip_ms': 17,
+          'lastAckLatencyMs': 14,
+          'lastSentRevision': 12,
+          'lastAcknowledgedRevision': 12,
+          'pendingBatches': 0,
+          'pendingBytes': 0,
+          'oldestPendingAgeMs': 0,
+          'inFlightAgeMs': 0,
+          'inFlight': false,
+          'blocked': false,
+          'awaitingSnapshotAck': false,
+          'note_body': 'private ACK payload must not be written',
+          'unknown_payload': 'private metadata must not be written',
+        },
+      );
+      service.log(
+        level: 'warning',
+        scope: 'notes.editor.webview',
+        event: 'editor_outbox_overflow',
+        metadata: const {
+          'reason': 'max_pending_batches',
+          'sequence': 13,
+          'observedRevision': 13,
+          'mirror_revision': 12,
+          'lastSentRevision': 13,
+          'acknowledgedRevision': 12,
+          'queueDepth': 9,
+          'queuedBytes': 4096,
+          'pendingBatches': 8,
+          'pendingBytes': 3800,
+          'inFlight': true,
+          'lastAckLatencyMs': 21,
+          'queueAgeMs': 600,
+          'inFlightAgeMs': 500,
+          'private_title': 'private note title must not be persisted',
+          'raw_markdown': '# private note contents',
+        },
+      );
+      service.log(
+        level: 'warning',
+        scope: 'notes.editor.webview',
+        event: 'editor_outbox_overflow_untrusted_reason',
+        metadata: const {
+          'reason': 'private note title is not a diagnostic reason',
+          'queue_depth': 9,
+        },
+      );
+      await service.flush();
+
+      final logFile = File(
+        '${temporaryDirectory.path}${Platform.pathSeparator}notes'
+        '${Platform.pathSeparator}logs'
+        '${Platform.pathSeparator}notes-debug.jsonl',
+      );
+      final records = (await logFile.readAsLines())
+          .map((line) => jsonDecode(line) as Map<String, dynamic>)
+          .toList(growable: false);
+      Map<String, dynamic> metadataFor(String event) {
+        final record = records.singleWhere(
+          (entry) => entry['event'] == event,
+        );
+        return record['metadata'] as Map<String, dynamic>;
+      }
+
+      final ack = metadataFor('change_batch_acknowledged');
+      expect(ack, containsPair('accepted', true));
+      expect(ack, containsPair('ack_call_round_trip_ms', 17));
+      expect(ack, containsPair('last_ack_latency_ms', 14));
+      expect(ack, containsPair('last_sent_revision', 12));
+      expect(ack, containsPair('last_acknowledged_revision', 12));
+      expect(ack, containsPair('pending_batches', 0));
+      expect(ack, containsPair('pending_bytes', 0));
+      expect(ack, containsPair('oldest_pending_age_ms', 0));
+      expect(ack, containsPair('in_flight_age_ms', 0));
+      expect(ack, containsPair('in_flight', false));
+      expect(ack, containsPair('blocked', false));
+      expect(ack, containsPair('awaiting_snapshot_ack', false));
+
+      final overflow = metadataFor('editor_outbox_overflow');
+      expect(overflow, containsPair('reason', 'max_pending_batches'));
+      expect(overflow, containsPair('observed_revision', 13));
+      expect(overflow, containsPair('mirror_revision', 12));
+      expect(overflow, containsPair('last_sent_revision', 13));
+      expect(overflow, containsPair('acknowledged_revision', 12));
+      expect(overflow, containsPair('queue_depth', 9));
+      expect(overflow, containsPair('queued_bytes', 4096));
+      expect(overflow, containsPair('pending_batches', 8));
+      expect(overflow, containsPair('pending_bytes', 3800));
+      expect(overflow, containsPair('in_flight', true));
+      expect(overflow, containsPair('last_ack_latency_ms', 21));
+      expect(overflow, containsPair('queue_age_ms', 600));
+      expect(overflow, containsPair('in_flight_age_ms', 500));
+
+      final untrustedReason = metadataFor(
+        'editor_outbox_overflow_untrusted_reason',
+      );
+      expect(untrustedReason, isNot(contains('reason')));
+      expect(untrustedReason, containsPair('queue_depth', 9));
+
+      final storedText = await logFile.readAsString();
+      expect(storedText, isNot(contains('private ACK payload')));
+      expect(storedText, isNot(contains('private metadata')));
+      expect(storedText, isNot(contains('private note title')));
+      expect(storedText, isNot(contains('private note contents')));
+      expect(storedText, isNot(contains('private_title')));
+      expect(storedText, isNot(contains('raw_markdown')));
+    },
+  );
+
   test('attributes editor sessions and retains high-resolution history timings', () async {
     final sessionId = service.startSession(scope: 'notes.markdown_editor');
     expect(
