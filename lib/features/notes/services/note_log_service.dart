@@ -1641,6 +1641,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       // Exact additional reason values emitted by RevisionChangeOutbox.
       'invalid_batch',
       'message_encoding_failed',
+      'recovery_queue_overflow',
       'invalid_selection',
       'unsupported_block_type',
       'missing_block_range',
