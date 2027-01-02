@@ -78,7 +78,10 @@ void main() {
     final label = tester.getTopLeft(find.text('Verse repeat'));
     final control = tester.getTopLeft(find.byTooltip('Decrease repeat'));
     expect(label.dy, lessThan(control.dy));
-    expect(tester.getSize(find.text('Verse repeat')).width, lessThan(90));
+    expect(
+      tester.widget<Text>(find.text('Verse repeat')).style?.fontSize,
+      10.5,
+    );
   });
 
   testWidgets('inverse label colors can be enabled for the dark capsule', (tester) async {
