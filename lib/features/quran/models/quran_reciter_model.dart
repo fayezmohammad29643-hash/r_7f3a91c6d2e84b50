@@ -237,14 +237,26 @@ class QuranRecitersService {
         await backup.rename(destination.path);
       }
     }
+
     final hadDestination = await destination.exists();
     if (hadDestination) await destination.rename(backup.path);
     try {
       await temporary.rename(destination.path);
-      if (await backup.exists()) await backup.delete();
     } catch (_) {
-      if (hadDestination && await backup.exists()) await backup.rename(destination.path);
+      if (hadDestination && await backup.exists()) {
+        await backup.rename(destination.path);
+      }
       rethrow;
+    }
+
+    // Once the new file is in place, backup cleanup is best-effort. A cleanup
+    // failure must not report a failed install while leaving the new file live.
+    if (await backup.exists()) {
+      try {
+        await backup.delete();
+      } catch (error) {
+        debugPrint('Unable to remove download backup ${backup.path}: $error');
+      }
     }
   }
 
