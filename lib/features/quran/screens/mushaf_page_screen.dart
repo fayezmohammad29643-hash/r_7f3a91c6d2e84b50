@@ -2913,7 +2913,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                 key: const ValueKey('quran.range.play'),
                 onTap: _confirmAndPlayRange,
                 borderRadius: BorderRadius.circular(18),
-                tooltip: isAr ? 'بدء تلاوة النطاق' : 'Play selected range',
                 child: Container(
                   width: 32,
                   height: 32,
@@ -2941,7 +2940,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   });
                 },
                 borderRadius: BorderRadius.circular(18),
-                tooltip: isAr ? 'إغلاق النطاق' : 'Close range',
                 child: Container(
                   width: 28,
                   height: 28,
