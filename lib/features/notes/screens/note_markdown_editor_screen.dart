@@ -1908,21 +1908,62 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
       // needs focus restoration. Normal Undo/Redo must not reopen a keyboard
       // that the user or Android intentionally dismissed.
       final restoreImeFocus = host.isComposing;
-      await host.executeCommand(command);
+      final commandResult = await host.executeCommand(command);
       final commandDurationUs = commandWatch.elapsedMicroseconds;
       final commandDurationMs = commandDurationUs ~/ 1000;
+      var synchronization = commandResult.synchronization;
+      var snapshotRetry = 'not_requested';
+      final originalSessionIsCurrent = () =>
+          host.isReady &&
+          host.activeDocumentId == commandResult.documentId &&
+          host.activeSessionId == commandResult.sessionId;
+
+      // A retry is safe only while the exact command session is still active.
+      // Never snapshot a newly opened session to settle an old command result.
+      if (commandResult.applied &&
+          synchronization == NoteEditorCommandSynchronization.incomplete &&
+          originalSessionIsCurrent()) {
+        snapshotRetry = 'attempted';
+        final refreshed = await _refreshHostSnapshot();
+        final accepted = host.acceptedSnapshot;
+        if (refreshed &&
+            originalSessionIsCurrent() &&
+            accepted != null &&
+            accepted.documentId == commandResult.documentId &&
+            accepted.sessionId == commandResult.sessionId &&
+            accepted.revision >= commandResult.commandRevision) {
+          synchronization = NoteEditorCommandSynchronization.complete;
+          snapshotRetry = 'completed';
+        } else {
+          snapshotRetry = 'incomplete';
+        }
+      }
+
       var focusDurationMs = 0;
       var focusDurationUs = 0;
       var focusRestoration = 'not_requested';
-      if (restoreImeFocus) {
+      if (restoreImeFocus && originalSessionIsCurrent()) {
         final focusWatch = Stopwatch()..start();
         await host.executeCommand(NoteEditorCommand.focus);
         focusDurationMs = focusWatch.elapsedMilliseconds;
         focusDurationUs = focusWatch.elapsedMicroseconds;
         focusRestoration = 'restored';
+      } else if (restoreImeFocus) {
+        focusRestoration = 'skipped_retired_session';
       }
+
+      final syncIncomplete =
+          synchronization == NoteEditorCommandSynchronization.incomplete;
       span.succeed(
         metadata: {
+          'outcome': syncIncomplete
+              ? 'command_applied_sync_incomplete'
+              : (commandResult.applied ? 'command_applied' : 'no_history_change'),
+          'command_applied': commandResult.applied,
+          'synchronization': synchronization.name,
+          'command_revision': commandResult.commandRevision,
+          'mirrored_revision': commandResult.mirroredRevision,
+          'snapshot_retry': snapshotRetry,
           'queue_wait_ms': queueWaitMs,
           'queue_wait_us': queueWaitUs,
           'queue_depth_at_enqueue': queueDepthAtEnqueue,
@@ -1937,6 +1978,16 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           'revision': _hostRevision,
         },
       );
+      if (syncIncomplete &&
+          commandResult.applied &&
+          mounted &&
+          identical(_editorHost, host)) {
+        _message(
+          _rtl
+              ? 'تم تنفيذ الأمر، لكن لم تكتمل مزامنة المستند بعد.'
+              : 'The command was applied, but document synchronization is incomplete.',
+        );
+      }
     });
     _hostUpdateQueue = operation.catchError((
       Object error,

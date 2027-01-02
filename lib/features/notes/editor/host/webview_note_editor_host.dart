@@ -2733,6 +2733,11 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         'window.ObservantCodeMirror.$method();',
         waitForExecution: true,
       );
+      if (command == NoteEditorCommand.focus) {
+        await driver.showKeyboard();
+      } else {
+        await driver.hideKeyboard();
+      }
       return buildResult(
         applied: true,
         synchronization: NoteEditorCommandSynchronization.notRequired,
