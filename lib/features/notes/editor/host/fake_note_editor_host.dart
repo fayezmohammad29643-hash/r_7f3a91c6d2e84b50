@@ -551,7 +551,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
   }
 
   @override
-  Future<void> executeCommand(NoteEditorCommand command) async {
+  Future<NoteEditorCommandResult> executeCommand(
+    NoteEditorCommand command,
+  ) async {
     _readyCheck();
     if (_isComposing &&
         (command == NoteEditorCommand.selectAll ||
@@ -560,6 +562,9 @@ class FakeNoteEditorHost implements NoteEditorHost {
       throw StateError('editor_composition_active');
     }
     commands.add(command);
+    final isHistoryCommand =
+        command == NoteEditorCommand.undo || command == NoteEditorCommand.redo;
+    var applied = true;
     switch (command) {
       case NoteEditorCommand.selectAll:
         _selectionAnchor = 0;
@@ -570,12 +575,16 @@ class FakeNoteEditorHost implements NoteEditorHost {
           _redoHistory.add(_markdown);
           final previous = _undoHistory.removeLast();
           _applyDocumentChange(previous, recordHistory: false);
+        } else {
+          applied = false;
         }
       case NoteEditorCommand.redo:
         if (_redoHistory.isNotEmpty) {
           _undoHistory.add(_markdown);
           final next = _redoHistory.removeLast();
           _applyDocumentChange(next, recordHistory: false);
+        } else {
+          applied = false;
         }
       case NoteEditorCommand.focus:
         emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: true);
@@ -586,6 +595,16 @@ class FakeNoteEditorHost implements NoteEditorHost {
         _isComposing = false;
         emitSelectionChange(_selectionAnchor, _selectionHead, hasFocus: false);
     }
+    return NoteEditorCommandResult(
+      applied: applied,
+      synchronization: isHistoryCommand && applied
+          ? NoteEditorCommandSynchronization.complete
+          : NoteEditorCommandSynchronization.notRequired,
+      documentId: _documentId!,
+      sessionId: _sessionId!,
+      commandRevision: _revision,
+      mirroredRevision: _revision,
+    );
   }
 
   @override

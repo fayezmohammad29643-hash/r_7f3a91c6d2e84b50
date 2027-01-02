@@ -17,6 +17,45 @@ enum NoteEditorHostEventType {
 
 enum NoteEditorCommand { selectAll, focus, blur, undo, redo }
 
+/// Whether a document-changing command has been reflected in the Host mirror.
+///
+/// [notRequired] is used for no-op history commands and commands that only
+/// affect selection/focus. [complete] means the accepted in-memory Host mirror
+/// includes the command's revision; it does not mean Repository persistence
+/// has completed. [incomplete] means the command was applied in the editor,
+/// but the Host could not confirm the corresponding mirror revision.
+enum NoteEditorCommandSynchronization {
+  notRequired,
+  complete,
+  incomplete,
+}
+
+/// Result of a Host command, deliberately separating execution from sync.
+class NoteEditorCommandResult {
+  const NoteEditorCommandResult({
+    required this.applied,
+    required this.synchronization,
+    required this.documentId,
+    required this.sessionId,
+    required this.commandRevision,
+    required this.mirroredRevision,
+  });
+
+  final bool applied;
+  final NoteEditorCommandSynchronization synchronization;
+  final String documentId;
+  final String sessionId;
+
+  /// Revision produced by the command (or the base revision for a no-op).
+  final int commandRevision;
+
+  /// Last Host-accepted mirror revision for the original document/session.
+  final int mirroredRevision;
+
+  bool get isSynchronized =>
+      synchronization != NoteEditorCommandSynchronization.incomplete;
+}
+
 enum NoteEditorToolbarCommand {
   bold,
   italic,
@@ -162,7 +201,12 @@ abstract interface class NoteEditorHost {
     required int expectedRevision,
   });
 
-  Future<void> executeCommand(NoteEditorCommand command);
+  /// Executes a built-in editor command.
+  ///
+  /// Undo/Redo report application independently from mirror synchronization.
+  /// A completed synchronization confirms the in-memory Host mirror only,
+  /// not durable Repository persistence.
+  Future<NoteEditorCommandResult> executeCommand(NoteEditorCommand command);
 
   /// Applies a semantic toolbar operation to the current CodeMirror selection.
   /// The command contains no replacement document; [expectedRevision] is a

@@ -84,6 +84,13 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       final response = handler == null
           ? healthCheckResult
           : await handler(source);
+      if (response is String) {
+        try {
+          if (jsonDecode(response) is Map<String, dynamic>) return response;
+        } on FormatException {
+          // A non-JSON String is not an ACK diagnostics envelope.
+        }
+      }
       final accepted = response == true || response == 'true';
       return jsonEncode({
         'accepted': accepted,
@@ -132,6 +139,25 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       'anchor': anchor,
       'head': head,
       'hasFocus': hasFocus,
+    });
+  }
+
+  void sendChangeBatch({
+    required String editorId,
+    required int baseRevision,
+    required int revision,
+    required int from,
+    required int to,
+    required String insert,
+  }) {
+    send({
+      'type': 'change',
+      'editorId': editorId,
+      'baseRevision': baseRevision,
+      'sequence': revision,
+      'changes': [
+        {'from': from, 'to': to, 'insert': insert},
+      ],
     });
   }
 
@@ -211,6 +237,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     required String editorId,
     required int sequence,
     required int acknowledgedRevision,
+    int? lastSentRevision,
     int queueDepth = 32,
     int queuedBytes = 300000,
     String reason = 'max_pending_batches',
@@ -223,7 +250,7 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       'editorId': editorId,
       'sequence': sequence,
       'observedRevision': sequence,
-      'lastSentRevision': acknowledgedRevision,
+      'lastSentRevision': lastSentRevision ?? acknowledgedRevision,
       'acknowledgedRevision': acknowledgedRevision,
       'queueDepth': queueDepth,
       'queuedBytes': queuedBytes,
@@ -399,6 +426,11 @@ void main() {
 
         await drivers.single.initializeDocument();
         expect(host.isReady, isTrue);
+        drivers.single.returningScriptHandler = (source) =>
+            source.contains('ObservantCodeMirror.undo();') ||
+                    source.contains('ObservantCodeMirror.redo();')
+                ? false
+                : true;
         await host.executeCommand(NoteEditorCommand.focus);
         await host.executeCommand(NoteEditorCommand.undo);
         await host.executeCommand(NoteEditorCommand.redo);
@@ -426,7 +458,11 @@ void main() {
       );
       final driver = drivers.single;
       await driver.initializeDocument();
-      driver.returningScriptHandler = (_) => true;
+      driver.returningScriptHandler = (source) =>
+          source.contains('ObservantCodeMirror.undo();') ||
+                  source.contains('ObservantCodeMirror.redo();')
+              ? false
+              : true;
 
       await host.executeCommand(NoteEditorCommand.undo);
       await host.executeCommand(NoteEditorCommand.redo);
@@ -448,6 +484,227 @@ void main() {
       );
       expect(host.isReady, isTrue);
     });
+
+    test(
+      'Undo/Redo return strict application types and wait for mirror synchronization',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'history-result-note',
+          sessionId: 'history-result-session',
+          markdown: 'source',
+        );
+        final driver = drivers.single;
+        final initialized = await driver.initializeDocument();
+        final editorId = initialized['editorId'] as String;
+        driver.returningScriptHandler = (source) {
+          if (source.contains('ObservantCodeMirror.undo();')) {
+            driver.sendChangeBatch(
+              editorId: editorId,
+              baseRevision: 0,
+              revision: 1,
+              from: 0,
+              to: 6,
+              insert: 'undone',
+            );
+          } else if (source.contains('ObservantCodeMirror.redo();')) {
+            driver.sendChangeBatch(
+              editorId: editorId,
+              baseRevision: 1,
+              revision: 2,
+              from: 0,
+              to: 6,
+              insert: 'source',
+            );
+          }
+          return true;
+        };
+
+        final undoFuture = host.executeCommand(NoteEditorCommand.undo);
+        await Future<void>.delayed(Duration.zero);
+        driver.sendSnapshot(
+          editorId: editorId,
+          requestId: driver.latestSnapshotRequestId,
+          revision: 1,
+          document: 'undone',
+        );
+        final undoResult = await undoFuture;
+        expect(undoResult.applied, isTrue);
+        expect(
+          undoResult.synchronization,
+          NoteEditorCommandSynchronization.complete,
+        );
+        expect(undoResult.commandRevision, 1);
+        expect(undoResult.mirroredRevision, 1);
+        expect(undoResult.isSynchronized, isTrue);
+        expect(host.acceptedSnapshot!.document, 'undone');
+
+        final redoFuture = host.executeCommand(NoteEditorCommand.redo);
+        await Future<void>.delayed(Duration.zero);
+        driver.sendSnapshot(
+          editorId: editorId,
+          requestId: driver.latestSnapshotRequestId,
+          revision: 2,
+          document: 'source',
+        );
+        final redoResult = await redoFuture;
+        expect(redoResult.applied, isTrue);
+        expect(
+          redoResult.synchronization,
+          NoteEditorCommandSynchronization.complete,
+        );
+        expect(redoResult.commandRevision, 2);
+        expect(redoResult.mirroredRevision, 2);
+        expect(host.isReady, isTrue);
+        expect(host.acceptedSnapshot!.document, 'source');
+      },
+    );
+
+    test(
+      'a no-op history result is not misreported as a synchronized document change',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'history-noop-note',
+          sessionId: 'history-noop-session',
+          markdown: 'source',
+        );
+        final driver = drivers.single;
+        await driver.initializeDocument();
+        driver.returningScriptHandler = (_) => false;
+
+        final result = await host.executeCommand(NoteEditorCommand.undo);
+        expect(result.applied, isFalse);
+        expect(
+          result.synchronization,
+          NoteEditorCommandSynchronization.notRequired,
+        );
+        expect(result.commandRevision, 0);
+        expect(result.mirroredRevision, 0);
+        expect(
+          driver.scripts.where((script) => script.contains('requestSnapshot')),
+          isEmpty,
+        );
+        expect(host.isReady, isTrue);
+        expect(host.acceptedSnapshot!.document, 'source');
+      },
+    );
+
+    test(
+      'an unexpected Undo/Redo result type fails closed and recovers the page',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'history-invalid-result-note',
+          sessionId: 'history-invalid-result-session',
+          markdown: 'source',
+        );
+        await drivers.single.initializeDocument();
+        drivers.single.returningScriptHandler = (_) => 'done';
+
+        await expectLater(
+          host.executeCommand(NoteEditorCommand.undo),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'editor_command_invalid_result',
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(drivers, hasLength(2));
+        final restored = await drivers[1].initializeDocument();
+        expect(restored['document'], 'source');
+        expect(restored['revision'], 0);
+        expect(host.isReady, isTrue);
+        expect(host.acceptedSnapshot!.document, 'source');
+      },
+    );
+
+    test(
+      'a command arriving after Host readiness is lost is not dispatched',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'history-not-ready-note',
+          sessionId: 'history-not-ready-session',
+          markdown: 'source',
+        );
+        final driver = drivers.single;
+        await driver.initializeDocument();
+        driver.reloadMainFrame();
+
+        expect(host.isReady, isFalse);
+        final dispatchedBefore = driver.returningScripts.length;
+        await expectLater(
+          host.executeCommand(NoteEditorCommand.undo),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'editor_not_ready',
+            ),
+          ),
+        );
+        expect(driver.returningScripts.length, dispatchedBefore);
+        expect(host.acceptedSnapshot!.document, 'source');
+      },
+    );
+
+    test(
+      'a session expiring during Undo reports application without claiming sync',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'history-expiry-note',
+          sessionId: 'history-expiry-old-session',
+          markdown: 'source',
+        );
+        final driver = drivers.single;
+        await driver.initializeDocument();
+        final commandGate = Completer<Object?>();
+        driver.returningScriptHandler = (source) {
+          if (source.contains('ObservantCodeMirror.undo();')) {
+            return commandGate.future;
+          }
+          return true;
+        };
+
+        final command = host.executeCommand(NoteEditorCommand.undo);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          driver.returningScripts,
+          contains('window.ObservantCodeMirror.undo();'),
+        );
+
+        await host.closeDocument();
+        await host.openDocument(
+          documentId: 'history-expiry-note',
+          sessionId: 'history-expiry-new-session',
+          markdown: 'new session source',
+        );
+        await driver.initializeDocument();
+        commandGate.complete(true);
+
+        final result = await command;
+        expect(result.applied, isTrue);
+        expect(
+          result.synchronization,
+          NoteEditorCommandSynchronization.incomplete,
+        );
+        expect(result.sessionId, 'history-expiry-old-session');
+        expect(result.commandRevision, 1);
+        expect(host.activeSessionId, 'history-expiry-new-session');
+        expect(host.acceptedSnapshot!.document, 'new session source');
+        expect(host.acceptedSnapshot!.revision, 0);
+        expect(host.isReady, isTrue);
+        expect(
+          driver.scripts.where((script) => script.contains('requestSnapshot')),
+          isEmpty,
+        );
+      },
+    );
 
     test('Undo and Redo blur the WebView before waiting for Android IME composition', () async {
       await host.initialize();
@@ -477,6 +734,7 @@ void main() {
             composing: false,
           );
         }
+        if (source.contains('ObservantCodeMirror.undo();')) return false;
         return true;
       };
 
@@ -493,6 +751,102 @@ void main() {
       expect(driver.operations, contains('hideKeyboard'));
       expect(host.isComposing, isFalse);
     });
+
+    test(
+      'a delayed pre-Snapshot ACK is treated as superseded and preserves recovered readiness',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'stale-ack-snapshot-note',
+          sessionId: 'stale-ack-snapshot-session',
+          markdown: 'source',
+        );
+        final driver = drivers.single;
+        final initialized = await driver.initializeDocument();
+        final editorId = initialized['editorId'] as String;
+        final delayedAck = Completer<Object?>();
+        driver.returningScriptHandler = (source) {
+          if (source.startsWith(
+            'window.ObservantCodeMirror.acknowledgeChangeBatchWithDiagnostics(',
+          )) {
+            return delayedAck.future;
+          }
+          return true;
+        };
+        final events = <NoteEditorHostEvent>[];
+        final subscription = host.events.listen(events.add);
+
+        driver.sendChangeBatch(
+          editorId: editorId,
+          baseRevision: 0,
+          revision: 1,
+          from: 6,
+          to: 6,
+          insert: '!',
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          driver.returningScripts.any((source) => source.contains(
+            'acknowledgeChangeBatchWithDiagnostics(1)',
+          )),
+          isTrue,
+        );
+
+        driver.sendOutboxOverflow(
+          editorId: editorId,
+          sequence: 2,
+          acknowledgedRevision: 0,
+          lastSentRevision: 1,
+          queueDepth: 33,
+        );
+        await Future<void>.delayed(Duration.zero);
+        final snapshotRequestId = driver.latestSnapshotRequestId;
+        driver.sendSnapshot(
+          editorId: editorId,
+          requestId: snapshotRequestId,
+          revision: 2,
+          document: 'recovered after Snapshot',
+        );
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        expect(host.isReady, isTrue);
+        expect(host.acceptedSnapshot!.revision, 2);
+        expect(host.acceptedSnapshot!.document, 'recovered after Snapshot');
+
+        delayedAck.complete(jsonEncode({
+          'accepted': false,
+          'pendingBatches': 0,
+          'pendingBytes': 0,
+          'inFlight': false,
+          'blocked': false,
+          'awaitingSnapshotAck': false,
+          'lastSentRevision': 2,
+          'lastAcknowledgedRevision': 2,
+          'observedRevision': 2,
+          'oldestPendingAgeMs': 0,
+          'inFlightAgeMs': 0,
+          'lastAckLatencyMs': 4,
+        }));
+        await Future<void>.delayed(Duration.zero);
+
+        expect(host.isReady, isTrue);
+        expect(host.activeSessionId, 'stale-ack-snapshot-session');
+        expect(host.acceptedSnapshot!.revision, 2);
+        expect(host.acceptedSnapshot!.document, 'recovered after Snapshot');
+        expect(
+          events.where((event) => event.type == NoteEditorHostEventType.recovering),
+          hasLength(1),
+        );
+        expect(
+          driver.returningScripts.where(
+            (source) => source.contains('requestSnapshot'),
+          ),
+          hasLength(1),
+        );
+        expect(drivers, hasLength(1));
+        await subscription.cancel();
+      },
+    );
 
     test('semantic toolbar command dispatches without document replacement and reconciles its revision', () async {
       await host.initialize();

@@ -1523,6 +1523,25 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           durationMs: watch.elapsedMilliseconds,
           metadata: ackMetadata,
         );
+        final supersededBySnapshot =
+            !accepted &&
+            (decoded['lastAcknowledgedRevision'] as int) >= revision &&
+            (decoded['lastSentRevision'] as int) >= revision &&
+            (decoded['observedRevision'] as int) >= revision &&
+            decoded['blocked'] == false &&
+            decoded['awaitingSnapshotAck'] == false &&
+            _revision >= revision;
+        if (supersededBySnapshot) {
+          NoteLogService.instance.log(
+            level: 'debug',
+            scope: 'notes.editor.webview.ack',
+            event: 'change_batch_ack_superseded_by_snapshot',
+            sessionId: _sessionId,
+            durationMs: watch.elapsedMilliseconds,
+            metadata: ackMetadata,
+          );
+          return;
+        }
         if (!accepted) {
           _beginMirrorResync(
             'change_ack_rejected',
@@ -2574,22 +2593,48 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   @override
-  Future<void> executeCommand(NoteEditorCommand command) async {
+  Future<NoteEditorCommandResult> executeCommand(
+    NoteEditorCommand command,
+  ) async {
     _readyCheck();
     final documentGeneration = _documentGeneration;
-    final documentId = _documentId;
-    final sessionId = _sessionId;
+    final documentId = _documentId!;
+    final sessionId = _sessionId!;
+    final editorId = _editorId!;
     final hostGeneration = _generation;
     final pageGeneration = _pageGeneration;
     final driver = _driver!;
+    final isHistoryCommand =
+        command == NoteEditorCommand.undo || command == NoteEditorCommand.redo;
 
-    if (command == NoteEditorCommand.undo ||
-        command == NoteEditorCommand.redo) {
-      // A history command does not require the editor to lose focus. Blurring
-      // on every toolbar tap dismisses Android's IME and the screen's former
-      // focus restoration immediately opens it again. Only force composition
-      // to end when an IME composition is actually active; a revision fence
-      // without an active composition is reconciled by _waitForComposition.
+    bool commandSessionIsCurrent() =>
+        _currentPage(hostGeneration, pageGeneration) &&
+        documentGeneration == _documentGeneration &&
+        documentId == _documentId &&
+        sessionId == _sessionId &&
+        editorId == _editorId &&
+        identical(_driver, driver) &&
+        _ready &&
+        !_resyncRequired;
+
+    var commandBaseRevision = _revision;
+    NoteEditorCommandResult buildResult({
+      required bool applied,
+      required NoteEditorCommandSynchronization synchronization,
+      required int commandRevision,
+      required int mirroredRevision,
+    }) => NoteEditorCommandResult(
+      applied: applied,
+      synchronization: synchronization,
+      documentId: documentId,
+      sessionId: sessionId,
+      commandRevision: commandRevision,
+      mirroredRevision: mirroredRevision,
+    );
+
+    if (isHistoryCommand) {
+      // Preserve focus unless an actual pre-edit composition must be ended.
+      // A revision fence without active composition is reconciled below.
       final compositionWasActive = _compositionActive;
       if (compositionWasActive) {
         final blurWatch = Stopwatch()..start();
@@ -2597,12 +2642,18 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           'window.ObservantCodeMirror.blurEditor();',
           waitForExecution: true,
         );
+        if (!commandSessionIsCurrent()) {
+          throw StateError('stale_editor_session');
+        }
         await driver.hideKeyboard();
+        if (!commandSessionIsCurrent()) {
+          throw StateError('stale_editor_session');
+        }
         NoteLogService.instance.log(
           level: 'debug',
           scope: 'notes.editor.webview.ime',
           event: 'ime_blur_requested_for_active_history_composition',
-          sessionId: _sessionId,
+          sessionId: sessionId,
           durationMs: blurWatch.elapsedMilliseconds,
           metadata: {
             'component': command.name,
@@ -2618,7 +2669,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           level: 'debug',
           scope: 'notes.editor.webview.history',
           event: 'editor_history_focus_preserved',
-          sessionId: _sessionId,
+          sessionId: sessionId,
           metadata: {
             'component': command.name,
             'is_composing': false,
@@ -2627,24 +2678,28 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           },
         );
       }
-    }
-
-    if (command == NoteEditorCommand.selectAll ||
-        command == NoteEditorCommand.undo ||
-        command == NoteEditorCommand.redo) {
       await _waitForComposition();
       _readyCheck();
-      if (documentGeneration != _documentGeneration ||
-          documentId != _documentId ||
-          sessionId != _sessionId) {
-        throw StateError('stale_session');
+      if (!commandSessionIsCurrent()) {
+        throw StateError('stale_editor_session');
       }
+      commandBaseRevision = _revision;
+      if (commandBaseRevision >=
+          NoteEditorHostSecurity.maxSafeJavaScriptInteger) {
+        throw StateError('editor_revision_exhausted');
+      }
+    } else if (command == NoteEditorCommand.selectAll) {
+      await _waitForComposition();
+      _readyCheck();
+      if (!commandSessionIsCurrent()) {
+        throw StateError('stale_editor_session');
+      }
+      commandBaseRevision = _revision;
     }
 
     if (command == NoteEditorCommand.focus) {
       // Android WebView must own native input focus before its contenteditable
-      // DOM node is focused; otherwise the IME can remain hidden after a
-      // Flutter route (dialog/menu) temporarily took focus.
+      // DOM node is focused; never send the page command to a retired driver.
       try {
         await driver.requestNativeFocus();
       } catch (_) {
@@ -2659,6 +2714,9 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         }
         rethrow;
       }
+      if (!commandSessionIsCurrent()) {
+        throw StateError('stale_editor_session');
+      }
     }
 
     final method = switch (command) {
@@ -2668,37 +2726,137 @@ class WebViewNoteEditorHost implements NoteEditorHost {
       NoteEditorCommand.undo => 'undo',
       NoteEditorCommand.redo => 'redo',
     };
+
     if (command == NoteEditorCommand.focus ||
         command == NoteEditorCommand.blur) {
       await _runEditorScript(
         'window.ObservantCodeMirror.$method();',
         waitForExecution: true,
       );
-    } else {
-      final result = await driver.runJavaScriptReturningResult(
-        'window.ObservantCodeMirror.$method();',
+      return buildResult(
+        applied: true,
+        synchronization: NoteEditorCommandSynchronization.notRequired,
+        commandRevision: _revision,
+        mirroredRevision: _revision,
       );
-      if (result == 'composition_active') {
-        throw StateError('editor_composition_active');
+    }
+
+    final rawResult = await driver.runJavaScriptReturningResult(
+      'window.ObservantCodeMirror.$method();',
+    );
+    if (rawResult == 'composition_active') {
+      throw StateError('editor_composition_active');
+    }
+
+    if (isHistoryCommand) {
+      final bool applied;
+      if (rawResult is bool) {
+        applied = rawResult;
+      } else if (rawResult == 'true') {
+        applied = true;
+      } else if (rawResult == 'false') {
+        applied = false;
+      } else {
+        if (commandSessionIsCurrent()) {
+          _applyBridgeError(
+            'protocol_mismatch',
+            hostGeneration,
+            pageGeneration,
+          );
+        }
+        throw StateError('editor_command_invalid_result');
       }
-      if ((command == NoteEditorCommand.undo ||
-              command == NoteEditorCommand.redo) &&
-          result == false) {
+
+      if (!applied) {
         NoteLogService.instance.log(
           level: 'debug',
           scope: 'notes.editor.webview.history',
           event: 'editor_history_no_change',
-          sessionId: _sessionId,
-          metadata: {'component': command.name, 'revision': _revision},
+          sessionId: sessionId,
+          metadata: {
+            'component': command.name,
+            'revision': commandBaseRevision,
+          },
+        );
+        return buildResult(
+          applied: false,
+          synchronization: NoteEditorCommandSynchronization.notRequired,
+          commandRevision: commandBaseRevision,
+          mirroredRevision: commandSessionIsCurrent()
+              ? _revision
+              : commandBaseRevision,
+        );
+      }
+
+      final targetRevision = commandBaseRevision + 1;
+      if (!commandSessionIsCurrent()) {
+        return buildResult(
+          applied: true,
+          synchronization: NoteEditorCommandSynchronization.incomplete,
+          commandRevision: targetRevision,
+          mirroredRevision: commandBaseRevision,
+        );
+      }
+
+      // A successful CodeMirror history command is not yet a synchronized
+      // Host command. Reconcile the captured session before returning.
+      try {
+        final snapshot = await requestSnapshot(
+          timeout: const Duration(seconds: 5),
+        );
+        final synchronized = commandSessionIsCurrent() &&
+            snapshot.documentId == documentId &&
+            snapshot.sessionId == sessionId &&
+            snapshot.revision >= targetRevision;
+        if (!synchronized && commandSessionIsCurrent()) {
+          _beginMirrorResync(
+            'revision_gap',
+            observedRevision: targetRevision,
+          );
+        }
+        return buildResult(
+          applied: true,
+          synchronization: synchronized
+              ? NoteEditorCommandSynchronization.complete
+              : NoteEditorCommandSynchronization.incomplete,
+          commandRevision: targetRevision,
+          mirroredRevision: commandSessionIsCurrent()
+              ? _revision
+              : commandBaseRevision,
+        );
+      } catch (error, stackTrace) {
+        NoteLogService.instance.recordCaught(
+          scope: 'notes.editor.webview.history',
+          event: 'editor_history_mirror_sync_incomplete',
+          level: 'warning',
+          error: error,
+          stackTrace: stackTrace,
+          sessionId: sessionId,
+          metadata: {
+            'component': command.name,
+            'command_revision': targetRevision,
+            'mirror_revision': commandSessionIsCurrent()
+                ? _revision
+                : commandBaseRevision,
+          },
+        );
+        return buildResult(
+          applied: true,
+          synchronization: NoteEditorCommandSynchronization.incomplete,
+          commandRevision: targetRevision,
+          mirroredRevision: commandSessionIsCurrent()
+              ? _revision
+              : commandBaseRevision,
         );
       }
     }
 
-    if (command == NoteEditorCommand.focus) {
-      await driver.showKeyboard();
-    } else if (command == NoteEditorCommand.blur) {
-      await driver.hideKeyboard();
-    }
+    return buildResult(
+      applied: true,
+      synchronization: NoteEditorCommandSynchronization.notRequired,
+      commandRevision: _revision,
+      mirroredRevision: _revision,
+    );
   }
 
   @override

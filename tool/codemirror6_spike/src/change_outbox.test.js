@@ -117,6 +117,30 @@ test('snapshot fence drops covered deltas and replays bounded post-snapshot edit
   assert.equal(outbox.acknowledge(4), true);
 });
 
+test('a delayed ACK for a Snapshot-covered delta cannot release a newer in-flight batch', () => {
+  const { outbox, sent } = setup();
+  outbox.enqueue(batch(0, 1));
+  assert.equal(outbox.beginSnapshotFence('host-snapshot-stale-ack', 1), true);
+  assert.equal(outbox.enqueue(batch(1, 2)), true);
+  assert.equal(outbox.markSnapshotSent('host-snapshot-stale-ack', 1), true);
+  assert.equal(outbox.resumeFromSnapshot('host-snapshot-stale-ack', 1), true);
+
+  assert.deepEqual(sent.map(message => message.sequence), [1, 2]);
+  assert.equal(outbox.stats.lastAcknowledgedRevision, 1);
+  assert.equal(outbox.stats.inFlight, true);
+  assert.equal(outbox.acknowledge(1), false);
+  assert.equal(outbox.stats.lastAcknowledgedRevision, 1);
+  assert.equal(outbox.stats.inFlight, true);
+  assert.equal(outbox.stats.pendingBatches, 1);
+  assert.equal(outbox.stats.blocked, false);
+  assert.equal(outbox.stats.awaitingSnapshotAck, false);
+
+  assert.equal(outbox.acknowledge(2), true);
+  assert.equal(outbox.stats.lastAcknowledgedRevision, 2);
+  assert.equal(outbox.stats.pendingBatches, 0);
+  assert.equal(outbox.stats.inFlight, false);
+});
+
 test('post-snapshot recovery queue has the same hard bounds and forces another snapshot', () => {
   const { outbox, overflows, sent } = setup({ maxPendingBatches: 1 });
   outbox.enqueue(batch(0, 1));
