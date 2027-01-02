@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/number_formatter_service.dart';
+import 'quran_repeat_stepper.dart';
 
 enum RangeDialogAction { recite, tafsir }
 
@@ -259,7 +260,7 @@ class _QuranRangeDialogState extends State<QuranRangeDialog> {
             width: MediaQuery.of(context).size.width * 0.86,
             padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.appBackground,
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
@@ -343,7 +344,7 @@ class _QuranRangeDialogState extends State<QuranRangeDialog> {
                         child: Container(
                           height: 48,
                           decoration: BoxDecoration(
-                            color: isAll ? widget.palette.primary : const Color(0xFFF8FAFC),
+                            color: isAll ? widget.palette.primary : AppColors.cardSurface,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isAll ? widget.palette.primary : AppColors.borderLight,
@@ -369,41 +370,21 @@ class _QuranRangeDialogState extends State<QuranRangeDialog> {
                 const SizedBox(height: 10),
 
                 // 3. تكرار الآية
-                _buildRepeatStepperRow(
-                  title: widget.isAr ? 'تكرار الآية' : 'Verse Repeat',
-                  count: _verseRepeat,
-                  onIncrement: () {
-                    if (_verseRepeat < 20) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _verseRepeat++);
-                    }
-                  },
-                  onDecrement: () {
-                    if (_verseRepeat > 1) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _verseRepeat--);
-                    }
-                  },
+                QuranRepeatStepper(
+                  label: widget.isAr ? 'تكرار الآية' : 'Verse Repeat',
+                  value: _verseRepeat,
+                  isArabicDigits: widget.isArabicDigits,
+                  onChanged: (value) => setState(() => _verseRepeat = value),
                 ),
 
                 const SizedBox(height: 6),
 
                 // 4. تكرار النطاق
-                _buildRepeatStepperRow(
-                  title: widget.isAr ? 'تكرار النطاق' : 'Range Repeat',
-                  count: _rangeRepeat,
-                  onIncrement: () {
-                    if (_rangeRepeat < 20) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _rangeRepeat++);
-                    }
-                  },
-                  onDecrement: () {
-                    if (_rangeRepeat > 1) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _rangeRepeat--);
-                    }
-                  },
+                QuranRepeatStepper(
+                  label: widget.isAr ? 'تكرار النطاق' : 'Range Repeat',
+                  value: _rangeRepeat,
+                  isArabicDigits: widget.isArabicDigits,
+                  onChanged: (value) => setState(() => _rangeRepeat = value),
                 ),
 
                 const SizedBox(height: 14),
@@ -484,7 +465,7 @@ class _QuranRangeDialogState extends State<QuranRangeDialog> {
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.cardSurface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: focusNode.hasFocus ? widget.palette.primary : AppColors.borderLight,
@@ -532,64 +513,4 @@ class _QuranRangeDialogState extends State<QuranRangeDialog> {
     );
   }
 
-  Widget _buildRepeatStepperRow({
-    required String title,
-    required int count,
-    required VoidCallback onIncrement,
-    required VoidCallback onDecrement,
-  }) {
-    final countStr = NumberFormatterService.format(
-      count.toString(),
-      isArabicDigits: widget.isArabicDigits,
-    );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2.0, horizontal: 4.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.remove_circle_outline_rounded, size: 20),
-                color: count > 1 ? AppColors.textSecondary : AppColors.borderLight,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: count > 1 ? onDecrement : null,
-              ),
-              Container(
-                constraints: const BoxConstraints(minWidth: 36),
-                alignment: Alignment.center,
-                child: Text(
-                  countStr,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: widget.palette.primary,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
-                color: count < 20 ? widget.palette.primary : AppColors.borderLight,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: count < 20 ? onIncrement : null,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
