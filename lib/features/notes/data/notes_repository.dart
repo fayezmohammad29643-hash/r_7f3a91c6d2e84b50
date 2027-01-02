@@ -201,10 +201,7 @@ class NotesRepository {
         state.setupTask == null &&
         state.maintenanceTask == null) {
       span.succeed(
-        metadata: {
-          'maintenance_ran': false,
-          'initialization_skipped': true,
-        },
+        metadata: {'maintenance_ran': false, 'initialization_skipped': true},
       );
       return;
     }
