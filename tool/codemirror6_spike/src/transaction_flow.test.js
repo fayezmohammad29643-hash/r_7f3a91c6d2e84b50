@@ -570,14 +570,17 @@ test('real CodeMirror History Undo/Redo serializes through the production Outbox
       }),
     ],
   });
+  let editorState = state;
   const view = {
-    state,
+    get state() {
+      return editorState;
+    },
     dispatch(spec) {
       const transaction = spec && typeof spec === 'object' &&
           spec.startState && spec.changes && spec.state
         ? spec
-        : this.state.update(spec);
-      this.state = transaction.state;
+        : editorState.update(spec);
+      editorState = transaction.state;
       if (!transaction.docChanged) return;
 
       const batch = createDocumentChangeBatch({
