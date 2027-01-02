@@ -484,6 +484,7 @@ class QuranRecitersService {
     http.Client? client;
     File? audioTemp;
     File? timingTemp;
+    var timingPayloadValidated = false;
     try {
       _reportSurahProgress(onProgress, 0.0);
       final audioPath = await getLocalSurahPath(reciter.id, surahNumber);
@@ -544,7 +545,7 @@ class QuranRecitersService {
           if (parsed.isNotEmpty) {
             if (await timingTemp.exists()) await timingTemp.delete();
             await timingTemp.writeAsString(timingText, flush: true);
-            await _installFileAtomically(timingTemp, File(timingPath));
+            timingPayloadValidated = true;
           }
         }
       } catch (error) {
@@ -555,6 +556,13 @@ class QuranRecitersService {
       final audioFile = File(audioPath);
       final timingFile = File(timingPath);
       await _installFileAtomically(audioTemp, audioFile);
+      if (timingPayloadValidated && await timingTemp.exists()) {
+        try {
+          await _installFileAtomically(timingTemp, timingFile);
+        } catch (error) {
+          debugPrint('Unable to install optional timing for surah $surahNumber: $error');
+        }
+      }
       try {
         await _writeSurahManifest(
           reciter: reciter,
