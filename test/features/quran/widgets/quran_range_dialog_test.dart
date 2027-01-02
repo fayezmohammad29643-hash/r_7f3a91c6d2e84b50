@@ -38,6 +38,14 @@ void main() {
 
       expect(verseLabel.dy, lessThan(verseControl.dy));
       expect(rangeLabel.dy, lessThan(rangeControl.dy));
+      expect(
+        tester.getCenter(find.text('Verse')).dx,
+        closeTo(tester.getCenter(decreaseButtons.first).dx, 8),
+      );
+      expect(
+        tester.getCenter(find.text('Range')).dx,
+        closeTo(tester.getCenter(decreaseButtons.last).dx, 8),
+      );
       expect(tester.takeException(), isNull);
     },
   );

@@ -232,14 +232,41 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
     );
 
     if (!widget.labelAbove) return controls;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(widget.label, style: labelStyle.copyWith(fontSize: 10.5)),
-        const SizedBox(height: 2),
-        controls,
-      ],
+
+    // Keep the label out of the horizontal control row. Each stepper gets
+    // its own compact control box, with the label centered directly above it.
+    return SizedBox(
+      width: 116,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Text(
+              widget.label,
+              style: labelStyle.copyWith(fontSize: 10.5),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            decoration: BoxDecoration(
+              color: widget.labelOnDarkBackground
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : (widget.palette?.lightContainer ?? AppColors.cardSurface),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: widget.labelOnDarkBackground
+                    ? Colors.white.withValues(alpha: 0.22)
+                    : AppColors.borderLight,
+              ),
+            ),
+            child: Center(child: controls),
+          ),
+        ],
+      ),
     );
   }
 }
