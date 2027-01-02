@@ -2809,15 +2809,13 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         final snapshot = await requestSnapshot(
           timeout: const Duration(seconds: 5),
         );
-        final synchronized = commandSessionIsCurrent() &&
+        final synchronized =
+            commandSessionIsCurrent() &&
             snapshot.documentId == documentId &&
             snapshot.sessionId == sessionId &&
             snapshot.revision >= targetRevision;
         if (!synchronized && commandSessionIsCurrent()) {
-          _beginMirrorResync(
-            'revision_gap',
-            observedRevision: targetRevision,
-          );
+          _beginMirrorResync('revision_gap', observedRevision: targetRevision);
         }
         return buildResult(
           applied: true,

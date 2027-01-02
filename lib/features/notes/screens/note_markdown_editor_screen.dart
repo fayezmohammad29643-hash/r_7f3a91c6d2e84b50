@@ -1958,7 +1958,9 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
         metadata: {
           'outcome': syncIncomplete
               ? 'command_applied_sync_incomplete'
-              : (commandResult.applied ? 'command_applied' : 'no_history_change'),
+              : (commandResult.applied
+                    ? 'command_applied'
+                    : 'no_history_change'),
           'command_applied': commandResult.applied,
           'synchronization': synchronization.name,
           'command_revision': commandResult.commandRevision,
@@ -1983,9 +1985,7 @@ class _NoteMarkdownEditorScreenState extends State<NoteMarkdownEditorScreen>
           mounted &&
           identical(_editorHost, host)) {
         _message(
-          _rtl
-              ? 'تم تنفيذ الأمر، لكن لم تكتمل مزامنة المستند بعد.'
-              : 'The command was applied, but document synchronization is incomplete.',
+          _rtl ? 'تم تنفيذ الأمر، لكن لم تكتمل مزامنة المستند بعد.' : 'The command was applied, but document synchronization is incomplete.',
         );
       }
     });

@@ -24,11 +24,7 @@ enum NoteEditorCommand { selectAll, focus, blur, undo, redo }
 /// includes the command's revision; it does not mean Repository persistence
 /// has completed. [incomplete] means the command was applied in the editor,
 /// but the Host could not confirm the corresponding mirror revision.
-enum NoteEditorCommandSynchronization {
-  notRequired,
-  complete,
-  incomplete,
-}
+enum NoteEditorCommandSynchronization { notRequired, complete, incomplete }
 
 /// Result of a Host command, deliberately separating execution from sync.
 class NoteEditorCommandResult {

@@ -175,47 +175,38 @@ void main() {
       },
     );
 
-    test(
-      'history command results distinguish no-op, application and mirrored completion',
-      () async {
-        await host.initialize();
-        await host.openDocument(
-          documentId: 'fake-history-result-note',
-          sessionId: 'fake-history-result-session',
-          markdown: 'before',
-        );
+    test('history command results distinguish no-op, application and mirrored completion', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'fake-history-result-note',
+        sessionId: 'fake-history-result-session',
+        markdown: 'before',
+      );
 
-        final noOp = await host.executeCommand(NoteEditorCommand.undo);
-        expect(noOp.applied, isFalse);
-        expect(
-          noOp.synchronization,
-          NoteEditorCommandSynchronization.notRequired,
-        );
-        expect(noOp.commandRevision, 0);
-        expect(noOp.mirroredRevision, 0);
+      final noOp = await host.executeCommand(NoteEditorCommand.undo);
+      expect(noOp.applied, isFalse);
+      expect(
+        noOp.synchronization,
+        NoteEditorCommandSynchronization.notRequired,
+      );
+      expect(noOp.commandRevision, 0);
+      expect(noOp.mirroredRevision, 0);
 
-        host.emitDocumentChange('after');
-        final undo = await host.executeCommand(NoteEditorCommand.undo);
-        expect(undo.applied, isTrue);
-        expect(
-          undo.synchronization,
-          NoteEditorCommandSynchronization.complete,
-        );
-        expect(undo.commandRevision, 2);
-        expect(undo.mirroredRevision, 2);
-        expect(host.acceptedSnapshot!.document, 'before');
+      host.emitDocumentChange('after');
+      final undo = await host.executeCommand(NoteEditorCommand.undo);
+      expect(undo.applied, isTrue);
+      expect(undo.synchronization, NoteEditorCommandSynchronization.complete);
+      expect(undo.commandRevision, 2);
+      expect(undo.mirroredRevision, 2);
+      expect(host.acceptedSnapshot!.document, 'before');
 
-        final redo = await host.executeCommand(NoteEditorCommand.redo);
-        expect(redo.applied, isTrue);
-        expect(
-          redo.synchronization,
-          NoteEditorCommandSynchronization.complete,
-        );
-        expect(redo.commandRevision, 3);
-        expect(redo.mirroredRevision, 3);
-        expect(host.acceptedSnapshot!.document, 'after');
-      },
-    );
+      final redo = await host.executeCommand(NoteEditorCommand.redo);
+      expect(redo.applied, isTrue);
+      expect(redo.synchronization, NoteEditorCommandSynchronization.complete);
+      expect(redo.commandRevision, 3);
+      expect(redo.mirroredRevision, 3);
+      expect(host.acceptedSnapshot!.document, 'after');
+    });
 
     test('semantic toolbar command applies to the current selection as one revision', () async {
       await host.initialize();
