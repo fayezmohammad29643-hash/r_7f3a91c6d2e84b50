@@ -195,6 +195,12 @@ void main() {
       service.log(
         level: 'warning',
         scope: 'notes.editor.webview',
+        event: 'editor_outbox_recovery_queue_overflow',
+        metadata: const {'reason': 'recovery_queue_overflow'},
+      );
+      service.log(
+        level: 'warning',
+        scope: 'notes.editor.webview',
         event: 'editor_outbox_overflow_untrusted_reason',
         metadata: const {
           'reason': 'private note title is not a diagnostic reason',
@@ -253,6 +259,14 @@ void main() {
       expect(
         encodingFailed,
         containsPair('reason', 'message_encoding_failed'),
+      );
+
+      final recoveryOverflow = metadataFor(
+        'editor_outbox_recovery_queue_overflow',
+      );
+      expect(
+        recoveryOverflow,
+        containsPair('reason', 'recovery_queue_overflow'),
       );
 
       final untrustedReason = metadataFor(
