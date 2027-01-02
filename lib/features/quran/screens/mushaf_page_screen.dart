@@ -2661,10 +2661,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       curve: Curves.easeOutCubic,
       height: capsuleHeight,
       decoration: BoxDecoration(
-        color: palette.lightContainer,
+        color: palette.primary,
         borderRadius: BorderRadius.circular(_isRangeActive ? 20 : 24),
         border: Border.all(
-          color: palette.primary.withValues(alpha: 0.22),
+          color: Colors.white.withValues(alpha: 0.24),
         ),
         boxShadow: [
           BoxShadow(
@@ -2736,8 +2736,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   // Next ayah is leftward in the right-to-left Quran reading flow.
                   icon: SvgPicture.asset(
                     'assets/icons/quran_audio_previous.svg',
-                    width: 24,
-                    height: 24,
+                    width: 20,
+                    height: 20,
                     colorFilter: ColorFilter.mode(
                       palette.primary,
                       BlendMode.srcIn,
@@ -2798,8 +2798,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                             child: isPlaying
                                 ? SvgPicture.asset(
                                     'assets/icons/quran_audio_pause.svg',
-                                    width: 28,
-                                    height: 28,
+                                    width: 22,
+                                    height: 22,
                                     colorFilter: ColorFilter.mode(
                                       palette.primary,
                                       BlendMode.srcIn,
@@ -2807,7 +2807,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                   )
                                 : Icon(
                                     Icons.play_arrow_rounded,
-                                    size: 28,
+                                    size: 22,
                                     color: palette.primary,
                                   ),
                           ),
@@ -2977,8 +2977,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   isAr ? 'نطاق التلاوة' : 'Recitation range',
                   textAlign: isAr ? TextAlign.right : TextAlign.left,
                   style: TextStyle(
-                    color: palette.dark,
-                    fontSize: 13,
+                    color: Colors.white,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -2994,7 +2994,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
               _buildRangeActionButton(
                 key: const ValueKey('quran.range.close'),
                 icon: Icons.close_rounded,
-                color: AppColors.textSecondary,
+                color: palette.primary,
                 tooltip: isAr ? 'إغلاق النطاق' : 'Close range',
                 onTap: () {
                   HapticFeedback.lightImpact();
@@ -3041,6 +3041,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                 value: _rangeVerseRepeat,
                 isArabicDigits: isArabicDigits,
                 compact: true,
+                labelAbove: true,
                 palette: palette,
                 onChanged: (value) => setState(() => _rangeVerseRepeat = value),
               ),
@@ -3049,6 +3050,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                 value: _rangeRangeRepeat,
                 isArabicDigits: isArabicDigits,
                 compact: true,
+                labelAbove: true,
                 palette: palette,
                 onChanged: (value) => setState(() => _rangeRangeRepeat = value),
               ),
