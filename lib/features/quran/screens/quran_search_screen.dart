@@ -117,7 +117,8 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
         title: TextField(
           controller: _searchController,
           autofocus: true,
-          textDirection: TextDirection.rtl,
+          textDirection:
+              isAr ? TextDirection.rtl : TextDirection.ltr,
           textAlign: isAr ? TextAlign.right : TextAlign.left,
           style: const TextStyle(
             fontSize: 15.5,

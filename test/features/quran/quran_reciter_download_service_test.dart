@@ -417,6 +417,26 @@ void main() {
     });
 
 
+  group('QuranReciter localized names', () {
+    test('every curated reader has an English display name', () {
+      final reciters = [
+        ...QuranReciter.hafsReciters,
+        ...QuranReciter.qalounReciters,
+        ...QuranReciter.warshReciters,
+        ...QuranReciter.douriReciters,
+      ];
+      final arabicCharacters = RegExp(r'[\u0600-\u06FF]');
+      for (final reciter in reciters) {
+        expect(
+          reciter.localizedName(isArabic: false),
+          isNot(matches(arabicCharacters)),
+          reason: 'Missing English label for ${reciter.cleanName}.',
+        );
+        expect(reciter.localizedName(isArabic: true), reciter.cleanName);
+      }
+    });
+  });
+
   group('QuranRecitersService pause and resume', () {
     test('pauses and resumes a single surah download', () async {
       final firstClient = ControlledAudioHttpClient();

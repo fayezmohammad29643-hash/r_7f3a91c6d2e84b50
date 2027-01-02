@@ -34,6 +34,59 @@ class QuranReciter {
     required this.serverUrl,
   });
 
+  static const Map<String, String> _englishNamesByArabicName = {
+    'مشاري العفاسي': 'Mishary Rashid Alafasy',
+    'محمود خليل الحصري': 'Mahmoud Khalil Al-Husary',
+    'محمد صديق المنشاوي': 'Muhammad Siddiq Al-Minshawi',
+    'عبدالباسط عبدالصمد': 'Abdul Basit Abdus Samad',
+    'أحمد بن علي العجمي': 'Ahmed bin Ali Al-Ajmi',
+    'سعد الغامدي': 'Saad Al-Ghamdi',
+    'سعود الشريم': 'Saud Al-Shuraim',
+    'عبدالرحمن السديس': 'Abdulrahman Al-Sudais',
+    'ماهر المعيقلي': 'Maher Al-Muaiqly',
+    'ياسر الدوسري': 'Yasser Al-Dosari',
+    'أبو بكر الشاطري': 'Abu Bakr Al-Shatri',
+    'علي جابر': 'Ali Jaber',
+    'علي بن عبدالرحمن الحذيفي': 'Ali ibn Abdulrahman Al-Hudhaify',
+    'ناصر القطامي': 'Nasser Al-Qatami',
+    'إدريس أبكر': 'Idris Abkar',
+    'خالد الجليل': 'Khalid Al-Jaleel',
+    'فارس عباد': 'Fares Abbad',
+    'صلاح بو خاطر': 'Salah Bukhatir',
+    'هاني الرفاعي': 'Hani Al-Rifai',
+    'محمد أيوب': 'Muhammad Ayyub',
+    'محمد محمود الطبلاوي': 'Muhammad Mahmoud Al-Tablawi',
+    'عبدالمحسن القاسم': 'Abdulmuhsin Al-Qasim',
+    'صلاح البدير': 'Salah Al-Budair',
+    'محمود علي البنا': 'Mahmoud Ali Al-Banna',
+    'مصطفى إسماعيل': 'Mustafa Ismail',
+    'محمد جبريل': 'Muhammad Jibreel',
+    'عبدالله بصفر': 'Abdullah Basfar',
+    'عبدالله خياط': 'Abdullah Khayat',
+    'خالد القحطاني': 'Khalid Al-Qahtani',
+    'أحمد ديبان': 'Ahmad Diban',
+    'وديع اليمني': 'Wadie Al-Yamani',
+    'يوسف بن نوح أحمد': 'Yusuf bin Nuh Ahmad',
+    'إبراهيم الأخضر': 'Ibrahim Al-Akhdar',
+    'توفيق الصايغ': 'Tawfiq Al-Sayegh',
+    'عبدالبارئ الثبيتي': 'Abdulbari Al-Thubaiti',
+    'عادل ريان': 'Adel Rayan',
+    'القارئ ياسين': 'Qari Yasin',
+    'العيون الكوشي': 'Al-Oyoun Al-Koshi',
+    'عمر القزابري': 'Omar Al-Qazabri',
+  };
+
+  String localizedName({required bool isArabic}) =>
+      localizedNameFromArabic(cleanName, isArabic: isArabic);
+
+  static String localizedNameFromArabic(
+    String arabicName, {
+    required bool isArabic,
+  }) {
+    if (isArabic) return arabicName;
+    return _englishNamesByArabicName[arabicName] ?? arabicName;
+  }
+
   /// الحصول على رابط السورة المباشر عالي الجودة من خوادم mp3quran
   String getSurahAudioUrl(int surahNumber) {
     final surahPadded = surahNumber.toString().padLeft(3, '0');

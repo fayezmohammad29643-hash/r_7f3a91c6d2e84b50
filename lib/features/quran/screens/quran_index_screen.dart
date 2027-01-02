@@ -644,10 +644,13 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
           builder: (context, setSheetState) {
             final activeId = QuranDbService.instance.activeRiwayah.id;
 
-            return SafeArea(
-              top: false,
-              bottom: true,
-              child: SingleChildScrollView(
+            return Directionality(
+              textDirection:
+                  isAr ? TextDirection.rtl : TextDirection.ltr,
+              child: SafeArea(
+                top: false,
+                bottom: true,
+                child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 24.0),
                 child: Column(
@@ -697,6 +700,8 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 10.0, horizontal: 6.0),
                               child: Row(
+                                textDirection:
+                                    isAr ? TextDirection.rtl : TextDirection.ltr,
                                 children: [
                                   Expanded(
                                     child: Column(
@@ -704,6 +709,8 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                                       children: [
                                         Text(
                                           isAr ? riwayah.nameAr : riwayah.nameEn,
+                                          textAlign:
+                                              isAr ? TextAlign.right : TextAlign.left,
                                           style: TextStyle(
                                             fontSize: 14.5,
                                             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
@@ -714,6 +721,8 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                                         Text(
                                           (isAr ? 'عن القارئ: ' : 'Reader: ') +
                                               (isAr ? riwayah.readerNameAr : riwayah.readerNameEn),
+                                          textAlign:
+                                              isAr ? TextAlign.right : TextAlign.left,
                                           style: const TextStyle(
                                             fontSize: 12.0,
                                             color: AppColors.textSecondary,
@@ -722,24 +731,46 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                                         ValueListenableBuilder<QuranResourceDownloadProgress>(
                                           valueListenable: QuranDbService.instance.downloadProgressFor(riwayah.id),
                                           builder: (context, progress, _) {
-                                            final label = progress.status == QuranResourceDownloadStatus.downloading
-                                                ? ((isAr ? 'جارٍ تنزيل ' : 'Downloading ') +
-                                                    (progress.currentFile ?? (isAr ? 'الموارد' : 'resources')))
-                                                : progress.status == QuranResourceDownloadStatus.preparing
-                                                    ? (isAr ? 'جارٍ تجهيز Ayah Mapping' : 'Preparing Ayah Mapping')
-                                                    : progress.status == QuranResourceDownloadStatus.paused
-                                                    ? (isAr ? 'التنزيل متوقف مؤقتاً' : 'Download paused')
-                                                    : progress.status == QuranResourceDownloadStatus.failed
-                                                        ? (isAr ? 'تعذر التنزيل؛ اضغط لإعادة المحاولة' : 'Download failed; tap to retry')
-                                                        : (isDownloaded ||
-                                                            progress.status == QuranResourceDownloadStatus.complete)
-                                                            ? (isAr ? 'موارد الرواية جاهزة على الجهاز' : 'Edition resources are ready')
-                                                            : (isAr ? 'تنزيل قاعدة الرواية والخط وملف المطابقة عند الاختيار' : 'Downloads text, font, and mapping when selected');
-                                            return Text(
-                                              label,
-                                              style: const TextStyle(
-                                                fontSize: 10.5,
-                                                color: AppColors.textSecondary,
+                                            final isReady = isDownloaded ||
+                                                progress.status ==
+                                                    QuranResourceDownloadStatus.complete;
+                                            final hasNoActivity =
+                                                progress.status ==
+                                                    QuranResourceDownloadStatus.idle;
+                                            if (isReady || hasNoActivity) {
+                                              return const SizedBox.shrink();
+                                            }
+
+                                            final label =
+                                                progress.status ==
+                                                        QuranResourceDownloadStatus.downloading
+                                                    ? ((isAr ? 'جارٍ تنزيل ' : 'Downloading ') +
+                                                        (progress.currentFile ??
+                                                            (isAr ? 'الموارد' : 'resources')))
+                                                    : progress.status ==
+                                                            QuranResourceDownloadStatus.preparing
+                                                        ? (isAr
+                                                            ? 'جارٍ تجهيز ملف المطابقة'
+                                                            : 'Preparing ayah mapping')
+                                                        : progress.status ==
+                                                                QuranResourceDownloadStatus.paused
+                                                            ? (isAr
+                                                                ? 'التنزيل متوقف مؤقتاً'
+                                                                : 'Download paused')
+                                                            : (isAr
+                                                                ? 'تعذر التنزيل؛ اضغط لإعادة المحاولة'
+                                                                : 'Download failed; tap to retry');
+                                            return Padding(
+                                              padding: const EdgeInsets.only(top: 2),
+                                              child: Text(
+                                                label,
+                                                textAlign: isAr
+                                                    ? TextAlign.right
+                                                    : TextAlign.left,
+                                                style: const TextStyle(
+                                                  fontSize: 10.5,
+                                                  color: AppColors.textSecondary,
+                                                ),
                                               ),
                                             );
                                           },
@@ -764,6 +795,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                       );
                     })
                   ],
+                ),
                 ),
               ),
             );

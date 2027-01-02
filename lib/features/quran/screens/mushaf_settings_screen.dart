@@ -14,6 +14,7 @@ import '../../../core/services/number_formatter_service.dart';
 import '../../../core/theme/app_text_scaler.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/quran_reciter_model.dart';
+import '../models/quran_surah_index.dart';
 import '../models/quran_page_layout_model.dart';
 import 'tafsir_management_screen.dart';
 import 'e3rab_management_screen.dart';
@@ -83,6 +84,26 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
     } catch (_) {
       if (mounted) setState(() => _isLoadingReciters = false);
     }
+  }
+
+  String _selectedReciterDisplayName(bool isAr) {
+    final selected = _availableReciters
+        .where((reciter) => reciter.id == _selectedReciterId)
+        .firstOrNull;
+    return selected?.localizedName(isArabic: isAr) ??
+        QuranReciter.localizedNameFromArabic(
+          _selectedReciterName,
+          isArabic: isAr,
+        );
+  }
+
+  String _currentSurahDisplayName(bool isAr) {
+    final index = widget.currentSurahNumber - 1;
+    if (index >= 0 && index < QuranStaticMetadata.surahs.length) {
+      final surah = QuranStaticMetadata.surahs[index];
+      return isAr ? surah.nameAr : surah.nameEn;
+    }
+    return widget.currentSurahName;
   }
 
   Future<void> _selectReciter(QuranReciter reciter) async {
@@ -191,7 +212,7 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            _isLoadingReciters ? '...' : _selectedReciterName,
+                            _isLoadingReciters ? '...' : _selectedReciterDisplayName(isAr),
                             style: const TextStyle(
                               fontSize: 13.0,
                               color: AppColors.textMuted,
@@ -911,7 +932,7 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                                                     children: [
                                                       Flexible(
                                                         child: Text(
-                                                          reciter.cleanName,
+                                                          reciter.localizedName(isArabic: isAr),
                                                           maxLines: 2,
                                                           overflow: TextOverflow.ellipsis,
                                                           textAlign: isAr ? TextAlign.right : TextAlign.left,
@@ -1017,7 +1038,7 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                                                           const SizedBox(width: 4),
                                                         ],
                                                         Text(
-                                                          widget.currentSurahName,
+                                                          _currentSurahDisplayName(isAr),
                                                           style: TextStyle(
                                                             fontSize: 11.5,
                                                             fontWeight: FontWeight.bold,

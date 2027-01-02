@@ -1056,17 +1056,40 @@ class QuranDbService {
     try {
       final index = await loadDynamicIndex();
       final db = await _getOrOpenDatabase();
-      final rows = await db.rawQuery(
-        '''
-        SELECT surah, ayah, page, text
-        FROM ayat
-        WHERE ${QuranSearchNormalizer.normalizedSqlExpression('text')}
-          LIKE ? ESCAPE '\'
-        ORDER BY surah ASC, ayah ASC
-        LIMIT 80
-        ''',
-        [QuranSearchNormalizer.toLikePattern(cleanQuery)],
-      );
+      List<Map<String, dynamic>> rows;
+      try {
+        rows = await db.rawQuery(
+          '''
+          SELECT surah, ayah, page, text
+          FROM ayat
+          WHERE instr(
+            ${QuranSearchNormalizer.normalizedSqlExpression('text')},
+            ?
+          ) > 0
+          ORDER BY surah ASC, ayah ASC
+          LIMIT 80
+          ''',
+          [cleanQuery],
+        );
+      } catch (sqlError) {
+        debugPrint(
+          'QuranDbService normalized SQLite search unavailable; '
+          'using local text fallback: $sqlError',
+        );
+        final allRows = await db.query(
+          'ayat',
+          columns: const ['surah', 'ayah', 'page', 'text'],
+          orderBy: 'surah ASC, ayah ASC',
+        );
+        rows = allRows
+            .where(
+              (row) => QuranSearchNormalizer
+                  .normalize(row['text'] as String? ?? '')
+                  .contains(cleanQuery),
+            )
+            .take(80)
+            .toList(growable: false);
+      }
 
       final surahsByNumber = {
         for (final surah in index.surahs) surah.number: surah,
