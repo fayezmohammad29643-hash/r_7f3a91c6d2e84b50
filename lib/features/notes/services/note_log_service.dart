@@ -1638,15 +1638,9 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
       'no_effective_change',
     },
     'reason': <String>{
-      // Exact reason values emitted by RevisionChangeOutbox.
+      // Exact additional reason values emitted by RevisionChangeOutbox.
       'invalid_batch',
-      'revision_discontinuity',
       'message_encoding_failed',
-      'batch_too_large',
-      'max_pending_batches',
-      'max_pending_bytes',
-      'ack_timeout',
-      'transport_unavailable',
       'invalid_selection',
       'unsupported_block_type',
       'missing_block_range',
