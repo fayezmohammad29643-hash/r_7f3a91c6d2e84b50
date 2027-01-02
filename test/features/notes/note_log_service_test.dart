@@ -251,6 +251,58 @@ void main() {
     },
   );
 
+  test(
+    'persists suppressed-frame maxima and bottleneck counts without raw content',
+    () async {
+      service.log(
+        level: 'warning',
+        scope: 'performance',
+        event: 'frame_over_budget_suppressed_summary',
+        metadata: const {
+          'suppressed_frame_count': 4,
+          'suppressed_max_frame_total_us': 92000,
+          'suppressed_max_frame_build_us': 24000,
+          'suppressed_max_frame_raster_us': 31000,
+          'suppressed_max_frame_vsync_overhead_us': 47000,
+          'suppressed_build_bottleneck_count': 1,
+          'suppressed_raster_bottleneck_count': 1,
+          'suppressed_vsync_bottleneck_count': 2,
+          'suppressed_mixed_bottleneck_count': 0,
+          'suppressed_pipeline_bottleneck_count': 0,
+          'note_text': 'never persist raw note text',
+        },
+      );
+      await service.flush();
+
+      final logFile = File(
+        '${temporaryDirectory.path}${Platform.pathSeparator}notes'
+        '${Platform.pathSeparator}logs'
+        '${Platform.pathSeparator}notes-debug.jsonl',
+      );
+      final records = (await logFile.readAsLines())
+          .map((line) => jsonDecode(line) as Map<String, dynamic>)
+          .toList(growable: false);
+      final record = records.singleWhere(
+        (entry) => entry['event'] == 'frame_over_budget_suppressed_summary',
+      );
+      final metadata = record['metadata'] as Map<String, dynamic>;
+      expect(metadata, containsPair('suppressed_frame_count', 4));
+      expect(metadata, containsPair('suppressed_max_frame_total_us', 92000));
+      expect(metadata, containsPair('suppressed_max_frame_build_us', 24000));
+      expect(metadata, containsPair('suppressed_max_frame_raster_us', 31000));
+      expect(
+        metadata,
+        containsPair('suppressed_max_frame_vsync_overhead_us', 47000),
+      );
+      expect(metadata, containsPair('suppressed_build_bottleneck_count', 1));
+      expect(metadata, containsPair('suppressed_raster_bottleneck_count', 1));
+      expect(metadata, containsPair('suppressed_vsync_bottleneck_count', 2));
+      expect(metadata, containsPair('suppressed_mixed_bottleneck_count', 0));
+      expect(metadata, containsPair('suppressed_pipeline_bottleneck_count', 0));
+      expect(await logFile.readAsString(), isNot(contains('never persist raw note text')));
+    },
+  );
+
   test('attributes editor sessions and retains high-resolution history timings', () async {
     final sessionId = service.startSession(scope: 'notes.markdown_editor');
     expect(
