@@ -208,11 +208,15 @@ function createRuntimeHistoryFixture({ document = '' } = {}) {
     dispose() {
       view.destroy();
       outbox.reset(revision);
+      if (window.__runtimeHistory === runtime) {
+        delete window.__runtimeHistory;
+      }
       const root = window.document.querySelector('#editor');
       if (root) root.replaceChildren();
     },
   };
 
+  window.__runtimeHistory = runtime;
   return {
     isEditorView: runtime.isEditorView,
     document: view.state.doc.toString(),
