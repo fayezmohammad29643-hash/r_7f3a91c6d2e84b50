@@ -60,6 +60,15 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   bool _detailedTracingEnabled = true;
   int _lastSlowFrameLogAtMicros = 0;
   int _suppressedSlowFrameCount = 0;
+  int _suppressedMaxFrameTotalUs = 0;
+  int _suppressedMaxFrameBuildUs = 0;
+  int _suppressedMaxFrameRasterUs = 0;
+  int _suppressedMaxFrameVsyncOverheadUs = 0;
+  int _suppressedBuildBottleneckCount = 0;
+  int _suppressedRasterBottleneckCount = 0;
+  int _suppressedVsyncBottleneckCount = 0;
+  int _suppressedMixedBottleneckCount = 0;
+  int _suppressedPipelineBottleneckCount = 0;
   String? _activeRoute;
   String? _activeRouteFamily;
   String? _activeSurfaceFamily;
@@ -493,7 +502,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (_activeSessionStack.isEmpty) {
       _lastSlowFrameLogAtMicros = 0;
-      _suppressedSlowFrameCount = 0;
+      _resetSuppressedFrameMetrics();
     }
     final now = DateTime.now().microsecondsSinceEpoch;
     final sessionId =
@@ -532,6 +541,10 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   }) {
     final startedAt = _sessionStartedAtMicros.remove(sessionId) ??
         (_activeSessionId == sessionId ? _activeSessionStartedAtMicros : null);
+    if (_activeSessionStack.length == 1 &&
+        _activeSessionStack.single == sessionId) {
+      _flushSuppressedFrameSummary(sessionId);
+    }
     log(
       level: 'info',
       scope: scope,
@@ -734,32 +747,35 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     for (final timing in timings) {
       final totalUs = timing.totalSpan.inMicroseconds;
       if (totalUs < frameBudgetUs) continue;
-      final now = _monotonicClock.elapsedMicroseconds;
-      if (_lastSlowFrameLogAtMicros != 0 &&
-          now - _lastSlowFrameLogAtMicros < _slowFrameLogIntervalMicros) {
-        _suppressedSlowFrameCount++;
-        continue;
-      }
-      final suppressed = _suppressedSlowFrameCount;
-      _suppressedSlowFrameCount = 0;
-      _lastSlowFrameLogAtMicros = now;
+
       final buildUs = timing.buildDuration.inMicroseconds;
       final rasterUs = timing.rasterDuration.inMicroseconds;
       final vsyncUs = timing.vsyncOverhead.inMicroseconds;
-      final phaseSumUs = buildUs + rasterUs + vsyncUs;
-      final unattributedUs = math.max(0, totalUs - phaseSumUs);
       final buildOverBudget = buildUs >= frameBudgetUs;
       final rasterOverBudget = rasterUs >= frameBudgetUs;
       final vsyncOverBudget = vsyncUs >= frameBudgetUs;
-      final bottleneck = buildOverBudget && rasterOverBudget
-          ? 'mixed'
-          : buildOverBudget
-              ? 'build'
-              : rasterOverBudget
-                  ? 'raster'
-                  : vsyncOverBudget
-                      ? 'vsync'
-                      : 'pipeline';
+      final bottleneck = _frameBottleneck(
+        buildOverBudget: buildOverBudget,
+        rasterOverBudget: rasterOverBudget,
+        vsyncOverBudget: vsyncOverBudget,
+      );
+      final now = _monotonicClock.elapsedMicroseconds;
+      if (_lastSlowFrameLogAtMicros != 0 &&
+          now - _lastSlowFrameLogAtMicros < _slowFrameLogIntervalMicros) {
+        _accumulateSuppressedFrame(
+          totalUs: totalUs,
+          buildUs: buildUs,
+          rasterUs: rasterUs,
+          vsyncUs: vsyncUs,
+          bottleneck: bottleneck,
+        );
+        continue;
+      }
+
+      _lastSlowFrameLogAtMicros = now;
+      final suppressedMetrics = _takeSuppressedFrameMetrics();
+      final phaseSumUs = buildUs + rasterUs + vsyncUs;
+      final unattributedUs = math.max(0, totalUs - phaseSumUs);
       log(
         level: 'warning',
         scope: 'performance',
@@ -786,10 +802,96 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
           'layer_cache_bytes': timing.layerCacheBytes,
           'picture_cache_count': timing.pictureCacheCount,
           'picture_cache_bytes': timing.pictureCacheBytes,
-          'suppressed_frame_count': suppressed,
+          ...suppressedMetrics,
         },
       );
     }
+  }
+
+  String _frameBottleneck({
+    required bool buildOverBudget,
+    required bool rasterOverBudget,
+    required bool vsyncOverBudget,
+  }) {
+    if (buildOverBudget && rasterOverBudget) return 'mixed';
+    if (buildOverBudget) return 'build';
+    if (rasterOverBudget) return 'raster';
+    if (vsyncOverBudget) return 'vsync';
+    return 'pipeline';
+  }
+
+  void _accumulateSuppressedFrame({
+    required int totalUs,
+    required int buildUs,
+    required int rasterUs,
+    required int vsyncUs,
+    required String bottleneck,
+  }) {
+    _suppressedSlowFrameCount++;
+    _suppressedMaxFrameTotalUs =
+        math.max(_suppressedMaxFrameTotalUs, totalUs);
+    _suppressedMaxFrameBuildUs =
+        math.max(_suppressedMaxFrameBuildUs, buildUs);
+    _suppressedMaxFrameRasterUs =
+        math.max(_suppressedMaxFrameRasterUs, rasterUs);
+    _suppressedMaxFrameVsyncOverheadUs =
+        math.max(_suppressedMaxFrameVsyncOverheadUs, vsyncUs);
+    switch (bottleneck) {
+      case 'build':
+        _suppressedBuildBottleneckCount++;
+      case 'raster':
+        _suppressedRasterBottleneckCount++;
+      case 'vsync':
+        _suppressedVsyncBottleneckCount++;
+      case 'mixed':
+        _suppressedMixedBottleneckCount++;
+      default:
+        _suppressedPipelineBottleneckCount++;
+    }
+  }
+
+  Map<String, Object?> _takeSuppressedFrameMetrics() {
+    final metrics = <String, Object?>{
+      'suppressed_frame_count': _suppressedSlowFrameCount,
+      'suppressed_max_frame_total_us': _suppressedMaxFrameTotalUs,
+      'suppressed_max_frame_build_us': _suppressedMaxFrameBuildUs,
+      'suppressed_max_frame_raster_us': _suppressedMaxFrameRasterUs,
+      'suppressed_max_frame_vsync_overhead_us':
+          _suppressedMaxFrameVsyncOverheadUs,
+      'suppressed_build_bottleneck_count': _suppressedBuildBottleneckCount,
+      'suppressed_raster_bottleneck_count': _suppressedRasterBottleneckCount,
+      'suppressed_vsync_bottleneck_count': _suppressedVsyncBottleneckCount,
+      'suppressed_mixed_bottleneck_count': _suppressedMixedBottleneckCount,
+      'suppressed_pipeline_bottleneck_count':
+          _suppressedPipelineBottleneckCount,
+    };
+    _resetSuppressedFrameMetrics();
+    return metrics;
+  }
+
+  void _resetSuppressedFrameMetrics() {
+    _suppressedSlowFrameCount = 0;
+    _suppressedMaxFrameTotalUs = 0;
+    _suppressedMaxFrameBuildUs = 0;
+    _suppressedMaxFrameRasterUs = 0;
+    _suppressedMaxFrameVsyncOverheadUs = 0;
+    _suppressedBuildBottleneckCount = 0;
+    _suppressedRasterBottleneckCount = 0;
+    _suppressedVsyncBottleneckCount = 0;
+    _suppressedMixedBottleneckCount = 0;
+    _suppressedPipelineBottleneckCount = 0;
+  }
+
+  void _flushSuppressedFrameSummary(String sessionId) {
+    if (_suppressedSlowFrameCount == 0) return;
+    log(
+      level: 'warning',
+      scope: 'performance',
+      event: 'frame_over_budget_suppressed_summary',
+      message: 'Aggregated slow frames were suppressed by diagnostic sampling.',
+      sessionId: sessionId,
+      metadata: _takeSuppressedFrameMetrics(),
+    );
   }
 
   bool _isNotesRelated(StackTrace? stackTrace) {
