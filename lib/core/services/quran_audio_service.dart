@@ -595,8 +595,12 @@ class QuranAudioService {
             );
       if (currentSession != _playSessionId) return false;
       final localFile = File(localPath);
-      final bool hasLocalSurah =
-          localFile.existsSync() && localFile.lengthSync() > 10000;
+      final bool hasLocalSurah = _localSurahPathProvider != null
+          ? localFile.existsSync() && localFile.lengthSync() > 10000
+          : await QuranRecitersService.instance.isSurahDownloaded(
+              reciter.id,
+              surahNumber,
+            );
 
       if (_loadedSurah != surahNumber || _loadedReciterId != reciter.id || _loadedReciterReadId != reciter.readId) {
         if (hasLocalSurah) {
