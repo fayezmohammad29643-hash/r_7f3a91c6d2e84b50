@@ -630,6 +630,8 @@ class QuranAudioService {
       if (currentSession != _playSessionId) return false;
       await _player.setPlaybackRate(_currentPlaybackRate);
       await _player.resume();
+      isPlayingNotifier.value = true;
+      playbackStateNotifier.value = QuranAudioPlaybackState.playing;
       isBufferingNotifier.value = false;
       return true;
     } catch (error) {
@@ -838,10 +840,14 @@ class QuranAudioService {
 
   Future<void> pause() async {
     await _player.pause();
+    isPlayingNotifier.value = false;
+    playbackStateNotifier.value = QuranAudioPlaybackState.paused;
   }
 
   Future<void> resume() async {
     await _player.resume();
+    isPlayingNotifier.value = true;
+    playbackStateNotifier.value = QuranAudioPlaybackState.playing;
   }
 
   Future<void> stop() async {
