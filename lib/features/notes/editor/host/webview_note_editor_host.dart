@@ -1236,27 +1236,32 @@ class WebViewNoteEditorHost implements NoteEditorHost {
   }
 
   void _handleOutboxOverflow(Map<String, dynamic> decoded) {
-    if (!NoteEditorHostSecurity.hasOnlyKeys(decoded, {
-          'protocolVersion',
-          'editorId',
-          'type',
-          'sequence',
-          'observedRevision',
-          'lastSentRevision',
-          'acknowledgedRevision',
-          'queueDepth',
-          'queuedBytes',
-          'pendingBatches',
-          'pendingBytes',
-          'inFlight',
-          'lastAckLatencyMs',
-          'queueAgeMs',
-          'inFlightAgeMs',
-          'reason',
-          'documentId',
-          'sessionId',
-        }, optionalKeys: {'failureStage', 'failureCode'}) ||
-        decoded.containsKey('failureStage') != decoded.containsKey('failureCode') ||
+    if (!NoteEditorHostSecurity.hasOnlyKeys(
+          decoded,
+          {
+            'protocolVersion',
+            'editorId',
+            'type',
+            'sequence',
+            'observedRevision',
+            'lastSentRevision',
+            'acknowledgedRevision',
+            'queueDepth',
+            'queuedBytes',
+            'pendingBatches',
+            'pendingBytes',
+            'inFlight',
+            'lastAckLatencyMs',
+            'queueAgeMs',
+            'inFlightAgeMs',
+            'reason',
+            'documentId',
+            'sessionId',
+          },
+          optionalKeys: {'failureStage', 'failureCode'},
+        ) ||
+        decoded.containsKey('failureStage') !=
+            decoded.containsKey('failureCode') ||
         (decoded.containsKey('failureStage') &&
             !NoteEditorHostSecurity.isSafeChangeBatchDiagnosticStage(
               decoded['failureStage'],
