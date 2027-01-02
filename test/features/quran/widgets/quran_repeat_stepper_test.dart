@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:observant/features/quran/widgets/quran_repeat_stepper.dart';
+
+void main() {
+  Widget buildHarness({
+    required int value,
+    required bool isArabicDigits,
+    required ValueChanged<int> onChanged,
+  }) {
+    return MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: QuranRepeatStepper(
+            label: 'Verse repeat',
+            value: value,
+            isArabicDigits: isArabicDigits,
+            onChanged: onChanged,
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('repeat value can be edited with the numeric keyboard', (tester) async {
+    final values = <int>[];
+    await tester.pumpWidget(buildHarness(
+      value: 2,
+      isArabicDigits: false,
+      onChanged: values.add,
+    ));
+
+    await tester.tap(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), '7');
+    await tester.pump();
+
+    expect(values, contains(7));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '7');
+  });
+
+  testWidgets('repeat value is clamped to the supported maximum', (tester) async {
+    final values = <int>[];
+    await tester.pumpWidget(buildHarness(
+      value: 2,
+      isArabicDigits: false,
+      onChanged: values.add,
+    ));
+
+    await tester.tap(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), '35');
+    await tester.pump();
+
+    expect(values.last, 20);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '20');
+  });
+
+  testWidgets('Arabic-Indic digits are accepted and parsed', (tester) async {
+    final values = <int>[];
+    await tester.pumpWidget(buildHarness(
+      value: 2,
+      isArabicDigits: true,
+      onChanged: values.add,
+    ));
+
+    await tester.tap(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), '٧');
+    await tester.pump();
+
+    expect(values, contains(7));
+  });
+
+  testWidgets('increment and decrement controls preserve their bounds', (tester) async {
+    final values = <int>[];
+    await tester.pumpWidget(buildHarness(
+      value: 2,
+      isArabicDigits: false,
+      onChanged: values.add,
+    ));
+
+    await tester.tap(find.byTooltip('Increase repeat'));
+    await tester.pump();
+    expect(values.last, 3);
+
+    await tester.tap(find.byTooltip('Decrease repeat'));
+    await tester.pump();
+    expect(values.last, 2);
+  });
+}
