@@ -139,19 +139,37 @@ class QuranReciter {
 
 /// خدمة إدارة وتنزيل تلاوات وتوقيتات القراء الحقيقية من mp3quran
 class QuranRecitersService {
-  QuranRecitersService._();
+  QuranRecitersService._({
+    Future<Directory> Function()? directoryProvider,
+    http.Client Function()? clientFactory,
+  })  : _directoryProvider = directoryProvider ?? getApplicationDocumentsDirectory,
+        _clientFactory = clientFactory ?? http.Client;
+
+  @visibleForTesting
+  QuranRecitersService.forTesting({
+    required Future<Directory> Function() directoryProvider,
+    required http.Client Function() clientFactory,
+  }) : this._(
+          directoryProvider: directoryProvider,
+          clientFactory: clientFactory,
+        );
+
   static final QuranRecitersService instance = QuranRecitersService._();
 
   static const String _keyDownloadedReciters = 'downloaded_quran_reciter_ids';
+
+  final Future<Directory> Function() _directoryProvider;
+  final http.Client Function() _clientFactory;
 
   final Map<String, double> _surahProgress = {};
   final Map<int, double> _fullQuranProgress = {};
   final Map<int, bool> _activeCancellations = {};
   final Map<String, http.Client> _activeClients = {};
   final Set<String> _activeDownloads = {};
+  final Set<int> _activeFullDownloads = <int>{};
 
   Future<Directory> _getReciterDirectory(int reciterId) async {
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await _directoryProvider();
     final reciterDir = Directory(p.join(dir.path, 'quran_audio', 'reciter_$reciterId'));
     if (!reciterDir.existsSync()) {
       reciterDir.createSync(recursive: true);
@@ -230,6 +248,47 @@ class QuranRecitersService {
     }
   }
 
+  /// Checks for a structurally plausible MPEG audio frame without loading the
+  /// complete recording into memory. ID3 metadata may precede the first frame.
+  Future<bool> _hasMpegAudioFrame(File file) async {
+    final handle = await file.open(mode: FileMode.read);
+    try {
+      final length = await handle.length();
+      final bytes = await handle.read(length < 65536 ? length : 65536);
+      for (var index = 0; index + 3 < bytes.length; index++) {
+        final first = bytes[index];
+        final second = bytes[index + 1];
+        final third = bytes[index + 2];
+        if (first != 0xff || (second & 0xe0) != 0xe0) continue;
+        final version = (second >> 3) & 0x03;
+        final layer = (second >> 1) & 0x03;
+        final bitrateIndex = (third >> 4) & 0x0f;
+        final sampleRateIndex = (third >> 2) & 0x03;
+        if (version != 0x01 &&
+            layer != 0 &&
+            bitrateIndex != 0 &&
+            bitrateIndex != 0x0f &&
+            sampleRateIndex != 0x03) {
+          return true;
+        }
+      }
+      return false;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  void _reportSurahProgress(
+    void Function(double progress) callback,
+    double progress,
+  ) {
+    try {
+      callback(progress);
+    } catch (error) {
+      debugPrint('Quran download progress callback failed: $error');
+    }
+  }
+
   /// Downloads to temporary files, validates timing payloads and publishes only
   /// completed resources. Closing the active client interrupts an in-flight request.
   Future<bool> downloadSurah({
@@ -241,17 +300,17 @@ class QuranRecitersService {
     final key = '${reciter.id}_$surahNumber';
     if (!_activeDownloads.add(key)) return false;
     _surahProgress[key] = 0.0;
-    onProgress(0.0);
 
     http.Client? client;
     File? audioTemp;
     File? timingTemp;
     try {
+      _reportSurahProgress(onProgress, 0.0);
       final audioPath = await getLocalSurahPath(reciter.id, surahNumber);
       final timingPath = await getLocalTimingPath(reciter.id, surahNumber);
       audioTemp = File('$audioPath.download.tmp');
       timingTemp = File('$timingPath.download.tmp');
-      client = http.Client();
+      client = _clientFactory();
       _activeClients[key] = client;
 
       final request = http.Request('GET', Uri.parse(reciter.getSurahAudioUrl(surahNumber)))
@@ -277,7 +336,7 @@ class QuranRecitersService {
           if (total != null && total > 0) {
             final progress = (received / total).clamp(0.0, 1.0);
             _surahProgress[key] = progress;
-            onProgress(progress);
+            _reportSurahProgress(onProgress, progress);
           }
         }
         await sink.flush();
@@ -287,7 +346,10 @@ class QuranRecitersService {
 
       if (_activeCancellations[reciter.id] == true ||
           !await audioTemp.exists() ||
-          await audioTemp.length() <= 10000) return false;
+          await audioTemp.length() <= 10000 ||
+          !await _hasMpegAudioFrame(audioTemp)) {
+        return false;
+      }
 
       // Timing is optional for whole-surah offline playback. Malformed timing
       // payloads never overwrite a previously valid local copy.
@@ -312,7 +374,7 @@ class QuranRecitersService {
       if (_activeCancellations[reciter.id] == true) return false;
       await _installFileAtomically(audioTemp, File(audioPath));
       _surahProgress[key] = 1.0;
-      onProgress(1.0);
+      _reportSurahProgress(onProgress, 1.0);
       return true;
     } catch (error) {
       debugPrint('Error downloading surah $surahNumber: $error');
@@ -332,57 +394,57 @@ class QuranRecitersService {
     required QuranReciter reciter,
     required void Function(double progress, int currentSurah, int totalSurahs) onProgress,
   }) async {
+    if (!_activeFullDownloads.add(reciter.id)) return false;
     _fullQuranProgress[reciter.id] = 0.0;
     _activeCancellations[reciter.id] = false;
-    onProgress(0.0, 1, 114);
 
-    bool allSuccess = true;
-
-    for (int s = 1; s <= 114; s++) {
-      if (_activeCancellations[reciter.id] == true) {
-        _fullQuranProgress.remove(reciter.id);
-        _activeCancellations.remove(reciter.id);
-        return false;
+    try {
+      try {
+        onProgress(0.0, 1, 114);
+      } catch (error) {
+        debugPrint('Full Quran progress callback failed: $error');
       }
 
-      final isAlreadyDownloaded = await isSurahDownloaded(reciter.id, s);
-      if (_activeCancellations[reciter.id] == true) {
-        _fullQuranProgress.remove(reciter.id);
-        _activeCancellations.remove(reciter.id);
-        return false;
-      }
-      if (!isAlreadyDownloaded) {
-        final ok = await downloadSurah(
-          reciter: reciter,
-          surahNumber: s,
-          onProgress: (_) {},
-        );
-        if (!ok) allSuccess = false;
-      }
-      if (_activeCancellations[reciter.id] == true) {
-        _fullQuranProgress.remove(reciter.id);
-        _activeCancellations.remove(reciter.id);
-        return false;
+      var allSuccess = true;
+      for (var surah = 1; surah <= 114; surah++) {
+        if (_activeCancellations[reciter.id] == true) return false;
+
+        final alreadyDownloaded = await isSurahDownloaded(reciter.id, surah);
+        if (_activeCancellations[reciter.id] == true) return false;
+
+        if (!alreadyDownloaded) {
+          final downloaded = await downloadSurah(
+            reciter: reciter,
+            surahNumber: surah,
+            onProgress: (_) {},
+          );
+          if (!downloaded) allSuccess = false;
+        }
+        if (_activeCancellations[reciter.id] == true) return false;
+
+        final progress = surah / 114.0;
+        _fullQuranProgress[reciter.id] = progress;
+        try {
+          onProgress(progress, surah, 114);
+        } catch (error) {
+          debugPrint('Full Quran progress callback failed: $error');
+        }
       }
 
-      final progress = s / 114.0;
-      _fullQuranProgress[reciter.id] = progress;
-      onProgress(progress, s, 114);
+      if (allSuccess) {
+        final prefs = await SharedPreferences.getInstance();
+        final list = prefs.getStringList(_keyDownloadedReciters) ?? [];
+        if (!list.contains(reciter.id.toString())) {
+          list.add(reciter.id.toString());
+          await prefs.setStringList(_keyDownloadedReciters, list);
+        }
+      }
+      return allSuccess;
+    } finally {
+      _fullQuranProgress.remove(reciter.id);
+      _activeCancellations.remove(reciter.id);
+      _activeFullDownloads.remove(reciter.id);
     }
-
-    _fullQuranProgress.remove(reciter.id);
-
-    if (allSuccess) {
-      final prefs = await SharedPreferences.getInstance();
-      final list = prefs.getStringList(_keyDownloadedReciters) ?? [];
-      if (!list.contains(reciter.id.toString())) {
-        list.add(reciter.id.toString());
-        await prefs.setStringList(_keyDownloadedReciters, list);
-      }
-    }
-
-    _activeCancellations.remove(reciter.id);
-    return allSuccess;
   }
 
   void cancelFullQuranDownload(int reciterId) {
