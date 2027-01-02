@@ -10,6 +10,7 @@ import 'package:observant/features/quran/models/quran_reciter_model.dart';
 
 class ControlledAudioHttpClient extends http.BaseClient {
   final Completer<void> requestStarted = Completer<void>();
+  final Completer<void> chunkReceived = Completer<void>();
   final StreamController<List<int>> audioStream =
       StreamController<List<int>>();
   bool _closed = false;
@@ -19,7 +20,10 @@ class ControlledAudioHttpClient extends http.BaseClient {
     if (!requestStarted.isCompleted) requestStarted.complete();
     if (request.url.path.endsWith('.mp3')) {
       return http.StreamedResponse(
-        audioStream.stream,
+        audioStream.stream.map((chunk) {
+          if (!chunkReceived.isCompleted) chunkReceived.complete();
+          return chunk;
+        }),
         200,
         contentLength: 12004,
       );
@@ -317,15 +321,13 @@ void main() {
         directoryProvider: () async => temporaryDirectory,
         clientFactory: () => client,
       );
-      final firstChunkWritten = Completer<void>();
-
       final download = service.downloadFullQuran(
         reciter: reciter,
         onProgress: (_, __, ___) {},
       );
       await client.requestStarted.future.timeout(const Duration(seconds: 2));
       client.audioStream.add(validMp3Bytes());
-      await firstChunkWritten.future.timeout(const Duration(seconds: 2));
+      await client.chunkReceived.future.timeout(const Duration(seconds: 2));
 
       service.cancelFullQuranDownload(reciter.id);
       expect(await download, isFalse);
