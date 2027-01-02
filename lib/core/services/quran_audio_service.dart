@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'quran_ayah_timing.dart';
 import 'quran_audio_request_validator.dart';
+import 'quran_audio_player_adapter.dart';
 import '../../features/quran/models/quran_reciter_model.dart';
 
 /// نموذج عنصر طابور التلاوة الموحد
@@ -32,20 +33,48 @@ class AyahQueueTarget {
 }
 
 class QuranAudioService {
-  QuranAudioService._() {
-    // Boundary handling must not depend on a coarse (~200ms) progress cadence.
-    // Poll at 50ms so single-ayah and selected-range playback can stop much
-    // closer to the timing boundary without cutting it early.
-    _player.positionUpdater = TimerPositionUpdater(
-      interval: const Duration(milliseconds: 50),
-      getPosition: _player.getCurrentPosition,
-    );
+  QuranAudioService._({
+    QuranAudioPlayerAdapter? player,
+    Future<int> Function(String riwayahId)? selectedReciterIdProvider,
+    Future<String> Function(int reciterId, int surahNumber)?
+        localSurahPathProvider,
+    Future<List<AyahTimingItem>> Function(QuranReciter reciter, int surahNumber)?
+        timingProvider,
+  })  : _player = player ?? AudioplayersQuranAudioPlayerAdapter(),
+        _selectedReciterIdProvider = selectedReciterIdProvider,
+        _localSurahPathProvider = localSurahPathProvider,
+        _timingProvider = timingProvider {
+    _player.configurePositionUpdates();
     _initPlayerListeners();
   }
 
+  @visibleForTesting
+  QuranAudioService.forTesting({
+    required QuranAudioPlayerAdapter player,
+    required Future<int> Function(String riwayahId) selectedReciterIdProvider,
+    required Future<String> Function(int reciterId, int surahNumber)
+        localSurahPathProvider,
+    required Future<List<AyahTimingItem>> Function(
+      QuranReciter reciter,
+      int surahNumber,
+    ) timingProvider,
+  }) : this._(
+          player: player,
+          selectedReciterIdProvider: selectedReciterIdProvider,
+          localSurahPathProvider: localSurahPathProvider,
+          timingProvider: timingProvider,
+        );
+
   static final QuranAudioService instance = QuranAudioService._();
 
-  final AudioPlayer _player = AudioPlayer();
+  final QuranAudioPlayerAdapter _player;
+  final Future<int> Function(String riwayahId)? _selectedReciterIdProvider;
+  final Future<String> Function(int reciterId, int surahNumber)?
+      _localSurahPathProvider;
+  final Future<List<AyahTimingItem>> Function(
+    QuranReciter reciter,
+    int surahNumber,
+  )? _timingProvider;
 
   // إشعارات الحالة التفاعلية
   final ValueNotifier<bool> isPlayingNotifier = ValueNotifier<bool>(false);
@@ -332,6 +361,13 @@ class QuranAudioService {
       return _timingCache[key]!;
     }
 
+    if (_timingProvider != null) {
+      final timings = await _timingProvider!(reciter, surahNumber);
+      final validated = List<AyahTimingItem>.unmodifiable(timings);
+      _timingCache[key] = validated;
+      return validated;
+    }
+
     try {
       final localTimingPath = await QuranRecitersService.instance
           .getLocalTimingPath(reciter.id, surahNumber);
@@ -432,6 +468,9 @@ class QuranAudioService {
   }
 
   Future<int> _getSelectedReciterId(String riwayahId) async {
+    if (_selectedReciterIdProvider != null) {
+      return _selectedReciterIdProvider!(riwayahId);
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       final defaultList = QuranReciter.getCuratedRecitersForRiwayah(riwayahId);
@@ -519,10 +558,12 @@ class QuranAudioService {
         }
       }
 
-      final localPath = await QuranRecitersService.instance.getLocalSurahPath(
-        reciter.id,
-        surahNumber,
-      );
+      final localPath = _localSurahPathProvider != null
+          ? await _localSurahPathProvider!(reciter.id, surahNumber)
+          : await QuranRecitersService.instance.getLocalSurahPath(
+              reciter.id,
+              surahNumber,
+            );
       if (currentSession != _playSessionId) return false;
       final localFile = File(localPath);
       final bool hasLocalSurah =
