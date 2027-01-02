@@ -22,6 +22,10 @@ class FakeQuranAudioPlayerAdapter implements QuranAudioPlayerAdapter {
   int stopCount = 0;
   bool configured = false;
 
+  bool get hasStateListener => _state.hasListener;
+  bool get hasCompleteListener => _complete.hasListener;
+  bool get hasPositionListener => _position.hasListener;
+
   @override
   Stream<PlayerState> get onPlayerStateChanged => _state.stream;
 
@@ -306,9 +310,9 @@ void main() {
     });
 
     test('cancels all player event subscriptions on dispose', () async {
-      expect(player._state.hasListener, isTrue);
-      expect(player._complete.hasListener, isTrue);
-      expect(player._position.hasListener, isTrue);
+      expect(player.hasStateListener, isTrue);
+      expect(player.hasCompleteListener, isTrue);
+      expect(player.hasPositionListener, isTrue);
 
       await _disposeService(service);
 
