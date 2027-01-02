@@ -27,6 +27,7 @@
     "mermaid": "12.4.1"
   },
   "devDependencies": {
+    "playwright-core": "1.66.1",
     "vite": "^6.0.0"
   }
 }
