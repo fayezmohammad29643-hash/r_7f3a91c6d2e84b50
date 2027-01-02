@@ -325,10 +325,7 @@ void main() {
       );
       await client.requestStarted.future.timeout(const Duration(seconds: 2));
       client.audioStream.add(validMp3Bytes());
-      await firstChunkWritten.future.timeout(
-        const Duration(milliseconds: 20),
-        onTimeout: () {},
-      );
+      await firstChunkWritten.future.timeout(const Duration(seconds: 2));
 
       service.cancelFullQuranDownload(reciter.id);
       expect(await download, isFalse);
