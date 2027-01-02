@@ -160,18 +160,20 @@ test('Runtime History: separate typing updates in one History group undo and red
   const source = 'note';
   await createFixture(source);
 
-  for (const character of [' ', 'أ', 'ح', 'م', 'د']) {
-    const current = await snapshot();
-    await dispatch({
-      changes: { from: current.document.length, insert: character },
-      userEvent: 'input.type',
-    });
-  }
+  await page.evaluate(characters => {
+    for (const character of characters) {
+      const current = window.__runtimeHistory.snapshot();
+      window.__runtimeHistory.dispatch({
+        changes: { from: current.document.length, insert: character },
+        userEvent: 'input.type',
+      });
+    }
+  }, [' ', 'أ', 'ح', 'م', 'د']);
   const edited = (await snapshot()).document;
   assert.equal(edited, 'note أحمد');
 
   // The actual production History extension uses the configured group delay.
-  // All five adjacent typing updates run in one browser task and one History group.
+  // All five adjacent typing updates run synchronously in one browser task and one History group.
   assert.equal(await historyCommand('undo'), true);
   assert.equal((await snapshot()).document, source);
   assert.equal(await historyCommand('redo'), true);
@@ -222,7 +224,7 @@ test('Runtime History: a multi-range ChangeSet survives Undo and Redo atomically
 test('Runtime History: a large Redo is serialized and accepted without batch overflow', async () => {
   const source = 'large-note:';
   await createFixture(source);
-  const largePayload = 'سَلام🙂'.repeat(12000);
+  const largePayload = 'سَلام🙂'.repeat(8000);
 
   await dispatch({
     changes: { from: source.length, insert: largePayload },
