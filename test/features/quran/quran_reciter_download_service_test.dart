@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -70,9 +71,16 @@ void main() {
       expect(progress.last, 1.0);
       expect(progress, everyElement(inInclusiveRange(0.0, 1.0)));
       expect(
-        await File(await service.getLocalTimingPath(reciter.id, 1)).exists(),
+        await service.isLocalTimingAvailable(reciter, 1),
         isFalse,
       );
+      final manifest = json.decode(
+        await File(await service.getLocalManifestPath(reciter.id)).readAsString(),
+      ) as Map<String, dynamic>;
+      expect(manifest['schemaVersion'], 1);
+      expect(manifest['reciterId'], reciter.id);
+      expect(manifest['readId'], reciter.readId);
+      expect((manifest['surahs'] as Map)['1']['audio']['sha256'], isNotEmpty);
     });
 
     test('rejects a large HTML error body and preserves the previous MP3', () async {
@@ -186,6 +194,42 @@ void main() {
       expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
       expect(await service.getDownloadedSurahsCount(reciter.id), 0);
       expect(await service.isFullQuranDownloaded(reciter.id), isFalse);
+    });
+
+    test('binds timing integrity to the exact reciter and read in the manifest', () async {
+      final timingPayload = json.encode([
+        {'ayah': 1, 'start_time': 0, 'end_time': 1000},
+        {'ayah': 2, 'start_time': 1000, 'end_time': 2000},
+      ]);
+      final service = await createService((request) async {
+        if (request.url.path.endsWith('/001.mp3')) {
+          return http.Response.bytes(validMp3Bytes(), 200);
+        }
+        return http.Response(timingPayload, 200);
+      });
+
+      expect(
+        await service.downloadSurah(
+          reciter: reciter,
+          surahNumber: 1,
+          onProgress: (_) {},
+        ),
+        isTrue,
+      );
+      expect(await service.isLocalTimingAvailable(reciter, 1), isTrue);
+
+      final timingFile = File(await service.getLocalTimingPath(reciter.id, 1));
+      await timingFile.writeAsString(json.encode([
+        {'ayah': 1, 'start_time': 0, 'end_time': 900},
+        {'ayah': 2, 'start_time': 900, 'end_time': 2000},
+      ]));
+      expect(await service.isLocalTimingAvailable(reciter, 1), isFalse);
+
+      final audioFile = File(await service.getLocalSurahPath(reciter.id, 1));
+      final corruptedAudio = await audioFile.readAsBytes();
+      corruptedAudio[100] = 0x11;
+      await audioFile.writeAsBytes(corruptedAudio);
+      expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
     });
 
 }
