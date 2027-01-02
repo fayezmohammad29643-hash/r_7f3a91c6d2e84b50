@@ -1120,6 +1120,8 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'journal_count',
     'unclosed_session_count',
     'recovered_count',
+    'resolved_attachment_count',
+    'attachment_row_count',
     'discarded_count',
     'failed_count',
     'cleanup_failed_count',
@@ -1385,6 +1387,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'maintenance_ran',
     'content_changed',
     'reconciliation_required',
+    'reconciliation_failed',
     'search_index_rebuilt',
     'reference_index_succeeded',
   };
