@@ -169,6 +169,10 @@ void main() {
       expect(player.sources, isEmpty);
       expect(player.resumeCount, 0);
       expect(service.isPlaying, isFalse);
+      expect(
+        service.playbackStateNotifier.value,
+        QuranAudioPlaybackState.failed,
+      );
     });
 
     test('a newer request invalidates an older request still loading timing', () async {
@@ -284,10 +288,18 @@ void main() {
 
       expect(service.currentSurah, 2);
       expect(player.stopCount, 0);
+      expect(
+        service.playbackStateNotifier.value,
+        QuranAudioPlaybackState.playing,
+      );
 
       player.emitComplete();
       await Future<void>.delayed(Duration.zero);
       expect(service.currentSurah, isNull);
+      expect(
+        service.playbackStateNotifier.value,
+        QuranAudioPlaybackState.completed,
+      );
     });
 
     test('rejects invalid queue indices and playback rates at service boundary', () async {
@@ -333,15 +345,31 @@ void main() {
       );
       expect(service.isPlaying, isTrue);
       expect(service.isBufferingNotifier.value, isFalse);
+      expect(
+        service.playbackStateNotifier.value,
+        QuranAudioPlaybackState.playing,
+      );
 
       await service.pause();
       expect(service.isPlaying, isFalse);
+      expect(
+        service.playbackStateNotifier.value,
+        QuranAudioPlaybackState.paused,
+      );
 
       await service.resume();
       expect(service.isPlaying, isTrue);
+      expect(
+        service.playbackStateNotifier.value,
+        QuranAudioPlaybackState.playing,
+      );
 
       await service.stop();
       expect(service.isPlaying, isFalse);
+      expect(
+        service.playbackStateNotifier.value,
+        QuranAudioPlaybackState.idle,
+      );
       expect(service.isBufferingNotifier.value, isFalse);
       expect(service.currentSurah, isNull);
       expect(service.currentAyah, isNull);
