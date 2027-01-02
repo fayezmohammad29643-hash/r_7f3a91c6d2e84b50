@@ -70,7 +70,7 @@ jobs:
   spike:
     name: Bundle CodeMirror and test RTL/LTR, lifecycle and Dart bridge
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -130,6 +130,12 @@ jobs:
 
       - name: Resolve Flutter dependencies
         run: flutter pub get --enforce-lockfile
+
+      - name: Emit canonical formatting for P15-Bridge-04 integration test
+        run: |
+          echo 'P15_BRIDGE_04_FORMAT_BEGIN'
+          dart format --output=show integration_test/codemirror6_p15_1_acceptance_test.dart
+          echo 'P15_BRIDGE_04_FORMAT_END'
 
       - name: Verify spike Dart formatting
         run: |
@@ -247,6 +253,16 @@ jobs:
             test/features/notes/editor/note_editor_asset_manifest_test.dart \
             test/features/notes/note_markdown_autosave_snapshot_adapter_test.dart \
             test/features/notes/note_markdown_editor_screen_test.dart
+
+      - name: Run P15-Bridge-04 real Android MethodChannel acceptance
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: flutter test integration_test/codemirror6_p15_1_acceptance_test.dart -d emulator-5554 --plain-name 'P15-Bridge-04: real Android MethodChannel survives History, delayed ACK, overflow and SQLite reopen'
 
       - name: Verify the independent Callout-disabled asset build
         working-directory: tool/codemirror6_spike
