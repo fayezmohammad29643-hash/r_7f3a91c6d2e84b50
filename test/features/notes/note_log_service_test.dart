@@ -183,6 +183,18 @@ void main() {
       service.log(
         level: 'warning',
         scope: 'notes.editor.webview',
+        event: 'editor_outbox_invalid_batch',
+        metadata: const {'reason': 'invalid_batch'},
+      );
+      service.log(
+        level: 'warning',
+        scope: 'notes.editor.webview',
+        event: 'editor_outbox_encoding_failed',
+        metadata: const {'reason': 'message_encoding_failed'},
+      );
+      service.log(
+        level: 'warning',
+        scope: 'notes.editor.webview',
         event: 'editor_outbox_overflow_untrusted_reason',
         metadata: const {
           'reason': 'private note title is not a diagnostic reason',
@@ -234,6 +246,14 @@ void main() {
       expect(overflow, containsPair('last_ack_latency_ms', 21));
       expect(overflow, containsPair('queue_age_ms', 600));
       expect(overflow, containsPair('in_flight_age_ms', 500));
+
+      final invalidBatch = metadataFor('editor_outbox_invalid_batch');
+      expect(invalidBatch, containsPair('reason', 'invalid_batch'));
+      final encodingFailed = metadataFor('editor_outbox_encoding_failed');
+      expect(
+        encodingFailed,
+        containsPair('reason', 'message_encoding_failed'),
+      );
 
       final untrustedReason = metadataFor(
         'editor_outbox_overflow_untrusted_reason',
