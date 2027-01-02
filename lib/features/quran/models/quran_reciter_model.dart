@@ -338,7 +338,7 @@ class QuranRecitersService {
       final surahs = Map<String, dynamic>.from(manifest['surahs'] as Map);
       final rawSurah = surahs[surahNumber.toString()];
       if (rawSurah is! Map) return false;
-      return _matchesManifestEntry(timingFile, rawSurah['timing']);
+      return await _matchesManifestEntry(timingFile, rawSurah['timing']);
     } catch (_) {
       return false;
     }
@@ -362,7 +362,7 @@ class QuranRecitersService {
       final rawSurah = surahs[surahNumber.toString()];
       if (rawSurah == null) return true; // Legacy file not yet recorded.
       if (rawSurah is! Map) return false;
-      return _matchesManifestEntry(file, rawSurah['audio']);
+      return await _matchesManifestEntry(file, rawSurah['audio']);
     } catch (_) {
       return false;
     }
