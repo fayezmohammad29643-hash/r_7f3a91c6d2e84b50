@@ -839,14 +839,19 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     switch (bottleneck) {
       case 'build':
         _suppressedBuildBottleneckCount++;
+        break;
       case 'raster':
         _suppressedRasterBottleneckCount++;
+        break;
       case 'vsync':
         _suppressedVsyncBottleneckCount++;
+        break;
       case 'mixed':
         _suppressedMixedBottleneckCount++;
+        break;
       default:
         _suppressedPipelineBottleneckCount++;
+        break;
     }
   }
 
