@@ -11,6 +11,7 @@ class QuranRepeatStepper extends StatefulWidget {
   final int value;
   final bool isArabicDigits;
   final bool compact;
+  final bool labelAbove;
   final AppPalette? palette;
   final ValueChanged<int> onChanged;
 
@@ -21,6 +22,7 @@ class QuranRepeatStepper extends StatefulWidget {
     required this.isArabicDigits,
     required this.onChanged,
     this.compact = false,
+    this.labelAbove = false,
     this.palette,
   });
 
@@ -125,19 +127,25 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
     final controlSize = widget.compact ? 22.0 : 28.0;
     final fieldWidth = widget.compact ? 34.0 : 42.0;
     final fieldHeight = widget.compact ? 27.0 : 32.0;
-    final accentColor = widget.palette?.primary ?? AppColors.textPrimary;
-    final labelColor = widget.palette?.dark ?? AppColors.textSecondary;
+    final accentColor = widget.labelAbove
+        ? Colors.white
+        : (widget.palette?.primary ?? AppColors.textPrimary);
+    final labelColor = widget.labelAbove
+        ? Colors.white
+        : (widget.palette?.dark ?? AppColors.textSecondary);
     final labelStyle = TextStyle(
       color: labelColor,
       fontSize: widget.compact ? 12.0 : 13.0,
       fontWeight: FontWeight.w600,
     );
 
-    return Row(
+    final controls = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(widget.label, style: labelStyle),
-        SizedBox(width: widget.compact ? 6 : 8),
+        if (!widget.labelAbove) ...[
+          Text(widget.label, style: labelStyle),
+          SizedBox(width: widget.compact ? 6 : 8),
+        ],
         IconButton(
           tooltip: 'Decrease repeat',
           onPressed: widget.value > _minimum ? () => _changeBy(-1) : null,
@@ -160,12 +168,16 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
           height: fieldHeight,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: AppColors.cardSurface,
+            color: widget.labelAbove
+                ? (widget.palette?.lightContainer ?? AppColors.cardSurface)
+                : AppColors.cardSurface,
             borderRadius: BorderRadius.circular(7),
             border: Border.all(
               color: _focusNode.hasFocus
                   ? (widget.palette?.primary ?? AppColors.textSecondary)
-                  : AppColors.borderLight,
+                  : (widget.labelAbove
+                      ? Colors.white.withValues(alpha: 0.35)
+                      : AppColors.borderLight),
             ),
           ),
           child: TextField(
@@ -180,7 +192,9 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
               LengthLimitingTextInputFormatter(2),
             ],
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: widget.labelAbove
+                  ? (widget.palette?.dark ?? AppColors.textPrimary)
+                  : AppColors.textPrimary,
               fontSize: widget.compact ? 13 : 14,
               fontWeight: FontWeight.bold,
               fontFamily: 'monospace',
@@ -212,6 +226,17 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
                 : AppColors.textMuted,
           ),
         ),
+      ],
+    );
+
+    if (!widget.labelAbove) return controls;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Text(widget.label, style: labelStyle.copyWith(fontSize: 10.5)),
+        const SizedBox(height: 2),
+        controls,
       ],
     );
   }
