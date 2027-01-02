@@ -2716,7 +2716,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                     child: Text(
                       speedLabel,
                       style: const TextStyle(
-                        color: AppColors.textPrimary,
+                        color: Colors.white,
                         fontSize: 13.5,
                         fontWeight: FontWeight.bold,
                         fontFamily: 'PlaypenSansArabic',
@@ -2739,7 +2739,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                     width: 20,
                     height: 20,
                     colorFilter: ColorFilter.mode(
-                      palette.primary,
+                      Colors.white,
                       BlendMode.srcIn,
                     ),
                   ),
@@ -2808,7 +2808,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                 : Icon(
                                     Icons.play_arrow_rounded,
                                     size: 22,
-                                    color: palette.primary,
+                                    color: Colors.white,
                                   ),
                           ),
                         );
@@ -2849,7 +2849,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                 width: 21,
                 height: 21,
                 colorFilter: ColorFilter.mode(
-                  palette.primary,
+                  Colors.white,
                   BlendMode.srcIn,
                 ),
               ),
