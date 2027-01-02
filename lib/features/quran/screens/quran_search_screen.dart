@@ -43,6 +43,16 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
     super.dispose();
   }
 
+  TextDirection _searchTextDirection(String text, bool fallbackIsArabic) {
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(text)) {
+      return TextDirection.rtl;
+    }
+    if (RegExp(r'[A-Za-z]').hasMatch(text)) {
+      return TextDirection.ltr;
+    }
+    return fallbackIsArabic ? TextDirection.rtl : TextDirection.ltr;
+  }
+
   void _onSearchChanged(String query) {
     _debounceTimer?.cancel();
     final generation = ++_searchGeneration;
@@ -57,6 +67,7 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
       return;
     }
 
+    setState(() {});
     _debounceTimer = Timer(const Duration(milliseconds: 220), () async {
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
@@ -65,7 +76,7 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
       });
 
       try {
-        final results = await QuranDbService.instance.searchAyahs(trimmed);
+        final results = await QuranDbService.instance.searchAyahs(query);
         if (!mounted || generation != _searchGeneration) return;
         setState(() {
           _results = results;
@@ -117,9 +128,16 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
         title: TextField(
           controller: _searchController,
           autofocus: true,
-          textDirection:
-              isAr ? TextDirection.rtl : TextDirection.ltr,
-          textAlign: isAr ? TextAlign.right : TextAlign.left,
+          textDirection: _searchTextDirection(
+            _searchController.text,
+            isAr,
+          ),
+          textAlign: _searchTextDirection(
+            _searchController.text,
+            isAr,
+          ) == TextDirection.rtl
+              ? TextAlign.right
+              : TextAlign.left,
           style: const TextStyle(
             fontSize: 15.5,
             fontWeight: FontWeight.w600,

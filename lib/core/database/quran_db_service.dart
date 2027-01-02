@@ -1052,6 +1052,10 @@ class QuranDbService {
   Future<List<QuranSearchResult>> searchAyahs(String rawQuery) async {
     final cleanQuery = QuranSearchNormalizer.normalize(rawQuery);
     if (cleanQuery.isEmpty) return const [];
+    final queryTerm =
+        QuranSearchNormalizer.requiresTrailingWordBoundary(rawQuery)
+            ? '$cleanQuery '
+            : cleanQuery;
 
     try {
       final index = await loadDynamicIndex();
@@ -1063,13 +1067,13 @@ class QuranDbService {
           SELECT surah, ayah, page, text
           FROM ayat
           WHERE instr(
-            ${QuranSearchNormalizer.normalizedSqlExpression('text')},
+            ${QuranSearchNormalizer.normalizedSqlExpression('text')} || ' ',
             ?
           ) > 0
           ORDER BY surah ASC, ayah ASC
           LIMIT 80
           ''',
-          [cleanQuery],
+          [queryTerm],
         );
       } catch (sqlError) {
         debugPrint(
@@ -1083,9 +1087,10 @@ class QuranDbService {
         );
         rows = allRows
             .where(
-              (row) => QuranSearchNormalizer
-                  .normalize(row['text'] as String? ?? '')
-                  .contains(cleanQuery),
+              (row) => QuranSearchNormalizer.matchesQuery(
+                row['text'] as String? ?? '',
+                rawQuery,
+              ),
             )
             .take(80)
             .toList(growable: false);

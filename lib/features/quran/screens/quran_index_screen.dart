@@ -205,6 +205,10 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
             progress.status == QuranResourceDownloadStatus.failed;
         final isReady = isDownloaded ||
             progress.status == QuranResourceDownloadStatus.complete;
+        if (isReady) {
+          return const SizedBox.shrink();
+        }
+
         final icon = isDownloading
             ? Icons.close_rounded
             : isPaused
@@ -212,19 +216,17 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                 : isPreparing
                     ? Icons.sync_rounded
                     : isFailed
-                    ? Icons.refresh_rounded
-                    : isReady
-                        ? Icons.check_circle_rounded
+                        ? Icons.refresh_rounded
                         : Icons.cloud_download_outlined;
         final tooltip = isDownloading
             ? (isAr ? 'إيقاف مؤقت' : 'Pause download')
             : isPaused
                 ? (isAr ? 'استئناف التنزيل' : 'Resume download')
                 : isPreparing
-                    ? (isAr ? 'جارٍ تجهيز ملف المطابقة' : 'Preparing Ayah Mapping')
+                    ? ''
                     : isFailed
-                    ? (isAr ? 'إعادة المحاولة' : 'Retry download')
-                    : (isAr ? 'تنزيل موارد الرواية' : 'Download edition resources');
+                        ? (isAr ? 'إعادة المحاولة' : 'Retry download')
+                        : (isAr ? 'تنزيل موارد الرواية' : 'Download edition resources');
 
         return SizedBox(
           width: 42,
@@ -346,6 +348,16 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
     super.dispose();
   }
 
+  TextDirection _searchTextDirection(String text, bool fallbackIsArabic) {
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(text)) {
+      return TextDirection.rtl;
+    }
+    if (RegExp(r'[A-Za-z]').hasMatch(text)) {
+      return TextDirection.ltr;
+    }
+    return fallbackIsArabic ? TextDirection.rtl : TextDirection.ltr;
+  }
+
   void _onSearchChanged(String query) {
     _searchDebounce?.cancel();
     final generation = ++_searchGeneration;
@@ -357,6 +369,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
       });
       return;
     }
+    setState(() {});
     _searchDebounce = Timer(const Duration(milliseconds: 220), () async {
       if (!mounted) return;
       setState(() {
@@ -364,7 +377,7 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
         _searchError = null;
       });
       try {
-        final results = await QuranDbService.instance.searchAyahs(query.trim());
+        final results = await QuranDbService.instance.searchAyahs(query);
         if (!mounted || generation != _searchGeneration) return;
         setState(() {
           _searchResults = results;
@@ -456,8 +469,16 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
             child: TextField(
               controller: _searchController,
               autofocus: true,
-              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-              textAlign: isAr ? TextAlign.right : TextAlign.left,
+              textDirection: _searchTextDirection(
+                _searchController.text,
+                isAr,
+              ),
+              textAlign: _searchTextDirection(
+                _searchController.text,
+                isAr,
+              ) == TextDirection.rtl
+                  ? TextAlign.right
+                  : TextAlign.left,
               style: const TextStyle(
                 fontSize: 14.5,
                 fontWeight: FontWeight.w500,
@@ -730,50 +751,8 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                                         ),
                                         ValueListenableBuilder<QuranResourceDownloadProgress>(
                                           valueListenable: QuranDbService.instance.downloadProgressFor(riwayah.id),
-                                          builder: (context, progress, _) {
-                                            final isReady = isDownloaded ||
-                                                progress.status ==
-                                                    QuranResourceDownloadStatus.complete;
-                                            final hasNoActivity =
-                                                progress.status ==
-                                                    QuranResourceDownloadStatus.idle;
-                                            if (isReady || hasNoActivity) {
-                                              return const SizedBox.shrink();
-                                            }
-
-                                            final label =
-                                                progress.status ==
-                                                        QuranResourceDownloadStatus.downloading
-                                                    ? ((isAr ? 'جارٍ تنزيل ' : 'Downloading ') +
-                                                        (progress.currentFile ??
-                                                            (isAr ? 'الموارد' : 'resources')))
-                                                    : progress.status ==
-                                                            QuranResourceDownloadStatus.preparing
-                                                        ? (isAr
-                                                            ? 'جارٍ تجهيز ملف المطابقة'
-                                                            : 'Preparing ayah mapping')
-                                                        : progress.status ==
-                                                                QuranResourceDownloadStatus.paused
-                                                            ? (isAr
-                                                                ? 'التنزيل متوقف مؤقتاً'
-                                                                : 'Download paused')
-                                                            : (isAr
-                                                                ? 'تعذر التنزيل؛ اضغط لإعادة المحاولة'
-                                                                : 'Download failed; tap to retry');
-                                            return Padding(
-                                              padding: const EdgeInsets.only(top: 2),
-                                              child: Text(
-                                                label,
-                                                textAlign: isAr
-                                                    ? TextAlign.right
-                                                    : TextAlign.left,
-                                                style: const TextStyle(
-                                                  fontSize: 10.5,
-                                                  color: AppColors.textSecondary,
-                                                ),
-                                              ),
-                                            );
-                                          },
+                                          builder: (context, progress, _) =>
+                                              const SizedBox.shrink(),
                                         ),
                                       ],
                                     ),
@@ -936,13 +915,15 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                       height: 36,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: palette.primary.withValues(alpha: 0.12),
+                        color: expanded
+                            ? palette.dark
+                            : palette.primary.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
                       child: Text(
                         pageLabel,
                         style: TextStyle(
-                          color: palette.primary,
+                          color: expanded ? Colors.white : palette.primary,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                         ),

@@ -1241,7 +1241,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         child: Column(
           children: [
             Container(
-              height: 52,
+              height: 42,
               padding: const EdgeInsets.symmetric(horizontal: 6.0),
               decoration: const BoxDecoration(
                 border: Border(
@@ -1269,102 +1269,124 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                           isAr
                               ? _mushafBackRtlIconSvg
                               : _mushafBackLtrIconSvg,
-                          width: 48,
-                          height: 48,
+                          width: 32,
+                          height: 32,
                           fit: BoxFit.contain,
                         ),
                       ),
                     ),
                     const SizedBox(width: 4),
                     Expanded(
-                      child: Directionality(
-                        textDirection:
-                            isAr ? TextDirection.rtl : TextDirection.ltr,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: InkWell(
-                                onTap: _playEntireSurah,
-                                borderRadius: BorderRadius.circular(4),
-                                child: Center(
-                                  child: ValueListenableBuilder<int>(
-                                    valueListenable: _readingPositionRevision,
-                                    builder: (context, _, __) => Text(
-                                      isAr
-                                          ? _currentSurahMeta.nameAr
-                                          : _currentSurahMeta.nameEn,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: headerStyle,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final nameMaxWidth =
+                              (constraints.maxWidth - 70).clamp(24.0, 112.0);
+                          return Center(
+                            child: Directionality(
+                              textDirection: isAr
+                                  ? TextDirection.rtl
+                                  : TextDirection.ltr,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: nameMaxWidth,
                                     ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            _buildHeaderDivider(),
-                            Expanded(
-                              child: InkWell(
-                                onTap: _playEntirePage,
-                                borderRadius: BorderRadius.circular(4),
-                                child: Center(
-                                  child: ValueListenableBuilder<int>(
-                                    valueListenable: _readingPositionRevision,
-                                    builder: (context, _, __) => Text(
-                                      NumberFormatterService.format(
-                                        _currentPageNumber.toString(),
-                                        isArabicDigits: isArabicDigits,
+                                    child: InkWell(
+                                      onTap: _playEntireSurah,
+                                      borderRadius: BorderRadius.circular(4),
+                                      child: Center(
+                                        child: ValueListenableBuilder<int>(
+                                          valueListenable:
+                                              _readingPositionRevision,
+                                          builder: (context, _, __) => Text(
+                                            isAr
+                                                ? _currentSurahMeta.nameAr
+                                                : _currentSurahMeta.nameEn,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: headerStyle,
+                                          ),
+                                        ),
                                       ),
-                                      maxLines: 1,
-                                      textAlign: TextAlign.center,
-                                      style: headerStyle,
                                     ),
                                   ),
-                                ),
-                              ),
-                            ),
-                            _buildHeaderDivider(),
-                            Expanded(
-                              child: InkWell(
-                                onTap: _currentJuzNumber == null
-                                    ? null
-                                    : _playEntireJuz,
-                                borderRadius: BorderRadius.circular(4),
-                                child: Center(
-                                  child: ValueListenableBuilder<int>(
-                                    valueListenable: _readingPositionRevision,
-                                    builder: (context, _, __) {
-                                      final juzNumber = _currentJuzNumber;
-                                      return Text(
-                                        juzNumber == null
-                                            ? '—'
-                                            : NumberFormatterService.format(
-                                                juzNumber.toString(),
-                                                isArabicDigits: isArabicDigits,
-                                              ),
-                                        maxLines: 1,
-                                        textAlign: TextAlign.center,
-                                        style: headerStyle,
-                                      );
-                                    },
+                                  const SizedBox(width: 4),
+                                  _buildHeaderDivider(),
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    onTap: _playEntirePage,
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: SizedBox(
+                                      width: 24,
+                                      child: Center(
+                                        child: ValueListenableBuilder<int>(
+                                          valueListenable:
+                                              _readingPositionRevision,
+                                          builder: (context, _, __) => Text(
+                                            NumberFormatterService.format(
+                                              _currentPageNumber.toString(),
+                                              isArabicDigits: isArabicDigits,
+                                            ),
+                                            maxLines: 1,
+                                            textAlign: TextAlign.center,
+                                            style: headerStyle,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: 4),
+                                  _buildHeaderDivider(),
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    onTap: _currentJuzNumber == null
+                                        ? null
+                                        : _playEntireJuz,
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: SizedBox(
+                                      width: 24,
+                                      child: Center(
+                                        child: ValueListenableBuilder<int>(
+                                          valueListenable:
+                                              _readingPositionRevision,
+                                          builder: (context, _, __) {
+                                            final juzNumber = _currentJuzNumber;
+                                            return Text(
+                                              juzNumber == null
+                                                  ? '—'
+                                                  : NumberFormatterService.format(
+                                                      juzNumber.toString(),
+                                                      isArabicDigits:
+                                                          isArabicDigits,
+                                                    ),
+                                              maxLines: 1,
+                                              textAlign: TextAlign.center,
+                                              style: headerStyle,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(width: 4),
                     if (quranHorizontalBenchmarkEnabled && isHorizontal)
                       SizedBox(
-                        width: 38,
-                        height: 44,
+                        width: 30,
+                        height: 36,
                         child: IconButton(
                           icon: const Icon(
                             Icons.speed_rounded,
-                            size: 19,
+                            size: 16,
                             color: AppColors.textSecondary,
                           ),
                           padding: EdgeInsets.zero,
@@ -1384,7 +1406,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                       ),
                     if (isHorizontal) ...[
                       SizedBox(
-                        width: 38,
+                        width: 30,
                         child: _buildLayoutDownloadControl(
                           riwayahId: activeRiwayah.id,
                           pageNumber: _currentPageNumber,
@@ -1412,8 +1434,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                         },
                         child: SvgPicture.string(
                           _mushafSettingsIconSvg,
-                          width: 48,
-                          height: 48,
+                          width: 32,
+                          height: 32,
                           fit: BoxFit.contain,
                         ),
                       ),
@@ -1530,15 +1552,15 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                         : (isAr ? 'تنزيل تخطيطات الصفحات' : 'Download page layouts');
 
         return SizedBox(
-          width: 38,
-          height: 38,
+          width: 30,
+          height: 30,
           child: Stack(
             alignment: Alignment.center,
             children: [
               if (!complete)
                 SizedBox(
-                  width: 34,
-                  height: 34,
+                  width: 26,
+                  height: 26,
                   child: CircularProgressIndicator(
                     value: progress.status == QuranLayoutDownloadStatus.idle
                         ? 0
@@ -1552,7 +1574,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 tooltip: tooltip,
-                icon: Icon(icon, size: 18, color: palette.primary),
+                icon: Icon(icon, size: 16, color: palette.primary),
                 onPressed: downloading
                     ? () => QuranLayoutService.instance
                         .pauseRiwayahLayoutsDownload(riwayahId)
@@ -2094,7 +2116,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
               surahName,
               style: TextStyle(
                 fontFamily: fontFamily,
-                fontSize: 15.0,
+                fontSize: 13.5,
                 fontWeight: FontWeight.bold,
                 color: palette.dark,
                 height: 1.0,
@@ -2435,7 +2457,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                   textDirection:
                                       isAr ? TextDirection.rtl : TextDirection.ltr,
                                   style: TextStyle(
-                                    fontSize: 15.0,
+                                    fontSize: 13.5,
                                     fontWeight: FontWeight.bold,
                                     color: palette.dark,
                                     fontFamily: isAr ? activeFontFamily : null,
@@ -2467,7 +2489,9 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                             textDirection: TextDirection.rtl,
                             style: TextStyle(
                               fontFamily: activeFontFamily,
-                              fontSize: quranFontSize * 0.88,
+                              fontSize: quranFontSize,
+                              fontWeight:
+                                  isBold ? FontWeight.bold : FontWeight.normal,
                               color: AppColors.textPrimary,
                             ),
                           ),
