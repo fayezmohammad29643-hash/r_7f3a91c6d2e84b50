@@ -21,6 +21,15 @@ import 'quran_audio_request_validator.dart';
 import 'quran_audio_player_adapter.dart';
 import '../../features/quran/models/quran_reciter_model.dart';
 
+enum QuranAudioPlaybackState {
+  idle,
+  loading,
+  playing,
+  paused,
+  completed,
+  failed,
+}
+
 /// نموذج عنصر طابور التلاوة الموحد
 class AyahQueueTarget {
   final int surahNumber;
@@ -79,6 +88,8 @@ class QuranAudioService {
   // إشعارات الحالة التفاعلية
   final ValueNotifier<bool> isPlayingNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> isBufferingNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<QuranAudioPlaybackState> playbackStateNotifier =
+      ValueNotifier<QuranAudioPlaybackState>(QuranAudioPlaybackState.idle);
   final ValueNotifier<int?> activeSurahNotifier = ValueNotifier<int?>(null);
   final ValueNotifier<int?> activeAyahNotifier = ValueNotifier<int?>(null);
 
@@ -138,7 +149,16 @@ class QuranAudioService {
 
   void _initPlayerListeners() {
     _playerStateSubscription = _player.onPlayerStateChanged.listen((state) {
-      isPlayingNotifier.value = (state == PlayerState.playing);
+      isPlayingNotifier.value = state == PlayerState.playing;
+      if (state == PlayerState.playing) {
+        playbackStateNotifier.value = QuranAudioPlaybackState.playing;
+      } else if (state == PlayerState.paused && !_isChangingTrack) {
+        playbackStateNotifier.value = QuranAudioPlaybackState.paused;
+      } else if (state == PlayerState.stopped &&
+          playbackStateNotifier.value != QuranAudioPlaybackState.completed &&
+          playbackStateNotifier.value != QuranAudioPlaybackState.failed) {
+        playbackStateNotifier.value = QuranAudioPlaybackState.idle;
+      }
       if (state == PlayerState.playing ||
           state == PlayerState.paused ||
           state == PlayerState.stopped) {
@@ -192,7 +212,7 @@ class QuranAudioService {
         currentMs >= _targetEndTimeMs!) {
       _isStopping = true;
       unawaited(_player.stop());
-      _handlePlaybackComplete();
+      _handlePlaybackComplete(completed: true);
       return;
     }
 
@@ -248,7 +268,7 @@ class QuranAudioService {
           if (fromTiming == null) {
             _isStopping = true;
             unawaited(_player.stop());
-            _handlePlaybackComplete();
+            _handlePlaybackComplete(failed: true);
             return;
           }
           activeAyahNotifier.value = _rangeFromAyah;
@@ -262,7 +282,7 @@ class QuranAudioService {
         if (!_isFullSurahPlayback) {
           _isStopping = true;
           unawaited(_player.stop());
-          _handlePlaybackComplete();
+          _handlePlaybackComplete(completed: true);
         }
         return;
       }
@@ -281,7 +301,7 @@ class QuranAudioService {
       debugPrint('QuranAudioService seek error: $error');
       _isStopping = true;
       await _player.stop();
-      _handlePlaybackComplete();
+      _handlePlaybackComplete(failed: true);
     } finally {
       _isSeekingRepeat = false;
     }
@@ -294,7 +314,7 @@ class QuranAudioService {
     if (_queueIndex + 1 >= _queue.length) {
       _isStopping = true;
       unawaited(_player.stop());
-      _handlePlaybackComplete();
+      _handlePlaybackComplete(completed: true);
       return;
     }
 
@@ -435,11 +455,19 @@ class QuranAudioService {
       _advanceQueue();
     } else {
       _player.stop();
-      _handlePlaybackComplete();
+      _handlePlaybackComplete(completed: true);
     }
   }
 
-  void _handlePlaybackComplete() {
+  void _handlePlaybackComplete({
+    bool completed = false,
+    bool failed = false,
+  }) {
+    playbackStateNotifier.value = failed
+        ? QuranAudioPlaybackState.failed
+        : completed
+            ? QuranAudioPlaybackState.completed
+            : QuranAudioPlaybackState.idle;
     _player.stop();
     isPlayingNotifier.value = false;
     isBufferingNotifier.value = false;
@@ -490,6 +518,7 @@ class QuranAudioService {
     final int currentSession = ++_playSessionId;
     try {
       _isChangingTrack = true;
+      playbackStateNotifier.value = QuranAudioPlaybackState.loading;
       _isStopping = false;
       _isSeekingRepeat = false;
       _currentAyah = ayahNumber;
@@ -603,7 +632,7 @@ class QuranAudioService {
       debugPrint('QuranAudioService error: $error');
       if (currentSession == _playSessionId) {
         isBufferingNotifier.value = false;
-        _handlePlaybackComplete();
+        _handlePlaybackComplete(failed: true);
       }
       return false;
     } finally {
@@ -831,5 +860,6 @@ class QuranAudioService {
     activeSurahNotifier.dispose();
     activeAyahNotifier.dispose();
     playbackRateNotifier.dispose();
+    playbackStateNotifier.dispose();
   }
 }
