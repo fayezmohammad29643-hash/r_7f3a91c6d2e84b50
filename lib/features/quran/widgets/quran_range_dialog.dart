@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/services/number_formatter_service.dart';
 import 'quran_repeat_stepper.dart';
 
 enum RangeDialogAction { recite, tafsir }
