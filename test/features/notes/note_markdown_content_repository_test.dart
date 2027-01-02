@@ -165,6 +165,20 @@ void main() {
           expect(succeeded.metadata['duration_us'], isA<num>());
         }
 
+        final transaction = emitted.singleWhere(
+          (entry) =>
+              entry.event == 'notes_markdown_save_sql_transaction_started',
+        );
+        final ftsBatchStarted = emitted.singleWhere(
+          (entry) => entry.event == 'notes_search_index_page_batch_started',
+        );
+        final ftsBatchSucceeded = emitted.singleWhere(
+          (entry) => entry.event == 'notes_search_index_page_batch_succeeded',
+        );
+        expect(ftsBatchStarted.parentTraceId, transaction.traceId);
+        expect(ftsBatchSucceeded.parentTraceId, transaction.traceId);
+        expect(ftsBatchSucceeded.metadata['duration_us'], isA<num>());
+
         final saveSucceeded = emitted.singleWhere(
           (entry) => entry.event == 'notes_markdown_content_save_succeeded',
         );
@@ -213,6 +227,7 @@ void main() {
         final initializeSucceeded = emitted.singleWhere(
           (entry) => entry.event == 'notes_repository_initialize_succeeded',
         );
+        expect(initializeSucceeded.traceId, initialize.traceId);
         expect(initializeSucceeded.parentTraceId, initialize.parentTraceId);
         expect(initializeSucceeded.metadata['maintenance_ran'], isTrue);
 
