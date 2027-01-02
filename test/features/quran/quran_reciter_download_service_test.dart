@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:observant/features/quran/models/quran_reciter_model.dart';
 
 
@@ -120,6 +121,7 @@ void main() {
   }
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     temporaryDirectory = await Directory.systemTemp.createTemp(
       'quran-reciter-download-test-',
     );
@@ -413,5 +415,106 @@ void main() {
       expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
       expect(service.getSurahProgress(reciter.id, 1), isNull);
     });
+
+
+  group('QuranRecitersService pause and resume', () {
+    test('pauses and resumes a single surah download', () async {
+      final firstClient = ControlledAudioHttpClient();
+      var clientFactoryCalls = 0;
+      final service = QuranRecitersService.forTesting(
+        directoryProvider: () async => temporaryDirectory,
+        clientFactory: () {
+          clientFactoryCalls++;
+          if (clientFactoryCalls == 1) return firstClient;
+          return MockClient((request) async {
+            if (request.url.path.endsWith('.mp3')) {
+              return http.Response.bytes(validMp3Bytes(), 200);
+            }
+            return http.Response('timing unavailable', 503);
+          });
+        },
+      );
+
+      final download = service.downloadSurah(
+        reciter: reciter,
+        surahNumber: 1,
+        onProgress: (_) {},
+      );
+      await firstClient.requestStarted.future.timeout(
+        const Duration(seconds: 2),
+      );
+      firstClient.audioStream.add(validMp3Bytes().take(5000).toList());
+      await firstClient.chunkReceived.future.timeout(
+        const Duration(seconds: 2),
+      );
+
+      expect(
+        service.pauseSurahDownload(reciterId: reciter.id, surahNumber: 1),
+        isTrue,
+      );
+      expect(await download, isFalse);
+      expect(service.isSurahPaused(reciter.id, 1), isTrue);
+      expect(service.getSurahProgress(reciter.id, 1), isNotNull);
+
+      expect(
+        await service.resumeSurahDownload(
+          reciter: reciter,
+          surahNumber: 1,
+          onProgress: (_) {},
+        ),
+        isTrue,
+      );
+      expect(service.isSurahPaused(reciter.id, 1), isFalse);
+      expect(service.getSurahProgress(reciter.id, 1), isNull);
+      expect(await service.isSurahDownloaded(reciter.id, 1), isTrue);
+    });
+
+    test('pauses full Quran and resumes from validated surah checkpoints', () async {
+      final firstClient = ControlledAudioHttpClient();
+      var clientFactoryCalls = 0;
+      final service = QuranRecitersService.forTesting(
+        directoryProvider: () async => temporaryDirectory,
+        clientFactory: () {
+          clientFactoryCalls++;
+          if (clientFactoryCalls == 1) return firstClient;
+          return MockClient((request) async {
+            if (request.url.path.endsWith('.mp3')) {
+              return http.Response.bytes(validMp3Bytes(), 200);
+            }
+            return http.Response('timing unavailable', 503);
+          });
+        },
+      );
+
+      final download = service.downloadFullQuran(
+        reciter: reciter,
+        onProgress: (_, __, ___) {},
+      );
+      await firstClient.requestStarted.future.timeout(
+        const Duration(seconds: 2),
+      );
+      firstClient.audioStream.add(validMp3Bytes().take(5000).toList());
+      await firstClient.chunkReceived.future.timeout(
+        const Duration(seconds: 2),
+      );
+
+      expect(service.pauseFullQuranDownload(reciter.id), isTrue);
+      expect(await download, isFalse);
+      expect(service.isFullQuranPaused(reciter.id), isTrue);
+      expect(service.getFullQuranProgress(reciter.id), isNotNull);
+
+      expect(
+        await service.resumeFullQuranDownload(
+          reciter: reciter,
+          onProgress: (_, __, ___) {},
+        ),
+        isTrue,
+      );
+      expect(service.isFullQuranPaused(reciter.id), isFalse);
+      expect(service.getFullQuranProgress(reciter.id), isNull);
+      expect(await service.isFullQuranDownloaded(reciter.id), isTrue);
+      expect(await service.getDownloadedSurahsCount(reciter.id), 114);
+    });
+  });
 
 }

@@ -183,6 +183,10 @@ class QuranRecitersService {
   final Map<String, http.Client> _activeClients = {};
   final Set<String> _activeDownloads = {};
   final Set<int> _activeFullDownloads = <int>{};
+  final Set<String> _pausedSurahDownloads = {};
+  final Set<int> _pausedFullDownloads = {};
+  final Map<String, Completer<void>> _surahDownloadCompletions = {};
+  final Map<int, Completer<void>> _fullDownloadCompletions = {};
 
   Future<Directory> _getReciterDirectory(int reciterId) async {
     final dir = await _directoryProvider();
@@ -412,6 +416,45 @@ class QuranRecitersService {
   double? getSurahProgress(int reciterId, int surahNumber) =>
       _surahProgress['${reciterId}_$surahNumber'];
 
+  bool isFullQuranPaused(int reciterId) =>
+      _pausedFullDownloads.contains(reciterId);
+
+  bool isSurahPaused(int reciterId, int surahNumber) =>
+      _pausedSurahDownloads.contains('${reciterId}_$surahNumber');
+
+  /// Pauses only the selected surah transfer. Its incomplete temporary file is
+  /// discarded; resuming restarts that surah while preserving completed files.
+  bool pauseSurahDownload({
+    required int reciterId,
+    required int surahNumber,
+  }) {
+    final key = '${reciterId}_$surahNumber';
+    if (!_activeDownloads.contains(key) ||
+        _activeFullDownloads.contains(reciterId)) {
+      return false;
+    }
+    _pausedSurahDownloads.add(key);
+    _activeClients[key]?.close();
+    return true;
+  }
+
+  Future<bool> resumeSurahDownload({
+    required QuranReciter reciter,
+    required int surahNumber,
+    required void Function(double progress) onProgress,
+  }) async {
+    final key = '${reciter.id}_$surahNumber';
+    if (!_pausedSurahDownloads.contains(key)) return false;
+    final pending = _surahDownloadCompletions[key];
+    if (pending != null) await pending.future;
+    if (!_pausedSurahDownloads.remove(key)) return false;
+    return downloadSurah(
+      reciter: reciter,
+      surahNumber: surahNumber,
+      onProgress: onProgress,
+    );
+  }
+
   Future<List<QuranReciter>> getRecitersByRiwayah(String riwayahId) async {
     return QuranReciter.getCuratedRecitersForRiwayah(riwayahId);
   }
@@ -499,6 +542,8 @@ class QuranRecitersService {
     if (surahNumber < 1 || surahNumber > 114) return false;
     final key = '${reciter.id}_$surahNumber';
     if (!_activeDownloads.add(key)) return false;
+    final operationCompletion = Completer<void>();
+    _surahDownloadCompletions[key] = operationCompletion;
     _surahProgress[key] = 0.0;
 
     http.Client? client;
@@ -530,7 +575,10 @@ class QuranRecitersService {
       var received = 0;
       try {
         await for (final chunk in response.stream.timeout(_audioStreamIdleTimeout)) {
-          if (_activeCancellations[reciter.id] == true) throw StateError('Quran download cancelled.');
+          if (_activeCancellations[reciter.id] == true ||
+              _pausedSurahDownloads.contains(key)) {
+            throw StateError('Quran download paused or cancelled.');
+          }
           sink.add(chunk);
           received += chunk.length;
           final total = response.contentLength;
@@ -547,6 +595,7 @@ class QuranRecitersService {
 
       final expectedAudioLength = response.contentLength;
       if (_activeCancellations[reciter.id] == true ||
+          _pausedSurahDownloads.contains(key) ||
           !await audioTemp.exists() ||
           await audioTemp.length() <= 10000 ||
           (expectedAudioLength != null &&
@@ -576,7 +625,10 @@ class QuranRecitersService {
         debugPrint('Optional timing download failed for surah $surahNumber: $error');
       }
 
-      if (_activeCancellations[reciter.id] == true) return false;
+      if (_activeCancellations[reciter.id] == true ||
+          _pausedSurahDownloads.contains(key)) {
+        return false;
+      }
       final audioFile = File(audioPath);
       final timingFile = File(timingPath);
       await _installFileAtomically(audioTemp, audioFile);
@@ -608,20 +660,30 @@ class QuranRecitersService {
     } finally {
       if (audioTemp != null && await audioTemp.exists()) await audioTemp.delete();
       if (timingTemp != null && await timingTemp.exists()) await timingTemp.delete();
-      _surahProgress.remove(key);
+      if (!_pausedSurahDownloads.contains(key)) {
+        _surahProgress.remove(key);
+      }
       if (identical(_activeClients[key], client)) _activeClients.remove(key);
       client?.close();
       _activeDownloads.remove(key);
+      if (identical(_surahDownloadCompletions[key], operationCompletion)) {
+        _surahDownloadCompletions.remove(key);
+      }
+      if (!operationCompletion.isCompleted) operationCompletion.complete();
     }
   }
 
-  /// تنزيل القرآن كاملاً مع التوقيتات لجميع السور
+  /// Downloads all surahs. Each validated audio file is a checkpoint, so a
+  /// paused operation resumes by skipping files that were already completed.
   Future<bool> downloadFullQuran({
     required QuranReciter reciter,
     required void Function(double progress, int currentSurah, int totalSurahs) onProgress,
   }) async {
     if (!_activeFullDownloads.add(reciter.id)) return false;
-    _fullQuranProgress[reciter.id] = 0.0;
+    final operationCompletion = Completer<void>();
+    _fullDownloadCompletions[reciter.id] = operationCompletion;
+    _fullQuranProgress.putIfAbsent(reciter.id, () => 0.0);
+    _pausedFullDownloads.remove(reciter.id);
     _activeCancellations[reciter.id] = false;
 
     try {
@@ -667,19 +729,57 @@ class QuranRecitersService {
       }
       return allSuccess;
     } finally {
-      _fullQuranProgress.remove(reciter.id);
-      _activeCancellations.remove(reciter.id);
       _activeFullDownloads.remove(reciter.id);
+      if (!_pausedFullDownloads.contains(reciter.id)) {
+        _fullQuranProgress.remove(reciter.id);
+        _activeCancellations.remove(reciter.id);
+      }
+      if (identical(_fullDownloadCompletions[reciter.id], operationCompletion)) {
+        _fullDownloadCompletions.remove(reciter.id);
+      }
+      if (!operationCompletion.isCompleted) operationCompletion.complete();
     }
   }
 
+  /// Stops the in-flight request but retains the full-Quran checkpoint.
+  bool pauseFullQuranDownload(int reciterId) {
+    if (!_activeFullDownloads.contains(reciterId)) return false;
+    _pausedFullDownloads.add(reciterId);
+    _activeCancellations[reciterId] = true;
+    final prefix = '${reciterId}_';
+    for (final entry in _activeClients.entries.toList()) {
+      if (entry.key.startsWith(prefix)) entry.value.close();
+    }
+    return true;
+  }
+
+  Future<bool> resumeFullQuranDownload({
+    required QuranReciter reciter,
+    required void Function(double progress, int currentSurah, int totalSurahs) onProgress,
+  }) async {
+    final pending = _fullDownloadCompletions[reciter.id];
+    if (pending != null) await pending.future;
+    if (!_pausedFullDownloads.remove(reciter.id)) return false;
+    return downloadFullQuran(
+      reciter: reciter,
+      onProgress: onProgress,
+    );
+  }
+
   void cancelFullQuranDownload(int reciterId) {
-    if (!_fullQuranProgress.containsKey(reciterId)) return;
+    if (!_fullQuranProgress.containsKey(reciterId) &&
+        !_pausedFullDownloads.contains(reciterId)) {
+      return;
+    }
+    _pausedFullDownloads.remove(reciterId);
     _activeCancellations[reciterId] = true;
     _fullQuranProgress.remove(reciterId);
     final prefix = '${reciterId}_';
     for (final entry in _activeClients.entries.toList()) {
       if (entry.key.startsWith(prefix)) entry.value.close();
+    }
+    if (!_activeFullDownloads.contains(reciterId)) {
+      _activeCancellations.remove(reciterId);
     }
   }
 }

@@ -828,10 +828,12 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            return Container(
-              height: MediaQuery.of(context).size.height * 0.78,
-              padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 14.0),
-              child: Column(
+            return Directionality(
+              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+              child: Container(
+                height: MediaQuery.of(context).size.height * 0.78,
+                padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 14.0),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Center(
@@ -873,8 +875,11 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                             itemBuilder: (context, index) {
                               final reciter = _availableReciters[index];
                               final isSelected = reciter.id == _selectedReciterId;
-                              final fullQuranProgress = QuranRecitersService.instance.getFullQuranProgress(reciter.id);
-                              final surahProgress = QuranRecitersService.instance.getSurahProgress(reciter.id, widget.currentSurahNumber);
+                              final reciterDownloads = QuranRecitersService.instance;
+                              final fullQuranProgress = reciterDownloads.getFullQuranProgress(reciter.id);
+                              final surahProgress = reciterDownloads.getSurahProgress(reciter.id, widget.currentSurahNumber);
+                              final isFullQuranPaused = reciterDownloads.isFullQuranPaused(reciter.id);
+                              final isSurahPaused = reciterDownloads.isSurahPaused(reciter.id, widget.currentSurahNumber);
 
                               return FutureBuilder<bool>(
                                 future: QuranRecitersService.instance.isFullQuranDownloaded(reciter.id),
@@ -889,21 +894,83 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                                       return Padding(
                                         padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
                                         child: Row(
+                                          textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
                                           children: [
+                                            Expanded(
+                                              child: InkWell(
+                                                onTap: () async {
+                                                  await _selectReciter(reciter);
+                                                  if (ctx.mounted) Navigator.pop(ctx);
+                                                },
+                                                borderRadius: BorderRadius.circular(6),
+                                                child: Padding(
+                                                  padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 6.0),
+                                                  child: Row(
+                                                    textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          reciter.cleanName,
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow.ellipsis,
+                                                          textAlign: isAr ? TextAlign.right : TextAlign.left,
+                                                          style: TextStyle(
+                                                            fontSize: 14.5,
+                                                            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                                            color: isSelected ? palette.primary : AppColors.textPrimary,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      if (isSelected) ...[
+                                                        const SizedBox(width: 6),
+                                                        Icon(Icons.check_rounded, color: palette.primary, size: 18),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
                                             Row(
+                                              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 InkWell(
-                                                  onTap: (surahProgress != null || isSurahDownloaded || isFullDownloaded)
+                                                  onTap: fullQuranProgress != null || isSurahDownloaded || isFullDownloaded
                                                       ? null
-                                                      : () {
-                                                          QuranRecitersService.instance.downloadSurah(
-                                                            reciter: reciter,
-                                                            surahNumber: widget.currentSurahNumber,
-                                                            onProgress: (_) => setSheetState(() {}),
-                                                          ).then((_) => setSheetState(() {}));
-                                                          setSheetState(() {});
-                                                        },
+                                                      : surahProgress != null
+                                                          ? (isSurahPaused
+                                                              ? () {
+                                                                  QuranRecitersService.instance.resumeSurahDownload(
+                                                                    reciter: reciter,
+                                                                    surahNumber: widget.currentSurahNumber,
+                                                                    onProgress: (_) {
+                                                                      if (ctx.mounted) setSheetState(() {});
+                                                                    },
+                                                                  ).then((_) {
+                                                                    if (ctx.mounted) setSheetState(() {});
+                                                                  });
+                                                                }
+                                                              : () {
+                                                                  QuranRecitersService.instance.pauseSurahDownload(
+                                                                    reciterId: reciter.id,
+                                                                    surahNumber: widget.currentSurahNumber,
+                                                                  );
+                                                                  setSheetState(() {});
+                                                                })
+                                                          : () {
+                                                              QuranRecitersService.instance.downloadSurah(
+                                                                reciter: reciter,
+                                                                surahNumber: widget.currentSurahNumber,
+                                                                onProgress: (_) {
+                                                                  if (ctx.mounted) setSheetState(() {});
+                                                                },
+                                                              ).then((_) {
+                                                                if (ctx.mounted) setSheetState(() {});
+                                                              });
+                                                              setSheetState(() {});
+                                                            },
                                                   borderRadius: BorderRadius.circular(6),
                                                   child: Container(
                                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -921,15 +988,31 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                                                     child: Row(
                                                       mainAxisSize: MainAxisSize.min,
                                                       children: [
-                                                        if (surahProgress != null) ...[
-                                                          SizedBox(
-                                                            width: 12,
-                                                            height: 12,
-                                                            child: CircularProgressIndicator(
-                                                              value: surahProgress,
-                                                              strokeWidth: 1.8,
-                                                              color: palette.primary,
-                                                            ),
+                                                        if (surahProgress != null && fullQuranProgress == null) ...[
+                                                          _buildReciterDownloadProgress(
+                                                            progress: surahProgress,
+                                                            isPaused: isSurahPaused,
+                                                            palette: palette,
+                                                            isAr: isAr,
+                                                            onPressed: () {
+                                                              if (isSurahPaused) {
+                                                                QuranRecitersService.instance.resumeSurahDownload(
+                                                                  reciter: reciter,
+                                                                  surahNumber: widget.currentSurahNumber,
+                                                                  onProgress: (_) {
+                                                                    if (ctx.mounted) setSheetState(() {});
+                                                                  },
+                                                                ).then((_) {
+                                                                  if (ctx.mounted) setSheetState(() {});
+                                                                });
+                                                              } else {
+                                                                QuranRecitersService.instance.pauseSurahDownload(
+                                                                  reciterId: reciter.id,
+                                                                  surahNumber: widget.currentSurahNumber,
+                                                                );
+                                                                setSheetState(() {});
+                                                              }
+                                                            },
                                                           ),
                                                           const SizedBox(width: 4),
                                                         ],
@@ -947,15 +1030,35 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                                                 ),
                                                 const SizedBox(width: 6),
                                                 InkWell(
-                                                  onTap: (fullQuranProgress != null || isFullDownloaded)
+                                                  onTap: isFullDownloaded
                                                       ? null
-                                                      : () {
-                                                          QuranRecitersService.instance.downloadFullQuran(
-                                                            reciter: reciter,
-                                                            onProgress: (_, __, ___) => setSheetState(() {}),
-                                                          ).then((_) => setSheetState(() {}));
-                                                          setSheetState(() {});
-                                                        },
+                                                      : fullQuranProgress != null
+                                                          ? (isFullQuranPaused
+                                                              ? () {
+                                                                  QuranRecitersService.instance.resumeFullQuranDownload(
+                                                                    reciter: reciter,
+                                                                    onProgress: (_, __, ___) {
+                                                                      if (ctx.mounted) setSheetState(() {});
+                                                                    },
+                                                                  ).then((_) {
+                                                                    if (ctx.mounted) setSheetState(() {});
+                                                                  });
+                                                                }
+                                                              : () {
+                                                                  QuranRecitersService.instance.pauseFullQuranDownload(reciter.id);
+                                                                  setSheetState(() {});
+                                                                })
+                                                          : () {
+                                                              QuranRecitersService.instance.downloadFullQuran(
+                                                                reciter: reciter,
+                                                                onProgress: (_, __, ___) {
+                                                                  if (ctx.mounted) setSheetState(() {});
+                                                                },
+                                                              ).then((_) {
+                                                                if (ctx.mounted) setSheetState(() {});
+                                                              });
+                                                              setSheetState(() {});
+                                                            },
                                                   borderRadius: BorderRadius.circular(6),
                                                   child: Container(
                                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -972,14 +1075,26 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                                                       mainAxisSize: MainAxisSize.min,
                                                       children: [
                                                         if (fullQuranProgress != null) ...[
-                                                          SizedBox(
-                                                            width: 12,
-                                                            height: 12,
-                                                            child: CircularProgressIndicator(
-                                                              value: fullQuranProgress,
-                                                              strokeWidth: 1.8,
-                                                              color: palette.primary,
-                                                            ),
+                                                          _buildReciterDownloadProgress(
+                                                            progress: fullQuranProgress,
+                                                            isPaused: isFullQuranPaused,
+                                                            palette: palette,
+                                                            isAr: isAr,
+                                                            onPressed: () {
+                                                              if (isFullQuranPaused) {
+                                                                QuranRecitersService.instance.resumeFullQuranDownload(
+                                                                  reciter: reciter,
+                                                                  onProgress: (_, __, ___) {
+                                                                    if (ctx.mounted) setSheetState(() {});
+                                                                  },
+                                                                ).then((_) {
+                                                                  if (ctx.mounted) setSheetState(() {});
+                                                                });
+                                                              } else {
+                                                                QuranRecitersService.instance.pauseFullQuranDownload(reciter.id);
+                                                                setSheetState(() {});
+                                                              }
+                                                            },
                                                           ),
                                                           const SizedBox(width: 4),
                                                         ],
@@ -1001,36 +1116,6 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                                                 ),
                                               ],
                                             ),
-
-                                            const Spacer(),
-
-                                            InkWell(
-                                              onTap: () async {
-                                                await _selectReciter(reciter);
-                                                if (ctx.mounted) Navigator.pop(ctx);
-                                              },
-                                              borderRadius: BorderRadius.circular(6),
-                                              child: Padding(
-                                                padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 6.0),
-                                                child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    Text(
-                                                      reciter.cleanName,
-                                                      style: TextStyle(
-                                                        fontSize: 14.5,
-                                                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                                        color: isSelected ? palette.primary : AppColors.textPrimary,
-                                                      ),
-                                                    ),
-                                                    if (isSelected) ...[
-                                                      const SizedBox(width: 6),
-                                                      Icon(Icons.check_rounded, color: palette.primary, size: 18),
-                                                    ],
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
                                           ],
                                         ),
                                       );
@@ -1042,6 +1127,7 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
                           ),
                   ),
                 ],
+                ),
               ),
             );
           },
@@ -1049,4 +1135,43 @@ class _MushafSettingsScreenState extends State<MushafSettingsScreen> {
       },
     );
   }
+  Widget _buildReciterDownloadProgress({
+    required double progress,
+    required bool isPaused,
+    required AppPalette palette,
+    required bool isAr,
+    required VoidCallback onPressed,
+  }) {
+    return Tooltip(
+      message: isPaused
+          ? (isAr ? 'استئناف التنزيل' : 'Resume download')
+          : (isAr ? 'إيقاف التنزيل مؤقتاً' : 'Pause download'),
+      child: InkWell(
+        onTap: onPressed,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: 20,
+          height: 20,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              CircularProgressIndicator(
+                value: progress,
+                strokeWidth: 1.8,
+                color: palette.primary,
+                backgroundColor: palette.primary.withValues(alpha: 0.14),
+              ),
+              Icon(
+                isPaused ? Icons.play_arrow_rounded : Icons.close_rounded,
+                size: 11,
+                color: palette.dark,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
 }

@@ -11,6 +11,7 @@ class QuranRepeatStepper extends StatefulWidget {
   final int value;
   final bool isArabicDigits;
   final bool compact;
+  final AppPalette? palette;
   final ValueChanged<int> onChanged;
 
   const QuranRepeatStepper({
@@ -20,6 +21,7 @@ class QuranRepeatStepper extends StatefulWidget {
     required this.isArabicDigits,
     required this.onChanged,
     this.compact = false,
+    this.palette,
   });
 
   @override
@@ -123,8 +125,10 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
     final controlSize = widget.compact ? 22.0 : 28.0;
     final fieldWidth = widget.compact ? 34.0 : 42.0;
     final fieldHeight = widget.compact ? 27.0 : 32.0;
+    final accentColor = widget.palette?.primary ?? AppColors.textPrimary;
+    final labelColor = widget.palette?.dark ?? AppColors.textSecondary;
     final labelStyle = TextStyle(
-      color: AppColors.textSecondary,
+      color: labelColor,
       fontSize: widget.compact ? 12.0 : 13.0,
       fontWeight: FontWeight.w600,
     );
@@ -147,7 +151,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
             Icons.remove_rounded,
             size: widget.compact ? 15 : 18,
             color: widget.value > _minimum
-                ? AppColors.textPrimary
+                ? accentColor
                 : AppColors.textMuted,
           ),
         ),
@@ -160,7 +164,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
             borderRadius: BorderRadius.circular(7),
             border: Border.all(
               color: _focusNode.hasFocus
-                  ? AppColors.textSecondary
+                  ? (widget.palette?.primary ?? AppColors.textSecondary)
                   : AppColors.borderLight,
             ),
           ),
@@ -204,7 +208,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
             Icons.add_rounded,
             size: widget.compact ? 15 : 18,
             color: widget.value < _maximum
-                ? AppColors.textPrimary
+                ? accentColor
                 : AppColors.textMuted,
           ),
         ),

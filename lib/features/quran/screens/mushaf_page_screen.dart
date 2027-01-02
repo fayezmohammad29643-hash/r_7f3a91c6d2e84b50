@@ -2573,16 +2573,18 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     bool isAr,
     bool isArabicDigits,
   ) {
-    final double capsuleHeight = _isRangeActive ? 88.0 : 48.0;
+    final double capsuleHeight = _isRangeActive ? 166.0 : 48.0;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
       height: capsuleHeight,
       decoration: BoxDecoration(
-        color: AppColors.appBackground,
-        borderRadius: BorderRadius.circular(_isRangeActive ? 18 : 24),
-        border: Border.all(color: AppColors.borderLight),
+        color: palette.lightContainer,
+        borderRadius: BorderRadius.circular(_isRangeActive ? 20 : 24),
+        border: Border.all(
+          color: palette.primary.withValues(alpha: 0.22),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.08),
@@ -2882,10 +2884,49 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     bool isArabicDigits,
   ) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          Row(
+            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+            children: [
+              Expanded(
+                child: Text(
+                  isAr ? 'نطاق التلاوة' : 'Recitation range',
+                  textAlign: isAr ? TextAlign.right : TextAlign.left,
+                  style: TextStyle(
+                    color: palette.dark,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              _buildRangeActionButton(
+                key: const ValueKey('quran.range.play'),
+                icon: Icons.play_arrow_rounded,
+                color: palette.primary,
+                tooltip: isAr ? 'بدء تلاوة النطاق' : 'Play selected range',
+                onTap: _confirmAndPlayRange,
+              ),
+              const SizedBox(width: 7),
+              _buildRangeActionButton(
+                key: const ValueKey('quran.range.close'),
+                icon: Icons.close_rounded,
+                color: AppColors.textSecondary,
+                tooltip: isAr ? 'إغلاق النطاق' : 'Close range',
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  FocusScope.of(context).unfocus();
+                  setState(() {
+                    _isRangeActive = false;
+                  });
+                },
+                size: 30,
+                iconSize: 17,
+              ),
+            ],
+          ),
           Row(
             textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
             children: [
@@ -2898,7 +2939,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   isArabicDigits: isArabicDigits,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: _buildInlineAyahInputField(
                   label: isAr ? 'إلى' : 'To',
@@ -2908,54 +2949,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   isArabicDigits: isArabicDigits,
                 ),
               ),
-              const SizedBox(width: 8),
-              InkWell(
-                key: const ValueKey('quran.range.play'),
-                onTap: _confirmAndPlayRange,
-                borderRadius: BorderRadius.circular(18),
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: AppColors.cardSurface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.borderLight),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    color: palette.primary,
-                    size: 22,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 5),
-              InkWell(
-                key: const ValueKey('quran.range.close'),
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  FocusScope.of(context).unfocus();
-                  setState(() {
-                    _isRangeActive = false;
-                  });
-                },
-                borderRadius: BorderRadius.circular(18),
-                child: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: AppColors.cardSurface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.borderLight),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.close_rounded,
-                    color: AppColors.textSecondary,
-                    size: 16,
-                  ),
-                ),
-              ),
             ],
           ),
           Row(
@@ -2963,17 +2956,19 @@ class _MushafPageScreenState extends State<MushafPageScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               QuranRepeatStepper(
-                label: isAr ? 'تكرار الآية' : 'Verse',
+                label: isAr ? 'الآية' : 'Verse',
                 value: _rangeVerseRepeat,
                 isArabicDigits: isArabicDigits,
                 compact: true,
+                palette: palette,
                 onChanged: (value) => setState(() => _rangeVerseRepeat = value),
               ),
               QuranRepeatStepper(
-                label: isAr ? 'تكرار النطاق' : 'Range',
+                label: isAr ? 'النطاق' : 'Range',
                 value: _rangeRangeRepeat,
                 isArabicDigits: isArabicDigits,
                 compact: true,
+                palette: palette,
                 onChanged: (value) => setState(() => _rangeRangeRepeat = value),
               ),
             ],
@@ -2983,97 +2978,34 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     );
   }
 
-  Widget _buildInlineAyahInputField({
-    required String label,
-    required TextEditingController controller,
-    required FocusNode focusNode,
-    required AppPalette palette,
-    required bool isArabicDigits,
+  Widget _buildRangeActionButton({
+    required Key key,
+    required IconData icon,
+    required Color color,
+    required String tooltip,
+    required VoidCallback onTap,
+    double size = 34,
+    double iconSize = 21,
   }) {
-    final fieldKey = identical(controller, _rangeFromController)
-        ? const ValueKey('quran.range.from')
-        : const ValueKey('quran.range.to');
-
-    return Container(
-      height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: focusNode.hasFocus ? palette.primary : AppColors.borderLight,
-          width: focusNode.hasFocus ? 1.4 : 1,
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(size / 2),
+      child: Tooltip(
+        message: tooltip,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: AppColors.cardSurface,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: color.withValues(alpha: 0.22),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, color: color, size: iconSize),
         ),
-      ),
-      alignment: Alignment.center,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11.5,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: TextField(
-              key: fieldKey,
-              controller: controller,
-              focusNode: focusNode,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              textAlign: TextAlign.center,
-              showCursor: true,
-              cursorColor: palette.primary,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩]')),
-                LengthLimitingTextInputFormatter(3),
-              ],
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                fontFamily: 'monospace',
-              ),
-              decoration: const InputDecoration(
-                border: InputBorder.none,
-                isDense: true,
-                counterText: '',
-                contentPadding: EdgeInsets.zero,
-              ),
-              onChanged: (value) {
-                final parsed = QuranAyahRangeInput.tryParse(value);
-                if (parsed == null) return;
-
-                final bounded = parsed
-                    .clamp(1, _currentSurahMeta.versesCount)
-                    .toInt();
-                if (identical(controller, _rangeFromController)) {
-                  _rangeFromAyah = bounded;
-                } else {
-                  _rangeToAyah = bounded;
-                }
-
-                if (bounded != parsed) {
-                  final correctedText = QuranAyahRangeInput.format(
-                    bounded,
-                    isArabicDigits: isArabicDigits,
-                  );
-                  controller.value = TextEditingValue(
-                    text: correctedText,
-                    selection: TextSelection.collapsed(
-                      offset: correctedText.length,
-                    ),
-                  );
-                }
-              },
-              onSubmitted: (_) => focusNode.unfocus(),
-            ),
-          ),
-        ],
       ),
     );
   }
