@@ -3,6 +3,38 @@ import { serializeCodeMirrorChanges } from './changes_v2.js';
 
 export const DEFAULT_MAX_EDITOR_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const MAX_SAFE_REVISION = Number.MAX_SAFE_INTEGER;
+
+export const DOCUMENT_CHANGE_FAILURE_CODES = Object.freeze([
+  'invalid_max_document_bytes',
+  'invalid_document',
+  'malformed_utf16',
+  'document_too_large',
+  'invalid_change_transaction',
+  'revision_exhausted',
+  'invalid_base_document_size',
+  'empty_changes',
+  'invalid_change_range',
+  'invalid_change_order',
+  'split_surrogate_pair',
+  'transaction_length_mismatch',
+  'invalid_result_document_size',
+  'invalid_document_change_filter',
+  'change_serialization_failed',
+  'unexpected_exception',
+]);
+const documentChangeFailureCodeSet = new Set(DOCUMENT_CHANGE_FAILURE_CODES);
+
+/** Returns only a stable allowlisted code; never forwards exception text or stacks. */
+export function getDocumentChangeFailureCode(error) {
+  try {
+    const code = error && typeof error === 'object' ? error.code : null;
+    return typeof code === 'string' && documentChangeFailureCodeSet.has(code)
+      ? code
+      : 'unexpected_exception';
+  } catch {
+    return 'unexpected_exception';
+  }
+}
 const utf8Encoder = new TextEncoder();
 
 function fail(code) {
@@ -105,7 +137,14 @@ export function createDocumentChangeBatch({
     fail('invalid_base_document_size');
   }
 
-  const changes = serializeCodeMirrorChanges(changeSet);
+  let changes;
+  try {
+    changes = serializeCodeMirrorChanges(changeSet);
+  } catch {
+    // Serialization is a distinct failure stage. Do not expose the original
+    // exception message: it may contain document text or implementation data.
+    fail('change_serialization_failed');
+  }
   if (changes.length === 0) fail('empty_changes');
 
   let resultUtf16Length = baseDocument.length;
@@ -200,7 +239,7 @@ export function createDocumentChangeFilter({
       return true;
     } catch (error) {
       try {
-        onReject?.(typeof error?.code === 'string' ? error.code : 'invalid_batch');
+        onReject?.(getDocumentChangeFailureCode(error));
       } catch {
         // Diagnostic code must not make the filter fail open.
       }
