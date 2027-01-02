@@ -475,8 +475,8 @@ class QuranRecitersService {
   bool isSurahPaused(int reciterId, int surahNumber) =>
       _pausedSurahDownloads.contains('${reciterId}_$surahNumber');
 
-  /// Pauses only the selected surah transfer. Its incomplete temporary file is
-  /// discarded; resuming restarts that surah while preserving completed files.
+  /// Pauses only the selected surah transfer. Its incomplete temporary MP3 is
+  /// retained and resumed with an HTTP Range request; completed files are untouched.
   bool pauseSurahDownload({
     required int reciterId,
     required int surahNumber,
@@ -597,7 +597,7 @@ class QuranRecitersService {
     if (!_activeDownloads.add(key)) return false;
     final operationCompletion = Completer<void>();
     _surahDownloadCompletions[key] = operationCompletion;
-    _surahProgress[key] = 0.0;
+    _surahProgress.putIfAbsent(key, () => 0.0);
 
     http.Client? client;
     File? audioTemp;
@@ -617,43 +617,114 @@ class QuranRecitersService {
         ..headers['Accept-Encoding'] = 'identity'
         ..followRedirects = true
         ..maxRedirects = 5;
+      final existingBytes =
+          await audioTemp.exists() ? await audioTemp.length() : 0;
+      if (existingBytes > 0) {
+        request.headers['Range'] = 'bytes=$existingBytes-';
+      }
+
       final response = await client.send(request).timeout(_audioRequestTimeout);
-      if (response.statusCode != 200) {
+      var expectedAudioLength = response.contentLength;
+      var appendOffset = 0;
+      var audioAlreadyComplete = false;
+
+      if (response.statusCode == 206) {
+        final contentRange = response.headers['content-range'] ?? '';
+        final rangeMatch = RegExp(
+          r'^bytes\s+(\d+)-(\d+)/(\d+|\*)$',
+          caseSensitive: false,
+        ).firstMatch(contentRange);
+        final returnedStart =
+            rangeMatch == null ? null : int.tryParse(rangeMatch.group(1)!);
+        if (rangeMatch == null || returnedStart != existingBytes) {
+          await response.stream.drain<void>();
+          return false;
+        }
+        appendOffset = existingBytes;
+        final totalBytes = rangeMatch.group(3) == '*'
+            ? null
+            : int.tryParse(rangeMatch.group(3)!);
+        expectedAudioLength = totalBytes ??
+            (response.contentLength == null
+                ? null
+                : appendOffset + response.contentLength!);
+      } else if (response.statusCode == 200) {
+        // Some mirrors ignore Range. A 200 response is a complete replacement,
+        // never append it to the old partial file.
+        if (existingBytes > 0 && await audioTemp.exists()) {
+          await audioTemp.delete();
+        }
+        appendOffset = 0;
+        expectedAudioLength = response.contentLength;
+      } else if (response.statusCode == 416) {
+        // The transfer may have been paused after the final byte arrived but
+        // before validation/manifest installation.
+        final unsatisfiedRange =
+            response.headers['content-range'] ?? '';
+        final totalMatch = RegExp(
+          r'^bytes\s+\*/(\d+)$',
+          caseSensitive: false,
+        ).firstMatch(unsatisfiedRange);
+        final remoteTotal = totalMatch == null
+            ? null
+            : int.tryParse(totalMatch.group(1)!);
+        await response.stream.drain<void>();
+        if (remoteTotal != null &&
+            remoteTotal == existingBytes &&
+            existingBytes > 10000 &&
+            await _hasMpegAudioFrame(audioTemp)) {
+          expectedAudioLength = remoteTotal;
+          audioAlreadyComplete = true;
+        } else {
+          return false;
+        }
+      } else {
         await response.stream.drain<void>();
         return false;
       }
 
-      if (await audioTemp.exists()) await audioTemp.delete();
-      final sink = audioTemp.openWrite();
-      var received = 0;
-      try {
-        await for (final chunk in response.stream.timeout(_audioStreamIdleTimeout)) {
-          if (_activeCancellations[reciter.id] == true ||
-              _pausedSurahDownloads.contains(key)) {
-            throw StateError('Quran download paused or cancelled.');
+      var received = appendOffset;
+      if (!audioAlreadyComplete) {
+        final sink = audioTemp.openWrite(
+          mode: appendOffset > 0 ? FileMode.append : FileMode.write,
+        );
+        try {
+          if (expectedAudioLength != null && expectedAudioLength > 0) {
+            final initialProgress =
+                (received / expectedAudioLength).clamp(0.0, 1.0).toDouble();
+            _surahProgress[key] = initialProgress;
+            _reportSurahProgress(onProgress, initialProgress);
           }
-          sink.add(chunk);
-          received += chunk.length;
-          final total = response.contentLength;
-          if (total != null && total > 0) {
-            final progress = (received / total).clamp(0.0, 1.0);
-            _surahProgress[key] = progress;
-            _reportSurahProgress(onProgress, progress);
+          await for (final chunk
+              in response.stream.timeout(_audioStreamIdleTimeout)) {
+            if (_activeCancellations[reciter.id] == true ||
+                _pausedSurahDownloads.contains(key) ||
+                _pausedFullDownloads.contains(reciter.id)) {
+              throw StateError('Quran download paused or cancelled.');
+            }
+            sink.add(chunk);
+            received += chunk.length;
+            if (expectedAudioLength != null && expectedAudioLength > 0) {
+              final progress =
+                  (received / expectedAudioLength).clamp(0.0, 1.0).toDouble();
+              _surahProgress[key] = progress;
+              _reportSurahProgress(onProgress, progress);
+            }
           }
+          await sink.flush();
+        } finally {
+          await sink.close();
         }
-        await sink.flush();
-      } finally {
-        await sink.close();
       }
 
-      final expectedAudioLength = response.contentLength;
+      final audioLength = await audioTemp.length();
       if (_activeCancellations[reciter.id] == true ||
           _pausedSurahDownloads.contains(key) ||
-          !await audioTemp.exists() ||
-          await audioTemp.length() <= 10000 ||
+          _pausedFullDownloads.contains(reciter.id) ||
+          audioLength <= 10000 ||
           (expectedAudioLength != null &&
               expectedAudioLength > 0 &&
-              received != expectedAudioLength) ||
+              audioLength != expectedAudioLength) ||
           !await _hasMpegAudioFrame(audioTemp)) {
         return false;
       }
@@ -679,7 +750,8 @@ class QuranRecitersService {
       }
 
       if (_activeCancellations[reciter.id] == true ||
-          _pausedSurahDownloads.contains(key)) {
+          _pausedSurahDownloads.contains(key) ||
+          _pausedFullDownloads.contains(reciter.id)) {
         return false;
       }
       final audioFile = File(audioPath);
@@ -711,9 +783,18 @@ class QuranRecitersService {
       debugPrint('Error downloading surah $surahNumber: $error');
       return false;
     } finally {
-      if (audioTemp != null && await audioTemp.exists()) await audioTemp.delete();
-      if (timingTemp != null && await timingTemp.exists()) await timingTemp.delete();
-      if (!_pausedSurahDownloads.contains(key)) {
+      final preservePartialAudio =
+          _pausedSurahDownloads.contains(key) ||
+          _pausedFullDownloads.contains(reciter.id);
+      if (!preservePartialAudio &&
+          audioTemp != null &&
+          await audioTemp.exists()) {
+        await audioTemp.delete();
+      }
+      if (timingTemp != null && await timingTemp.exists()) {
+        await timingTemp.delete();
+      }
+      if (!preservePartialAudio) {
         _surahProgress.remove(key);
       }
       if (identical(_activeClients[key], client)) _activeClients.remove(key);

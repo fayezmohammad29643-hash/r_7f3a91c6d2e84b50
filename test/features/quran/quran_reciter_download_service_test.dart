@@ -441,6 +441,7 @@ void main() {
     test('pauses and resumes a single surah download', () async {
       final firstClient = ControlledAudioHttpClient();
       var clientFactoryCalls = 0;
+      String? resumedRange;
       final service = QuranRecitersService.forTesting(
         directoryProvider: () async => temporaryDirectory,
         clientFactory: () {
@@ -448,7 +449,21 @@ void main() {
           if (clientFactoryCalls == 1) return firstClient;
           return MockClient((request) async {
             if (request.url.path.endsWith('.mp3')) {
-              return http.Response.bytes(validMp3Bytes(), 200);
+              resumedRange = request.headers['range'];
+              final offset = resumedRange == null
+                  ? 0
+                  : int.parse(resumedRange!.replaceFirst('bytes=', '').replaceAll('-', ''));
+              final bytes = validMp3Bytes();
+              return offset > 0
+                  ? http.Response.bytes(
+                      bytes.skip(offset).toList(),
+                      206,
+                      headers: {
+                        'content-range':
+                            'bytes $offset-${bytes.length - 1}/${bytes.length}',
+                      },
+                    )
+                  : http.Response.bytes(bytes, 200);
             }
             return http.Response('timing unavailable', 503);
           });
@@ -484,6 +499,7 @@ void main() {
         ),
         isTrue,
       );
+      expect(resumedRange, 'bytes=5000-');
       expect(service.isSurahPaused(reciter.id, 1), isFalse);
       expect(service.getSurahProgress(reciter.id, 1), isNull);
       expect(await service.isSurahDownloaded(reciter.id, 1), isTrue);
@@ -492,8 +508,25 @@ void main() {
     test('pauses and resumes full Quran without regressing progress', () async {
       final firstClient = ControlledAudioHttpClient();
       var clientFactoryCalls = 0;
+      final resumedRanges = <String>[];
       MockClient successfulClient() => MockClient((request) async {
             if (request.url.path.endsWith('.mp3')) {
+              final range = request.headers['range'];
+              if (range != null) {
+                resumedRanges.add(range);
+                final offset = int.parse(
+                  range.replaceFirst('bytes=', '').replaceAll('-', ''),
+                );
+                final bytes = validMp3Bytes();
+                return http.Response.bytes(
+                  bytes.skip(offset).toList(),
+                  206,
+                  headers: {
+                    'content-range':
+                        'bytes $offset-${bytes.length - 1}/${bytes.length}',
+                  },
+                );
+              }
               return http.Response.bytes(validMp3Bytes(), 200);
             }
             return http.Response('timing unavailable', 503);
@@ -554,6 +587,7 @@ void main() {
         ),
         isTrue,
       );
+      expect(resumedRanges, contains('bytes=5000-'));
       expect(service.isFullQuranPaused(reciter.id), isFalse);
       expect(service.getFullQuranProgress(reciter.id), isNull);
       expect(await service.isFullQuranDownloaded(reciter.id), isTrue);
