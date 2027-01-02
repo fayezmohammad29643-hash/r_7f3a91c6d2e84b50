@@ -360,15 +360,26 @@ test('Runtime History: multiple Transactions in one ViewUpdate become one atomic
   assert.equal(result.batchEnqueued[0].revision, 1);
   assert.equal(result.sentMessages.length, 1);
 
+  // History retains the two sequential Transactions as separate history
+  // events even though EditorView published them in one ViewUpdate/ChangeBatch.
+  assert.equal(await historyCommand('undo'), true);
+  assert.equal((await snapshot()).document, 'aXbcdef');
   assert.equal(await historyCommand('undo'), true);
   assert.equal((await snapshot()).document, source);
+  assert.equal(await historyCommand('redo'), true);
+  assert.equal((await snapshot()).document, 'aXbcdef');
   assert.equal(await historyCommand('redo'), true);
   assert.equal((await snapshot()).document, edited);
 
   result = await drainOutbox();
-  assert.deepEqual(result.sentMessages.map(message => message.sequence), [1, 2, 3]);
+  assert.equal(result.documentUpdates.length, 5);
+  assert.deepEqual(result.sentMessages.map(message => message.sequence), [1, 2, 3, 4, 5]);
   assert.equal(result.batchEnqueued[0].transactionCount, 2);
-  await assertHealthyMirror([1, 2, 3]);
+  assert.deepEqual(
+    result.batchEnqueued.map(batch => batch.revision),
+    [1, 2, 3, 4, 5],
+  );
+  await assertHealthyMirror([1, 2, 3, 4, 5]);
 });
 
 test('Runtime History: edits made while Snapshot Resync is pending are replayed from the exact fence', async () => {
