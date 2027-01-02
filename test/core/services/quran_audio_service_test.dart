@@ -328,12 +328,11 @@ void main() {
 
       await _disposeService(service);
 
-      expect(player._state.hasListener, isFalse);
-      expect(player._complete.hasListener, isFalse);
-      expect(player._position.hasListener, isFalse);
+      expect(player.hasStateListener, isFalse);
+      expect(player.hasCompleteListener, isFalse);
+      expect(player.hasPositionListener, isFalse);
       service = _createService(FakeQuranAudioPlayerAdapter());
     });
-  });
     test('keeps player notifiers synchronized through pause, resume and stop', () async {
       expect(
         await service.playAyah(
@@ -374,5 +373,5 @@ void main() {
       expect(service.currentSurah, isNull);
       expect(service.currentAyah, isNull);
     });
-
+  });
 }
