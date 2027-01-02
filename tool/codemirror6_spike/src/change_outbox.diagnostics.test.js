@@ -45,7 +45,10 @@ test('batch-count overflow records attempted and retained queue state', () => {
   h.outbox.enqueue(batch(1));
   assert.equal(h.outbox.enqueue(batch(2)), false);
   assert.deepEqual(h.overflows[0], {
-    reason: 'max_pending_batches', sequence: 2, observedRevision: 2,
+    reason: 'max_pending_batches',
+    failureStage: 'outbox_capacity',
+    failureCode: 'max_pending_batches',
+    sequence: 2, observedRevision: 2,
     lastSentRevision: 1, acknowledgedRevision: 0, queueDepth: 2,
     queuedBytes: 2, pendingBatches: 1, pendingBytes: 1, inFlight: true,
     lastAckLatencyMs: 0, queueAgeMs: 0, inFlightAgeMs: 0,
