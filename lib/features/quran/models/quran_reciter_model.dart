@@ -156,9 +156,9 @@ class QuranRecitersService {
   QuranRecitersService.forTesting({
     required Future<Directory> Function() directoryProvider,
     required http.Client Function() clientFactory,
-    this.audioRequestTimeout = const Duration(seconds: 90),
-    this.audioStreamIdleTimeout = const Duration(seconds: 30),
-    this.timingRequestTimeout = const Duration(seconds: 15),
+    Duration audioRequestTimeout = const Duration(seconds: 90),
+    Duration audioStreamIdleTimeout = const Duration(seconds: 30),
+    Duration timingRequestTimeout = const Duration(seconds: 15),
   }) : this._(
           directoryProvider: directoryProvider,
           clientFactory: clientFactory,
