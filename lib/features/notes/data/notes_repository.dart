@@ -1654,7 +1654,10 @@ class NotesRepository {
       late final NotePage savedPage;
       try {
         savedPage = await db.transaction<NotePage>((txn) async {
-      return NotesSearchIndex.withPageBatch(txn, normalizedPageId, () async {
+      return NotesSearchIndex.withPageBatch(
+        txn,
+        normalizedPageId,
+        () async {
         final pageRows = await txn.query(
           'note_pages',
           where: 'id = ? AND deleted_at IS NULL',
@@ -1751,7 +1754,9 @@ class NotesRepository {
         );
         final saved = NotePage.fromMap(savedRows.single);
         return saved;
-      });
+        },
+        parentTraceId: transactionSpan.traceId,
+      );
         });
         transactionSpan.succeed(
           metadata: {'content_changed': contentChanged},
