@@ -7,6 +7,7 @@ void main() {
     required int value,
     required bool isArabicDigits,
     required ValueChanged<int> onChanged,
+    bool labelAbove = false,
   }) {
     var currentValue = value;
 
@@ -18,6 +19,7 @@ void main() {
               label: 'Verse repeat',
               value: currentValue,
               isArabicDigits: isArabicDigits,
+              labelAbove: labelAbove,
               onChanged: (nextValue) {
                 onChanged(nextValue);
                 setState(() => currentValue = nextValue);
@@ -43,6 +45,21 @@ void main() {
 
     expect(values, contains(7));
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '7');
+  });
+
+  testWidgets('compact range label is stacked above its numeric control', (tester) async {
+    await tester.pumpWidget(buildHarness(
+      value: 3,
+      isArabicDigits: false,
+      labelAbove: true,
+      onChanged: (_) {},
+    ));
+
+    final label = tester.getTopLeft(find.text('Verse repeat'));
+    final field = tester.getTopLeft(find.byType(TextField));
+    expect(label.dy, lessThan(field.dy));
+    expect(find.byTooltip('Increase repeat'), findsOneWidget);
+    expect(find.byTooltip('Decrease repeat'), findsOneWidget);
   });
 
   testWidgets('repeat value is clamped to the supported maximum', (tester) async {
