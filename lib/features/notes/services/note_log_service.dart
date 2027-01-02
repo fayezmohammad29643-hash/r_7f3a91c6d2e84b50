@@ -1492,6 +1492,7 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
     'blocked',
     'awaiting_snapshot_ack',
     'maintenance_ran',
+    'initialization_skipped',
     'content_changed',
     'reconciliation_required',
     'reconciliation_failed',
