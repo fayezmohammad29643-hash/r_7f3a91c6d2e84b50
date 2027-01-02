@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
+import { history, redo, undo } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
+
+import { RevisionChangeOutbox } from './change_outbox.js';
 
 import {
   applyExternalDocumentReplacement,
   createDocumentChangeBatch,
   createDocumentChangeFilter,
+  getDocumentChangeFailureCode,
   measureDocumentUtf8Bytes,
 } from './transaction_flow.js';
 
@@ -414,4 +417,209 @@ test('change filter resolves the exact transaction start document byte count', (
   state.update({changes: {from: 0, to: 5, insert: 'second'}});
   assert.equal(observedDocument, state.doc);
   assert.equal(observedDocument.toString(), source);
+});
+
+
+test('maps ChangeBatch failures to stable codes and hides arbitrary exception text', () => {
+  assert.equal(
+    getDocumentChangeFailureCode({ code: 'transaction_length_mismatch' }),
+    'transaction_length_mismatch',
+  );
+  assert.equal(
+    getDocumentChangeFailureCode(new Error('private Markdown must not be logged')),
+    'unexpected_exception',
+  );
+  assert.equal(
+    getDocumentChangeFailureCode({ code: 'untrusted_user_value' }),
+    'unexpected_exception',
+  );
+  assert.equal(
+    getDocumentChangeFailureCode({
+      get code() { throw new Error('getter text is not diagnostic data'); },
+    }),
+    'unexpected_exception',
+  );
+});
+
+test('labels unexpected CodeMirror ChangeSet serialization errors without exposing the exception', () => {
+  const model = createModel('safe');
+  const brokenChangeSet = {
+    length: model.state.doc.length,
+    iterChanges() {
+      throw new Error('document contents must never reach diagnostics');
+    },
+  };
+  assert.throws(
+    () => createDocumentChangeBatch({
+      changeSet: brokenChangeSet,
+      baseDocument: model.state.doc,
+      nextDocument: model.state.doc,
+      baseRevision: 0,
+      baseDocumentUtf8ByteLength: model.byteLength,
+    }),
+    error => error.code === 'change_serialization_failed',
+  );
+});
+
+test('production Outbox reports a precise code for invalid message shape', () => {
+  const overflows = [];
+  const outbox = new RevisionChangeOutbox({
+    measureBytes: message => new TextEncoder().encode(JSON.stringify(message)).length,
+    send: () => true,
+    onOverflow: detail => overflows.push(detail),
+  });
+
+  assert.equal(outbox.enqueue(null), false);
+  assert.equal(overflows.length, 1);
+  assert.equal(overflows[0].reason, 'invalid_batch');
+  assert.equal(overflows[0].failureStage, 'outbox_validation');
+  assert.equal(overflows[0].failureCode, 'invalid_message_shape');
+  outbox.reset(0);
+});
+
+test('production Outbox preserves the ChangeBatch creation failure stage and code', () => {
+  const overflows = [];
+  const outbox = new RevisionChangeOutbox({
+    measureBytes: message => new TextEncoder().encode(JSON.stringify(message)).length,
+    send: () => true,
+    onOverflow: detail => overflows.push(detail),
+  });
+
+  assert.equal(outbox.invalidate('invalid_batch', 4, {
+    failureStage: 'change_batch_creation',
+    failureCode: 'transaction_length_mismatch',
+  }), true);
+  assert.equal(overflows.length, 1);
+  assert.equal(overflows[0].reason, 'invalid_batch');
+  assert.equal(overflows[0].failureStage, 'change_batch_creation');
+  assert.equal(overflows[0].failureCode, 'transaction_length_mismatch');
+  outbox.reset(0);
+});
+
+test('production Outbox separates revision validation from encoding failures', () => {
+  const revisionOverflows = [];
+  const revisionOutbox = new RevisionChangeOutbox({
+    measureBytes: message => new TextEncoder().encode(JSON.stringify(message)).length,
+    send: () => true,
+    onOverflow: detail => revisionOverflows.push(detail),
+  });
+  assert.equal(revisionOutbox.enqueue({
+    type: 'change',
+    baseRevision: 0,
+    sequence: 2,
+    changes: [{ from: 0, to: 0, insert: 'x' }],
+  }), false);
+  assert.equal(revisionOverflows[0].failureStage, 'outbox_validation');
+  assert.equal(revisionOverflows[0].failureCode, 'invalid_revision_transition');
+  revisionOutbox.reset(0);
+
+  const encodingOverflows = [];
+  const encodingOutbox = new RevisionChangeOutbox({
+    measureBytes: () => { throw new Error('private encoder exception'); },
+    send: () => true,
+    onOverflow: detail => encodingOverflows.push(detail),
+  });
+  assert.equal(encodingOutbox.enqueue({
+    type: 'change',
+    baseRevision: 0,
+    sequence: 1,
+    changes: [{ from: 0, to: 0, insert: 'x' }],
+  }), false);
+  assert.equal(encodingOverflows[0].reason, 'message_encoding_failed');
+  assert.equal(encodingOverflows[0].failureStage, 'outbox_encoding');
+  assert.equal(encodingOverflows[0].failureCode, 'message_encoding_failed');
+  encodingOutbox.reset(0);
+});
+
+test('production Outbox rejects unallowlisted diagnostic metadata without mutating its state', () => {
+  const overflows = [];
+  const outbox = new RevisionChangeOutbox({
+    measureBytes: message => new TextEncoder().encode(JSON.stringify(message)).length,
+    send: () => true,
+    onOverflow: detail => overflows.push(detail),
+  });
+  assert.equal(outbox.invalidate('invalid_batch', 1, {
+    failureStage: 'untrusted_value',
+    failureCode: 'private_document',
+  }), false);
+  assert.equal(overflows.length, 0);
+  assert.equal(outbox.stats.blocked, false);
+  outbox.reset(0);
+});
+
+test('real CodeMirror History Undo/Redo serializes through the production Outbox', () => {
+  const source = 'alpha x beta';
+  let revision = 0;
+  let byteLength = measureDocumentUtf8Bytes(source);
+  const sent = [];
+  const overflows = [];
+  const outbox = new RevisionChangeOutbox({
+    measureBytes: message => new TextEncoder().encode(JSON.stringify(message)).length,
+    send: message => { sent.push(message); return true; },
+    onOverflow: detail => { overflows.push(detail); },
+    ackTimeoutMs: 10000,
+  });
+
+  const state = EditorState.create({
+    doc: source,
+    extensions: [
+      history(),
+      createDocumentChangeFilter({
+        getRevision: () => revision,
+        getDocumentUtf8ByteLength: () => byteLength,
+      }),
+    ],
+  });
+  const view = {
+    state,
+    dispatch(spec) {
+      const transaction = spec && typeof spec === 'object' &&
+          spec.startState && spec.changes && spec.state
+        ? spec
+        : this.state.update(spec);
+      this.state = transaction.state;
+      if (!transaction.docChanged) return;
+
+      const batch = createDocumentChangeBatch({
+        changeSet: transaction.changes,
+        baseDocument: transaction.startState.doc,
+        nextDocument: transaction.newDoc,
+        baseRevision: revision,
+        baseDocumentUtf8ByteLength: byteLength,
+      });
+      revision = batch.message.sequence;
+      byteLength = batch.documentUtf8ByteLength;
+      assert.equal(outbox.enqueue(batch.message), true);
+    },
+  };
+
+  view.dispatch({
+    changes: [
+      { from: 0, to: 5, insert: 'ألفا' },
+      { from: 8, to: 12, insert: 'ثاني' },
+    ],
+    userEvent: 'input',
+  });
+  const edited = view.state.doc.toString();
+  assert.equal(edited, 'ألفا x ثاني');
+  assert.notEqual(edited, source);
+  assert.equal(outbox.acknowledge(1), true);
+
+  assert.equal(undo(view), true);
+  assert.equal(view.state.doc.toString(), source);
+  assert.equal(outbox.acknowledge(2), true);
+
+  assert.equal(redo(view), true);
+  assert.equal(view.state.doc.toString(), edited);
+  assert.equal(outbox.acknowledge(3), true);
+
+  assert.deepEqual(sent.map(message => message.sequence), [1, 2, 3]);
+  assert.ok(sent.every(message =>
+    message.sequence === message.baseRevision + 1 &&
+    message.changes.length > 0
+  ));
+  assert.equal(revision, 3);
+  assert.equal(byteLength, new TextEncoder().encode(edited).length);
+  assert.deepEqual(overflows, []);
+  outbox.reset(revision);
 });
