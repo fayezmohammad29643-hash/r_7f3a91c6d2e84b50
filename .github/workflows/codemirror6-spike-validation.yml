@@ -70,7 +70,7 @@ jobs:
   spike:
     name: Bundle CodeMirror and test RTL/LTR, lifecycle and Dart bridge
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -104,7 +104,11 @@ jobs:
           npm run build:math-prototype
           npm run verify:math-prototype
 
-      - name: Run automatic RTL/LTR direction and protocol tests
+      - name: Install Chromium headless shell for Runtime History tests
+        working-directory: tool/codemirror6_spike
+        run: npx playwright-core install --with-deps --only-shell chromium
+
+      - name: Run automatic RTL/LTR, protocol and Runtime History tests
         working-directory: tool/codemirror6_spike
         run: npm test
 
