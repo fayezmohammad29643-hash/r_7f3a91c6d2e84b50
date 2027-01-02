@@ -222,9 +222,14 @@ class QuranRecitersService {
     dynamic rawEntry,
   ) async {
     if (rawEntry is! Map) return false;
+    final expectedFile = rawEntry['file'];
     final expectedBytes = rawEntry['bytes'];
     final expectedHash = rawEntry['sha256'];
-    if (expectedBytes is! int || expectedHash is! String) return false;
+    if (expectedFile != p.basename(file.path) ||
+        expectedBytes is! int ||
+        expectedHash is! String) {
+      return false;
+    }
     if (!await file.exists() || await file.length() != expectedBytes) return false;
     final digest = await sha256.bind(file.openRead()).first;
     return digest.toString() == expectedHash;
