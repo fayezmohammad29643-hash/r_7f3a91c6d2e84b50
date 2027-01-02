@@ -385,8 +385,9 @@ class QuranAudioService {
     required int surahNumber,
   }) async {
     final key = '${reciter.id}_${reciter.readId}_$surahNumber';
-    if (_timingCache.containsKey(key)) {
-      return _timingCache[key];
+    final cachedTimings = _timingCache[key];
+    if (cachedTimings != null) {
+      return cachedTimings;
     }
 
     if (_timingProvider != null) {
@@ -572,11 +573,12 @@ class QuranAudioService {
           throw StateError('لا يوجد توقيت موثوق للآية $surahNumber:$ayahNumber.');
         }
 
-        if (_isRangeMode && _rangeToAyah != null) {
+        final rangeToAyah = _rangeToAyah;
+        if (_isRangeMode && rangeToAyah != null) {
           endTiming = _findTimingForAyah(
             timings: timings,
             surah: surahNumber,
-            ayah: _rangeToAyah!,
+            ayah: rangeToAyah,
             readId: reciter.readId,
           );
           if (endTiming == null) {
@@ -587,7 +589,7 @@ class QuranAudioService {
             timings: timings,
             surah: surahNumber,
             fromAyah: ayahNumber,
-            toAyah: _rangeToAyah,
+            toAyah: rangeToAyah,
             readId: reciter.readId,
           )) {
             throw StateError('توقيت آية واحدة أو أكثر داخل النطاق غير متوفر.');
