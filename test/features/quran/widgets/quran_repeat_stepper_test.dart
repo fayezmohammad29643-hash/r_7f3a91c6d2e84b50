@@ -8,14 +8,21 @@ void main() {
     required bool isArabicDigits,
     required ValueChanged<int> onChanged,
   }) {
+    var currentValue = value;
+
     return MaterialApp(
       home: Scaffold(
         body: Center(
-          child: QuranRepeatStepper(
-            label: 'Verse repeat',
-            value: value,
-            isArabicDigits: isArabicDigits,
-            onChanged: onChanged,
+          child: StatefulBuilder(
+            builder: (context, setState) => QuranRepeatStepper(
+              label: 'Verse repeat',
+              value: currentValue,
+              isArabicDigits: isArabicDigits,
+              onChanged: (nextValue) {
+                onChanged(nextValue);
+                setState(() => currentValue = nextValue);
+              },
+            ),
           ),
         ),
       ),
