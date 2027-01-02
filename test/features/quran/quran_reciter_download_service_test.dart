@@ -41,6 +41,48 @@ class ControlledAudioHttpClient extends http.BaseClient {
   }
 }
 
+
+class MismatchedLengthHttpClient extends http.BaseClient {
+  MismatchedLengthHttpClient(this.bytes, this.declaredLength);
+
+  final List<int> bytes;
+  final int declaredLength;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    return http.StreamedResponse(
+      Stream<List<int>>.value(bytes),
+      200,
+      contentLength: declaredLength,
+    );
+  }
+
+  @override
+  void close() {}
+}
+
+class SilentAudioHttpClient extends http.BaseClient {
+  final StreamController<List<int>> _stream =
+      StreamController<List<int>>();
+  bool _closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    return http.StreamedResponse(
+      _stream.stream,
+      200,
+      contentLength: 12004,
+    );
+  }
+
+  @override
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    if (!_stream.isClosed) _stream.close();
+  }
+}
+
 void main() {
   late Directory temporaryDirectory;
 
@@ -332,6 +374,44 @@ void main() {
       service.cancelFullQuranDownload(reciter.id);
       expect(await download, isFalse);
       expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
+    });
+
+    test('rejects a truncated response whose final bytes differ from Content-Length', () async {
+      final client = MismatchedLengthHttpClient(validMp3Bytes(), 13000);
+      final service = QuranRecitersService.forTesting(
+        directoryProvider: () async => temporaryDirectory,
+        clientFactory: () => client,
+      );
+
+      expect(
+        await service.downloadSurah(
+          reciter: reciter,
+          surahNumber: 1,
+          onProgress: (_) {},
+        ),
+        isFalse,
+      );
+      expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
+    });
+
+    test('times out an audio stream that stops producing bytes', () async {
+      final client = SilentAudioHttpClient();
+      final service = QuranRecitersService.forTesting(
+        directoryProvider: () async => temporaryDirectory,
+        clientFactory: () => client,
+        audioStreamIdleTimeout: const Duration(milliseconds: 10),
+      );
+
+      expect(
+        await service.downloadSurah(
+          reciter: reciter,
+          surahNumber: 1,
+          onProgress: (_) {},
+        ),
+        isFalse,
+      );
+      expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
+      expect(service.getSurahProgress(reciter.id, 1), isNull);
     });
 
 }
