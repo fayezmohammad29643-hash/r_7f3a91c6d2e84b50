@@ -161,9 +161,9 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             minimumSize: const Size(controlHitTargetSize, controlHitTargetSize),
             padding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
+            visualDensity: VisualDensity.standard,
           ),
-          visualDensity: VisualDensity.compact,
+          visualDensity: VisualDensity.standard,
           icon: Icon(
             Icons.remove_rounded,
             size: widget.compact ? 15 : 18,
