@@ -322,4 +322,29 @@ void main() {
       service = _createService(FakeQuranAudioPlayerAdapter());
     });
   });
+    test('keeps player notifiers synchronized through pause, resume and stop', () async {
+      expect(
+        await service.playAyah(
+          surahNumber: 2,
+          ayahNumber: 1,
+          riwayahId: 'hafs',
+        ),
+        isTrue,
+      );
+      expect(service.isPlaying, isTrue);
+      expect(service.isBufferingNotifier.value, isFalse);
+
+      await service.pause();
+      expect(service.isPlaying, isFalse);
+
+      await service.resume();
+      expect(service.isPlaying, isTrue);
+
+      await service.stop();
+      expect(service.isPlaying, isFalse);
+      expect(service.isBufferingNotifier.value, isFalse);
+      expect(service.currentSurah, isNull);
+      expect(service.currentAyah, isNull);
+    });
+
 }
