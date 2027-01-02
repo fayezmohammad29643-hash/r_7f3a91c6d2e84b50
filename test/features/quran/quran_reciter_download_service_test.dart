@@ -176,4 +176,16 @@ void main() {
       expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
     });
 
+    test('does not count a large non-MP3 local file as downloaded', () async {
+      final service = await createService((request) async {
+        return http.Response('unused', 404);
+      });
+      final destination = File(await service.getLocalSurahPath(reciter.id, 1));
+      await destination.writeAsBytes(List<int>.filled(12001, 0x3c));
+
+      expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
+      expect(await service.getDownloadedSurahsCount(reciter.id), 0);
+      expect(await service.isFullQuranDownloaded(reciter.id), isFalse);
+    });
+
 }
