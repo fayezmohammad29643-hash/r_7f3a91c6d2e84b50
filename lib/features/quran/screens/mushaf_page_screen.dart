@@ -3010,6 +3010,101 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     );
   }
 
+  Widget _buildInlineAyahInputField({
+    required String label,
+    required TextEditingController controller,
+    required FocusNode focusNode,
+    required AppPalette palette,
+    required bool isArabicDigits,
+  }) {
+    final fieldKey = identical(controller, _rangeFromController)
+        ? const ValueKey('quran.range.from')
+        : const ValueKey('quran.range.to');
+
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: focusNode.hasFocus ? palette.primary : AppColors.borderLight,
+          width: focusNode.hasFocus ? 1.5 : 1,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: palette.dark,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              key: fieldKey,
+              controller: controller,
+              focusNode: focusNode,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              textAlign: TextAlign.center,
+              showCursor: true,
+              cursorColor: palette.primary,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩]')),
+                LengthLimitingTextInputFormatter(3),
+              ],
+              style: TextStyle(
+                color: palette.dark,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'monospace',
+              ),
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                counterText: '',
+                contentPadding: EdgeInsets.zero,
+              ),
+              onChanged: (value) {
+                final parsed = QuranAyahRangeInput.tryParse(value);
+                if (parsed == null) return;
+
+                final bounded = parsed
+                    .clamp(1, _currentSurahMeta.versesCount)
+                    .toInt();
+                if (identical(controller, _rangeFromController)) {
+                  _rangeFromAyah = bounded;
+                } else {
+                  _rangeToAyah = bounded;
+                }
+
+                if (bounded != parsed) {
+                  final correctedText = QuranAyahRangeInput.format(
+                    bounded,
+                    isArabicDigits: isArabicDigits,
+                  );
+                  controller.value = TextEditingValue(
+                    text: correctedText,
+                    selection: TextSelection.collapsed(
+                      offset: correctedText.length,
+                    ),
+                  );
+                }
+              },
+              onSubmitted: (_) => focusNode.unfocus(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSpeedCircleButton({
     required IconData icon,
     required VoidCallback onTap,
