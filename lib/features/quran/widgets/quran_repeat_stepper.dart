@@ -156,6 +156,12 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
             width: controlSize,
             height: controlSize,
           ),
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: Size(controlSize, controlSize),
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+          ),
           visualDensity: VisualDensity.compact,
           icon: Icon(
             Icons.remove_rounded,
@@ -219,6 +225,12 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
             width: controlSize,
             height: controlSize,
           ),
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: Size(controlSize, controlSize),
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+          ),
           visualDensity: VisualDensity.compact,
           icon: Icon(
             Icons.add_rounded,
@@ -236,7 +248,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
     // Keep the label out of the horizontal control row. Each stepper gets
     // its own compact control box, with the label centered directly above it.
     return SizedBox(
-      width: 116,
+      width: 124,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -251,7 +263,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
           ),
           const SizedBox(height: 3),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
             decoration: BoxDecoration(
               color: widget.labelOnDarkBackground
                   ? Colors.white.withValues(alpha: 0.12)

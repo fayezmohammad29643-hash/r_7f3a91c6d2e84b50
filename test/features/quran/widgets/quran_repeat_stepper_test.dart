@@ -56,6 +56,7 @@ void main() {
       value: 3,
       isArabicDigits: false,
       labelAbove: true,
+      compact: true,
       onChanged: (_) {},
     ));
 
@@ -89,6 +90,7 @@ void main() {
       value: 3,
       isArabicDigits: false,
       labelAbove: true,
+      compact: true,
       labelOnDarkBackground: true,
       onChanged: (_) {},
     ));

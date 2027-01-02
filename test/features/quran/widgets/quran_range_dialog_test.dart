@@ -33,19 +33,22 @@ void main() {
       final verseLabel = tester.getTopLeft(find.text('Verse'));
       final rangeLabel = tester.getTopLeft(find.text('Range'));
       final decreaseButtons = find.byTooltip('Decrease repeat');
+      final increaseButtons = find.byTooltip('Increase repeat');
       final verseControl = tester.getTopLeft(decreaseButtons.first);
       final rangeControl = tester.getTopLeft(decreaseButtons.last);
+      final verseGroupCenter =
+          (tester.getCenter(decreaseButtons.first).dx +
+                  tester.getCenter(increaseButtons.first).dx) /
+              2;
+      final rangeGroupCenter =
+          (tester.getCenter(decreaseButtons.last).dx +
+                  tester.getCenter(increaseButtons.last).dx) /
+              2;
 
       expect(verseLabel.dy, lessThan(verseControl.dy));
       expect(rangeLabel.dy, lessThan(rangeControl.dy));
-      expect(
-        tester.getCenter(find.text('Verse')).dx,
-        closeTo(tester.getCenter(decreaseButtons.first).dx, 8),
-      );
-      expect(
-        tester.getCenter(find.text('Range')).dx,
-        closeTo(tester.getCenter(decreaseButtons.last).dx, 8),
-      );
+      expect(tester.getCenter(find.text('Verse')).dx, closeTo(verseGroupCenter, 8));
+      expect(tester.getCenter(find.text('Range')).dx, closeTo(rangeGroupCenter, 8));
       expect(tester.takeException(), isNull);
     },
   );
