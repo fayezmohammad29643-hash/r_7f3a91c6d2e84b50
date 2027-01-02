@@ -687,8 +687,13 @@ class QuranRecitersService {
     _activeCancellations[reciter.id] = false;
 
     try {
+      var highestProgress = _fullQuranProgress[reciter.id] ?? 0.0;
+      final resumeSurah = (highestProgress * 114)
+          .round()
+          .clamp(1, 114)
+          .toInt();
       try {
-        onProgress(0.0, 1, 114);
+        onProgress(highestProgress, resumeSurah, 114);
       } catch (error) {
         debugPrint('Full Quran progress callback failed: $error');
       }
@@ -710,12 +715,15 @@ class QuranRecitersService {
         }
         if (_activeCancellations[reciter.id] == true) return false;
 
-        final progress = surah / 114.0;
-        _fullQuranProgress[reciter.id] = progress;
-        try {
-          onProgress(progress, surah, 114);
-        } catch (error) {
-          debugPrint('Full Quran progress callback failed: $error');
+        final candidateProgress = surah / 114.0;
+        if (candidateProgress > highestProgress) {
+          highestProgress = candidateProgress;
+          _fullQuranProgress[reciter.id] = highestProgress;
+          try {
+            onProgress(highestProgress, surah, 114);
+          } catch (error) {
+            debugPrint('Full Quran progress callback failed: $error');
+          }
         }
       }
 

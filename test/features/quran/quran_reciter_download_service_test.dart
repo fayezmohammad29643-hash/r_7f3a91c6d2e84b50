@@ -469,26 +469,48 @@ void main() {
       expect(await service.isSurahDownloaded(reciter.id, 1), isTrue);
     });
 
-    test('pauses full Quran and resumes from validated surah checkpoints', () async {
+    test('pauses and resumes full Quran without regressing progress', () async {
       final firstClient = ControlledAudioHttpClient();
       var clientFactoryCalls = 0;
-      final service = QuranRecitersService.forTesting(
-        directoryProvider: () async => temporaryDirectory,
-        clientFactory: () {
-          clientFactoryCalls++;
-          if (clientFactoryCalls == 1) return firstClient;
-          return MockClient((request) async {
+      MockClient successfulClient() => MockClient((request) async {
             if (request.url.path.endsWith('.mp3')) {
               return http.Response.bytes(validMp3Bytes(), 200);
             }
             return http.Response('timing unavailable', 503);
           });
+
+      final service = QuranRecitersService.forTesting(
+        directoryProvider: () async => temporaryDirectory,
+        clientFactory: () {
+          clientFactoryCalls++;
+          if (clientFactoryCalls == 3) return firstClient;
+          return successfulClient();
         },
       );
 
+      // Seed two already-validated files so resuming must skip checkpoints
+      // that are earlier than the saved progress.
+      expect(
+        await service.downloadSurah(
+          reciter: reciter,
+          surahNumber: 1,
+          onProgress: (_) {},
+        ),
+        isTrue,
+      );
+      expect(
+        await service.downloadSurah(
+          reciter: reciter,
+          surahNumber: 2,
+          onProgress: (_) {},
+        ),
+        isTrue,
+      );
+
+      final progressValues = <double>[];
       final download = service.downloadFullQuran(
         reciter: reciter,
-        onProgress: (_, __, ___) {},
+        onProgress: (progress, _, __) => progressValues.add(progress),
       );
       await firstClient.requestStarted.future.timeout(
         const Duration(seconds: 2),
@@ -501,12 +523,14 @@ void main() {
       expect(service.pauseFullQuranDownload(reciter.id), isTrue);
       expect(await download, isFalse);
       expect(service.isFullQuranPaused(reciter.id), isTrue);
-      expect(service.getFullQuranProgress(reciter.id), isNotNull);
+      final savedProgress = service.getFullQuranProgress(reciter.id);
+      expect(savedProgress, isNotNull);
+      expect(savedProgress, closeTo(2 / 114, 0.000001));
 
       expect(
         await service.resumeFullQuranDownload(
           reciter: reciter,
-          onProgress: (_, __, ___) {},
+          onProgress: (progress, _, __) => progressValues.add(progress),
         ),
         isTrue,
       );
@@ -514,6 +538,15 @@ void main() {
       expect(service.getFullQuranProgress(reciter.id), isNull);
       expect(await service.isFullQuranDownloaded(reciter.id), isTrue);
       expect(await service.getDownloadedSurahsCount(reciter.id), 114);
+
+      for (var index = 1; index < progressValues.length; index++) {
+        expect(
+          progressValues[index],
+          greaterThanOrEqualTo(progressValues[index - 1]),
+          reason: 'Full-Quran progress must not regress after resume.',
+        );
+      }
+      expect(progressValues.last, 1.0);
     });
   });
 
