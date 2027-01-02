@@ -29,11 +29,17 @@ void main() {
       ];
 
   Future<QuranRecitersService> createService(
-    Future<http.Response> Function(http.BaseRequest request) handler,
-  ) async {
+    Future<http.Response> Function(http.BaseRequest request) handler, {
+    Duration audioRequestTimeout = const Duration(seconds: 90),
+    Duration audioStreamIdleTimeout = const Duration(seconds: 30),
+    Duration timingRequestTimeout = const Duration(seconds: 15),
+  }) async {
     return QuranRecitersService.forTesting(
       directoryProvider: () async => temporaryDirectory,
       clientFactory: () => MockClient(handler),
+      audioRequestTimeout: audioRequestTimeout,
+      audioStreamIdleTimeout: audioStreamIdleTimeout,
+      timingRequestTimeout: timingRequestTimeout,
     );
   }
 
@@ -230,6 +236,49 @@ void main() {
       corruptedAudio[100] = 0x11;
       await audioFile.writeAsBytes(corruptedAudio);
       expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
+    });
+
+    test('times out a stalled audio request and removes its temporary state', () async {
+      final pendingResponse = Completer<http.Response>();
+      final service = await createService(
+        (request) => pendingResponse.future,
+        audioRequestTimeout: const Duration(milliseconds: 10),
+      );
+
+      final downloaded = await service.downloadSurah(
+        reciter: reciter,
+        surahNumber: 1,
+        onProgress: (_) {},
+      );
+
+      expect(downloaded, isFalse);
+      expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
+      expect(service.getSurahProgress(reciter.id, 1), isNull);
+      pendingResponse.complete(http.Response.bytes(validMp3Bytes(), 200));
+    });
+
+    test('keeps valid audio when the optional timing request times out', () async {
+      final pendingTiming = Completer<http.Response>();
+      final service = await createService(
+        (request) async {
+          if (request.url.path.endsWith('/001.mp3')) {
+            return http.Response.bytes(validMp3Bytes(), 200);
+          }
+          return pendingTiming.future;
+        },
+        timingRequestTimeout: const Duration(milliseconds: 10),
+      );
+
+      final downloaded = await service.downloadSurah(
+        reciter: reciter,
+        surahNumber: 1,
+        onProgress: (_) {},
+      );
+
+      expect(downloaded, isTrue);
+      expect(await service.isSurahDownloaded(reciter.id, 1), isTrue);
+      expect(await service.isLocalTimingAvailable(reciter, 1), isFalse);
+      pendingTiming.complete(http.Response('[]', 200));
     });
 
 }
