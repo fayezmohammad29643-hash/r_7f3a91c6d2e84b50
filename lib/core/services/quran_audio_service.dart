@@ -369,11 +369,11 @@ class QuranAudioService {
     }
 
     try {
-      final localTimingPath = await QuranRecitersService.instance
-          .getLocalTimingPath(reciter.id, surahNumber);
-      final localFile = File(localTimingPath);
-
-      if (localFile.existsSync() && localFile.lengthSync() > 10) {
+      final reciterService = QuranRecitersService.instance;
+      if (await reciterService.isLocalTimingAvailable(reciter, surahNumber)) {
+        final localTimingPath =
+            await reciterService.getLocalTimingPath(reciter.id, surahNumber);
+        final localFile = File(localTimingPath);
         final decoded = json.decode(await localFile.readAsString());
         final list = QuranAyahTiming.parse(decoded);
         if (list.isNotEmpty) {
