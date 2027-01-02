@@ -10,6 +10,7 @@ import 'package:observant/features/notes/editor/host/note_editor_host_security.d
 import 'package:observant/features/notes/editor/host/note_editor_webview_driver.dart';
 import 'package:observant/features/notes/editor/host/note_editor_presentation.dart';
 import 'package:observant/features/notes/editor/host/webview_note_editor_host.dart';
+import 'package:observant/features/notes/services/note_log_service.dart';
 
 class _FakeWebViewDriver implements NoteEditorWebViewDriver {
   VoidCallback? _onPageStarted;
@@ -213,6 +214,9 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
     int queueDepth = 32,
     int queuedBytes = 300000,
     String reason = 'max_pending_batches',
+    String? failureStage,
+    String? failureCode,
+    bool inFlight = true,
   }) {
     send({
       'type': 'outboxOverflow',
@@ -225,11 +229,13 @@ class _FakeWebViewDriver implements NoteEditorWebViewDriver {
       'queuedBytes': queuedBytes,
       'pendingBatches': queueDepth.clamp(0, 32),
       'pendingBytes': queuedBytes.clamp(0, 256 * 1024),
-      'inFlight': true,
+      'inFlight': inFlight,
       'lastAckLatencyMs': 3,
       'queueAgeMs': 12,
       'inFlightAgeMs': 5,
       'reason': reason,
+      if (failureStage != null) 'failureStage': failureStage,
+      if (failureCode != null) 'failureCode': failureCode,
       'documentId': latestInitializePayload['documentId'],
       'sessionId': latestInitializePayload['sessionId'],
     });
@@ -2950,5 +2956,50 @@ void main() {
         );
       },
     );
+
+    test('retains the ChangeBatch creation failure through snapshot recovery', () async {
+      await host.initialize();
+      await host.openDocument(
+        documentId: 'batch-creation-diagnostic',
+        sessionId: 'session-batch-creation-diagnostic',
+        markdown: 'before',
+      );
+      final initialized = await drivers.single.initializeDocument();
+
+      drivers.single.sendOutboxOverflow(
+        editorId: initialized['editorId'] as String,
+        sequence: 1,
+        acknowledgedRevision: 0,
+        queueDepth: 0,
+        queuedBytes: 0,
+        reason: 'invalid_batch',
+        failureStage: 'change_batch_creation',
+        failureCode: 'transaction_length_mismatch',
+        inFlight: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(host.isReady, isFalse);
+      final requestId = drivers.single.latestSnapshotRequestId;
+      drivers.single.sendSnapshot(
+        editorId: initialized['editorId'] as String,
+        requestId: requestId,
+        revision: 1,
+        document: 'after authoritative Snapshot',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(host.isReady, isTrue);
+      expect(host.documentMirrorSnapshot!.revision, 1);
+      expect(host.documentMirrorSnapshot!.document, 'after authoritative Snapshot');
+      expect(
+        NoteLogService.instance.entries.any((entry) =>
+          entry.event == 'mirror_resync_started_editor_outbox_overflow' &&
+          entry.metadata['phase'] == 'change_batch_creation' &&
+          entry.metadata['failure_code'] == 'transaction_length_mismatch'
+        ),
+        isTrue,
+      );
+    });
   });
 }
