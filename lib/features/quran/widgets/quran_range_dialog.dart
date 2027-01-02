@@ -368,7 +368,8 @@ class _QuranRangeDialogState extends State<QuranRangeDialog> {
                 const Divider(height: 1, color: AppColors.borderLight),
                 const SizedBox(height: 10),
 
-                // تكرار الآية وتكرار النطاق: تسمية صغيرة فوق كل تحكم.
+                // Keep both repeat controls compact in balanced columns, with each
+                // short label above its own control to preserve narrow-screen space.
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
