@@ -262,7 +262,9 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: flutter test integration_test/codemirror6_p15_1_acceptance_test.dart -d emulator-5554 --plain-name 'P15-Bridge-04: real Android MethodChannel survives History, delayed ACK, overflow and SQLite reopen'
+          script: |
+            flutter test integration_test/codemirror6_p15_1_acceptance_test.dart -d emulator-5554 \
+              --plain-name "P15-Bridge-04: real Android MethodChannel survives History, delayed ACK, overflow and SQLite reopen"
 
       - name: Verify the independent Callout-disabled asset build
         working-directory: tool/codemirror6_spike
