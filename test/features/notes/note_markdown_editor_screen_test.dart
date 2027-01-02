@@ -2223,7 +2223,7 @@ class _MemoryNotesRepository extends NotesRepository {
   final List<NoteAttachment> savedAttachments = <NoteAttachment>[];
 
   @override
-  Future<void> initialize() async {}
+  Future<void> initialize({int? parentTraceId}) async {}
 
   @override
   Future<NotePage?> getPageById(String pageId) async =>
