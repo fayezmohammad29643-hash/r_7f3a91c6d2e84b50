@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -189,10 +190,159 @@ class QuranRecitersService {
     return p.join(dir.path, '${surahPadded}_timing.json');
   }
 
-  Future<bool> _isValidAudioFile(File file) async {
+  Future<String> getLocalManifestPath(int reciterId) async {
+    final dir = await _getReciterDirectory(reciterId);
+    return p.join(dir.path, 'manifest.json');
+  }
+
+  Future<Map<String, dynamic>?> _readManifest(int reciterId) async {
+    final file = File(await getLocalManifestPath(reciterId));
+    if (!await file.exists()) return null;
+    final decoded = json.decode(await file.readAsString());
+    if (decoded is! Map ||
+        decoded['schemaVersion'] != 1 ||
+        decoded['reciterId'] != reciterId ||
+        decoded['surahs'] is! Map) {
+      throw const FormatException('Invalid Quran reciter manifest.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<Map<String, dynamic>> _manifestEntryForFile(File file) async {
+    final digest = await sha256.bind(file.openRead()).first;
+    return {
+      'file': p.basename(file.path),
+      'bytes': await file.length(),
+      'sha256': digest.toString(),
+    };
+  }
+
+  Future<bool> _matchesManifestEntry(
+    File file,
+    dynamic rawEntry,
+  ) async {
+    if (rawEntry is! Map) return false;
+    final expectedBytes = rawEntry['bytes'];
+    final expectedHash = rawEntry['sha256'];
+    if (expectedBytes is! int || expectedHash is! String) return false;
+    if (!await file.exists() || await file.length() != expectedBytes) return false;
+    final digest = await sha256.bind(file.openRead()).first;
+    return digest.toString() == expectedHash;
+  }
+
+  Future<void> _writeSurahManifest({
+    required QuranReciter reciter,
+    required int surahNumber,
+    required File audioFile,
+    required File timingFile,
+  }) async {
+    final manifestFile = File(await getLocalManifestPath(reciter.id));
+    Map<String, dynamic> manifest;
+    try {
+      manifest = await _readManifest(reciter.id) ??
+          <String, dynamic>{
+            'schemaVersion': 1,
+            'reciterId': reciter.id,
+            'readId': reciter.readId,
+            'surahs': <String, dynamic>{},
+          };
+    } on FormatException {
+      manifest = <String, dynamic>{
+        'schemaVersion': 1,
+        'reciterId': reciter.id,
+        'readId': reciter.readId,
+        'surahs': <String, dynamic>{},
+      };
+    }
+
+    if (manifest['readId'] != reciter.readId) {
+      manifest = <String, dynamic>{
+        'schemaVersion': 1,
+        'reciterId': reciter.id,
+        'readId': reciter.readId,
+        'surahs': <String, dynamic>{},
+      };
+    }
+    final surahs = Map<String, dynamic>.from(manifest['surahs'] as Map);
+    final key = surahNumber.toString();
+    final entry = <String, dynamic>{
+      'audio': await _manifestEntryForFile(audioFile),
+    };
+
+    if (await timingFile.exists()) {
+      try {
+        final decoded = json.decode(await timingFile.readAsString());
+        if (QuranAyahTiming.parse(decoded).isNotEmpty) {
+          entry['timing'] = await _manifestEntryForFile(timingFile);
+        }
+      } catch (_) {
+        // Keep audio available for full-surah playback; omit invalid timing.
+      }
+    }
+
+    surahs[key] = entry;
+    final updated = <String, dynamic>{
+      'schemaVersion': 1,
+      'reciterId': reciter.id,
+      'readId': reciter.readId,
+      'surahs': surahs,
+    };
+    final temporary = File('${manifestFile.path}.download.tmp');
+    await temporary.writeAsString(json.encode(updated), flush: true);
+    await _installFileAtomically(temporary, manifestFile);
+  }
+
+  /// A manifest-bound timing file is verified against the exact reciter/read
+  /// pair and digest. Pre-manifest installations remain supported after parsing.
+  Future<bool> isLocalTimingAvailable(
+    QuranReciter reciter,
+    int surahNumber,
+  ) async {
+    if (surahNumber < 1 || surahNumber > 114) return false;
+    try {
+      final timingFile = File(
+        await getLocalTimingPath(reciter.id, surahNumber),
+      );
+      if (!await timingFile.exists() || await timingFile.length() <= 10) {
+        return false;
+      }
+      final decoded = json.decode(await timingFile.readAsString());
+      if (QuranAyahTiming.parse(decoded).isEmpty) return false;
+
+      final manifestFile = File(await getLocalManifestPath(reciter.id));
+      if (!await manifestFile.exists()) return true;
+      final manifest = await _readManifest(reciter.id);
+      if (manifest == null || manifest['readId'] != reciter.readId) {
+        return false;
+      }
+      final surahs = Map<String, dynamic>.from(manifest['surahs'] as Map);
+      final rawSurah = surahs[surahNumber.toString()];
+      if (rawSurah is! Map) return false;
+      return _matchesManifestEntry(timingFile, rawSurah['timing']);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _isValidAudioFile(
+    File file, {
+    int? reciterId,
+    int? surahNumber,
+  }) async {
     try {
       if (!await file.exists() || await file.length() <= 10000) return false;
-      return _hasMpegAudioFrame(file);
+      if (!await _hasMpegAudioFrame(file)) return false;
+      if (reciterId == null || surahNumber == null) return true;
+
+      final manifestFile = File(await getLocalManifestPath(reciterId));
+      if (!await manifestFile.exists()) return true;
+      final manifest = await _readManifest(reciterId);
+      if (manifest == null) return false;
+      final surahs = Map<String, dynamic>.from(manifest['surahs'] as Map);
+      final rawSurah = surahs[surahNumber.toString()];
+      if (rawSurah == null) return true; // Legacy file not yet recorded.
+      if (rawSurah is! Map) return false;
+      return _matchesManifestEntry(file, rawSurah['audio']);
     } catch (_) {
       return false;
     }
@@ -202,6 +352,8 @@ class QuranRecitersService {
     if (surahNumber < 1 || surahNumber > 114) return false;
     return _isValidAudioFile(
       File(await getLocalSurahPath(reciterId, surahNumber)),
+      reciterId: reciterId,
+      surahNumber: surahNumber,
     );
   }
 
@@ -209,7 +361,11 @@ class QuranRecitersService {
     final directory = await _getReciterDirectory(reciterId);
     for (var surah = 1; surah <= 114; surah++) {
       final name = surah.toString().padLeft(3, '0');
-      if (!await _isValidAudioFile(File(p.join(directory.path, '$name.mp3')))) {
+      if (!await _isValidAudioFile(
+        File(p.join(directory.path, '$name.mp3')),
+        reciterId: reciterId,
+        surahNumber: surah,
+      )) {
         return false;
       }
     }
@@ -221,7 +377,11 @@ class QuranRecitersService {
     var count = 0;
     for (var surah = 1; surah <= 114; surah++) {
       final name = surah.toString().padLeft(3, '0');
-      if (await _isValidAudioFile(File(p.join(directory.path, '$name.mp3')))) {
+      if (await _isValidAudioFile(
+        File(p.join(directory.path, '$name.mp3')),
+        reciterId: reciterId,
+        surahNumber: surah,
+      )) {
         count++;
       }
     }
@@ -392,7 +552,21 @@ class QuranRecitersService {
       }
 
       if (_activeCancellations[reciter.id] == true) return false;
-      await _installFileAtomically(audioTemp, File(audioPath));
+      final audioFile = File(audioPath);
+      final timingFile = File(timingPath);
+      await _installFileAtomically(audioTemp, audioFile);
+      try {
+        await _writeSurahManifest(
+          reciter: reciter,
+          surahNumber: surahNumber,
+          audioFile: audioFile,
+          timingFile: timingFile,
+        );
+      } catch (error) {
+        // The recording remains structurally validated and usable for
+        // full-surah playback; log manifest failure for diagnosis.
+        debugPrint('Unable to update Quran reciter manifest: $error');
+      }
       _surahProgress[key] = 1.0;
       _reportSurahProgress(onProgress, 1.0);
       return true;
