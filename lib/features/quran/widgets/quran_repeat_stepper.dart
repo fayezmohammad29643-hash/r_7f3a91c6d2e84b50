@@ -173,7 +173,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
             maxLength: 2,
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩]')),
-              const LengthLimitingTextInputFormatter(2),
+              LengthLimitingTextInputFormatter(2),
             ],
             style: TextStyle(
               color: AppColors.textPrimary,
