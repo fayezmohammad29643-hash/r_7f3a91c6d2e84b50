@@ -201,7 +201,15 @@ class QuranAudioService {
         _rangeToAyah != null &&
         _currentAyah != null) {
       _advanceRangeAt(currentMs, timings);
-      if (_isChangingTrack || _isStopping || _isSeekingRepeat) return;
+      // Completion clears the loaded track synchronously. Do not continue
+      // into ayah-position mapping with the now-null track identity.
+      if (_isChangingTrack ||
+          _isStopping ||
+          _isSeekingRepeat ||
+          _loadedSurah == null ||
+          _loadedReciterReadId == null) {
+        return;
+      }
     }
 
     // A single-ayah request ends at the supplied end boundary, never before
