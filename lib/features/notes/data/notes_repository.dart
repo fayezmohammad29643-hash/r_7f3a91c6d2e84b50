@@ -1609,35 +1609,38 @@ class NotesRepository {
       final resolvedAttachmentPaths = <String, String>{};
       try {
         for (final attachment in attachments) {
-      if (attachment.id.trim().isEmpty ||
-          attachment.pageId != normalizedPageId ||
-          attachment.fileName.trim().isEmpty ||
-          attachment.localPath.trim().isEmpty ||
-          !_markdownAttachmentIds(contentMd).contains(attachment.id)) {
-        throw ArgumentError(
-          'بيانات المرفق غير مكتملة أو لا يوجد مرجع له في Markdown.',
-        );
-      }
-      if (!NoteFileStore.isManagedPathForPage(
-        attachment.localPath,
-        normalizedPageId,
-      )) {
-        throw ArgumentError('مسار المرفق خارج مساحة تخزين الملاحظة.');
-      }
-      final existing = await _noteFileStore.resolveExistingManagedFile(
-        attachment.localPath,
-        pageId: normalizedPageId,
-      );
-      if (existing == null)
-        throw StateError('ملف المرفق غير موجود أو غير آمن.');
-      final previous = resolvedAttachmentPaths[attachment.id];
-      if (previous != null && previous != existing) {
-        throw StateError('تكرر معرّف المرفق بمسارين مختلفين.');
-      }
+          if (attachment.id.trim().isEmpty ||
+              attachment.pageId != normalizedPageId ||
+              attachment.fileName.trim().isEmpty ||
+              attachment.localPath.trim().isEmpty ||
+              !_markdownAttachmentIds(contentMd).contains(attachment.id)) {
+            throw ArgumentError(
+              'بيانات المرفق غير مكتملة أو لا يوجد مرجع له في Markdown.',
+            );
+          }
+          if (!NoteFileStore.isManagedPathForPage(
+            attachment.localPath,
+            normalizedPageId,
+          )) {
+            throw ArgumentError('مسار المرفق خارج مساحة تخزين الملاحظة.');
+          }
+          final existing = await _noteFileStore.resolveExistingManagedFile(
+            attachment.localPath,
+            pageId: normalizedPageId,
+          );
+          if (existing == null) {
+            throw StateError('ملف المرفق غير موجود أو غير آمن.');
+          }
+          final previous = resolvedAttachmentPaths[attachment.id];
+          if (previous != null && previous != existing) {
+            throw StateError('تكرر معرّف المرفق بمسارين مختلفين.');
+          }
           resolvedAttachmentPaths[attachment.id] = existing;
         }
         attachmentPreflightSpan.succeed(
-          metadata: {'resolved_attachment_count': resolvedAttachmentPaths.length},
+          metadata: {
+            'resolved_attachment_count': resolvedAttachmentPaths.length,
+          },
         );
       } catch (error, stackTrace) {
         attachmentPreflightSpan.fail(error, stackTrace);
@@ -1654,109 +1657,116 @@ class NotesRepository {
       late final NotePage savedPage;
       try {
         savedPage = await db.transaction<NotePage>((txn) async {
-      return NotesSearchIndex.withPageBatch(
-        txn,
-        normalizedPageId,
-        () async {
-        final pageRows = await txn.query(
-          'note_pages',
-          where: 'id = ? AND deleted_at IS NULL',
-          whereArgs: [normalizedPageId],
-          limit: 1,
-        );
-        if (pageRows.isEmpty) {
-          throw StateError('الملاحظة المطلوب حفظها غير موجودة.');
-        }
-        final current = NotePage.fromMap(pageRows.single);
-        contentChanged = current.contentMd != contentMd;
-        if (contentChanged &&
-            current.contentVersion != expectedContentVersion) {
-          throw NoteContentConflictException(
-            expectedVersion: expectedContentVersion,
-            actualVersion: current.contentVersion,
-          );
-        }
+          return NotesSearchIndex.withPageBatch(
+            txn,
+            normalizedPageId,
+            () async {
+              final pageRows = await txn.query(
+                'note_pages',
+                where: 'id = ? AND deleted_at IS NULL',
+                whereArgs: [normalizedPageId],
+                limit: 1,
+              );
+              if (pageRows.isEmpty) {
+                throw StateError('الملاحظة المطلوب حفظها غير موجودة.');
+              }
+              final current = NotePage.fromMap(pageRows.single);
+              contentChanged = current.contentMd != contentMd;
+              if (contentChanged &&
+                  current.contentVersion != expectedContentVersion) {
+                throw NoteContentConflictException(
+                  expectedVersion: expectedContentVersion,
+                  actualVersion: current.contentVersion,
+                );
+              }
 
-        for (final attachment in attachments) {
-          if (attachment.id.trim().isEmpty ||
-              attachment.pageId != normalizedPageId ||
-              attachment.fileName.trim().isEmpty ||
-              attachment.localPath.trim().isEmpty ||
-              !_markdownAttachmentIds(contentMd).contains(attachment.id)) {
-            throw ArgumentError(
-              'بيانات المرفق غير مكتملة أو لا يوجد مرجع له في Markdown.',
-            );
-          }
-          final owners = await txn.query(
-            'note_attachments',
-            columns: ['page_id'],
-            where: 'id = ?',
-            whereArgs: [attachment.id],
-            limit: 1,
-          );
-          if (owners.isNotEmpty &&
-              owners.single['page_id']?.toString() != normalizedPageId) {
-            throw StateError('معرّف المرفق مرتبط بملاحظة أخرى.');
-          }
-          await txn.insert('note_attachments', {
-            'id': attachment.id,
-            'page_id': normalizedPageId,
-            'file_name': attachment.fileName,
-            'mime_type': attachment.mimeType,
-            'local_path': resolvedAttachmentPaths[attachment.id]!,
-            'size_bytes': attachment.sizeBytes,
-            'checksum': attachment.checksum,
-            'created_at': attachment.createdAt.toIso8601String(),
-            'updated_at': DateTime.now().toIso8601String(),
-            'deleted_at': null,
-          }, conflictAlgorithm: ConflictAlgorithm.replace);
-        }
+              for (final attachment in attachments) {
+                if (attachment.id.trim().isEmpty ||
+                    attachment.pageId != normalizedPageId ||
+                    attachment.fileName.trim().isEmpty ||
+                    attachment.localPath.trim().isEmpty ||
+                    !_markdownAttachmentIds(contentMd).contains(
+                      attachment.id,
+                    )) {
+                  throw ArgumentError(
+                    'بيانات المرفق غير مكتملة أو لا يوجد مرجع له في Markdown.',
+                  );
+                }
+                final owners = await txn.query(
+                  'note_attachments',
+                  columns: ['page_id'],
+                  where: 'id = ?',
+                  whereArgs: [attachment.id],
+                  limit: 1,
+                );
+                if (owners.isNotEmpty &&
+                    owners.single['page_id']?.toString() !=
+                        normalizedPageId) {
+                  throw StateError('معرّف المرفق مرتبط بملاحظة أخرى.');
+                }
+                await txn.insert(
+                  'note_attachments',
+                  {
+                    'id': attachment.id,
+                    'page_id': normalizedPageId,
+                    'file_name': attachment.fileName,
+                    'mime_type': attachment.mimeType,
+                    'local_path': resolvedAttachmentPaths[attachment.id]!,
+                    'size_bytes': attachment.sizeBytes,
+                    'checksum': attachment.checksum,
+                    'created_at': attachment.createdAt.toIso8601String(),
+                    'updated_at': DateTime.now().toIso8601String(),
+                    'deleted_at': null,
+                  },
+                  conflictAlgorithm: ConflictAlgorithm.replace,
+                );
+              }
 
-        if (!contentChanged) return current;
+              if (!contentChanged) return current;
 
-        await _captureMarkdownRevisionIfNeeded(txn, current);
-        final now = DateTime.now().toIso8601String();
-        final changed = await txn.rawUpdate(
-          '''
-          UPDATE note_pages
-          SET content_md = ?,
-              content_version = content_version + 1,
-              updated_at = ?
-          WHERE id = ?
-            AND deleted_at IS NULL
-            AND content_version = ?
-          ''',
-          [contentMd, now, normalizedPageId, expectedContentVersion],
-        );
-        if (changed != 1) {
-          final latestRows = await txn.query(
-            'note_pages',
-            columns: ['content_version'],
-            where: 'id = ?',
-            whereArgs: [normalizedPageId],
-            limit: 1,
-          );
-          final actualVersion = latestRows.isEmpty
-              ? expectedContentVersion
-              : (latestRows.single['content_version'] as num?)?.toInt() ??
-                    expectedContentVersion;
-          throw NoteContentConflictException(
-            expectedVersion: expectedContentVersion,
-            actualVersion: actualVersion,
-          );
-        }
+              await _captureMarkdownRevisionIfNeeded(txn, current);
+              final now = DateTime.now().toIso8601String();
+              final changed = await txn.rawUpdate(
+                '''
+                UPDATE note_pages
+                SET content_md = ?,
+                    content_version = content_version + 1,
+                    updated_at = ?
+                WHERE id = ?
+                  AND deleted_at IS NULL
+                  AND content_version = ?
+                ''',
+                [contentMd, now, normalizedPageId, expectedContentVersion],
+              );
+              if (changed != 1) {
+                final latestRows = await txn.query(
+                  'note_pages',
+                  columns: ['content_version'],
+                  where: 'id = ?',
+                  whereArgs: [normalizedPageId],
+                  limit: 1,
+                );
+                final actualVersion = latestRows.isEmpty
+                    ? expectedContentVersion
+                    : (latestRows.single['content_version'] as num?)
+                            ?.toInt() ??
+                        expectedContentVersion;
+                throw NoteContentConflictException(
+                  expectedVersion: expectedContentVersion,
+                  actualVersion: actualVersion,
+                );
+              }
 
-        final savedRows = await txn.query(
-          'note_pages',
-          where: 'id = ?',
-          whereArgs: [normalizedPageId],
-          limit: 1,
-        );
-        final saved = NotePage.fromMap(savedRows.single);
-        return saved;
-        },
-        parentTraceId: transactionSpan.traceId,
-      );
+              final savedRows = await txn.query(
+                'note_pages',
+                where: 'id = ?',
+                whereArgs: [normalizedPageId],
+                limit: 1,
+              );
+              return NotePage.fromMap(savedRows.single);
+            },
+            parentTraceId: transactionSpan.traceId,
+          );
         });
         transactionSpan.succeed(
           metadata: {'content_changed': contentChanged},
