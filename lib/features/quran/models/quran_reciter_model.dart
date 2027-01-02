@@ -545,9 +545,13 @@ class QuranRecitersService {
         await sink.close();
       }
 
+      final expectedAudioLength = response.contentLength;
       if (_activeCancellations[reciter.id] == true ||
           !await audioTemp.exists() ||
           await audioTemp.length() <= 10000 ||
+          (expectedAudioLength != null &&
+              expectedAudioLength > 0 &&
+              received != expectedAudioLength) ||
           !await _hasMpegAudioFrame(audioTemp)) {
         return false;
       }
