@@ -191,18 +191,24 @@ class NotesRepository {
   Future<void> _initializeInternal({int? parentTraceId}) async {
     final db = await _database;
     final state = _stateFor(db);
-    if (state.coreReady &&
-        !_maintenanceIsDue(state) &&
-        state.setupTask == null &&
-        state.maintenanceTask == null) {
-      return;
-    }
-
     final span = NoteLogService.instance.beginSpan(
       scope: 'notes.data.notes_repository',
       operation: 'notes_repository_initialize',
       parentTraceId: parentTraceId,
     );
+    if (state.coreReady &&
+        !_maintenanceIsDue(state) &&
+        state.setupTask == null &&
+        state.maintenanceTask == null) {
+      span.succeed(
+        metadata: {
+          'maintenance_ran': false,
+          'initialization_skipped': true,
+        },
+      );
+      return;
+    }
+
     try {
       final ensureSpan = NoteLogService.instance.beginSpan(
         scope: 'notes.data.notes_repository',
