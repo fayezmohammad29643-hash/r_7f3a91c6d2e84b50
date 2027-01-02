@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'quran_ayah_timing.dart';
+import 'quran_audio_request_validator.dart';
 import '../../features/quran/models/quran_reciter_model.dart';
 
 /// نموذج عنصر طابور التلاوة الموحد
@@ -377,8 +378,12 @@ class QuranAudioService {
   }
 
   Future<void> setPlaybackRate(double rate) async {
-    if (!rate.isFinite || rate < 0.5 || rate > 2.0) {
-      throw ArgumentError.value(rate, 'rate', 'must be finite and between 0.5 and 2.0');
+    if (!QuranAudioRequestValidator.isValidPlaybackRate(rate)) {
+      throw ArgumentError.value(
+        rate,
+        'rate',
+        'must be finite and between 0.5 and 2.0',
+      );
     }
     _currentPlaybackRate = rate;
     playbackRateNotifier.value = rate;
@@ -572,7 +577,10 @@ class QuranAudioService {
     required int ayahNumber,
     required String riwayahId,
   }) async {
-    if (surahNumber < 1 || surahNumber > 114 || ayahNumber < 1) return false;
+    if (!QuranAudioRequestValidator.isValidAyahRequest(
+      surahNumber: surahNumber,
+      ayahNumber: ayahNumber,
+    )) return false;
     _activeRiwayahId = riwayahId;
     _isRangeMode = false;
     _isFullSurahPlayback = false;
@@ -601,8 +609,15 @@ class QuranAudioService {
     required String riwayahId,
     int startIndex = 0,
   }) async {
-    if (queue.isEmpty || startIndex < 0 || startIndex >= queue.length) return false;
-    if (queue.any((target) => target.surahNumber < 1 || target.surahNumber > 114 || target.ayahNumber < 1)) return false;
+    if (!QuranAudioRequestValidator.isValidQueue(
+      queueLength: queue.length,
+      startIndex: startIndex,
+      hasInvalidTarget: queue.any((target) =>
+          !QuranAudioRequestValidator.isValidAyahRequest(
+            surahNumber: target.surahNumber,
+            ayahNumber: target.ayahNumber,
+          )),
+    )) return false;
 
     _activeRiwayahId = riwayahId;
     _isRangeMode = false;
@@ -633,7 +648,14 @@ class QuranAudioService {
     int rangeRepeatCount = 1,
     bool isStartOfFullSurah = false,
   }) async {
-    if (surahNumber < 1 || surahNumber > 114 || fromAyah < 1 || toAyah < fromAyah || verseRepeatCount < 1 || rangeRepeatCount < 1 || (isStartOfFullSurah && fromAyah != 1)) return false;
+    if (!QuranAudioRequestValidator.isValidRange(
+      surahNumber: surahNumber,
+      fromAyah: fromAyah,
+      toAyah: toAyah,
+      verseRepeatCount: verseRepeatCount,
+      rangeRepeatCount: rangeRepeatCount,
+      isStartOfFullSurah: isStartOfFullSurah,
+    )) return false;
     _activeRiwayahId = riwayahId;
     _isRangeMode = true;
     _isFullSurahPlayback = isStartOfFullSurah;
@@ -661,7 +683,10 @@ class QuranAudioService {
     required int totalVerses,
     required String riwayahId,
   }) async {
-    if (surahNumber < 1 || surahNumber > 114 || totalVerses < 1) return false;
+    if (!QuranAudioRequestValidator.isValidAyahRequest(
+      surahNumber: surahNumber,
+      ayahNumber: totalVerses,
+    )) return false;
     return playRange(
       surahNumber: surahNumber,
       fromAyah: 1,
