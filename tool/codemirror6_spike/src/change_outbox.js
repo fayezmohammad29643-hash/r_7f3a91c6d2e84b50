@@ -3,6 +3,102 @@ const DEFAULT_MAX_PENDING_BYTES = 256 * 1024;
 const DEFAULT_MAX_BATCH_BYTES = 128 * 1024;
 const DEFAULT_ACK_TIMEOUT_MS = 3000;
 
+const DEFAULT_OVERFLOW_DIAGNOSTICS = Object.freeze({
+  invalid_batch: Object.freeze({
+    failureStage: 'outbox_validation',
+    failureCode: 'invalid_message_shape',
+  }),
+  revision_discontinuity: Object.freeze({
+    failureStage: 'outbox_revision',
+    failureCode: 'revision_discontinuity',
+  }),
+  message_encoding_failed: Object.freeze({
+    failureStage: 'outbox_encoding',
+    failureCode: 'message_encoding_failed',
+  }),
+  batch_too_large: Object.freeze({
+    failureStage: 'outbox_capacity',
+    failureCode: 'batch_too_large',
+  }),
+  max_pending_batches: Object.freeze({
+    failureStage: 'outbox_capacity',
+    failureCode: 'max_pending_batches',
+  }),
+  max_pending_bytes: Object.freeze({
+    failureStage: 'outbox_capacity',
+    failureCode: 'max_pending_bytes',
+  }),
+  transport_unavailable: Object.freeze({
+    failureStage: 'bridge_transport',
+    failureCode: 'transport_unavailable',
+  }),
+  ack_timeout: Object.freeze({
+    failureStage: 'outbox_acknowledgement',
+    failureCode: 'ack_timeout',
+  }),
+  recovery_queue_overflow: Object.freeze({
+    failureStage: 'outbox_capacity',
+    failureCode: 'recovery_queue_overflow',
+  }),
+});
+
+const ALLOWED_DIAGNOSTIC_STAGES = new Set([
+  'change_batch_creation',
+  'outbox_enqueue',
+  'outbox_validation',
+  'outbox_revision',
+  'outbox_encoding',
+  'outbox_capacity',
+  'bridge_transport',
+  'outbox_acknowledgement',
+  'outbox_queue',
+]);
+
+const ALLOWED_DIAGNOSTIC_CODES = new Set([
+  'invalid_max_document_bytes',
+  'invalid_document',
+  'malformed_utf16',
+  'document_too_large',
+  'invalid_change_transaction',
+  'revision_exhausted',
+  'invalid_base_document_size',
+  'empty_changes',
+  'invalid_change_range',
+  'invalid_change_order',
+  'split_surrogate_pair',
+  'transaction_length_mismatch',
+  'invalid_result_document_size',
+  'invalid_document_change_filter',
+  'change_serialization_failed',
+  'unexpected_exception',
+  'invalid_message_shape',
+  'invalid_revision',
+  'invalid_revision_transition',
+  'invalid_changes',
+  'message_encoding_failed',
+  'batch_too_large',
+  'max_pending_batches',
+  'max_pending_bytes',
+  'transport_unavailable',
+  'ack_timeout',
+  'recovery_queue_overflow',
+  'revision_discontinuity',
+  'enqueue_exception',
+  'enqueue_rejected_without_overflow',
+]);
+
+function isSafeDiagnostic(diagnostic) {
+  if (!diagnostic || typeof diagnostic !== 'object' || Array.isArray(diagnostic)) {
+    return false;
+  }
+  const keys = Object.keys(diagnostic);
+  return keys.length === 2 &&
+    Object.hasOwn(diagnostic, 'failureStage') &&
+    Object.hasOwn(diagnostic, 'failureCode') &&
+    ALLOWED_DIAGNOSTIC_STAGES.has(diagnostic.failureStage) &&
+    ALLOWED_DIAGNOSTIC_CODES.has(diagnostic.failureCode);
+}
+
 function isSafeRevision(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
@@ -96,15 +192,34 @@ export class RevisionChangeOutbox {
   }
 
   enqueue(message) {
-    if (!message || typeof message !== 'object' ||
-        !isSafeRevision(message.baseRevision) ||
+    let invalidCode = null;
+    if (!message || typeof message !== 'object' || Array.isArray(message)) {
+      invalidCode = 'invalid_message_shape';
+    } else if (!isSafeRevision(message.baseRevision) ||
         !isSafeRevision(message.sequence) ||
-        message.baseRevision >= Number.MAX_SAFE_INTEGER ||
-        message.sequence !== message.baseRevision + 1 ||
-        !Array.isArray(message.changes) ||
+        message.baseRevision >= Number.MAX_SAFE_INTEGER) {
+      invalidCode = 'invalid_revision';
+    } else if (message.sequence !== message.baseRevision + 1) {
+      invalidCode = 'invalid_revision_transition';
+    } else if (!Array.isArray(message.changes) ||
         message.changes.length < 1 ||
         message.changes.length > 256) {
-      this._overflow('invalid_batch', message?.sequence);
+      invalidCode = 'invalid_changes';
+    }
+    if (invalidCode !== null) {
+      const observedRevision = isSafeRevision(message?.sequence)
+        ? message.sequence
+        : (isSafeRevision(message?.baseRevision) &&
+            message.baseRevision < Number.MAX_SAFE_INTEGER
+          ? message.baseRevision + 1
+          : this._observedRevision);
+      this._overflow(
+        'invalid_batch',
+        observedRevision,
+        undefined,
+        undefined,
+        { failureStage: 'outbox_validation', failureCode: invalidCode },
+      );
       return false;
     }
 
@@ -171,15 +286,16 @@ export class RevisionChangeOutbox {
    * Fail closed when a local transaction cannot be represented as a valid
    * bounded delta. The Host will establish a snapshot fence from this revision.
    */
-  invalidate(reason, observedRevision) {
+  invalidate(reason, observedRevision, diagnostic = null) {
     if (typeof reason !== 'string' ||
         !/^[a-z_]{1,64}$/.test(reason) ||
-        !isSafeRevision(observedRevision)) {
+        !isSafeRevision(observedRevision) ||
+        (diagnostic !== null && !isSafeDiagnostic(diagnostic))) {
       return false;
     }
     const wasBlocked = this._blocked;
     const wasRecoveryOverflow = this._recoveryOverflow;
-    this._overflow(reason, observedRevision);
+    this._overflow(reason, observedRevision, undefined, undefined, diagnostic);
     return !wasBlocked && !wasRecoveryOverflow &&
       (this._blocked || this._recoveryOverflow);
   }
@@ -294,9 +410,16 @@ export class RevisionChangeOutbox {
     }
   }
 
-  _overflow(reason, observedRevision, queueDepth, queuedBytes) {
+  _overflow(reason, observedRevision, queueDepth, queuedBytes, diagnostic = null) {
     if (!isSafeRevision(observedRevision)) return;
     this._observedRevision = Math.max(this._observedRevision, observedRevision);
+    const failure = isSafeDiagnostic(diagnostic)
+      ? diagnostic
+      : (DEFAULT_OVERFLOW_DIAGNOSTICS[reason] ??
+        Object.freeze({
+          failureStage: 'outbox_validation',
+          failureCode: 'unexpected_exception',
+        }));
 
     if (this._awaitingSnapshotAck) {
       if (this._recoveryOverflow) return;
@@ -304,7 +427,7 @@ export class RevisionChangeOutbox {
       const depth = queueDepth ?? this._queue.length;
       const bytes = queuedBytes ?? this._queuedBytes;
       this._clearAckTimer();
-      this._notifyOverflow(reason, this._observedRevision, depth, bytes);
+      this._notifyOverflow(reason, this._observedRevision, depth, bytes, failure);
       this._queue = [];
       this._queuedBytes = 0;
       this._inFlight = false;
@@ -316,7 +439,7 @@ export class RevisionChangeOutbox {
     const depth = queueDepth ?? this._queue.length;
     const bytes = queuedBytes ?? this._queuedBytes;
     this._clearAckTimer();
-    this._notifyOverflow(reason, this._observedRevision, depth, bytes);
+    this._notifyOverflow(reason, this._observedRevision, depth, bytes, failure);
     this._queue = [];
     this._queuedBytes = 0;
     this._inFlight = false;
@@ -329,7 +452,7 @@ export class RevisionChangeOutbox {
     }
   }
 
-  _notifyOverflow(reason, observedRevision, queueDepth, queuedBytes) {
+  _notifyOverflow(reason, observedRevision, queueDepth, queuedBytes, diagnostic) {
     try {
       const now = this.now();
       const oldest = this._queue[0];
@@ -341,6 +464,8 @@ export class RevisionChangeOutbox {
         : 0;
       this.onOverflow({
         reason,
+        failureStage: diagnostic.failureStage,
+        failureCode: diagnostic.failureCode,
         sequence: observedRevision,
         observedRevision: this._observedRevision,
         lastSentRevision: this._lastSentRevision,
