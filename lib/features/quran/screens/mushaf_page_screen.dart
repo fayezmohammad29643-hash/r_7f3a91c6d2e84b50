@@ -2801,7 +2801,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                                     width: 22,
                                     height: 22,
                                     colorFilter: ColorFilter.mode(
-                                      palette.primary,
+                                      Colors.white,
                                       BlendMode.srcIn,
                                     ),
                                   )
@@ -2826,7 +2826,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                     width: 20,
                     height: 20,
                     colorFilter: ColorFilter.mode(
-                      palette.primary,
+                      Colors.white,
                       BlendMode.srcIn,
                     ),
                   ),
