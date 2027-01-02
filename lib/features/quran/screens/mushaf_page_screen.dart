@@ -26,6 +26,7 @@ import '../models/quran_horizontal_typography.dart';
 import '../models/quran_page_layout_model.dart';
 import '../models/quran_surah_index.dart';
 import '../widgets/ayah_attachments_dialog.dart';
+import '../widgets/quran_repeat_stepper.dart';
 import 'mushaf_settings_screen.dart';
 
 /// رسام الشريط المتجهي النحيف للعلامات المرجعية
@@ -2554,15 +2555,12 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       curve: Curves.easeOutCubic,
       height: capsuleHeight,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: palette.cardGradient,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: AppColors.appBackground,
         borderRadius: BorderRadius.circular(_isRangeActive ? 18 : 24),
+        border: Border.all(color: AppColors.borderLight),
         boxShadow: [
           BoxShadow(
-            color: palette.primary.withValues(alpha: 0.32),
+            color: Colors.black.withValues(alpha: 0.08),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -2610,7 +2608,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                     child: Text(
                       speedLabel,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.textPrimary,
                         fontSize: 13.5,
                         fontWeight: FontWeight.bold,
                         fontFamily: 'PlaypenSansArabic',
@@ -2626,7 +2624,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  icon: const Icon(Icons.chevron_left_rounded, size: 24, color: Colors.white),
+                  icon: Icon(Icons.chevron_right_rounded, size: 24, color: palette.primary),
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   constraints: const BoxConstraints(),
                   splashRadius: 18,
@@ -2652,7 +2650,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                             child: SizedBox(
                               width: 22,
                               height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary),
                             ),
                           );
                         }
@@ -2681,7 +2679,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                             child: Icon(
                               isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                               size: 28,
-                              color: Colors.white,
+                              color: palette.primary,
                             ),
                           ),
                         );
@@ -2692,7 +2690,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                 const SizedBox(width: 4),
 
                 IconButton(
-                  icon: const Icon(Icons.chevron_right_rounded, size: 24, color: Colors.white),
+                  icon: Icon(Icons.chevron_left_rounded, size: 24, color: palette.primary),
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   constraints: const BoxConstraints(),
                   splashRadius: 18,
@@ -2706,7 +2704,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
             ),
 
             IconButton(
-              icon: const Icon(Icons.repeat_rounded, size: 21, color: Colors.white),
+              icon: Icon(Icons.repeat_rounded, size: 21, color: palette.primary),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
               splashRadius: 16,
@@ -2761,7 +2759,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   width: 66,
                   height: 34,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.cardSurface,
+                    border: Border.all(color: AppColors.borderLight),
                     borderRadius: BorderRadius.circular(18),
                     boxShadow: [
                       BoxShadow(
@@ -2828,7 +2827,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
               Text(
                 isAr ? 'من' : 'From',
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: AppColors.textSecondary,
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
                 ),
@@ -2845,7 +2844,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
               Text(
                 isAr ? 'إلى' : 'To',
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: AppColors.textSecondary,
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
                 ),
@@ -2866,7 +2865,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   width: 32,
                   height: 32,
                   decoration: const BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.cardSurface,
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
@@ -2892,13 +2891,13 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   width: 28,
                   height: 28,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.20),
+                    color: AppColors.cardSurface,
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
                   child: const Icon(
                     Icons.close_rounded,
-                    color: Colors.white,
+                    color: AppColors.textSecondary,
                     size: 16,
                   ),
                 ),
@@ -2910,40 +2909,20 @@ class _MushafPageScreenState extends State<MushafPageScreen>
             textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildInlineStepper(
+              QuranRepeatStepper(
                 label: isAr ? 'الآية' : 'Verse',
-                count: _rangeVerseRepeat,
+                value: _rangeVerseRepeat,
                 isArabicDigits: isArabicDigits,
-                onDecrement: () {
-                  if (_rangeVerseRepeat > 1) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _rangeVerseRepeat--);
-                  }
-                },
-                onIncrement: () {
-                  if (_rangeVerseRepeat < 20) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _rangeVerseRepeat++);
-                  }
-                },
+                compact: true,
+                onChanged: (value) => setState(() => _rangeVerseRepeat = value),
               ),
 
-              _buildInlineStepper(
+              QuranRepeatStepper(
                 label: isAr ? 'النطاق' : 'Range',
-                count: _rangeRangeRepeat,
+                value: _rangeRangeRepeat,
                 isArabicDigits: isArabicDigits,
-                onDecrement: () {
-                  if (_rangeRangeRepeat > 1) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _rangeRangeRepeat--);
-                  }
-                },
-                onIncrement: () {
-                  if (_rangeRangeRepeat < 20) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _rangeRangeRepeat++);
-                  }
-                },
+                compact: true,
+                onChanged: (value) => setState(() => _rangeRangeRepeat = value),
               ),
             ],
           ),
@@ -2961,10 +2940,10 @@ class _MushafPageScreenState extends State<MushafPageScreen>
       width: 44,
       height: 26,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.22),
+        color: AppColors.cardSurface,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: focusNode.hasFocus ? Colors.white : Colors.white.withValues(alpha: 0.35),
+          color: focusNode.hasFocus ? palette.primary : AppColors.borderLight,
           width: 1.0,
         ),
       ),
@@ -2980,7 +2959,7 @@ class _MushafPageScreenState extends State<MushafPageScreen>
           LengthLimitingTextInputFormatter(3),
         ],
         style: const TextStyle(
-          color: Colors.white,
+          color: AppColors.textPrimary,
           fontSize: 13.5,
           fontWeight: FontWeight.bold,
           fontFamily: 'monospace',
@@ -3003,83 +2982,6 @@ class _MushafPageScreenState extends State<MushafPageScreen>
     );
   }
 
-  Widget _buildInlineStepper({
-    required String label,
-    required int count,
-    required bool isArabicDigits,
-    required VoidCallback onDecrement,
-    required VoidCallback onIncrement,
-  }) {
-    final countStr = NumberFormatterService.format(
-      count.toString(),
-      isArabicDigits: isArabicDigits,
-    );
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.85),
-            fontSize: 12.0,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(width: 6),
-        InkWell(
-          onTap: count > 1 ? onDecrement : null,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: count > 1 ? 0.22 : 0.10),
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.remove_rounded,
-              color: count > 1 ? Colors.white : Colors.white38,
-              size: 15,
-            ),
-          ),
-        ),
-        Container(
-          constraints: const BoxConstraints(minWidth: 24),
-          alignment: Alignment.center,
-          child: Text(
-            countStr,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13.0,
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
-            ),
-          ),
-        ),
-        InkWell(
-          onTap: count < 20 ? onIncrement : null,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: count < 20 ? 0.22 : 0.10),
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.add_rounded,
-              color: count < 20 ? Colors.white : Colors.white38,
-              size: 15,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildSpeedCircleButton({
     required IconData icon,
     required VoidCallback onTap,
@@ -3091,11 +2993,12 @@ class _MushafPageScreenState extends State<MushafPageScreen>
         width: 34,
         height: 34,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.20),
+          color: AppColors.cardSurface,
           shape: BoxShape.circle,
+          border: Border.all(color: AppColors.borderLight),
         ),
         alignment: Alignment.center,
-        child: Icon(icon, color: Colors.white, size: 20),
+        child: Icon(icon, color: AppColors.textPrimary, size: 20),
       ),
     );
   }
