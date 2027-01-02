@@ -832,7 +832,7 @@ void main() {
         hasLength(1),
       );
       expect(
-        driver.returningScripts.where(
+        driver.scripts.where(
           (source) => source.contains('requestSnapshot'),
         ),
         hasLength(1),
