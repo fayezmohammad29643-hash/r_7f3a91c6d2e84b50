@@ -594,7 +594,7 @@ void main() {
           markdown: 'source',
         );
         await drivers.single.initializeDocument();
-        drivers.single.returningScriptHandler = (_) => 'done';
+        drivers.single.returningScriptHandler = (_) => 'true';
 
         await expectLater(
           host.executeCommand(NoteEditorCommand.undo),

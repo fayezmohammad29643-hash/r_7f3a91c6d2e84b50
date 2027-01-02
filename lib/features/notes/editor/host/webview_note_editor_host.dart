@@ -2754,14 +2754,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
     }
 
     if (isHistoryCommand) {
-      final bool applied;
-      if (rawResult is bool) {
-        applied = rawResult;
-      } else if (rawResult == 'true') {
-        applied = true;
-      } else if (rawResult == 'false') {
-        applied = false;
-      } else {
+      if (rawResult is! bool) {
         if (commandSessionIsCurrent()) {
           _applyBridgeError(
             'protocol_mismatch',
@@ -2771,6 +2764,7 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         }
         throw StateError('editor_command_invalid_result');
       }
+      final applied = rawResult;
 
       if (!applied) {
         NoteLogService.instance.log(
