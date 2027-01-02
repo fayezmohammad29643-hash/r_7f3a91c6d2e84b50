@@ -604,7 +604,7 @@ class QuranRecitersService {
     File? timingTemp;
     var timingPayloadValidated = false;
     try {
-      _reportSurahProgress(onProgress, 0.0);
+      _reportSurahProgress(onProgress, _surahProgress[key] ?? 0.0);
       final audioPath = await getLocalSurahPath(reciter.id, surahNumber);
       final timingPath = await getLocalTimingPath(reciter.id, surahNumber);
       audioTemp = File('$audioPath.download.tmp');

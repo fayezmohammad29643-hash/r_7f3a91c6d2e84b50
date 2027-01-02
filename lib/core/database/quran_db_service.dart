@@ -1054,7 +1054,7 @@ class QuranDbService {
     if (cleanQuery.isEmpty) return const [];
     final queryTerm =
         QuranSearchNormalizer.requiresTrailingWordBoundary(rawQuery)
-            ? '$cleanQuery '
+            ? ' $cleanQuery '
             : cleanQuery;
 
     try {
@@ -1067,7 +1067,7 @@ class QuranDbService {
           SELECT surah, ayah, page, text
           FROM ayat
           WHERE instr(
-            ${QuranSearchNormalizer.normalizedSqlExpression('text')} || ' ',
+            ' ' || ${QuranSearchNormalizer.normalizedSqlExpression('text')} || ' ',
             ?
           ) > 0
           ORDER BY surah ASC, ayah ASC
