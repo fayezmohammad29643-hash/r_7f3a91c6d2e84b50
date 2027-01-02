@@ -177,6 +177,7 @@ void main() {
 
     test('a newer request invalidates an older request still loading timing', () async {
       final firstTiming = Completer<List<AyahTimingItem>>();
+      final firstTimingRequested = Completer<void>();
       var timingCalls = 0;
       await _disposeService(service);
       player = FakeQuranAudioPlayerAdapter();
@@ -184,9 +185,11 @@ void main() {
         player,
         timingProvider: (_, __) {
           timingCalls++;
-          return timingCalls == 1
-              ? firstTiming.future
-              : Future.value(_timingsFor(2));
+          if (timingCalls == 1) {
+            firstTimingRequested.complete();
+            return firstTiming.future;
+          }
+          return Future.value(_timingsFor(2));
         },
       );
 
@@ -195,7 +198,7 @@ void main() {
         ayahNumber: 1,
         riwayahId: 'hafs',
       );
-      await Future<void>.delayed(Duration.zero);
+      await firstTimingRequested.future.timeout(const Duration(seconds: 2));
 
       final newRequest = service.playAyah(
         surahNumber: 2,
