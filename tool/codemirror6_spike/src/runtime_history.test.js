@@ -281,7 +281,7 @@ test('Runtime History: Emoji, ZWJ sequences, skin tones, and surrogate pairs rem
   await dispatch({
     changes: { from: 'A👩‍💻B'.length, insert: ' 🧑🏽‍🚀🚀' },
     userEvent: 'input.type',
-    effects: isolateHistory.of('full'),
+    annotations: isolateHistory.of('full'),
   });
   const edited = (await snapshot()).document;
 
