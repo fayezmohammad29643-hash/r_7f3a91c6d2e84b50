@@ -161,3 +161,78 @@ be confirmed on a physical Android device. The device log that motivated the
 change remains the before-fix baseline; no post-fix device log is claimed yet.
 P15.1 remains open until the rebuilt QA APK passes the physical IME/Undo/Redo
 and route-exit checks plus the Android integration acceptance suite.
+
+
+## Diagnostic follow-up — 2027-01-02
+
+Source: owner-provided `notes-debug-20270102_082534.jsonl` (2,330 valid
+JSONL records, Android Profile mode, approximately 60 Hz, two editor sessions).
+This is a diagnostic sample, not a physical-device acceptance declaration.
+
+### Findings from this capture
+
+- JSONL integrity passed: no malformed records, sequence 1–2,330 was contiguous,
+  and the monotonic clock did not regress.
+- The primary editor session delivered 184 document changes and recorded 184
+  matching ACK events for revisions 1–184. No Outbox overflow, ACK rejection,
+  resync, or diagnostic error event was present.
+- The capture predates the ACK metadata allowlist correction. ACK records
+  contained only `revision`; the new queue/latency values were dropped by
+  `NoteLogService`. Therefore the reconstructed change-to-ACK timing is not
+  a substitute for `last_ack_latency_ms` or the JavaScript Outbox counters.
+- All 46 Markdown snapshot persistence spans succeeded. Median duration was
+  146 ms, P95 270 ms, and maximum 292 ms. The second editor session reopened
+  the saved note with `has_page=true` and 196 source characters.
+- Undo and Redo completed 81 of 81 started commands (40 Undo, 41 Redo).
+  One Undo took 603 ms while composition was active. The composition remained
+  active for 60.291 seconds; the explicit end-composition wait then settled in
+  404 ms. This is a long-lived IME composition to reproduce on the target
+  keyboard, not evidence by itself of a failed save or a failed history command.
+- The frame sampler retained 142 slow-frame records and reported 631
+  suppressed frames (at least 773 over-budget frames observed). Retained-frame
+  P95 total span was 93.542 ms and maximum was 469.787 ms. The longest samples
+  included both high VSync overhead and high Raster time; do not attribute
+  VSync overhead to Flutter Build or GPU Raster work.
+
+### Diagnostic implementation added on the PR branch
+
+- The metadata allowlist now admits the exact numeric and boolean ACK/Outbox
+  fields emitted by the Host, and `reason` accepts only enumerated Outbox
+  reason values. Unknown metadata and arbitrary reason strings remain rejected.
+- JSONL regression coverage verifies ACK/Overflow round-trip fields, rejected
+  private strings, and continued exclusion of note body/Markdown payloads.
+- Markdown save now emits correlated spans for initialization wait,
+  attachment preflight, SQL transaction, reference-index rebuild, and
+  attachment reconciliation. The parent save trace links each stage through
+  `parent_trace_id`.
+- Repository initialization reports whether maintenance ran. When it does,
+  search-index rebuild, reference-index rebuild, and attachment-cleanup queue
+  recovery each have their own child span. This permits comparison of saves
+  whose initialization included maintenance against saves that did not.
+- Slow-frame sampling retains maxima for total/Build/Raster/VSync durations
+  and counts by bottleneck among suppressed frames. A final summary is flushed
+  at session end so the last suppressed sample group is not silently lost.
+
+### Required post-build device retest
+
+1. Open a Markdown note and type continuously for at least 90 seconds using
+   the actual Android IME. Mix Arabic, English, emoji, punctuation, cursor
+   movement, and mid-document insertion. Export the log after the session ends.
+2. Start a real IME pre-edit/composition, then invoke Undo once. Confirm the
+   composition-end request, revision-fence settlement, command completion,
+   and final saved source. Record the observed composition duration and
+   whether the keyboard visibly hides or reopens.
+3. Repeat Undo/Redo with composition inactive. The keyboard must remain
+   visible and focused; normal history commands should not request IME blur.
+4. During the same long session, observe frame jank and export diagnostics.
+   Inspect `frame_over_budget` plus
+   `frame_over_budget_suppressed_summary`: compare Build, Raster and VSync
+   maxima and bottleneck counts separately.
+5. Exit the note, wait for Saved, reopen it, and compare the final Markdown
+   source exactly. Ensure the final exported log contains the save-stage spans
+   and, when applicable, the nested maintenance spans.
+
+A physical device is required for Gboard/OEM IME behavior and real frame
+presentation. CI tests validate the deterministic Host and logging contracts;
+they do not prove keyboard behavior, dropped visual frames, or device-specific
+VSync/Raster causality.
