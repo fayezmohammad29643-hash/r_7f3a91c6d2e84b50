@@ -50,14 +50,6 @@ void main() {
     });
 
     test('validates ranges and full-surah start semantics', () {
-      final valid = {
-        'surahNumber': 2,
-        'fromAyah': 3,
-        'toAyah': 8,
-        'verseRepeatCount': 1,
-        'rangeRepeatCount': 2,
-        'isStartOfFullSurah': false,
-      };
       expect(
         QuranAudioRequestValidator.isValidRange(
           surahNumber: 2,
@@ -102,7 +94,6 @@ void main() {
         ),
         isFalse,
       );
-      expect(valid['toAyah'], 8);
     });
 
     test('accepts only finite playback rates from 0.5 through 2.0', () {
