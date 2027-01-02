@@ -2645,8 +2645,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                       valueListenable: QuranAudioService.instance.isBufferingNotifier,
                       builder: (context, isBuffering, _) {
                         if (isBuffering) {
-                          return const Padding(
-                            padding: EdgeInsets.all(6.0),
+                          return Padding(
+                            padding: const EdgeInsets.all(6.0),
                             child: SizedBox(
                               width: 22,
                               height: 22,
