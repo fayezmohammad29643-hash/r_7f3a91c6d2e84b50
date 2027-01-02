@@ -2957,49 +2957,56 @@ void main() {
       },
     );
 
-    test('retains the ChangeBatch creation failure through snapshot recovery', () async {
-      await host.initialize();
-      await host.openDocument(
-        documentId: 'batch-creation-diagnostic',
-        sessionId: 'session-batch-creation-diagnostic',
-        markdown: 'before',
-      );
-      final initialized = await drivers.single.initializeDocument();
+    test(
+      'retains the ChangeBatch creation failure through snapshot recovery',
+      () async {
+        await host.initialize();
+        await host.openDocument(
+          documentId: 'batch-creation-diagnostic',
+          sessionId: 'session-batch-creation-diagnostic',
+          markdown: 'before',
+        );
+        final initialized = await drivers.single.initializeDocument();
 
-      drivers.single.sendOutboxOverflow(
-        editorId: initialized['editorId'] as String,
-        sequence: 1,
-        acknowledgedRevision: 0,
-        queueDepth: 0,
-        queuedBytes: 0,
-        reason: 'invalid_batch',
-        failureStage: 'change_batch_creation',
-        failureCode: 'transaction_length_mismatch',
-        inFlight: false,
-      );
-      await Future<void>.delayed(Duration.zero);
+        drivers.single.sendOutboxOverflow(
+          editorId: initialized['editorId'] as String,
+          sequence: 1,
+          acknowledgedRevision: 0,
+          queueDepth: 0,
+          queuedBytes: 0,
+          reason: 'invalid_batch',
+          failureStage: 'change_batch_creation',
+          failureCode: 'transaction_length_mismatch',
+          inFlight: false,
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(host.isReady, isFalse);
-      final requestId = drivers.single.latestSnapshotRequestId;
-      drivers.single.sendSnapshot(
-        editorId: initialized['editorId'] as String,
-        requestId: requestId,
-        revision: 1,
-        document: 'after authoritative Snapshot',
-      );
-      await Future<void>.delayed(Duration.zero);
+        expect(host.isReady, isFalse);
+        final requestId = drivers.single.latestSnapshotRequestId;
+        drivers.single.sendSnapshot(
+          editorId: initialized['editorId'] as String,
+          requestId: requestId,
+          revision: 1,
+          document: 'after authoritative Snapshot',
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(host.isReady, isTrue);
-      expect(host.documentMirrorSnapshot!.revision, 1);
-      expect(host.documentMirrorSnapshot!.document, 'after authoritative Snapshot');
-      expect(
-        NoteLogService.instance.entries.any((entry) =>
-          entry.event == 'mirror_resync_started_editor_outbox_overflow' &&
-          entry.metadata['phase'] == 'change_batch_creation' &&
-          entry.metadata['failure_code'] == 'transaction_length_mismatch'
-        ),
-        isTrue,
-      );
-    });
+        expect(host.isReady, isTrue);
+        expect(host.documentMirrorSnapshot!.revision, 1);
+        expect(
+          host.documentMirrorSnapshot!.document,
+          'after authoritative Snapshot',
+        );
+        expect(
+          NoteLogService.instance.entries.any(
+            (entry) =>
+                entry.event == 'mirror_resync_started_editor_outbox_overflow' &&
+                entry.metadata['phase'] == 'change_batch_creation' &&
+                entry.metadata['failure_code'] == 'transaction_length_mismatch',
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 }
