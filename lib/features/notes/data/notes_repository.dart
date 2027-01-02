@@ -1691,9 +1691,8 @@ class NotesRepository {
                     attachment.pageId != normalizedPageId ||
                     attachment.fileName.trim().isEmpty ||
                     attachment.localPath.trim().isEmpty ||
-                    !_markdownAttachmentIds(contentMd).contains(
-                      attachment.id,
-                    )) {
+                    !_markdownAttachmentIds(contentMd)
+                        .contains(attachment.id)) {
                   throw ArgumentError(
                     'بيانات المرفق غير مكتملة أو لا يوجد مرجع له في Markdown.',
                   );
@@ -1706,26 +1705,21 @@ class NotesRepository {
                   limit: 1,
                 );
                 if (owners.isNotEmpty &&
-                    owners.single['page_id']?.toString() !=
-                        normalizedPageId) {
+                    owners.single['page_id']?.toString() != normalizedPageId) {
                   throw StateError('معرّف المرفق مرتبط بملاحظة أخرى.');
                 }
-                await txn.insert(
-                  'note_attachments',
-                  {
-                    'id': attachment.id,
-                    'page_id': normalizedPageId,
-                    'file_name': attachment.fileName,
-                    'mime_type': attachment.mimeType,
-                    'local_path': resolvedAttachmentPaths[attachment.id]!,
-                    'size_bytes': attachment.sizeBytes,
-                    'checksum': attachment.checksum,
-                    'created_at': attachment.createdAt.toIso8601String(),
-                    'updated_at': DateTime.now().toIso8601String(),
-                    'deleted_at': null,
-                  },
-                  conflictAlgorithm: ConflictAlgorithm.replace,
-                );
+                await txn.insert('note_attachments', {
+                  'id': attachment.id,
+                  'page_id': normalizedPageId,
+                  'file_name': attachment.fileName,
+                  'mime_type': attachment.mimeType,
+                  'local_path': resolvedAttachmentPaths[attachment.id]!,
+                  'size_bytes': attachment.sizeBytes,
+                  'checksum': attachment.checksum,
+                  'created_at': attachment.createdAt.toIso8601String(),
+                  'updated_at': DateTime.now().toIso8601String(),
+                  'deleted_at': null,
+                }, conflictAlgorithm: ConflictAlgorithm.replace);
               }
 
               if (!contentChanged) return current;
@@ -1754,9 +1748,8 @@ class NotesRepository {
                 );
                 final actualVersion = latestRows.isEmpty
                     ? expectedContentVersion
-                    : (latestRows.single['content_version'] as num?)
-                            ?.toInt() ??
-                        expectedContentVersion;
+                    : (latestRows.single['content_version'] as num?)?.toInt() ??
+                          expectedContentVersion;
                 throw NoteContentConflictException(
                   expectedVersion: expectedContentVersion,
                   actualVersion: actualVersion,
@@ -1774,9 +1767,7 @@ class NotesRepository {
             parentTraceId: transactionSpan.traceId,
           );
         });
-        transactionSpan.succeed(
-          metadata: {'content_changed': contentChanged},
-        );
+        transactionSpan.succeed(metadata: {'content_changed': contentChanged});
       } catch (error, stackTrace) {
         transactionSpan.fail(error, stackTrace);
         rethrow;
@@ -1818,8 +1809,9 @@ class NotesRepository {
         final shouldReconcileAttachments = attachmentRows.any((row) {
           final id = row['id']?.toString() ?? '';
           if (id.isEmpty) return false;
-          final isReferenced =
-              contentMd.contains('observant-attachment://' + id);
+          final isReferenced = contentMd.contains(
+            'observant-attachment://' + id,
+          );
           return !isReferenced || (isReferenced && row['deleted_at'] != null);
         });
         var reconciliationFailed = false;
