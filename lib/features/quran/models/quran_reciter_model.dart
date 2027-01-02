@@ -143,16 +143,28 @@ class QuranRecitersService {
   QuranRecitersService._({
     Future<Directory> Function()? directoryProvider,
     http.Client Function()? clientFactory,
+    Duration audioRequestTimeout = const Duration(seconds: 90),
+    Duration audioStreamIdleTimeout = const Duration(seconds: 30),
+    Duration timingRequestTimeout = const Duration(seconds: 15),
   })  : _directoryProvider = directoryProvider ?? getApplicationDocumentsDirectory,
-        _clientFactory = clientFactory ?? http.Client;
+        _clientFactory = clientFactory ?? http.Client,
+        _audioRequestTimeout = audioRequestTimeout,
+        _audioStreamIdleTimeout = audioStreamIdleTimeout,
+        _timingRequestTimeout = timingRequestTimeout;
 
   @visibleForTesting
   QuranRecitersService.forTesting({
     required Future<Directory> Function() directoryProvider,
     required http.Client Function() clientFactory,
+    this.audioRequestTimeout = const Duration(seconds: 90),
+    this.audioStreamIdleTimeout = const Duration(seconds: 30),
+    this.timingRequestTimeout = const Duration(seconds: 15),
   }) : this._(
           directoryProvider: directoryProvider,
           clientFactory: clientFactory,
+          audioRequestTimeout: audioRequestTimeout,
+          audioStreamIdleTimeout: audioStreamIdleTimeout,
+          timingRequestTimeout: timingRequestTimeout,
         );
 
   static final QuranRecitersService instance = QuranRecitersService._();
@@ -161,6 +173,9 @@ class QuranRecitersService {
 
   final Future<Directory> Function() _directoryProvider;
   final http.Client Function() _clientFactory;
+  final Duration _audioRequestTimeout;
+  final Duration _audioStreamIdleTimeout;
+  final Duration _timingRequestTimeout;
 
   final Map<String, double> _surahProgress = {};
   final Map<int, double> _fullQuranProgress = {};
@@ -504,7 +519,7 @@ class QuranRecitersService {
         ..headers['Accept-Encoding'] = 'identity'
         ..followRedirects = true
         ..maxRedirects = 5;
-      final response = await client.send(request).timeout(const Duration(seconds: 90));
+      final response = await client.send(request).timeout(_audioRequestTimeout);
       if (response.statusCode != 200) {
         await response.stream.drain<void>();
         return false;
@@ -514,7 +529,7 @@ class QuranRecitersService {
       final sink = audioTemp.openWrite();
       var received = 0;
       try {
-        await for (final chunk in response.stream.timeout(const Duration(seconds: 30))) {
+        await for (final chunk in response.stream.timeout(_audioStreamIdleTimeout)) {
           if (_activeCancellations[reciter.id] == true) throw StateError('Quran download cancelled.');
           sink.add(chunk);
           received += chunk.length;
@@ -543,7 +558,7 @@ class QuranRecitersService {
         final timingResponse = await client.get(
           Uri.parse(reciter.getTimingApiUrl(surahNumber)),
           headers: const {'User-Agent': 'Observant-App/1.0'},
-        ).timeout(const Duration(seconds: 15));
+        ).timeout(_timingRequestTimeout);
         if (timingResponse.statusCode == 200) {
           final timingText = utf8.decode(timingResponse.bodyBytes);
           final parsed = QuranAyahTiming.parse(json.decode(timingText));
