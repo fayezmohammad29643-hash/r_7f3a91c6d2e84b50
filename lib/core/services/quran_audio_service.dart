@@ -386,7 +386,7 @@ class QuranAudioService {
   }) async {
     final key = '${reciter.id}_${reciter.readId}_$surahNumber';
     if (_timingCache.containsKey(key)) {
-      return _timingCache[key]!;
+      return _timingCache[key];
     }
 
     if (_timingProvider != null) {
@@ -505,7 +505,7 @@ class QuranAudioService {
 
   Future<int> _getSelectedReciterId(String riwayahId) async {
     if (_selectedReciterIdProvider != null) {
-      return _selectedReciterIdProvider!(riwayahId);
+      return _selectedReciterIdProvider(riwayahId);
     }
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -587,7 +587,7 @@ class QuranAudioService {
             timings: timings,
             surah: surahNumber,
             fromAyah: ayahNumber,
-            toAyah: _rangeToAyah!,
+            toAyah: _rangeToAyah,
             readId: reciter.readId,
           )) {
             throw StateError('توقيت آية واحدة أو أكثر داخل النطاق غير متوفر.');
