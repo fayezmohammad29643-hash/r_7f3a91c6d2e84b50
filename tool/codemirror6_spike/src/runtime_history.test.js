@@ -348,7 +348,7 @@ test('Runtime History: multiple Transactions in one ViewUpdate become one atomic
     });
     // Passing two sequential Transaction objects to a single EditorView
     // update produces a ViewUpdate with transactions.length === 2.
-    view.dispatch(first, second);
+    view.dispatch([first, second]);
     return view.state.doc.toString();
   });
   assert.equal(edited, 'aXbcdefY');
