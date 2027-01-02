@@ -829,13 +829,13 @@ class NoteLogService extends ChangeNotifier with WidgetsBindingObserver {
   }) {
     _suppressedSlowFrameCount++;
     _suppressedMaxFrameTotalUs =
-        math.max(_suppressedMaxFrameTotalUs, totalUs);
+        math.max(_suppressedMaxFrameTotalUs, totalUs).toInt();
     _suppressedMaxFrameBuildUs =
-        math.max(_suppressedMaxFrameBuildUs, buildUs);
+        math.max(_suppressedMaxFrameBuildUs, buildUs).toInt();
     _suppressedMaxFrameRasterUs =
-        math.max(_suppressedMaxFrameRasterUs, rasterUs);
+        math.max(_suppressedMaxFrameRasterUs, rasterUs).toInt();
     _suppressedMaxFrameVsyncOverheadUs =
-        math.max(_suppressedMaxFrameVsyncOverheadUs, vsyncUs);
+        math.max(_suppressedMaxFrameVsyncOverheadUs, vsyncUs).toInt();
     switch (bottleneck) {
       case 'build':
         _suppressedBuildBottleneckCount++;
