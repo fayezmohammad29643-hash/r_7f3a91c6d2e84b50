@@ -275,6 +275,15 @@ void main() {
 
       player.emitPosition(2000);
       await Future<void>.delayed(Duration.zero);
+      expect(service.currentSurah, 2);
+      expect(player.seeks, [
+        Duration.zero,
+        Duration.zero,
+        const Duration(milliseconds: 1000),
+      ]);
+
+      player.emitPosition(2000);
+      await Future<void>.delayed(Duration.zero);
       expect(service.currentSurah, isNull);
     });
 
