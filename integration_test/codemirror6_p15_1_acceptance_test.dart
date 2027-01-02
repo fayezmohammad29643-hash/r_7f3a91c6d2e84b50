@@ -401,7 +401,9 @@ void main() {
             expectedRevision: current.revision,
           );
           expect(count, 1, reason: 'History seed $index was not replaced.');
-          await Future<void>.delayed(const Duration(milliseconds: 550));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 550)),
+          );
         }
         final editedHistorySource = edited.join('\n');
         expect(host.acceptedSnapshot?.document, editedHistorySource);
