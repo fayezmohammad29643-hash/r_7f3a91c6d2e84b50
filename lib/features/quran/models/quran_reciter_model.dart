@@ -147,7 +147,7 @@ class QuranRecitersService {
     Duration audioStreamIdleTimeout = const Duration(seconds: 30),
     Duration timingRequestTimeout = const Duration(seconds: 15),
   })  : _directoryProvider = directoryProvider ?? getApplicationDocumentsDirectory,
-        _clientFactory = clientFactory ?? http.Client,
+        _clientFactory = clientFactory ?? (() => http.Client()),
         _audioRequestTimeout = audioRequestTimeout,
         _audioStreamIdleTimeout = audioStreamIdleTimeout,
         _timingRequestTimeout = timingRequestTimeout;
