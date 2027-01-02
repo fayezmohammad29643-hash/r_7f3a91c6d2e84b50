@@ -1,0 +1,213 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../core/constants/app_colors.dart';
+import '../../../core/services/number_formatter_service.dart';
+
+/// Numeric repeat control used by both the inline recitation range and the
+/// full range dialog. The value remains editable from the platform keyboard.
+class QuranRepeatStepper extends StatefulWidget {
+  final String label;
+  final int value;
+  final bool isArabicDigits;
+  final bool compact;
+  final ValueChanged<int> onChanged;
+
+  const QuranRepeatStepper({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.isArabicDigits,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  @override
+  State<QuranRepeatStepper> createState() => _QuranRepeatStepperState();
+}
+
+class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
+  static const int _minimum = 1;
+  static const int _maximum = 20;
+
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+
+  String _format(int value) => NumberFormatterService.format(
+        value.toString(),
+        isArabicDigits: widget.isArabicDigits,
+      );
+
+  int? _parse(String value) {
+    final westernDigits = NumberFormatterService.format(
+      value.trim(),
+      isArabicDigits: false,
+    );
+    return int.tryParse(westernDigits);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: _format(widget.value));
+    _focusNode = FocusNode()..addListener(_handleFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant QuranRepeatStepper oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focusNode.hasFocus &&
+        (oldWidget.value != widget.value ||
+            oldWidget.isArabicDigits != widget.isArabicDigits)) {
+      _setControllerValue(widget.value);
+    }
+  }
+
+  void _handleFocusChanged() {
+    if (_focusNode.hasFocus) {
+      _controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _controller.text.length,
+      );
+    } else {
+      _commitDraft();
+    }
+  }
+
+  void _setControllerValue(int value) {
+    final text = _format(value.clamp(_minimum, _maximum));
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _commitDraft() {
+    final parsed = _parse(_controller.text);
+    final next = (parsed ?? widget.value).clamp(_minimum, _maximum);
+    _setControllerValue(next);
+    if (next != widget.value) widget.onChanged(next);
+  }
+
+  void _handleTextChanged(String rawValue) {
+    if (rawValue.trim().isEmpty) return;
+    final parsed = _parse(rawValue);
+    if (parsed == null) return;
+
+    final next = parsed.clamp(_minimum, _maximum);
+    if (next != parsed) _setControllerValue(next);
+    if (next != widget.value) widget.onChanged(next);
+  }
+
+  void _changeBy(int delta) {
+    HapticFeedback.selectionClick();
+    final current = (_parse(_controller.text) ?? widget.value)
+        .clamp(_minimum, _maximum);
+    final next = (current + delta).clamp(_minimum, _maximum);
+    FocusScope.of(context).unfocus();
+    _setControllerValue(next);
+    if (next != widget.value) widget.onChanged(next);
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_handleFocusChanged);
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controlSize = widget.compact ? 22.0 : 28.0;
+    final fieldWidth = widget.compact ? 34.0 : 42.0;
+    final fieldHeight = widget.compact ? 27.0 : 32.0;
+    final labelStyle = TextStyle(
+      color: AppColors.textSecondary,
+      fontSize: widget.compact ? 12.0 : 13.0,
+      fontWeight: FontWeight.w600,
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(widget.label, style: labelStyle),
+        SizedBox(width: widget.compact ? 6 : 8),
+        IconButton(
+          tooltip: 'Decrease repeat',
+          onPressed: widget.value > _minimum ? () => _changeBy(-1) : null,
+          padding: EdgeInsets.zero,
+          constraints: BoxConstraints.tightFor(
+            width: controlSize,
+            height: controlSize,
+          ),
+          visualDensity: VisualDensity.compact,
+          icon: Icon(
+            Icons.remove_rounded,
+            size: widget.compact ? 15 : 18,
+            color: widget.value > _minimum
+                ? AppColors.textPrimary
+                : AppColors.textMuted,
+          ),
+        ),
+        Container(
+          width: fieldWidth,
+          height: fieldHeight,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.cardSurface,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(
+              color: _focusNode.hasFocus
+                  ? AppColors.textSecondary
+                  : AppColors.borderLight,
+            ),
+          ),
+          child: TextField(
+            controller: _controller,
+            focusNode: _focusNode,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            textAlign: TextAlign.center,
+            maxLength: 2,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩]')),
+              const LengthLimitingTextInputFormatter(2),
+            ],
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: widget.compact ? 13 : 14,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'monospace',
+            ),
+            decoration: const InputDecoration(
+              counterText: '',
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
+            onChanged: _handleTextChanged,
+            onSubmitted: (_) => _commitDraft(),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Increase repeat',
+          onPressed: widget.value < _maximum ? () => _changeBy(1) : null,
+          padding: EdgeInsets.zero,
+          constraints: BoxConstraints.tightFor(
+            width: controlSize,
+            height: controlSize,
+          ),
+          visualDensity: VisualDensity.compact,
+          icon: Icon(
+            Icons.add_rounded,
+            size: widget.compact ? 15 : 18,
+            color: widget.value < _maximum
+                ? AppColors.textPrimary
+                : AppColors.textMuted,
+          ),
+        ),
+      ],
+    );
+  }
+}
