@@ -1255,7 +1255,16 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           'reason',
           'documentId',
           'sessionId',
-        }) ||
+        }, optionalKeys: {'failureStage', 'failureCode'}) ||
+        decoded.containsKey('failureStage') != decoded.containsKey('failureCode') ||
+        (decoded.containsKey('failureStage') &&
+            !NoteEditorHostSecurity.isSafeChangeBatchDiagnosticStage(
+              decoded['failureStage'],
+            )) ||
+        (decoded.containsKey('failureCode') &&
+            !NoteEditorHostSecurity.isSafeChangeBatchFailureCode(
+              decoded['failureCode'],
+            )) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(decoded['sequence']) ||
         !NoteEditorHostSecurity.isSafeJavaScriptInteger(
           decoded['observedRevision'],
@@ -1349,6 +1358,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
           'last_ack_latency_ms': lastAckLatencyMs,
           'queue_age_ms': queueAgeMs,
           'in_flight_age_ms': inFlightAgeMs,
+          'phase': decoded['failureStage'] ?? 'outbox_queue',
+          'failure_code': decoded['failureCode'] ?? decoded['reason'],
         },
       );
       return;
@@ -1370,6 +1381,8 @@ class WebViewNoteEditorHost implements NoteEditorHost {
         'lastAckLatencyMs': lastAckLatencyMs,
         'queueAgeMs': queueAgeMs,
         'inFlightAgeMs': inFlightAgeMs,
+        'phase': decoded['failureStage'] ?? 'outbox_queue',
+        'failure_code': decoded['failureCode'] ?? decoded['reason'],
       },
     );
   }
