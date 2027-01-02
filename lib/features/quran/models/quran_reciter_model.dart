@@ -193,29 +193,24 @@ class QuranRecitersService {
     if (surahNumber < 1 || surahNumber > 114) return false;
     try {
       final file = File(await getLocalSurahPath(reciterId, surahNumber));
-      return await file.exists() && await file.length() > 10000;
+      if (!await file.exists() || await file.length() <= 10000) return false;
+      return _hasMpegAudioFrame(file);
     } catch (_) {
       return false;
     }
   }
 
   Future<bool> isFullQuranDownloaded(int reciterId) async {
-    final directory = await _getReciterDirectory(reciterId);
     for (var surah = 1; surah <= 114; surah++) {
-      final name = surah.toString().padLeft(3, '0');
-      final file = File(p.join(directory.path, '$name.mp3'));
-      if (!await file.exists() || await file.length() <= 10000) return false;
+      if (!await isSurahDownloaded(reciterId, surah)) return false;
     }
     return true;
   }
 
   Future<int> getDownloadedSurahsCount(int reciterId) async {
-    final directory = await _getReciterDirectory(reciterId);
     var count = 0;
     for (var surah = 1; surah <= 114; surah++) {
-      final name = surah.toString().padLeft(3, '0');
-      final file = File(p.join(directory.path, '$name.mp3'));
-      if (await file.exists() && await file.length() > 10000) count++;
+      if (await isSurahDownloaded(reciterId, surah)) count++;
     }
     return count;
   }
