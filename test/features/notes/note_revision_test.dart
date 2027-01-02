@@ -91,18 +91,135 @@ void main() {
         final revisions = await repository.getPageRevisions(page.id);
         expect(revisions, isNotEmpty);
         expect(revisions.first.contentMd, '# Original\\n\\nArabic: مرحبا');
-        await repository.restorePageRevision(
+        final restoreCommit = await repository.restorePageRevision(
           pageId: page.id,
           revisionId: revisions.first.id,
+          expectedContentVersion: saved.contentVersion,
         );
+        expect(restoreCommit.contentMd, '# Original\\n\\nArabic: مرحبا');
+        expect(restoreCommit.contentVersion, saved.contentVersion + 1);
         final restored = await repository.getPageById(page.id);
         expect(restored?.contentMd, '# Original\\n\\nArabic: مرحبا');
         expect(restored?.title, 'Revision fixture');
+        await database.close();
+        database = await databaseFactoryFfi.openDatabase(
+          temporary.path + '/notes.db',
+        );
+        await database.execute('PRAGMA foreign_keys = ON');
+        // Read directly through a fresh Repository instance. Read methods
+        // operate on the reopened durable database without running unrelated
+        // background index maintenance as part of this persistence assertion.
+        final reopenedRepository = NotesRepository(database: database);
+        final reopened = await reopenedRepository.getPageById(page.id);
+        expect(reopened?.contentMd, '# Original\\n\\nArabic: مرحبا');
+        expect(reopened?.contentVersion, restoreCommit.contentVersion);
         expect(restored?.summary, 'Keep this summary');
         expect(restored!.contentVersion, greaterThan(saved.contentVersion));
         expect(
-          (await repository.getPageRevisions(page.id)).length,
+          (await reopenedRepository.getPageRevisions(page.id)).length,
           lessThanOrEqualTo(20),
+        );
+      },
+    );
+
+    test(
+      'rejects a stale revision restore without changing newer content',
+      () async {
+        final page = await repository.createPage(
+          categoryId: NoteCategory.defaultJournalId,
+          title: 'Concurrent revision restore',
+          contentMd: 'Initial content',
+        );
+        final firstSave = await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: 'Content at restore-point creation',
+          expectedContentVersion: page.contentVersion,
+        );
+        final selectedRevision = (await repository.getPageRevisions(page.id))
+            .first;
+        final newerSave = await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: 'Newer content committed by another source',
+          expectedContentVersion: firstSave.contentVersion,
+        );
+        final revisionsBeforeRestore = await repository.getPageRevisions(
+          page.id,
+        );
+
+        await expectLater(
+          repository.restorePageRevision(
+            pageId: page.id,
+            revisionId: selectedRevision.id,
+            expectedContentVersion: firstSave.contentVersion,
+          ),
+          throwsA(
+            isA<NoteContentConflictException>()
+                .having(
+                  (error) => error.expectedVersion,
+                  'expectedVersion',
+                  firstSave.contentVersion,
+                )
+                .having(
+                  (error) => error.actualVersion,
+                  'actualVersion',
+                  newerSave.contentVersion,
+                ),
+          ),
+        );
+
+        final persisted = await repository.getPageById(page.id);
+        final revisionsAfterRestore = await repository.getPageRevisions(
+          page.id,
+        );
+        expect(
+          persisted?.contentMd,
+          'Newer content committed by another source',
+        );
+        expect(persisted?.contentVersion, newerSave.contentVersion);
+        expect(
+          revisionsAfterRestore.map((revision) => revision.id),
+          revisionsBeforeRestore.map((revision) => revision.id),
+        );
+      },
+    );
+
+    test(
+      'captures and restores an empty Markdown body as a real revision',
+      () async {
+        final page = await repository.createPage(
+          categoryId: NoteCategory.defaultJournalId,
+          title: 'Empty body revision',
+          contentMd: 'Non-empty body',
+        );
+        final savedEmpty = await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: '',
+          expectedContentVersion: page.contentVersion,
+        );
+        final nonEmptyRevision = (await repository.getPageRevisions(page.id))
+            .first;
+        expect(nonEmptyRevision.contentMd, 'Non-empty body');
+
+        // Restoring from an empty current body must force-capture that blank
+        // source even though ordinary autosave history omits blank snapshots.
+        final restoredNonEmpty = await repository.restorePageRevision(
+          pageId: page.id,
+          revisionId: nonEmptyRevision.id,
+          expectedContentVersion: savedEmpty.contentVersion,
+        );
+        expect(restoredNonEmpty.contentMd, 'Non-empty body');
+        final emptyRevision = (await repository.getPageRevisions(page.id))
+            .firstWhere((revision) => revision.contentMd.isEmpty);
+
+        final restoredEmpty = await repository.restorePageRevision(
+          pageId: page.id,
+          revisionId: emptyRevision.id,
+          expectedContentVersion: restoredNonEmpty.contentVersion,
+        );
+        expect(restoredEmpty.contentMd, isEmpty);
+        expect(
+          restoredEmpty.contentVersion,
+          restoredNonEmpty.contentVersion + 1,
         );
       },
     );

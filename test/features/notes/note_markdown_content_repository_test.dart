@@ -10,6 +10,7 @@ import 'package:observant/features/notes/data/notes_repository.dart';
 import 'package:observant/features/notes/data/note_file_store.dart';
 import 'package:observant/features/notes/models/note_attachment.dart';
 import 'package:observant/features/notes/models/note_category.dart';
+import 'package:observant/features/notes/services/note_log_service.dart';
 
 void main() {
   setUpAll(sqfliteFfiInit);
@@ -79,6 +80,230 @@ void main() {
       );
     }
 
+
+    test(
+      'does not rerun repository-wide maintenance on each autosave',
+      () async {
+        final maintenanceRuns =
+            NotesRepository.maintenanceRunCountForTesting(database);
+        expect(maintenanceRuns, 1);
+
+        var page = await repository.createPage(
+          categoryId: NoteCategory.defaultJournalId,
+          title: 'Maintenance throttle',
+          contentMd: 'Initial body',
+        );
+        for (var index = 0; index < 4; index++) {
+          page = await repository.saveMarkdownContent(
+            pageId: page.id,
+            contentMd: 'Autosave body ' + index.toString(),
+            expectedContentVersion: page.contentVersion,
+          );
+        }
+
+        final secondRepository = NotesRepository(database: database);
+        await secondRepository.initialize();
+
+        expect(
+          NotesRepository.maintenanceRunCountForTesting(database),
+          maintenanceRuns,
+        );
+        expect(await NotesSearchIndex.isFullyCurrent(database), isTrue);
+
+        final persisted = await database.query(
+          'note_pages',
+          columns: ['content_md'],
+          where: 'id = ?',
+          whereArgs: [page.id],
+          limit: 1,
+        );
+        expect(persisted.single['content_md'], 'Autosave body 3');
+      },
+    );
+
+    test(
+      'records nested Markdown save stages with correlated durations',
+      () async {
+        final page = await repository.createPage(
+          categoryId: NoteCategory.defaultJournalId,
+          title: 'P1 save instrumentation',
+          contentMd: 'Initial body',
+        );
+        final log = NoteLogService.instance;
+        final beforeSequence =
+            log.entries.isEmpty ? 0 : log.entries.last.sequence;
+
+        await repository.saveMarkdownContent(
+          pageId: page.id,
+          contentMd: 'Updated body with a safe P1 timing probe.',
+          expectedContentVersion: page.contentVersion,
+        );
+
+        final emitted = log.entries
+            .where((entry) => entry.sequence > beforeSequence)
+            .toList(growable: false);
+        final saveStart = emitted.singleWhere(
+          (entry) => entry.event == 'notes_markdown_content_save_started',
+        );
+        final saveStages = <String>[
+          'notes_markdown_save_initialize',
+          'notes_markdown_save_attachment_preflight',
+          'notes_markdown_save_sql_transaction',
+          'notes_markdown_save_reference_index',
+          'notes_markdown_save_attachment_reconciliation',
+        ];
+        for (final stage in saveStages) {
+          final started = emitted.singleWhere(
+            (entry) => entry.event == '${stage}_started',
+          );
+          final succeeded = emitted.singleWhere(
+            (entry) => entry.event == '${stage}_succeeded',
+          );
+          expect(started.parentTraceId, saveStart.traceId);
+          expect(succeeded.parentTraceId, saveStart.traceId);
+          expect(succeeded.durationMs, isNotNull);
+          expect(succeeded.metadata['duration_us'], isA<num>());
+        }
+
+        final transaction = emitted.singleWhere(
+          (entry) =>
+              entry.event == 'notes_markdown_save_sql_transaction_started',
+        );
+        final referenceIndexStarted = emitted.singleWhere(
+          (entry) =>
+              entry.event == 'notes_markdown_save_reference_index_started',
+        );
+        final pageRebuildStarted = emitted.singleWhere(
+          (entry) =>
+              entry.event == 'notes_reference_index_page_rebuild_started',
+        );
+        expect(pageRebuildStarted.parentTraceId, referenceIndexStarted.traceId);
+        for (final stage in [
+          'notes_reference_index_source_load',
+          'notes_reference_index_markdown_parse',
+          'notes_reference_index_resolve_targets',
+          'notes_reference_index_replace_projection',
+        ]) {
+          final started = emitted.singleWhere(
+            (entry) => entry.event == '${stage}_started',
+          );
+          final succeeded = emitted.singleWhere(
+            (entry) => entry.event == '${stage}_succeeded',
+          );
+          expect(started.parentTraceId, pageRebuildStarted.traceId);
+          expect(succeeded.parentTraceId, pageRebuildStarted.traceId);
+          expect(succeeded.metadata['duration_us'], isA<num>());
+        }
+
+        final ftsBatchStarted = emitted.singleWhere(
+          (entry) => entry.event == 'notes_search_index_page_batch_started',
+        );
+        final ftsBatchSucceeded = emitted.singleWhere(
+          (entry) => entry.event == 'notes_search_index_page_batch_succeeded',
+        );
+        expect(ftsBatchStarted.parentTraceId, transaction.traceId);
+        expect(ftsBatchSucceeded.parentTraceId, transaction.traceId);
+        expect(ftsBatchSucceeded.metadata['duration_us'], isA<num>());
+
+        final initializeSucceeded = emitted.singleWhere(
+          (entry) => entry.event == 'notes_repository_initialize_succeeded',
+        );
+        expect(initializeSucceeded.metadata['maintenance_ran'], isFalse);
+        expect(initializeSucceeded.metadata['initialization_skipped'], isTrue);
+        expect(
+          emitted.where(
+            (entry) => entry.event == 'notes_repository_maintenance_started',
+          ),
+          isEmpty,
+        );
+
+        final saveSucceeded = emitted.singleWhere(
+          (entry) => entry.event == 'notes_markdown_content_save_succeeded',
+        );
+        expect(saveSucceeded.traceId, saveStart.traceId);
+        expect(saveSucceeded.metadata['content_changed'], isTrue);
+        expect(saveSucceeded.metadata['text_length'], isNull);
+        expect(
+          emitted
+              .singleWhere(
+                (entry) =>
+                    entry.event == 'notes_reference_index_markdown_parse_succeeded',
+              )
+              .metadata['markdown_length'],
+          isA<num>(),
+        );
+        final encoded = emitted.map((entry) => entry.toJson()).toList();
+        expect(
+          encoded.toString(),
+          isNot(contains('Updated body with a safe P1 timing probe.')),
+        );
+      },
+    );
+
+    test(
+      'breaks repository maintenance into search, reference and cleanup spans',
+      () async {
+        final maintenanceDatabase = await databaseFactoryFfi.openDatabase(
+          '${temporaryDirectory.path}/maintenance-probe.db',
+        );
+        addTearDown(() async {
+          if (maintenanceDatabase.isOpen) await maintenanceDatabase.close();
+        });
+        await maintenanceDatabase.execute('PRAGMA foreign_keys = ON');
+        await NotesSchema.create(maintenanceDatabase);
+
+        final maintenanceRepository = NotesRepository(
+          database: maintenanceDatabase,
+          autosaveJournalStore: NoteAutosaveJournalStore(
+            rootDirectoryProvider: () async => temporaryDirectory,
+          ),
+          noteFileStore: fileStore,
+        );
+        final log = NoteLogService.instance;
+        final beforeSequence =
+            log.entries.isEmpty ? 0 : log.entries.last.sequence;
+
+        await maintenanceRepository.initialize();
+
+        final emitted = log.entries
+            .where((entry) => entry.sequence > beforeSequence)
+            .toList(growable: false);
+        final initialize = emitted.singleWhere(
+          (entry) => entry.event == 'notes_repository_initialize_started',
+        );
+        final initializeSucceeded = emitted.singleWhere(
+          (entry) => entry.event == 'notes_repository_initialize_succeeded',
+        );
+        expect(initializeSucceeded.traceId, initialize.traceId);
+        expect(initializeSucceeded.parentTraceId, initialize.parentTraceId);
+        expect(initializeSucceeded.metadata['maintenance_ran'], isTrue);
+
+        final maintenance = emitted.singleWhere(
+          (entry) => entry.event == 'notes_repository_maintenance_started',
+        );
+        final maintenanceSucceeded = emitted.singleWhere(
+          (entry) => entry.event == 'notes_repository_maintenance_succeeded',
+        );
+        expect(maintenance.parentTraceId, initialize.traceId);
+        expect(maintenanceSucceeded.parentTraceId, initialize.traceId);
+
+        for (final stage in [
+          'notes_repository_maintenance_search_index',
+          'notes_repository_maintenance_reference_index',
+          'notes_repository_maintenance_attachment_cleanup',
+        ]) {
+          final started = emitted.singleWhere(
+            (entry) => entry.event == '${stage}_started',
+          );
+          final succeeded = emitted.singleWhere(
+            (entry) => entry.event == '${stage}_succeeded',
+          );
+          expect(started.parentTraceId, maintenance.traceId);
+          expect(succeeded.parentTraceId, maintenance.traceId);
+          expect(succeeded.metadata['duration_us'], isA<num>());
+        }
+      },
+    );
 
     test(
       'creates a new note with its first Markdown body atomically',
@@ -230,6 +455,7 @@ void main() {
         await repository.restorePageRevision(
           pageId: page.id,
           revisionId: revisions.single.id,
+          expectedContentVersion: second.contentVersion,
         );
         final restored = await repository.getPageById(page.id);
         expect(restored?.contentMd, '# First source');

@@ -1,0 +1,4211 @@
+{
+  "protocolVersion": 2,
+  "fixtures": [
+    {
+      "id": "ready-before-document",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "ready",
+        "documentId": null,
+        "sessionId": null,
+        "editorId": null,
+        "payload": {},
+        "sequence": 0
+      }
+    },
+    {
+      "id": "initialize-document",
+      "direction": "hostToEditor",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialize",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "document": "hello",
+          "presentation": {
+            "brightness": "light",
+            "languageTag": "en",
+            "fallbackDirection": "ltr",
+            "fontSize": 16,
+            "lineHeight": 1.65,
+            "fontFamily": "monospace",
+            "surface": "#FFFFFF",
+            "foreground": "#202124",
+            "muted": "#5F6368",
+            "accent": "#3659A9",
+            "border": "#DADCE0",
+            "selectionBackground": "#DCE7FF",
+            "activeLineBackground": "#F5F7FA",
+            "gutterBackground": "#F8F9FA",
+            "gutterForeground": "#6B7280",
+            "cursor": "#202124",
+            "viewportWidth": 0,
+            "viewportHeight": 0,
+            "devicePixelRatio": 1,
+            "safeAreaTop": 0,
+            "safeAreaBottom": 0,
+            "keyboardInsetBottom": 0,
+            "keyboardVisible": false
+          }
+        }
+      }
+    },
+    {
+      "id": "initialized-document",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "jsHeapUsedBytes": null,
+          "jsHeapTotalBytes": null
+        },
+        "sequence": 2
+      }
+    },
+    {
+      "id": "change-batch",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-1",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 5,
+              "to": 5,
+              "insert": " 🙂"
+            }
+          ]
+        },
+        "sequence": 3
+      }
+    },
+    {
+      "id": "selection-changed",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "selectionChanged",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 1,
+          "anchor": 7,
+          "head": 5,
+          "hasFocus": true
+        },
+        "sequence": 4
+      }
+    },
+    {
+      "id": "request-snapshot",
+      "direction": "hostToEditor",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "requestSnapshot",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "snapshot-1",
+        "payload": {}
+      }
+    },
+    {
+      "id": "snapshot-response",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "snapshotResponse",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "snapshot-1",
+        "payload": {
+          "revision": 1,
+          "document": "hello",
+          "checksum": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+          "selection": {
+            "anchor": 5,
+            "head": 5
+          }
+        },
+        "sequence": 6
+      }
+    },
+    {
+      "id": "acknowledge-batch",
+      "direction": "hostToEditor",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "acknowledgeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-1",
+        "payload": {
+          "acceptedRevision": 1
+        }
+      }
+    },
+    {
+      "id": "request-resync",
+      "direction": "hostToEditor",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "requestResync",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "resync-1",
+        "payload": {
+          "expectedRevision": 1,
+          "observedRevision": 3,
+          "reason": "revision_gap"
+        }
+      }
+    },
+    {
+      "id": "replace-document",
+      "direction": "hostToEditor",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "replaceDocument",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "replace-1",
+        "payload": {
+          "expectedRevision": 1,
+          "document": "replacement",
+          "selection": {
+            "anchor": 11,
+            "head": 11
+          }
+        }
+      }
+    },
+    {
+      "id": "set-presentation",
+      "direction": "hostToEditor",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "setPresentation",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "presentation": {
+            "brightness": "light",
+            "languageTag": "en",
+            "fallbackDirection": "ltr",
+            "fontSize": 16,
+            "lineHeight": 1.65,
+            "fontFamily": "monospace",
+            "surface": "#FFFFFF",
+            "foreground": "#202124",
+            "muted": "#5F6368",
+            "accent": "#3659A9",
+            "border": "#DADCE0",
+            "selectionBackground": "#DCE7FF",
+            "activeLineBackground": "#F5F7FA",
+            "gutterBackground": "#F8F9FA",
+            "gutterForeground": "#6B7280",
+            "cursor": "#202124",
+            "viewportWidth": 0,
+            "viewportHeight": 0,
+            "devicePixelRatio": 1,
+            "safeAreaTop": 0,
+            "safeAreaBottom": 0,
+            "keyboardInsetBottom": 0,
+            "keyboardVisible": false
+          }
+        }
+      }
+    },
+    {
+      "id": "execute-command",
+      "direction": "hostToEditor",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "executeCommand",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "command-1",
+        "payload": {
+          "name": "focus"
+        }
+      }
+    },
+    {
+      "id": "close-document",
+      "direction": "hostToEditor",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "closeDocument",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {}
+      }
+    },
+    {
+      "id": "error-with-request-correlation",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "error",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "snapshot-1",
+        "payload": {
+          "code": "snapshot_timeout",
+          "retryable": true
+        },
+        "sequence": 13
+      }
+    },
+    {
+      "id": "heartbeat",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "heartbeat",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 1,
+          "monotonicMilliseconds": 5000
+        },
+        "sequence": 14
+      }
+    },
+    {
+      "id": "reject-unknown-message",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "update",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {}
+      }
+    },
+    {
+      "id": "reject-legacy-protocol-version",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "ready",
+        "documentId": null,
+        "sessionId": null,
+        "editorId": null,
+        "payload": {},
+        "sequence": 0
+      }
+    },
+    {
+      "id": "reject-unknown-envelope-field",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "ready",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {},
+        "unexpected": true,
+        "sequence": 0
+      }
+    },
+    {
+      "id": "reject-ready-with-session-identity",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "ready",
+        "documentId": null,
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {},
+        "sequence": 0
+      }
+    },
+    {
+      "id": "reject-missing-document-identity",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": null,
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0
+        },
+        "sequence": 19
+      }
+    },
+    {
+      "id": "reject-wrong-direction",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialize",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "document": "hello",
+          "presentation": {
+            "brightness": "light",
+            "languageTag": "en",
+            "fallbackDirection": "ltr",
+            "fontSize": 16,
+            "lineHeight": 1.65,
+            "fontFamily": "monospace",
+            "surface": "#FFFFFF",
+            "foreground": "#202124",
+            "muted": "#5F6368",
+            "accent": "#3659A9",
+            "border": "#DADCE0",
+            "selectionBackground": "#DCE7FF",
+            "activeLineBackground": "#F5F7FA",
+            "gutterBackground": "#F8F9FA",
+            "gutterForeground": "#6B7280",
+            "cursor": "#202124",
+            "viewportWidth": 0,
+            "viewportHeight": 0,
+            "devicePixelRatio": 1,
+            "safeAreaTop": 0,
+            "safeAreaBottom": 0,
+            "keyboardInsetBottom": 0,
+            "keyboardVisible": false
+          }
+        }
+      }
+    },
+    {
+      "id": "reject-extra-payload-field",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "rawMarkdown": "must-not-be-present"
+        },
+        "sequence": 21
+      }
+    },
+    {
+      "id": "reject-change-without-batch-id",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 0,
+              "to": 0,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 22
+      }
+    },
+    {
+      "id": "reject-unsafe-revision-integer",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 9007199254740992
+        },
+        "sequence": 23
+      }
+    },
+    {
+      "id": "reject-malformed-snapshot-checksum",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "snapshotResponse",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "snapshot-1",
+        "payload": {
+          "revision": 1,
+          "document": "hello",
+          "checksum": "not-a-sha256",
+          "selection": {
+            "anchor": 5,
+            "head": 5
+          }
+        },
+        "sequence": 24
+      }
+    },
+    {
+      "id": "reject-unknown-presentation-property",
+      "direction": "hostToEditor",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "setPresentation",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "presentation": {
+            "brightness": "light",
+            "languageTag": "en",
+            "fallbackDirection": "ltr",
+            "fontSize": 16,
+            "lineHeight": 1.65,
+            "fontFamily": "monospace",
+            "surface": "#FFFFFF",
+            "foreground": "#202124",
+            "muted": "#5F6368",
+            "accent": "#3659A9",
+            "border": "#DADCE0",
+            "selectionBackground": "#DCE7FF",
+            "activeLineBackground": "#F5F7FA",
+            "gutterBackground": "#F8F9FA",
+            "gutterForeground": "#6B7280",
+            "cursor": "#202124",
+            "viewportWidth": 0,
+            "viewportHeight": 0,
+            "devicePixelRatio": 1,
+            "safeAreaTop": 0,
+            "safeAreaBottom": 0,
+            "keyboardInsetBottom": 0,
+            "keyboardVisible": false,
+            "customCss": "body{display:none}"
+          }
+        }
+      }
+    },
+    {
+      "id": "reject-ambiguous-error-correlation",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "error",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "request-1",
+        "batchId": "batch-1",
+        "payload": {
+          "code": "invalid_message",
+          "retryable": false
+        },
+        "sequence": 26
+      }
+    },
+    {
+      "id": "reject-empty-session-id",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": "note-1",
+        "sessionId": "",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0
+        },
+        "sequence": 27
+      }
+    },
+    {
+      "id": "reject-too-many-changes",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-1",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            },
+            {
+              "from": 0,
+              "to": 0,
+              "insert": ""
+            }
+          ]
+        },
+        "sequence": 28
+      }
+    },
+    {
+      "id": "reject-missing-editor-sequence",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "jsHeapUsedBytes": null,
+          "jsHeapTotalBytes": null
+        }
+      }
+    },
+    {
+      "id": "reject-negative-editor-sequence",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialized",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "jsHeapUsedBytes": null,
+          "jsHeapTotalBytes": null
+        },
+        "sequence": -1
+      }
+    },
+    {
+      "id": "reject-sequence-on-host-command",
+      "direction": "hostToEditor",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "initialize",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 0,
+          "document": "hello",
+          "presentation": {
+            "brightness": "light",
+            "languageTag": "en",
+            "fallbackDirection": "ltr",
+            "fontSize": 16,
+            "lineHeight": 1.65,
+            "fontFamily": "monospace",
+            "surface": "#FFFFFF",
+            "foreground": "#202124",
+            "muted": "#5F6368",
+            "accent": "#3659A9",
+            "border": "#DADCE0",
+            "selectionBackground": "#DCE7FF",
+            "activeLineBackground": "#F5F7FA",
+            "gutterBackground": "#F8F9FA",
+            "gutterForeground": "#6B7280",
+            "cursor": "#202124",
+            "viewportWidth": 0,
+            "viewportHeight": 0,
+            "devicePixelRatio": 1,
+            "safeAreaTop": 0,
+            "safeAreaBottom": 0,
+            "keyboardInsetBottom": 0,
+            "keyboardVisible": false
+          }
+        },
+        "sequence": 1
+      }
+    },
+    {
+      "id": "accept-independent-sequence-and-session-revision",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-42",
+        "payload": {
+          "baseRevision": 41,
+          "revision": 42,
+          "changes": [
+            {
+              "from": 3,
+              "to": 3,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 2
+      }
+    },
+    {
+      "id": "reject-zero-step-revision-transition",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-zero",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 0,
+          "changes": [
+            {
+              "from": 0,
+              "to": 0,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 3
+      }
+    },
+    {
+      "id": "reject-skipped-revision-transition",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-skip",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 2,
+          "changes": [
+            {
+              "from": 0,
+              "to": 0,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 4
+      }
+    },
+    {
+      "id": "reject-backwards-revision-transition",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-backwards",
+        "payload": {
+          "baseRevision": 2,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 0,
+              "to": 0,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 5
+      }
+    },
+    {
+      "id": "accept-multiple-sorted-base-ranges",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-multi",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 1,
+              "to": 3,
+              "insert": "🙂"
+            },
+            {
+              "from": 6,
+              "to": 8,
+              "insert": "🛸"
+            }
+          ]
+        },
+        "sequence": 60
+      }
+    },
+    {
+      "id": "reject-overlapping-base-ranges",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-overlap",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 1,
+              "to": 4,
+              "insert": "x"
+            },
+            {
+              "from": 3,
+              "to": 5,
+              "insert": "y"
+            }
+          ]
+        },
+        "sequence": 61
+      }
+    },
+    {
+      "id": "reject-unsorted-base-ranges",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-unsorted",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 3,
+              "to": 4,
+              "insert": "x"
+            },
+            {
+              "from": 1,
+              "to": 2,
+              "insert": "y"
+            }
+          ]
+        },
+        "sequence": 62
+      }
+    },
+    {
+      "id": "reject-ambiguous-same-offset-ranges",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-same",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 2,
+              "to": 2,
+              "insert": "x"
+            },
+            {
+              "from": 2,
+              "to": 2,
+              "insert": "y"
+            }
+          ]
+        },
+        "sequence": 63
+      }
+    },
+    {
+      "id": "reject-reversed-base-range",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-reversed",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 3,
+              "to": 2,
+              "insert": "x"
+            }
+          ]
+        },
+        "sequence": 64
+      }
+    },
+    {
+      "id": "reject-empty-no-op-range",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "changeBatch",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "batchId": "batch-noop",
+        "payload": {
+          "baseRevision": 0,
+          "revision": 1,
+          "changes": [
+            {
+              "from": 1,
+              "to": 1,
+              "insert": ""
+            }
+          ]
+        },
+        "sequence": 65
+      }
+    },
+    {
+      "id": "snapshot-response-unicode-exact-utf8-checksum",
+      "direction": "editorToHost",
+      "valid": true,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "snapshotResponse",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "snapshot-1",
+        "payload": {
+          "revision": 1,
+          "document": "سَلَامٌ 😀\n\né",
+          "checksum": "a35394afa58bbbb9bc2abe634a0d2f50181c77e378dba9f395b73f1fe8fbdcfb",
+          "selection": {
+            "anchor": 14,
+            "head": 14
+          }
+        },
+        "sequence": 25
+      }
+    },
+    {
+      "id": "reject-snapshot-response-without-request-id",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "snapshotResponse",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "payload": {
+          "revision": 1,
+          "document": "hello",
+          "checksum": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+          "selection": {
+            "anchor": 5,
+            "head": 5
+          }
+        },
+        "sequence": 26
+      }
+    },
+    {
+      "id": "reject-snapshot-response-malformed-utf16",
+      "direction": "editorToHost",
+      "valid": false,
+      "message": {
+        "protocolVersion": 2,
+        "messageType": "snapshotResponse",
+        "documentId": "note-1",
+        "sessionId": "session-1",
+        "editorId": "editor-1",
+        "requestId": "snapshot-1",
+        "payload": {
+          "revision": 1,
+          "document": "\ud800",
+          "checksum": "0000000000000000000000000000000000000000000000000000000000000000",
+          "selection": {
+            "anchor": 5,
+            "head": 5
+          }
+        },
+        "sequence": 27
+      }
+    }
+  ],
+  "revisionScenarios": [
+    {
+      "id": "first-transition-inspect-then-commit",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "readyToCommit",
+          "expectedReasonCode": "ready_to_commit",
+          "expectedCurrentRevision": 0
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        }
+      ]
+    },
+    {
+      "id": "known-duplicate-is-rejected",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "inspect",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "duplicate",
+          "expectedReasonCode": "duplicate_batch",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "duplicate",
+          "expectedReasonCode": "duplicate_batch",
+          "expectedCurrentRevision": 1
+        }
+      ]
+    },
+    {
+      "id": "late-unseen-batch-is-stale",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "inspect",
+          "batchId": "late-batch",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "stale",
+          "expectedReasonCode": "stale_revision",
+          "expectedCurrentRevision": 1
+        }
+      ]
+    },
+    {
+      "id": "future-base-is-a-gap",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "future-batch",
+          "baseRevision": 1,
+          "revision": 2,
+          "expectedDisposition": "gap",
+          "expectedReasonCode": "revision_gap",
+          "expectedCurrentRevision": 0
+        }
+      ]
+    },
+    {
+      "id": "multi-step-transition-is-invalid",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "skipped-batch",
+          "baseRevision": 0,
+          "revision": 2,
+          "expectedDisposition": "invalid",
+          "expectedReasonCode": "invalid_revision_transition",
+          "expectedCurrentRevision": 0
+        }
+      ]
+    },
+    {
+      "id": "non-advancing-transition-is-invalid",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "zero-batch",
+          "baseRevision": 0,
+          "revision": 0,
+          "expectedDisposition": "invalid",
+          "expectedReasonCode": "invalid_revision_transition",
+          "expectedCurrentRevision": 0
+        }
+      ]
+    },
+    {
+      "id": "batch-id-cannot-be-reused-for-another-transition",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "reused-batch",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "inspect",
+          "batchId": "reused-batch",
+          "baseRevision": 1,
+          "revision": 2,
+          "expectedDisposition": "batchIdReused",
+          "expectedReasonCode": "batch_id_reused",
+          "expectedCurrentRevision": 1
+        }
+      ]
+    },
+    {
+      "id": "contiguous-transitions-advance-one-at-a-time",
+      "initialRevision": 0,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-2",
+          "baseRevision": 1,
+          "revision": 2,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 2
+        }
+      ]
+    },
+    {
+      "id": "renderer-restore-continues-same-session",
+      "initialRevision": 17,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "batch-18",
+          "baseRevision": 17,
+          "revision": 18,
+          "expectedDisposition": "readyToCommit",
+          "expectedReasonCode": "ready_to_commit",
+          "expectedCurrentRevision": 17
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-18",
+          "baseRevision": 17,
+          "revision": 18,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 18
+        }
+      ]
+    },
+    {
+      "id": "new-session-revision-is-independent-of-persisted-content-version",
+      "initialRevision": 0,
+      "persistedContentVersion": 27,
+      "operations": [
+        {
+          "action": "inspect",
+          "batchId": "new-session-batch",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "readyToCommit",
+          "expectedReasonCode": "ready_to_commit",
+          "expectedCurrentRevision": 0
+        }
+      ]
+    },
+    {
+      "id": "evicted-batch-id-still-cannot-replay-old-revision",
+      "initialRevision": 0,
+      "batchHistoryLimit": 1,
+      "operations": [
+        {
+          "action": "commit",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 1
+        },
+        {
+          "action": "commit",
+          "batchId": "batch-2",
+          "baseRevision": 1,
+          "revision": 2,
+          "expectedDisposition": "accepted",
+          "expectedReasonCode": "accepted",
+          "expectedCurrentRevision": 2
+        },
+        {
+          "action": "inspect",
+          "batchId": "batch-1",
+          "baseRevision": 0,
+          "revision": 1,
+          "expectedDisposition": "stale",
+          "expectedReasonCode": "stale_revision",
+          "expectedCurrentRevision": 2
+        }
+      ]
+    }
+  ],
+  "changeScenarios": [
+    {
+      "id": "emoji-outside-bmp-multiple-ranges",
+      "baseDocument": "A😀B\nC🚀D",
+      "changes": [
+        {
+          "from": 1,
+          "to": 3,
+          "insert": "🙂"
+        },
+        {
+          "from": 6,
+          "to": 8,
+          "insert": "🛸"
+        }
+      ],
+      "expectedDocument": "A🙂B\nC🛸D",
+      "expectedUtf16Length": 9,
+      "expectedUtf8ByteLength": 13,
+      "expectedSha256": "9f3b6ce3a229df5208d1fb2293488a779805a902969742bd68937712fd60f35a"
+    },
+    {
+      "id": "arabic-diacritics-multiple-ranges",
+      "baseDocument": "سَلَامٌ\nالعَرَبِيَّة",
+      "changes": [
+        {
+          "from": 1,
+          "to": 2,
+          "insert": "ُ"
+        },
+        {
+          "from": 15,
+          "to": 16,
+          "insert": "َ"
+        }
+      ],
+      "expectedDocument": "سُلَامٌ\nالعَرَبَيَّة",
+      "expectedUtf16Length": 20,
+      "expectedUtf8ByteLength": 39,
+      "expectedSha256": "ef81805ebc6fe4776a3f74950a1fd77c4394909ed7f52c52b2bc9b2b017744da"
+    },
+    {
+      "id": "combining-mark-normalization-is-not-performed",
+      "baseDocument": "Café\n",
+      "changes": [
+        {
+          "from": 3,
+          "to": 5,
+          "insert": "é"
+        }
+      ],
+      "expectedDocument": "Café\n",
+      "expectedUtf16Length": 5,
+      "expectedUtf8ByteLength": 6,
+      "expectedSha256": "ab4ff0780be67e1eef32bd012331f8896311f5fbe326c1d65dc542b99987aca3"
+    },
+    {
+      "id": "blank-lines-and-arabic-insertion",
+      "baseDocument": "one\n\nthree\n",
+      "changes": [
+        {
+          "from": 3,
+          "to": 3,
+          "insert": "\n"
+        },
+        {
+          "from": 5,
+          "to": 10,
+          "insert": "ثلاثة"
+        }
+      ],
+      "expectedDocument": "one\n\n\nثلاثة\n",
+      "expectedUtf16Length": 12,
+      "expectedUtf8ByteLength": 17,
+      "expectedSha256": "76542874d656b174280ac5c703b0ef5eeb059a5cfbd250467b368cfb4e3da828"
+    },
+    {
+      "id": "adjacent-ranges-and-insertion-at-boundary",
+      "baseDocument": "abcdef",
+      "changes": [
+        {
+          "from": 1,
+          "to": 3,
+          "insert": "X"
+        },
+        {
+          "from": 3,
+          "to": 3,
+          "insert": "!"
+        },
+        {
+          "from": 4,
+          "to": 6,
+          "insert": "Z"
+        }
+      ],
+      "expectedDocument": "aX!dZ",
+      "expectedUtf16Length": 5,
+      "expectedUtf8ByteLength": 5,
+      "expectedSha256": "0fe6a60d1896ad0d6b75311cf6a8a2efc86bba60d6b3c1e90a274d83d99b691c"
+    },
+    {
+      "id": "insertions-at-document-edges",
+      "baseDocument": "abc",
+      "changes": [
+        {
+          "from": 0,
+          "to": 0,
+          "insert": ">"
+        },
+        {
+          "from": 3,
+          "to": 3,
+          "insert": "<"
+        }
+      ],
+      "expectedDocument": ">abc<",
+      "expectedUtf16Length": 5,
+      "expectedUtf8ByteLength": 5,
+      "expectedSha256": "838e9f53512cadc06274b4bd18e8dbdfb76e8f2dbf580e23cd54cfb4e142bac2"
+    },
+    {
+      "id": "multiple-deletions-use-original-base-offsets",
+      "baseDocument": "0123456789",
+      "changes": [
+        {
+          "from": 1,
+          "to": 3,
+          "insert": ""
+        },
+        {
+          "from": 6,
+          "to": 8,
+          "insert": ""
+        }
+      ],
+      "expectedDocument": "034589",
+      "expectedUtf16Length": 6,
+      "expectedUtf8ByteLength": 6,
+      "expectedSha256": "304136ecdc01da18de01036f9dd96c5df08930a7bb047596d619fe685f1cd5e0"
+    },
+    {
+      "id": "insert-at-distinct-base-positions",
+      "baseDocument": "ABCD",
+      "changes": [
+        {
+          "from": 1,
+          "to": 1,
+          "insert": "x"
+        },
+        {
+          "from": 3,
+          "to": 3,
+          "insert": "y"
+        }
+      ],
+      "expectedDocument": "AxBCyD",
+      "expectedUtf16Length": 6,
+      "expectedUtf8ByteLength": 6,
+      "expectedSha256": "6d748ea46cce77eb82cf55fb6b5156405ce78c8c1e34e09812ff544a6ec99aa1"
+    },
+    {
+      "id": "stacked-arabic-diacritics-remain-exact",
+      "baseDocument": "سَ",
+      "changes": [
+        {
+          "from": 2,
+          "to": 2,
+          "insert": "ُ"
+        }
+      ],
+      "expectedDocument": "سَُ",
+      "expectedUtf16Length": 3,
+      "expectedUtf8ByteLength": 6,
+      "expectedSha256": "e281f678f05bf129f6deddea27e289996ba8a92f1cee48c8ecc5698b123f6974"
+    },
+    {
+      "id": "replace-middle-with-multi-codepoint-emoji-sequence",
+      "baseDocument": "X!Y",
+      "changes": [
+        {
+          "from": 1,
+          "to": 2,
+          "insert": "👨‍👩‍👧‍👦"
+        }
+      ],
+      "expectedDocument": "X👨‍👩‍👧‍👦Y",
+      "expectedUtf16Length": 13,
+      "expectedUtf8ByteLength": 27,
+      "expectedSha256": "dc83fc8021a06b5b4f1caf16913cdd5ec35987bb9dae9a44f981c53c22fba101"
+    },
+    {
+      "id": "reject-empty-change-list",
+      "baseDocument": "x",
+      "changes": [],
+      "expectedError": "empty_changes"
+    },
+    {
+      "id": "reject-overlapping-ranges",
+      "baseDocument": "abcdef",
+      "changes": [
+        {
+          "from": 1,
+          "to": 4,
+          "insert": "x"
+        },
+        {
+          "from": 3,
+          "to": 5,
+          "insert": "y"
+        }
+      ],
+      "expectedError": "overlapping_changes"
+    },
+    {
+      "id": "reject-two-inserts-at-same-offset",
+      "baseDocument": "abc",
+      "changes": [
+        {
+          "from": 2,
+          "to": 2,
+          "insert": "x"
+        },
+        {
+          "from": 2,
+          "to": 2,
+          "insert": "y"
+        }
+      ],
+      "expectedError": "ambiguous_same_position_changes"
+    },
+    {
+      "id": "reject-insert-and-replace-with-same-start",
+      "baseDocument": "abc",
+      "changes": [
+        {
+          "from": 1,
+          "to": 1,
+          "insert": "x"
+        },
+        {
+          "from": 1,
+          "to": 3,
+          "insert": "y"
+        }
+      ],
+      "expectedError": "ambiguous_same_position_changes"
+    },
+    {
+      "id": "reject-unsorted-ranges",
+      "baseDocument": "abcdef",
+      "changes": [
+        {
+          "from": 3,
+          "to": 4,
+          "insert": "x"
+        },
+        {
+          "from": 1,
+          "to": 2,
+          "insert": "y"
+        }
+      ],
+      "expectedError": "changes_not_sorted"
+    },
+    {
+      "id": "reject-range-beyond-base-document",
+      "baseDocument": "ab",
+      "changes": [
+        {
+          "from": 1,
+          "to": 3,
+          "insert": "x"
+        }
+      ],
+      "expectedError": "change_out_of_bounds"
+    },
+    {
+      "id": "reject-reversed-range",
+      "baseDocument": "abc",
+      "changes": [
+        {
+          "from": 2,
+          "to": 1,
+          "insert": "x"
+        }
+      ],
+      "expectedError": "invalid_change_range"
+    },
+    {
+      "id": "reject-range-splitting-emoji-surrogate-pair",
+      "baseDocument": "A😀B",
+      "changes": [
+        {
+          "from": 2,
+          "to": 3,
+          "insert": "x"
+        }
+      ],
+      "expectedError": "split_surrogate_pair"
+    },
+    {
+      "id": "reject-malformed-base-utf16",
+      "baseDocument": "\ud800",
+      "changes": [
+        {
+          "from": 0,
+          "to": 0,
+          "insert": "x"
+        }
+      ],
+      "expectedError": "malformed_utf16"
+    },
+    {
+      "id": "reject-malformed-inserted-utf16",
+      "baseDocument": "a",
+      "changes": [
+        {
+          "from": 1,
+          "to": 1,
+          "insert": "\ud800"
+        }
+      ],
+      "expectedError": "malformed_utf16"
+    },
+    {
+      "id": "reject-empty-no-op-change",
+      "baseDocument": "abc",
+      "changes": [
+        {
+          "from": 1,
+          "to": 1,
+          "insert": ""
+        }
+      ],
+      "expectedError": "empty_change"
+    },
+    {
+      "id": "reject-base-over-document-byte-limit",
+      "baseDocument": "é",
+      "changes": [
+        {
+          "from": 0,
+          "to": 0,
+          "insert": "x"
+        }
+      ],
+      "maxDocumentBytes": 1,
+      "expectedError": "document_too_large"
+    },
+    {
+      "id": "reject-result-over-document-byte-limit",
+      "baseDocument": "ab",
+      "changes": [
+        {
+          "from": 1,
+          "to": 1,
+          "insert": "cd"
+        }
+      ],
+      "maxDocumentBytes": 3,
+      "expectedError": "result_too_large"
+    },
+    {
+      "id": "reject-more-than-256-changes",
+      "baseDocument": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "changes": [
+        {
+          "from": 0,
+          "to": 0,
+          "insert": "x"
+        },
+        {
+          "from": 2,
+          "to": 2,
+          "insert": "x"
+        },
+        {
+          "from": 4,
+          "to": 4,
+          "insert": "x"
+        },
+        {
+          "from": 6,
+          "to": 6,
+          "insert": "x"
+        },
+        {
+          "from": 8,
+          "to": 8,
+          "insert": "x"
+        },
+        {
+          "from": 10,
+          "to": 10,
+          "insert": "x"
+        },
+        {
+          "from": 12,
+          "to": 12,
+          "insert": "x"
+        },
+        {
+          "from": 14,
+          "to": 14,
+          "insert": "x"
+        },
+        {
+          "from": 16,
+          "to": 16,
+          "insert": "x"
+        },
+        {
+          "from": 18,
+          "to": 18,
+          "insert": "x"
+        },
+        {
+          "from": 20,
+          "to": 20,
+          "insert": "x"
+        },
+        {
+          "from": 22,
+          "to": 22,
+          "insert": "x"
+        },
+        {
+          "from": 24,
+          "to": 24,
+          "insert": "x"
+        },
+        {
+          "from": 26,
+          "to": 26,
+          "insert": "x"
+        },
+        {
+          "from": 28,
+          "to": 28,
+          "insert": "x"
+        },
+        {
+          "from": 30,
+          "to": 30,
+          "insert": "x"
+        },
+        {
+          "from": 32,
+          "to": 32,
+          "insert": "x"
+        },
+        {
+          "from": 34,
+          "to": 34,
+          "insert": "x"
+        },
+        {
+          "from": 36,
+          "to": 36,
+          "insert": "x"
+        },
+        {
+          "from": 38,
+          "to": 38,
+          "insert": "x"
+        },
+        {
+          "from": 40,
+          "to": 40,
+          "insert": "x"
+        },
+        {
+          "from": 42,
+          "to": 42,
+          "insert": "x"
+        },
+        {
+          "from": 44,
+          "to": 44,
+          "insert": "x"
+        },
+        {
+          "from": 46,
+          "to": 46,
+          "insert": "x"
+        },
+        {
+          "from": 48,
+          "to": 48,
+          "insert": "x"
+        },
+        {
+          "from": 50,
+          "to": 50,
+          "insert": "x"
+        },
+        {
+          "from": 52,
+          "to": 52,
+          "insert": "x"
+        },
+        {
+          "from": 54,
+          "to": 54,
+          "insert": "x"
+        },
+        {
+          "from": 56,
+          "to": 56,
+          "insert": "x"
+        },
+        {
+          "from": 58,
+          "to": 58,
+          "insert": "x"
+        },
+        {
+          "from": 60,
+          "to": 60,
+          "insert": "x"
+        },
+        {
+          "from": 62,
+          "to": 62,
+          "insert": "x"
+        },
+        {
+          "from": 64,
+          "to": 64,
+          "insert": "x"
+        },
+        {
+          "from": 66,
+          "to": 66,
+          "insert": "x"
+        },
+        {
+          "from": 68,
+          "to": 68,
+          "insert": "x"
+        },
+        {
+          "from": 70,
+          "to": 70,
+          "insert": "x"
+        },
+        {
+          "from": 72,
+          "to": 72,
+          "insert": "x"
+        },
+        {
+          "from": 74,
+          "to": 74,
+          "insert": "x"
+        },
+        {
+          "from": 76,
+          "to": 76,
+          "insert": "x"
+        },
+        {
+          "from": 78,
+          "to": 78,
+          "insert": "x"
+        },
+        {
+          "from": 80,
+          "to": 80,
+          "insert": "x"
+        },
+        {
+          "from": 82,
+          "to": 82,
+          "insert": "x"
+        },
+        {
+          "from": 84,
+          "to": 84,
+          "insert": "x"
+        },
+        {
+          "from": 86,
+          "to": 86,
+          "insert": "x"
+        },
+        {
+          "from": 88,
+          "to": 88,
+          "insert": "x"
+        },
+        {
+          "from": 90,
+          "to": 90,
+          "insert": "x"
+        },
+        {
+          "from": 92,
+          "to": 92,
+          "insert": "x"
+        },
+        {
+          "from": 94,
+          "to": 94,
+          "insert": "x"
+        },
+        {
+          "from": 96,
+          "to": 96,
+          "insert": "x"
+        },
+        {
+          "from": 98,
+          "to": 98,
+          "insert": "x"
+        },
+        {
+          "from": 100,
+          "to": 100,
+          "insert": "x"
+        },
+        {
+          "from": 102,
+          "to": 102,
+          "insert": "x"
+        },
+        {
+          "from": 104,
+          "to": 104,
+          "insert": "x"
+        },
+        {
+          "from": 106,
+          "to": 106,
+          "insert": "x"
+        },
+        {
+          "from": 108,
+          "to": 108,
+          "insert": "x"
+        },
+        {
+          "from": 110,
+          "to": 110,
+          "insert": "x"
+        },
+        {
+          "from": 112,
+          "to": 112,
+          "insert": "x"
+        },
+        {
+          "from": 114,
+          "to": 114,
+          "insert": "x"
+        },
+        {
+          "from": 116,
+          "to": 116,
+          "insert": "x"
+        },
+        {
+          "from": 118,
+          "to": 118,
+          "insert": "x"
+        },
+        {
+          "from": 120,
+          "to": 120,
+          "insert": "x"
+        },
+        {
+          "from": 122,
+          "to": 122,
+          "insert": "x"
+        },
+        {
+          "from": 124,
+          "to": 124,
+          "insert": "x"
+        },
+        {
+          "from": 126,
+          "to": 126,
+          "insert": "x"
+        },
+        {
+          "from": 128,
+          "to": 128,
+          "insert": "x"
+        },
+        {
+          "from": 130,
+          "to": 130,
+          "insert": "x"
+        },
+        {
+          "from": 132,
+          "to": 132,
+          "insert": "x"
+        },
+        {
+          "from": 134,
+          "to": 134,
+          "insert": "x"
+        },
+        {
+          "from": 136,
+          "to": 136,
+          "insert": "x"
+        },
+        {
+          "from": 138,
+          "to": 138,
+          "insert": "x"
+        },
+        {
+          "from": 140,
+          "to": 140,
+          "insert": "x"
+        },
+        {
+          "from": 142,
+          "to": 142,
+          "insert": "x"
+        },
+        {
+          "from": 144,
+          "to": 144,
+          "insert": "x"
+        },
+        {
+          "from": 146,
+          "to": 146,
+          "insert": "x"
+        },
+        {
+          "from": 148,
+          "to": 148,
+          "insert": "x"
+        },
+        {
+          "from": 150,
+          "to": 150,
+          "insert": "x"
+        },
+        {
+          "from": 152,
+          "to": 152,
+          "insert": "x"
+        },
+        {
+          "from": 154,
+          "to": 154,
+          "insert": "x"
+        },
+        {
+          "from": 156,
+          "to": 156,
+          "insert": "x"
+        },
+        {
+          "from": 158,
+          "to": 158,
+          "insert": "x"
+        },
+        {
+          "from": 160,
+          "to": 160,
+          "insert": "x"
+        },
+        {
+          "from": 162,
+          "to": 162,
+          "insert": "x"
+        },
+        {
+          "from": 164,
+          "to": 164,
+          "insert": "x"
+        },
+        {
+          "from": 166,
+          "to": 166,
+          "insert": "x"
+        },
+        {
+          "from": 168,
+          "to": 168,
+          "insert": "x"
+        },
+        {
+          "from": 170,
+          "to": 170,
+          "insert": "x"
+        },
+        {
+          "from": 172,
+          "to": 172,
+          "insert": "x"
+        },
+        {
+          "from": 174,
+          "to": 174,
+          "insert": "x"
+        },
+        {
+          "from": 176,
+          "to": 176,
+          "insert": "x"
+        },
+        {
+          "from": 178,
+          "to": 178,
+          "insert": "x"
+        },
+        {
+          "from": 180,
+          "to": 180,
+          "insert": "x"
+        },
+        {
+          "from": 182,
+          "to": 182,
+          "insert": "x"
+        },
+        {
+          "from": 184,
+          "to": 184,
+          "insert": "x"
+        },
+        {
+          "from": 186,
+          "to": 186,
+          "insert": "x"
+        },
+        {
+          "from": 188,
+          "to": 188,
+          "insert": "x"
+        },
+        {
+          "from": 190,
+          "to": 190,
+          "insert": "x"
+        },
+        {
+          "from": 192,
+          "to": 192,
+          "insert": "x"
+        },
+        {
+          "from": 194,
+          "to": 194,
+          "insert": "x"
+        },
+        {
+          "from": 196,
+          "to": 196,
+          "insert": "x"
+        },
+        {
+          "from": 198,
+          "to": 198,
+          "insert": "x"
+        },
+        {
+          "from": 200,
+          "to": 200,
+          "insert": "x"
+        },
+        {
+          "from": 202,
+          "to": 202,
+          "insert": "x"
+        },
+        {
+          "from": 204,
+          "to": 204,
+          "insert": "x"
+        },
+        {
+          "from": 206,
+          "to": 206,
+          "insert": "x"
+        },
+        {
+          "from": 208,
+          "to": 208,
+          "insert": "x"
+        },
+        {
+          "from": 210,
+          "to": 210,
+          "insert": "x"
+        },
+        {
+          "from": 212,
+          "to": 212,
+          "insert": "x"
+        },
+        {
+          "from": 214,
+          "to": 214,
+          "insert": "x"
+        },
+        {
+          "from": 216,
+          "to": 216,
+          "insert": "x"
+        },
+        {
+          "from": 218,
+          "to": 218,
+          "insert": "x"
+        },
+        {
+          "from": 220,
+          "to": 220,
+          "insert": "x"
+        },
+        {
+          "from": 222,
+          "to": 222,
+          "insert": "x"
+        },
+        {
+          "from": 224,
+          "to": 224,
+          "insert": "x"
+        },
+        {
+          "from": 226,
+          "to": 226,
+          "insert": "x"
+        },
+        {
+          "from": 228,
+          "to": 228,
+          "insert": "x"
+        },
+        {
+          "from": 230,
+          "to": 230,
+          "insert": "x"
+        },
+        {
+          "from": 232,
+          "to": 232,
+          "insert": "x"
+        },
+        {
+          "from": 234,
+          "to": 234,
+          "insert": "x"
+        },
+        {
+          "from": 236,
+          "to": 236,
+          "insert": "x"
+        },
+        {
+          "from": 238,
+          "to": 238,
+          "insert": "x"
+        },
+        {
+          "from": 240,
+          "to": 240,
+          "insert": "x"
+        },
+        {
+          "from": 242,
+          "to": 242,
+          "insert": "x"
+        },
+        {
+          "from": 244,
+          "to": 244,
+          "insert": "x"
+        },
+        {
+          "from": 246,
+          "to": 246,
+          "insert": "x"
+        },
+        {
+          "from": 248,
+          "to": 248,
+          "insert": "x"
+        },
+        {
+          "from": 250,
+          "to": 250,
+          "insert": "x"
+        },
+        {
+          "from": 252,
+          "to": 252,
+          "insert": "x"
+        },
+        {
+          "from": 254,
+          "to": 254,
+          "insert": "x"
+        },
+        {
+          "from": 256,
+          "to": 256,
+          "insert": "x"
+        },
+        {
+          "from": 258,
+          "to": 258,
+          "insert": "x"
+        },
+        {
+          "from": 260,
+          "to": 260,
+          "insert": "x"
+        },
+        {
+          "from": 262,
+          "to": 262,
+          "insert": "x"
+        },
+        {
+          "from": 264,
+          "to": 264,
+          "insert": "x"
+        },
+        {
+          "from": 266,
+          "to": 266,
+          "insert": "x"
+        },
+        {
+          "from": 268,
+          "to": 268,
+          "insert": "x"
+        },
+        {
+          "from": 270,
+          "to": 270,
+          "insert": "x"
+        },
+        {
+          "from": 272,
+          "to": 272,
+          "insert": "x"
+        },
+        {
+          "from": 274,
+          "to": 274,
+          "insert": "x"
+        },
+        {
+          "from": 276,
+          "to": 276,
+          "insert": "x"
+        },
+        {
+          "from": 278,
+          "to": 278,
+          "insert": "x"
+        },
+        {
+          "from": 280,
+          "to": 280,
+          "insert": "x"
+        },
+        {
+          "from": 282,
+          "to": 282,
+          "insert": "x"
+        },
+        {
+          "from": 284,
+          "to": 284,
+          "insert": "x"
+        },
+        {
+          "from": 286,
+          "to": 286,
+          "insert": "x"
+        },
+        {
+          "from": 288,
+          "to": 288,
+          "insert": "x"
+        },
+        {
+          "from": 290,
+          "to": 290,
+          "insert": "x"
+        },
+        {
+          "from": 292,
+          "to": 292,
+          "insert": "x"
+        },
+        {
+          "from": 294,
+          "to": 294,
+          "insert": "x"
+        },
+        {
+          "from": 296,
+          "to": 296,
+          "insert": "x"
+        },
+        {
+          "from": 298,
+          "to": 298,
+          "insert": "x"
+        },
+        {
+          "from": 300,
+          "to": 300,
+          "insert": "x"
+        },
+        {
+          "from": 302,
+          "to": 302,
+          "insert": "x"
+        },
+        {
+          "from": 304,
+          "to": 304,
+          "insert": "x"
+        },
+        {
+          "from": 306,
+          "to": 306,
+          "insert": "x"
+        },
+        {
+          "from": 308,
+          "to": 308,
+          "insert": "x"
+        },
+        {
+          "from": 310,
+          "to": 310,
+          "insert": "x"
+        },
+        {
+          "from": 312,
+          "to": 312,
+          "insert": "x"
+        },
+        {
+          "from": 314,
+          "to": 314,
+          "insert": "x"
+        },
+        {
+          "from": 316,
+          "to": 316,
+          "insert": "x"
+        },
+        {
+          "from": 318,
+          "to": 318,
+          "insert": "x"
+        },
+        {
+          "from": 320,
+          "to": 320,
+          "insert": "x"
+        },
+        {
+          "from": 322,
+          "to": 322,
+          "insert": "x"
+        },
+        {
+          "from": 324,
+          "to": 324,
+          "insert": "x"
+        },
+        {
+          "from": 326,
+          "to": 326,
+          "insert": "x"
+        },
+        {
+          "from": 328,
+          "to": 328,
+          "insert": "x"
+        },
+        {
+          "from": 330,
+          "to": 330,
+          "insert": "x"
+        },
+        {
+          "from": 332,
+          "to": 332,
+          "insert": "x"
+        },
+        {
+          "from": 334,
+          "to": 334,
+          "insert": "x"
+        },
+        {
+          "from": 336,
+          "to": 336,
+          "insert": "x"
+        },
+        {
+          "from": 338,
+          "to": 338,
+          "insert": "x"
+        },
+        {
+          "from": 340,
+          "to": 340,
+          "insert": "x"
+        },
+        {
+          "from": 342,
+          "to": 342,
+          "insert": "x"
+        },
+        {
+          "from": 344,
+          "to": 344,
+          "insert": "x"
+        },
+        {
+          "from": 346,
+          "to": 346,
+          "insert": "x"
+        },
+        {
+          "from": 348,
+          "to": 348,
+          "insert": "x"
+        },
+        {
+          "from": 350,
+          "to": 350,
+          "insert": "x"
+        },
+        {
+          "from": 352,
+          "to": 352,
+          "insert": "x"
+        },
+        {
+          "from": 354,
+          "to": 354,
+          "insert": "x"
+        },
+        {
+          "from": 356,
+          "to": 356,
+          "insert": "x"
+        },
+        {
+          "from": 358,
+          "to": 358,
+          "insert": "x"
+        },
+        {
+          "from": 360,
+          "to": 360,
+          "insert": "x"
+        },
+        {
+          "from": 362,
+          "to": 362,
+          "insert": "x"
+        },
+        {
+          "from": 364,
+          "to": 364,
+          "insert": "x"
+        },
+        {
+          "from": 366,
+          "to": 366,
+          "insert": "x"
+        },
+        {
+          "from": 368,
+          "to": 368,
+          "insert": "x"
+        },
+        {
+          "from": 370,
+          "to": 370,
+          "insert": "x"
+        },
+        {
+          "from": 372,
+          "to": 372,
+          "insert": "x"
+        },
+        {
+          "from": 374,
+          "to": 374,
+          "insert": "x"
+        },
+        {
+          "from": 376,
+          "to": 376,
+          "insert": "x"
+        },
+        {
+          "from": 378,
+          "to": 378,
+          "insert": "x"
+        },
+        {
+          "from": 380,
+          "to": 380,
+          "insert": "x"
+        },
+        {
+          "from": 382,
+          "to": 382,
+          "insert": "x"
+        },
+        {
+          "from": 384,
+          "to": 384,
+          "insert": "x"
+        },
+        {
+          "from": 386,
+          "to": 386,
+          "insert": "x"
+        },
+        {
+          "from": 388,
+          "to": 388,
+          "insert": "x"
+        },
+        {
+          "from": 390,
+          "to": 390,
+          "insert": "x"
+        },
+        {
+          "from": 392,
+          "to": 392,
+          "insert": "x"
+        },
+        {
+          "from": 394,
+          "to": 394,
+          "insert": "x"
+        },
+        {
+          "from": 396,
+          "to": 396,
+          "insert": "x"
+        },
+        {
+          "from": 398,
+          "to": 398,
+          "insert": "x"
+        },
+        {
+          "from": 400,
+          "to": 400,
+          "insert": "x"
+        },
+        {
+          "from": 402,
+          "to": 402,
+          "insert": "x"
+        },
+        {
+          "from": 404,
+          "to": 404,
+          "insert": "x"
+        },
+        {
+          "from": 406,
+          "to": 406,
+          "insert": "x"
+        },
+        {
+          "from": 408,
+          "to": 408,
+          "insert": "x"
+        },
+        {
+          "from": 410,
+          "to": 410,
+          "insert": "x"
+        },
+        {
+          "from": 412,
+          "to": 412,
+          "insert": "x"
+        },
+        {
+          "from": 414,
+          "to": 414,
+          "insert": "x"
+        },
+        {
+          "from": 416,
+          "to": 416,
+          "insert": "x"
+        },
+        {
+          "from": 418,
+          "to": 418,
+          "insert": "x"
+        },
+        {
+          "from": 420,
+          "to": 420,
+          "insert": "x"
+        },
+        {
+          "from": 422,
+          "to": 422,
+          "insert": "x"
+        },
+        {
+          "from": 424,
+          "to": 424,
+          "insert": "x"
+        },
+        {
+          "from": 426,
+          "to": 426,
+          "insert": "x"
+        },
+        {
+          "from": 428,
+          "to": 428,
+          "insert": "x"
+        },
+        {
+          "from": 430,
+          "to": 430,
+          "insert": "x"
+        },
+        {
+          "from": 432,
+          "to": 432,
+          "insert": "x"
+        },
+        {
+          "from": 434,
+          "to": 434,
+          "insert": "x"
+        },
+        {
+          "from": 436,
+          "to": 436,
+          "insert": "x"
+        },
+        {
+          "from": 438,
+          "to": 438,
+          "insert": "x"
+        },
+        {
+          "from": 440,
+          "to": 440,
+          "insert": "x"
+        },
+        {
+          "from": 442,
+          "to": 442,
+          "insert": "x"
+        },
+        {
+          "from": 444,
+          "to": 444,
+          "insert": "x"
+        },
+        {
+          "from": 446,
+          "to": 446,
+          "insert": "x"
+        },
+        {
+          "from": 448,
+          "to": 448,
+          "insert": "x"
+        },
+        {
+          "from": 450,
+          "to": 450,
+          "insert": "x"
+        },
+        {
+          "from": 452,
+          "to": 452,
+          "insert": "x"
+        },
+        {
+          "from": 454,
+          "to": 454,
+          "insert": "x"
+        },
+        {
+          "from": 456,
+          "to": 456,
+          "insert": "x"
+        },
+        {
+          "from": 458,
+          "to": 458,
+          "insert": "x"
+        },
+        {
+          "from": 460,
+          "to": 460,
+          "insert": "x"
+        },
+        {
+          "from": 462,
+          "to": 462,
+          "insert": "x"
+        },
+        {
+          "from": 464,
+          "to": 464,
+          "insert": "x"
+        },
+        {
+          "from": 466,
+          "to": 466,
+          "insert": "x"
+        },
+        {
+          "from": 468,
+          "to": 468,
+          "insert": "x"
+        },
+        {
+          "from": 470,
+          "to": 470,
+          "insert": "x"
+        },
+        {
+          "from": 472,
+          "to": 472,
+          "insert": "x"
+        },
+        {
+          "from": 474,
+          "to": 474,
+          "insert": "x"
+        },
+        {
+          "from": 476,
+          "to": 476,
+          "insert": "x"
+        },
+        {
+          "from": 478,
+          "to": 478,
+          "insert": "x"
+        },
+        {
+          "from": 480,
+          "to": 480,
+          "insert": "x"
+        },
+        {
+          "from": 482,
+          "to": 482,
+          "insert": "x"
+        },
+        {
+          "from": 484,
+          "to": 484,
+          "insert": "x"
+        },
+        {
+          "from": 486,
+          "to": 486,
+          "insert": "x"
+        },
+        {
+          "from": 488,
+          "to": 488,
+          "insert": "x"
+        },
+        {
+          "from": 490,
+          "to": 490,
+          "insert": "x"
+        },
+        {
+          "from": 492,
+          "to": 492,
+          "insert": "x"
+        },
+        {
+          "from": 494,
+          "to": 494,
+          "insert": "x"
+        },
+        {
+          "from": 496,
+          "to": 496,
+          "insert": "x"
+        },
+        {
+          "from": 498,
+          "to": 498,
+          "insert": "x"
+        },
+        {
+          "from": 500,
+          "to": 500,
+          "insert": "x"
+        },
+        {
+          "from": 502,
+          "to": 502,
+          "insert": "x"
+        },
+        {
+          "from": 504,
+          "to": 504,
+          "insert": "x"
+        },
+        {
+          "from": 506,
+          "to": 506,
+          "insert": "x"
+        },
+        {
+          "from": 508,
+          "to": 508,
+          "insert": "x"
+        },
+        {
+          "from": 510,
+          "to": 510,
+          "insert": "x"
+        },
+        {
+          "from": 512,
+          "to": 512,
+          "insert": "x"
+        }
+      ],
+      "expectedError": "too_many_changes"
+    }
+  ]
+}

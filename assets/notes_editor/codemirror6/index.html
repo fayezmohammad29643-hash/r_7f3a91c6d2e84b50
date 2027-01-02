@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Observant Markdown Editor</title>
+    <link rel="stylesheet" href="generated/editor.css">
+  </head>
+  <body>
+    <main id="editor" aria-label="Observant Markdown editor"></main>
+    <!--
+      Use a classic, self-contained script. Android WebView's loadFlutterAsset
+      serves this page from file:///android_asset/flutter_assets; ES modules
+      require CORS fetches and are rejected for that opaque file origin.
+    -->
+    <script src="generated/editor.bundle.js"></script>
+  </body>
+</html>

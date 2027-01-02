@@ -303,6 +303,28 @@ void main() {
     );
 
     test(
+      'standalone pending rebuild ensures the reference schema and triggers',
+      () async {
+        await database.execute(
+          'DROP TRIGGER IF EXISTS trg_note_references_content_update',
+        );
+        final before = await database.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+          "AND name = 'trg_note_references_content_update'",
+        );
+        expect(before, isEmpty);
+
+        await NoteReferenceIndex.rebuildPending(database);
+
+        final after = await database.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+          "AND name = 'trg_note_references_content_update'",
+        );
+        expect(after, hasLength(1));
+      },
+    );
+
+    test(
       'single and full rebuilds are idempotent and never mutate Markdown',
       () async {
         final target = await repository.createPage(
@@ -410,6 +432,85 @@ void main() {
         expect(
           (await repository.getPageById(source.id))?.contentMd,
           latestMarkdown,
+        );
+      },
+    );
+
+    test(
+      'backlinks deduplicate links and embeds and follow target archive lifecycle',
+      () async {
+        final target = await repository.createPage(
+          categoryId: categoryId,
+          title: 'Backlink target',
+        );
+        final sourcePage = await repository.createPage(
+          categoryId: categoryId,
+          title: 'Backlink source',
+        );
+        final markdown = [
+          '[First link](observant://note/' + target.id + ')',
+          '[Second link](observant://note/' + target.id + ')',
+          '![Embedded note](observant://note/' + target.id + ')',
+        ].join('\n');
+        final source = await _save(repository, sourcePage, markdown);
+
+        expect(await repository.getPageBacklinks(target.id), hasLength(1));
+
+        await repository.archivePage(target.id);
+        expect(await repository.getPageBacklinks(target.id), isEmpty);
+        final archivedLinks = await repository.getLinks(source.id);
+        expect(archivedLinks, hasLength(3));
+        expect(
+          archivedLinks.every((link) => link.metadata['status'] == 'broken'),
+          isTrue,
+        );
+
+        await repository.restoreArchivedPage(target.id);
+        expect(await repository.getPageBacklinks(target.id), hasLength(1));
+        final restoredLinks = await repository.getLinks(source.id);
+        expect(
+          restoredLinks.every((link) => link.metadata['status'] == 'resolved'),
+          isTrue,
+        );
+        expect(
+          (await repository.getPageById(source.id))?.contentMd,
+          markdown,
+        );
+        expect(
+          (await repository.getPageById(source.id))?.contentVersion,
+          source.contentVersion,
+        );
+      },
+    );
+
+    test(
+      'ambiguous legacy wiki links never produce arbitrary backlinks',
+      () async {
+        final firstTarget = await repository.createPage(
+          categoryId: categoryId,
+          title: 'Duplicate title',
+        );
+        final secondTarget = await repository.createPage(
+          categoryId: categoryId,
+          title: 'Duplicate title',
+        );
+        final sourcePage = await repository.createPage(
+          categoryId: categoryId,
+          title: 'Ambiguous source',
+        );
+        const markdown = 'See [[Duplicate title]] for context.';
+        final source = await _save(repository, sourcePage, markdown);
+
+        final links = await repository.getLinks(source.id);
+        expect(links, hasLength(1));
+        expect(links.single.targetType, 'legacy_wiki_link');
+        expect(links.single.targetId, 'Duplicate title');
+        expect(links.single.metadata['status'], 'ambiguous');
+        expect(await repository.getPageBacklinks(firstTarget.id), isEmpty);
+        expect(await repository.getPageBacklinks(secondTarget.id), isEmpty);
+        expect(
+          (await repository.getPageById(source.id))?.contentMd,
+          markdown,
         );
       },
     );

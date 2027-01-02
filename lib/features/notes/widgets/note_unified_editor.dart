@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart' show compute, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/gestures.dart';
@@ -4990,7 +4991,13 @@ class NoteUnifiedEditorState extends State<NoteUnifiedEditor> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => developer.Timeline.timeSync(
+    'notes.unified_editor.build',
+    () => _buildEditorSurface(context),
+    arguments: const {'surface': 'quill_editor'},
+  );
+
+  Widget _buildEditorSurface(BuildContext context) {
     // Paragraph directions are stored on their own Quill lines. LTR is only
     // the neutral fallback for empty/number-only lines; it must not inherit
     // Arabic UI direction and turn an entire mixed-language document RTL.

@@ -1,0 +1,456 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  --cm-font-size: 16px;
+  --cm-line-height: 1.65;
+  --cm-surface: #FFFFFF;
+  --cm-foreground: #202124;
+  --cm-muted: #5F6368;
+  --cm-accent: #3659A9;
+  --cm-border: #DADCE0;
+  --cm-selection: #DCE7FF;
+  --cm-active-line: #F5F7FA;
+  --cm-cursor: #202124;
+  --cm-flutter-viewport-width: 0px;
+  --cm-flutter-viewport-height: 0px;
+}
+
+html,
+body {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--cm-surface);
+  color: var(--cm-foreground);
+}
+
+body,
+#editor,
+.cm-editor {
+  direction: ltr;
+}
+
+#editor {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--cm-surface);
+}
+
+.cm-editor {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  font-size: var(--cm-font-size);
+  line-height: var(--cm-line-height);
+  background: var(--cm-surface);
+  color: var(--cm-foreground);
+}
+
+.cm-scroller {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.cm-content {
+  box-sizing: border-box;
+  min-height: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: var(--cm-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  caret-color: var(--cm-cursor);
+}
+
+.cm-activeLine {
+  background: var(--cm-active-line);
+}
+
+.cm-editor ::selection {
+  background: var(--cm-selection);
+  color: var(--cm-foreground);
+}
+
+/* Resolve start against each line's own computed dir=auto direction. */
+.cm-line {
+  text-align: start;
+}
+
+.cm-editor.cm-focused {
+  outline: 3px solid var(--cm-focus-indicator, var(--cm-accent));
+  outline-offset: -3px;
+}
+
+
+/* KaTeX math is a source-backed CodeMirror replacement widget. */
+.cm-observant-math-widget {
+  box-sizing: border-box;
+  max-width: 100%;
+  color: inherit;
+  direction: ltr;
+  unicode-bidi: isolate;
+  cursor: text;
+  border-radius: 0.2em;
+}
+.cm-observant-math-widget:focus-visible {
+  outline: 2px solid var(--cm-focus-indicator, var(--cm-accent));
+  outline-offset: 2px;
+}
+.cm-observant-inline-math-widget {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+}
+.cm-observant-display-math-widget {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-block: 0.65em;
+  padding: 0.35em 0.25em;
+  overflow-x: auto;
+}
+.cm-observant-display-math-widget .katex-display { margin: 0; }
+.cm-observant-math-invalid {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--cm-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: start;
+  border-inline-start: 2px solid var(--cm-muted);
+  padding-inline-start: 0.35em;
+}
+
+/* Inline Markdown live preview. Syntax remains in EditorState and is revealed
+   whenever the caret/selection enters the corresponding source construct. */
+.cm-observant-markdown-strong {
+  font-weight: 700;
+}
+
+.cm-observant-markdown-emphasis {
+  font-style: italic;
+}
+
+.cm-observant-markdown-inline-code {
+  padding: 0 0.2em;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.25em;
+  background: var(--cm-active-line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.cm-observant-markdown-link {
+  color: var(--cm-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+
+
+/* Source-backed Observant Callout cards. Only Lezer-backed decorations are
+   styled; the Markdown source remains the sole editable document. */
+.cm-editor .cm-line.cm-observant-callout-line {
+  box-sizing: border-box;
+  padding-inline: 0.7em;
+  border-inline-start: 3px solid var(--cm-callout-accent, var(--cm-muted));
+  background: var(--cm-active-line);
+}
+
+.cm-editor .cm-line.cm-observant-callout-line-start {
+  padding-block-start: 0.3em;
+  border-start-start-radius: 0.55em;
+  border-start-end-radius: 0.55em;
+}
+
+.cm-editor .cm-line.cm-observant-callout-line-end {
+  padding-block-end: 0.3em;
+  border-end-start-radius: 0.55em;
+  border-end-end-radius: 0.55em;
+}
+
+.cm-observant-callout-title {
+  font-weight: 650;
+}
+
+.cm-observant-callout-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18em;
+  margin-inline-end: 0.5em;
+  padding: 0.08em 0.25em;
+  border: 1px solid var(--cm-border);
+  border-radius: 999px;
+  color: var(--cm-callout-accent, var(--cm-muted));
+  background: var(--cm-surface);
+  font-family: system-ui, sans-serif;
+  font-size: 0.72em;
+  line-height: 1.35;
+  vertical-align: 0.08em;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cm-observant-callout-type-trigger,
+.cm-observant-callout-fold-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  min-height: 1.8em;
+  padding: 0.1em 0.35em;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cm-observant-callout-type-trigger:focus-visible,
+.cm-observant-callout-fold-trigger:focus-visible,
+.cm-observant-callout-title-placeholder:focus-visible,
+.cm-observant-callout-type-option:focus-visible {
+  outline: 2px solid var(--cm-accent);
+  outline-offset: 2px;
+}
+
+.cm-observant-callout-type-trigger:hover,
+.cm-observant-callout-fold-trigger:hover,
+.cm-observant-callout-type-option:hover {
+  background: var(--cm-active-line);
+}
+
+.cm-observant-callout-title-placeholder {
+  color: var(--cm-muted);
+  font-style: italic;
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cm-editor {
+  position: relative;
+}
+
+.cm-observant-callout-type-picker {
+  position: absolute;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(6em, 1fr));
+  gap: 0.2em;
+  min-width: 13em;
+  max-width: min(22em, calc(100% - 1em));
+  max-height: 15em;
+  overflow: auto;
+  padding: 0.4em;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.65em;
+  color: var(--cm-foreground);
+  background: var(--cm-surface);
+  box-shadow: 0 0.35em 1.2em rgb(0 0 0 / 22%);
+  font-family: system-ui, sans-serif;
+}
+
+.cm-observant-callout-type-option {
+  min-height: 2.2em;
+  padding: 0.35em 0.55em;
+  border: 0;
+  border-radius: 0.4em;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cm-observant-callout-icon-glyph {
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.cm-observant-callout-icon-label {
+  font-size: 0.9em;
+  font-weight: 750;
+  letter-spacing: 0.035em;
+}
+
+.cm-observant-callout-type-note,
+.cm-observant-callout-type-neutral {
+  --cm-callout-accent: var(--cm-accent);
+}
+
+.cm-observant-callout-type-warning {
+  --cm-callout-accent: #B45309;
+}
+
+.cm-observant-callout-type-danger {
+  --cm-callout-accent: #B42318;
+}
+
+.cm-observant-callout-type-tip {
+  --cm-callout-accent: #0F766E;
+}
+
+.cm-observant-callout-type-success {
+  --cm-callout-accent: #15803D;
+}
+
+.cm-observant-callout-type-question {
+  --cm-callout-accent: #1D4ED8;
+}
+
+.cm-observant-callout-type-important {
+  --cm-callout-accent: #6D28D9;
+}
+
+.cm-observant-callout-type-summary {
+  --cm-callout-accent: #475569;
+}
+
+.cm-observant-callout-type-example {
+  --cm-callout-accent: #0E7490;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-warning {
+  --cm-callout-accent: #FBBF24;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-danger {
+  --cm-callout-accent: #F87171;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-tip {
+  --cm-callout-accent: #5EEAD4;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-success {
+  --cm-callout-accent: #4ADE80;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-question {
+  --cm-callout-accent: #93C5FD;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-important {
+  --cm-callout-accent: #C4B5FD;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-summary {
+  --cm-callout-accent: #CBD5E1;
+}
+
+:root[data-theme='dark'] .cm-observant-callout-type-example {
+  --cm-callout-accent: #67E8F9;
+}
+
+
+/* Long-press deletion is an explicit action after selecting the card source. */
+.cm-editor {
+  position: relative;
+}
+
+.cm-observant-callout-delete-action {
+  position: absolute;
+  z-index: 20;
+  min-height: 36px;
+  max-width: calc(100% - 8px);
+  padding: 0.4em 0.8em;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.55em;
+  color: var(--cm-surface);
+  background: var(--cm-foreground);
+  font: inherit;
+  font-size: 0.82em;
+  font-weight: 650;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 22%);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+
+/* GFM table live preview: source-backed Lezer marks inside CodeMirror rows. */
+.cm-editor .cm-line.cm-observant-table-row {
+  display: grid;
+  grid-template-columns: repeat(var(--cm-observant-table-columns), minmax(0, 1fr));
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  border-inline-start: 1px solid var(--cm-border);
+}
+
+.cm-editor .cm-observant-table-cell {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.42em 0.55em;
+  border-block-end: 1px solid var(--cm-border);
+  border-inline-end: 1px solid var(--cm-border);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+  vertical-align: top;
+}
+
+.cm-editor .cm-observant-table-header .cm-observant-table-cell {
+  font-weight: 700;
+  background: var(--cm-active-line);
+  border-block-start: 1px solid var(--cm-border);
+}
+
+.cm-editor .cm-line.cm-observant-table-delimiter {
+  display: none !important;
+}
+
+@media (max-width: 480px) {
+  .cm-editor .cm-observant-table-cell {
+    padding: 0.3em 0.35em;
+    font-size: 0.92em;
+  }
+}
+
+
+/* Source-backed Mermaid preview. SVG is rebuilt from a strict local allowlist. */
+.cm-editor .cm-observant-mermaid-widget {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0.65rem 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--cm-border);
+  border-radius: 0.65rem;
+  background: var(--cm-surface);
+  color: var(--cm-foreground);
+  text-align: center;
+  cursor: pointer;
+  contain: content;
+}
+.cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="loading"],
+.cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="fallback"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+.cm-editor .cm-observant-mermaid-widget[data-observant-mermaid-state="fallback"] {
+  border-style: dashed;
+}
+.cm-editor .cm-observant-mermaid-widget:focus-visible {
+  outline: 2px solid var(--cm-accent, currentColor);
+  outline-offset: 2px;
+}

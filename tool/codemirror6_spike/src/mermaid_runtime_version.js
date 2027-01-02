@@ -1,0 +1,1 @@
+export const MERMAID_RUNTIME_VERSION = '12.4.1';

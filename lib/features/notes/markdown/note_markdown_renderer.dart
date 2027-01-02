@@ -22,6 +22,16 @@ typedef NoteMarkdownEmbedBuilder = Widget Function(
   int depth,
 );
 
+typedef NoteMarkdownMermaidBuilder = Widget Function(
+  BuildContext context,
+  String source,
+);
+
+typedef NoteMarkdownMathBuilder = Widget Function(
+  BuildContext context,
+  String source,
+);
+
 /// Read-only Flutter renderer for the ephemeral NoteMarkdownDocument AST.
 ///
 /// The widget does not parse source, rewrite Markdown, fetch remote resources,
@@ -33,6 +43,8 @@ class NoteMarkdownView extends StatelessWidget {
     this.onOpenReference,
     this.attachmentBuilder,
     this.embedBuilder,
+    this.mermaidBuilder,
+    this.mathBuilder,
     this.currentNoteId = '',
     this.recursionStack = const [],
     this.embedDepth = 0,
@@ -43,6 +55,8 @@ class NoteMarkdownView extends StatelessWidget {
   final NoteMarkdownReferenceAction? onOpenReference;
   final NoteMarkdownAttachmentBuilder? attachmentBuilder;
   final NoteMarkdownEmbedBuilder? embedBuilder;
+  final NoteMarkdownMermaidBuilder? mermaidBuilder;
+  final NoteMarkdownMathBuilder? mathBuilder;
   final String currentNoteId;
   final List<String> recursionStack;
   final int embedDepth;
@@ -372,6 +386,8 @@ class NoteMarkdownView extends StatelessWidget {
   }
 
   Widget _buildMath(BuildContext context, String source) {
+    final builder = mathBuilder;
+    if (builder != null) return builder(context, source);
     final theme = Theme.of(context);
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -389,6 +405,8 @@ class NoteMarkdownView extends StatelessWidget {
   }
 
   Widget _buildMermaid(BuildContext context, String source) {
+    final builder = mermaidBuilder;
+    if (builder != null) return builder(context, source);
     final colors = Theme.of(context).colorScheme;
     if (!_isSafeMermaidSource(source)) {
       return _buildCode(context, source);

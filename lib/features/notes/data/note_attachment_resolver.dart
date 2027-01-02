@@ -7,6 +7,7 @@ enum NoteAttachmentResolutionStatus {
   invalidUri,
   missingMetadata,
   ownerMismatch,
+  pageUnavailable,
   deleted,
   unsafePath,
   missingFile,
@@ -78,9 +79,13 @@ class NoteAttachmentResolver {
         status: NoteAttachmentResolutionStatus.invalidUri,
       );
     }
-    if (pageId.trim().isEmpty) {
+    // Page state is authoritative: deleted/missing pages cannot grant access,
+    // while archived pages remain readable through NotesRepository.getPageById.
+    final normalizedPageId = pageId.trim();
+    if (normalizedPageId.isEmpty ||
+        await _repository.getPageById(normalizedPageId) == null) {
       return const NoteAttachmentResolution(
-        status: NoteAttachmentResolutionStatus.ownerMismatch,
+        status: NoteAttachmentResolutionStatus.pageUnavailable,
       );
     }
 
@@ -90,7 +95,7 @@ class NoteAttachmentResolver {
         status: NoteAttachmentResolutionStatus.missingMetadata,
       );
     }
-    if (attachment.pageId != pageId) {
+    if (attachment.pageId != normalizedPageId) {
       return NoteAttachmentResolution(
         status: NoteAttachmentResolutionStatus.ownerMismatch,
         attachment: attachment,
@@ -102,7 +107,10 @@ class NoteAttachmentResolver {
         attachment: attachment,
       );
     }
-    if (!NoteFileStore.isManagedPathForPage(attachment.localPath, pageId)) {
+    if (!NoteFileStore.isManagedPathForPage(
+      attachment.localPath,
+      normalizedPageId,
+    )) {
       return NoteAttachmentResolution(
         status: NoteAttachmentResolutionStatus.unsafePath,
         attachment: attachment,
@@ -111,7 +119,7 @@ class NoteAttachmentResolver {
 
     final path = await _fileStore.resolveExistingManagedFile(
       attachment.localPath,
-      pageId: pageId,
+      pageId: normalizedPageId,
     );
     if (path == null) {
       return NoteAttachmentResolution(

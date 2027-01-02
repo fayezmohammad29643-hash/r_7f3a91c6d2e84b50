@@ -1,0 +1,33 @@
+{
+  "name": "observant-notes-codemirror6-editor-assets",
+  "private": true,
+  "version": "0.2.0",
+  "observantProtocolVersion": 1,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "verify:assets": "node verify-assets.mjs",
+    "test": "node --test",
+    "bench:tables": "node benchmarks/table-performance.mjs",
+    "build:math-prototype": "node build-math-prototype.mjs",
+    "verify:math-prototype": "node verify-math-prototype.mjs",
+    "bench:math-renderer": "node benchmarks/math-renderer.mjs"
+  },
+  "dependencies": {
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@lezer/markdown": "^1.8.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
+    "codemirror": "^6.0.2",
+    "katex": "0.19.4",
+    "mermaid": "12.4.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1",
+    "vite": "^6.0.0"
+  }
+}

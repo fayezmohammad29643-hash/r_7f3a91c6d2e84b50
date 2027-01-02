@@ -475,6 +475,17 @@ class NotesSchema {
       )
     ''');
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS note_index_retry_control (
+        index_name TEXT PRIMARY KEY CHECK (index_name IN ('search')),
+        consecutive_failures INTEGER NOT NULL DEFAULT 0
+          CHECK (consecutive_failures >= 0),
+        retry_after TEXT,
+        last_error_code TEXT,
+        last_failure_at TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
       CREATE TABLE IF NOT EXISTS note_markdown_references (
         id TEXT PRIMARY KEY,
         source_page_id TEXT NOT NULL,

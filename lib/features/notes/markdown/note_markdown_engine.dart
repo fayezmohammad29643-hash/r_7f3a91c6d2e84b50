@@ -1660,19 +1660,37 @@ class NoteMarkdownEngine {
       if (!isEscaped(index) &&
           input[index] == r'$' &&
           !input.startsWith(r'$$', index)) {
-        final close = input.indexOf(r'$', index + 1);
+        var close = input.indexOf(r'$', index + 1);
+        // An escaped dollar is TeX content, not the end of the Observant
+        // inline-math range. Match the opening delimiter's escape rule.
+        while (close >= 0 && isEscaped(close)) {
+          close = input.indexOf(r'$', close + 1);
+        }
         if (close > index + 1) {
           final expression = input.substring(index + 1, close);
+          if (!expression.contains('\n') && expression.trim().isEmpty) {
+            // Keep an empty delimiter pair literal and consume it together.
+            // This prevents its second marker from starting a false expression.
+            buffer.write(input.substring(index, close + 1));
+            index = close + 1;
+            continue;
+          }
           if (!expression.contains('\n') && expression.trim().isNotEmpty) {
             flush(index);
             final after = close + 1;
             final tokenRange = mappedRange(index, after);
+            final rawSource = _slice(source, tokenRange);
+            // CommonMark unescapes Markdown punctuation in md.Text. Math
+            // needs the original TeX payload, so derive it from source.
+            final rawExpression = rawSource.length >= 2
+                ? rawSource.substring(1, rawSource.length - 1)
+                : expression;
             result.add(
               NoteMarkdownNode(
                 type: NoteMarkdownNodeType.inlineMath,
                 range: tokenRange,
-                rawSource: _slice(source, tokenRange),
-                text: expression,
+                rawSource: rawSource,
+                text: rawExpression,
               ),
             );
             index = after;
@@ -2757,9 +2775,10 @@ class _SourceMapper {
 
   NoteMarkdownSourceRange blockRange(md.Node node) {
     final content = node.textContent.trim();
+    final sourceHint = content.isNotEmpty ? content : _firstImageDestination(node);
     final special = prepared.specialBlocks[content];
     if (special != null) return special.range;
-    final needle = _firstToken(content);
+    final needle = _firstToken(sourceHint);
     if (needle.isEmpty) {
       final start = _cursor.clamp(0, prepared.text.length);
       return prepared.range(start, _lineEnd(prepared.text, start));
@@ -2882,6 +2901,18 @@ class _SourceMapper {
       lineStart < parent.start ? parent.start : lineStart,
       end > parent.end ? parent.end : end,
     );
+  }
+
+  String _firstImageDestination(md.Node node) {
+    if (node is! md.Element) return '';
+    if (node.tag.toLowerCase() == 'img') {
+      return node.attributes['src'] ?? '';
+    }
+    for (final child in node.children ?? const <md.Node>[]) {
+      final destination = _firstImageDestination(child);
+      if (destination.isNotEmpty) return destination;
+    }
+    return '';
   }
 
   String _firstToken(String value) {

@@ -1,0 +1,37 @@
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide development
+of collaborative font projects, to support the font creation efforts of academic
+and linguistic communities, and to provide a free and open framework in which
+fonts may be shared and improved in partnership with others.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright Holder(s)
+under this license and clearly marked as such. This license applies to the
+Font Software and any associated documentation.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the Font Software, to use, study, copy, merge, embed, modify, redistribute,
+and sell modified and unmodified copies of the Font Software, subject to the
+following conditions:
+1) Neither the Font Software nor any of its individual components, in Original
+or Modified Versions, may be sold by itself.
+2) Original or Modified Versions may be bundled, redistributed and/or sold with
+any software, provided that each copy contains the above copyright notice and
+this license.
+3) Modified Versions must not use the Reserved Font Name(s) without permission.
+4) The name(s) of the Copyright Holder(s) or Author(s) must not be used to
+promote Modified Versions, except to acknowledge contributions.
+5) The Font Software, modified or unmodified, in part or whole, must be
+distributed entirely under this license, and must not be distributed under any
+other license.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.

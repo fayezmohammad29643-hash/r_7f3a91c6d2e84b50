@@ -307,6 +307,19 @@ void main() {
       },
     );
 
+    test('maps standalone image attachment destinations to exact source ranges', () {
+      const source = '![Image](observant-attachment://asset_image)';
+      final document = engine.parse(source);
+      final reference = document.references.single;
+
+      expect(reference.type, NoteMarkdownReferenceType.attachment);
+      expect(reference.targetId, 'asset_image');
+      expect(
+        source.substring(reference.range.start, reference.range.end),
+        reference.uri,
+      );
+    });
+
     test('decodes explicit block anchors in note URI fragments', () {
       const source =
           '[Section](observant://note/page_42#^valid-anchor)\n\n'
@@ -465,6 +478,33 @@ void main() {
         expect(document.source, source);
       },
     );
+
+    test('inline math treats escaped dollars as source and never crosses a line', () {
+      const source =
+          r'Cost \$5; valid $x + \alpha$; escaped close $price = \$5$; '
+          r'empty $ $; incomplete $a' +
+          '\n' +
+          r'b$.';
+      final document = engine.parse(source);
+      final formulas = <NoteMarkdownNode>[];
+
+      void collectMath(NoteMarkdownNode node) {
+        if (node.type == NoteMarkdownNodeType.inlineMath) formulas.add(node);
+        for (final child in node.children) {
+          collectMath(child);
+        }
+      }
+
+      for (final block in document.blocks) {
+        collectMath(block);
+      }
+
+      expect(
+        formulas.map((node) => node.text).toList(),
+        ['x + \\alpha', r'price = \$5'],
+      );
+      expect(document.source, source);
+    });
 
     test('preserves nested blockquote structure', () {
       const source = '> Outer level\n>\n> > Inner level\n> > > Deep level';

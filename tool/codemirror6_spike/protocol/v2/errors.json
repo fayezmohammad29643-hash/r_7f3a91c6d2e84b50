@@ -1,0 +1,371 @@
+{
+  "schemaVersion": 1,
+  "errors": [
+    {
+      "code": "protocol_mismatch",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_bridge_envelope",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_envelope",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_envelope_shape",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_json",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_message_text",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_payload",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_payload_shape",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_message_identity",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "message_direction_mismatch",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "unknown_message_type",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "unsupported_message_type",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_ready_message",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_initialized_message",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_editor_identity",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_editor_error",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_correlated_snapshot_error",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_change_message_shape",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_change_batch",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_change_item",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_snapshot_message",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_snapshot_selection",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_heartbeat",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_selection_message",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "selection_out_of_bounds",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_outbox_overflow_message",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "invalid_outbox_overflow_metrics",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "bridge_message_rejected",
+      "category": "protocolMismatch",
+      "action": "recreatePage",
+      "canonicalCode": "protocol_mismatch"
+    },
+    {
+      "code": "snapshot_error_correlation_mismatch",
+      "category": "staleSession",
+      "action": "ignore",
+      "canonicalCode": "stale_session"
+    },
+    {
+      "code": "snapshot_identity_mismatch",
+      "category": "staleSession",
+      "action": "ignore",
+      "canonicalCode": "stale_session"
+    },
+    {
+      "code": "snapshot_request_stale",
+      "category": "staleSession",
+      "action": "ignore",
+      "canonicalCode": "stale_session"
+    },
+    {
+      "code": "stale_session",
+      "category": "staleSession",
+      "action": "ignore",
+      "canonicalCode": "stale_session"
+    },
+    {
+      "code": "revision_gap",
+      "category": "revisionGap",
+      "action": "requestSnapshot",
+      "canonicalCode": "revision_gap"
+    },
+    {
+      "code": "mirror_revision_gap",
+      "category": "revisionGap",
+      "action": "requestSnapshot",
+      "canonicalCode": "revision_gap"
+    },
+    {
+      "code": "stale_change_batch",
+      "category": "revisionGap",
+      "action": "requestSnapshot",
+      "canonicalCode": "revision_gap"
+    },
+    {
+      "code": "stale_revision",
+      "category": "revisionGap",
+      "action": "requestSnapshot",
+      "canonicalCode": "revision_gap"
+    },
+    {
+      "code": "revision_discontinuity",
+      "category": "revisionGap",
+      "action": "requestSnapshot",
+      "canonicalCode": "revision_gap"
+    },
+    {
+      "code": "editor_outbox_overflow",
+      "category": "revisionGap",
+      "action": "requestSnapshot",
+      "canonicalCode": "revision_gap"
+    },
+    {
+      "code": "invalid_range",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "invalid_change_range",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "change_out_of_bounds",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "split_surrogate_pair",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "changes_not_sorted",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "ambiguous_same_position_changes",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "overlapping_changes",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "empty_change",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "empty_changes",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "malformed_utf16",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "mirror_change_rejected",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "too_many_changes",
+      "category": "invalidRange",
+      "action": "requestSnapshot",
+      "canonicalCode": "invalid_range"
+    },
+    {
+      "code": "snapshot_mismatch",
+      "category": "snapshotMismatch",
+      "action": "retrySnapshot",
+      "canonicalCode": "snapshot_mismatch"
+    },
+    {
+      "code": "snapshot_checksum_failed",
+      "category": "snapshotMismatch",
+      "action": "retrySnapshot",
+      "canonicalCode": "snapshot_mismatch"
+    },
+    {
+      "code": "snapshot_checksum_mismatch",
+      "category": "snapshotMismatch",
+      "action": "retrySnapshot",
+      "canonicalCode": "snapshot_mismatch"
+    },
+    {
+      "code": "snapshot_superseded",
+      "category": "snapshotMismatch",
+      "action": "retrySnapshot",
+      "canonicalCode": "snapshot_mismatch"
+    },
+    {
+      "code": "stale_snapshot",
+      "category": "snapshotMismatch",
+      "action": "retrySnapshot",
+      "canonicalCode": "snapshot_mismatch"
+    },
+    {
+      "code": "checksum_mismatch",
+      "category": "snapshotMismatch",
+      "action": "retrySnapshot",
+      "canonicalCode": "snapshot_mismatch"
+    },
+    {
+      "code": "message_too_large",
+      "category": "messageTooLarge",
+      "action": "recreatePage",
+      "canonicalCode": "message_too_large"
+    },
+    {
+      "code": "bridge_message_too_large",
+      "category": "messageTooLarge",
+      "action": "recreatePage",
+      "canonicalCode": "message_too_large"
+    },
+    {
+      "code": "bridge_event_too_large",
+      "category": "messageTooLarge",
+      "action": "recreatePage",
+      "canonicalCode": "message_too_large"
+    },
+    {
+      "code": "event_message_too_large",
+      "category": "messageTooLarge",
+      "action": "recreatePage",
+      "canonicalCode": "message_too_large"
+    },
+    {
+      "code": "document_too_large",
+      "category": "messageTooLarge",
+      "action": "recreatePage",
+      "canonicalCode": "message_too_large"
+    }
+  ]
+}

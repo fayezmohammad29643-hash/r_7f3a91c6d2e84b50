@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/local_user_db.dart';
@@ -88,7 +89,31 @@ class NotesRepository {
   final Database? _databaseOverride;
   final NoteAutosaveJournalStore _autosaveJournalStore;
   final NoteFileStore _noteFileStore;
-  bool _derivedIndexSchemaInitialized = false;
+
+  static final Expando<_NotesDerivedIndexState> _derivedIndexStates =
+      Expando<_NotesDerivedIndexState>('NotesRepository.derivedIndexStates');
+  static const Duration _maintenanceInterval = Duration(seconds: 30);
+
+  Future<void>? _initializeTask;
+
+  static _NotesDerivedIndexState _stateFor(Database db) {
+    var state = _derivedIndexStates[db];
+    if (state == null) {
+      state = _NotesDerivedIndexState();
+      _derivedIndexStates[db] = state;
+    }
+    return state;
+  }
+
+  @visibleForTesting
+  static int maintenanceRunCountForTesting(Database db) =>
+      _derivedIndexStates[db]?.maintenanceRunCount ?? 0;
+
+  bool _maintenanceIsDue(_NotesDerivedIndexState state) {
+    final lastRun = state.lastMaintenanceAt;
+    return lastRun == null ||
+        DateTime.now().toUtc().difference(lastRun) >= _maintenanceInterval;
+  }
 
   NoteAttachmentCleanupService _attachmentCleanupService(Database db) =>
       NoteAttachmentCleanupService(database: db, fileStore: _noteFileStore);
@@ -101,36 +126,217 @@ class NotesRepository {
   Future<Database> get _database async =>
       _databaseOverride ?? await _localUserDB.database;
 
-  /// Initializes the local notes library. The Markdown editor persists its
-  /// single source buffer directly and never replays a second durable draft.
-  Future<void> initialize() async {
-    await _ensureLibraryInitialized();
-    final db = await _database;
-    if (!_derivedIndexSchemaInitialized) {
-      await NotesSearchIndex.ensure(db);
-      await NoteReferenceIndex.ensure(db);
-      _derivedIndexSchemaInitialized = true;
+  Future<void> _ensureDerivedIndexes(Database db) async {
+    final state = _stateFor(db);
+    final shouldRetrySearchEnsure =
+        !state.searchReady &&
+        (state.searchEnsureRetryAfter == null ||
+            !DateTime.now().toUtc().isBefore(state.searchEnsureRetryAfter!));
+
+    if (state.libraryReady &&
+        state.referenceReady &&
+        (state.searchReady || !shouldRetrySearchEnsure)) {
+      return;
     }
-    await NotesSearchIndex.rebuildPending(db);
-    await NoteReferenceIndex.rebuildPending(db);
-    // Complete file deletions that were durably queued before a previous
-    // process stopped. The queue is empty on the normal startup path.
+
+    final pending = state.setupTask;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+
+    final task = Future<void>(() async {
+      if (!state.libraryReady) {
+        await _ensureLibraryInitialized(db);
+        state.libraryReady = true;
+      }
+
+      if (!state.searchReady && shouldRetrySearchEnsure) {
+        state.searchReady = await NotesSearchIndex.ensure(
+          db,
+          rebuildPendingOnExisting: false,
+        );
+        state.searchEnsureRetryAfter = state.searchReady
+            ? null
+            : DateTime.now().toUtc().add(_maintenanceInterval);
+      }
+
+      if (!state.referenceReady) {
+        await NoteReferenceIndex.ensure(db);
+        state.referenceReady = true;
+      }
+    });
+    state.setupTask = task;
     try {
-      await _attachmentCleanupService(db).drainCleanupQueue();
-    } catch (error, stackTrace) {
-      NoteLogService.instance.recordCaught(
-        scope: 'notes.data.note_attachment_cleanup',
-        event: 'cleanup_queue_recovery_failed',
-        level: 'warning',
-        message: 'Pending attachment cleanup could not be resumed.',
-        error: error,
-        stackTrace: stackTrace,
-      );
+      await task;
+    } finally {
+      state.setupTask = null;
     }
   }
 
-  Future<void> _ensureLibraryInitialized() async {
+  /// Initializes the local notes library. Schema/trigger setup is shared per
+  /// Database object, not per screen-owned repository instance.
+  Future<void> initialize({int? parentTraceId}) {
+    final pending = _initializeTask;
+    if (pending != null) return pending;
+
+    late final Future<void> task;
+    task = _initializeInternal(parentTraceId: parentTraceId).whenComplete(() {
+      if (identical(_initializeTask, task)) _initializeTask = null;
+    });
+    _initializeTask = task;
+    return task;
+  }
+
+  Future<void> _initializeInternal({int? parentTraceId}) async {
     final db = await _database;
+    final state = _stateFor(db);
+    final span = NoteLogService.instance.beginSpan(
+      scope: 'notes.data.notes_repository',
+      operation: 'notes_repository_initialize',
+      parentTraceId: parentTraceId,
+    );
+    if (state.coreReady &&
+        !_maintenanceIsDue(state) &&
+        state.setupTask == null &&
+        state.maintenanceTask == null) {
+      span.succeed(
+        metadata: {'maintenance_ran': false, 'initialization_skipped': true},
+      );
+      return;
+    }
+
+    try {
+      final ensureSpan = NoteLogService.instance.beginSpan(
+        scope: 'notes.data.notes_repository',
+        operation: 'notes_repository_derived_index_ensure',
+        parentTraceId: span.traceId,
+      );
+      try {
+        await _ensureDerivedIndexes(db);
+        ensureSpan.succeed();
+      } catch (error, stackTrace) {
+        ensureSpan.fail(error, stackTrace);
+        rethrow;
+      }
+      final maintenanceRan = await _runMaintenanceIfDue(
+        db,
+        state,
+        parentTraceId: span.traceId,
+      );
+      span.succeed(metadata: {'maintenance_ran': maintenanceRan});
+    } catch (error, stackTrace) {
+      span.fail(error, stackTrace);
+      rethrow;
+    }
+  }
+
+  /// Recovers disposable projections and queued file cleanup periodically,
+  /// not on every autosave. The cadence is shared by all repositories that
+  /// use the same open SQLite Database object.
+  Future<bool> _runMaintenanceIfDue(
+    Database db,
+    _NotesDerivedIndexState state, {
+    int? parentTraceId,
+  }) async {
+    final pending = state.maintenanceTask;
+    if (pending != null) {
+      await pending;
+      return false;
+    }
+    if (!_maintenanceIsDue(state)) return false;
+
+    state.lastMaintenanceAt = DateTime.now().toUtc();
+    state.maintenanceRunCount++;
+
+    final task = Future<void>(() async {
+      final span = NoteLogService.instance.beginSpan(
+        scope: 'notes.data.notes_repository',
+        operation: 'notes_repository_maintenance',
+        parentTraceId: parentTraceId,
+      );
+      try {
+        final searchSpan = NoteLogService.instance.beginSpan(
+          scope: 'notes.data.notes_repository',
+          operation: 'notes_repository_maintenance_search_index',
+          parentTraceId: span.traceId,
+        );
+        late final int searchIndexed;
+        try {
+          searchIndexed = await NotesSearchIndex.rebuildPending(db);
+          searchSpan.succeed(metadata: {'search_indexed_count': searchIndexed});
+        } catch (error, stackTrace) {
+          searchSpan.fail(error, stackTrace);
+          rethrow;
+        }
+
+        final referenceSpan = NoteLogService.instance.beginSpan(
+          scope: 'notes.data.notes_repository',
+          operation: 'notes_repository_maintenance_reference_index',
+          parentTraceId: span.traceId,
+        );
+        late final int referencesIndexed;
+        try {
+          // _initializeInternal awaited _ensureDerivedIndexes for this same
+          // Database object before entering maintenance, so trigger/schema
+          // setup must not be repeated in this pass.
+          referencesIndexed = await NoteReferenceIndex.rebuildPending(
+            db,
+            ensureSchema: false,
+            parentTraceId: referenceSpan.traceId,
+          );
+          referenceSpan.succeed(
+            metadata: {'reference_indexed_count': referencesIndexed},
+          );
+        } catch (error, stackTrace) {
+          referenceSpan.fail(error, stackTrace);
+          rethrow;
+        }
+
+        if (!state.cleanupQueueRecovered) {
+          final cleanupSpan = NoteLogService.instance.beginSpan(
+            scope: 'notes.data.notes_repository',
+            operation: 'notes_repository_maintenance_attachment_cleanup',
+            parentTraceId: span.traceId,
+          );
+          try {
+            await _attachmentCleanupService(db).drainCleanupQueue();
+            state.cleanupQueueRecovered = true;
+            cleanupSpan.succeed();
+          } catch (error, stackTrace) {
+            cleanupSpan.fail(error, stackTrace);
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.data.note_attachment_cleanup',
+              event: 'cleanup_queue_recovery_failed',
+              level: 'warning',
+              message: 'Pending attachment cleanup could not be resumed.',
+              error: error,
+              stackTrace: stackTrace,
+            );
+          }
+        }
+
+        span.succeed(
+          metadata: {
+            'search_indexed_count': searchIndexed,
+            'reference_indexed_count': referencesIndexed,
+          },
+        );
+      } catch (error, stackTrace) {
+        span.fail(error, stackTrace);
+        rethrow;
+      }
+    });
+    state.maintenanceTask = task;
+    try {
+      await task;
+      return true;
+    } finally {
+      state.maintenanceTask = null;
+    }
+  }
+
+  Future<void> _ensureLibraryInitialized(Database db) async {
     await db.transaction((txn) async {
       final meta = await txn.query(
         'note_library_meta',
@@ -353,7 +559,33 @@ class NotesRepository {
         [...fallbackArgs, limit < 1 ? 1 : limit, offset < 0 ? 0 : offset],
       );
     }
-    return _buildCollectionEntries(rows);
+    final entries = await _buildCollectionEntries(rows);
+    return entries
+        .map((entry) {
+          Match? firstMatch;
+          for (final term in searchTerms) {
+            if (term.isEmpty) continue;
+            final match = RegExp(
+              RegExp.escape(term),
+              caseSensitive: false,
+              unicode: true,
+            ).firstMatch(entry.page.contentMd);
+            if (match != null &&
+                (firstMatch == null || match.start < firstMatch.start)) {
+              firstMatch = match;
+            }
+          }
+          return NotePageCollectionEntry(
+            page: entry.page,
+            categoryName: entry.categoryName,
+            categoryColorValue: entry.categoryColorValue,
+            preview: entry.preview,
+            sourceRangeStart: firstMatch?.start,
+            sourceRangeEnd: firstMatch?.end,
+            sourceContentVersion: entry.page.contentVersion,
+          );
+        })
+        .toList(growable: false);
   }
 
   Future<List<NotePageCollectionEntry>> _buildCollectionEntries(
@@ -585,6 +817,7 @@ class NotesRepository {
       );
       if (changed == 0) throw StateError('القسم المطلوب غير موجود.');
     });
+    await NoteReferenceIndex.rebuildPending(db);
   }
 
   Future<void> restoreCategory(String categoryId) async {
@@ -599,6 +832,7 @@ class NotesRepository {
       );
       if (changed == 0) throw StateError('القسم المطلوب غير موجود.');
     });
+    await NoteReferenceIndex.rebuildPending(db);
   }
 
   Future<void> _rebuildCreatedPageIndexes(Database db, String pageId) async {
@@ -938,17 +1172,21 @@ class NotesRepository {
     return rows.map(NoteRevision.fromMap).toList(growable: false);
   }
 
-  /// Restores only the Markdown body from a historical snapshot. Metadata is
-  /// untouched, the current body is snapshotted first, and the content version
-  /// advances atomically so an older editor cannot overwrite the restoration.
-  Future<void> restorePageRevision({
+  /// Restores only the Markdown body from a historical snapshot.
+  ///
+  /// [expectedContentVersion] is a compare-and-swap precondition captured by
+  /// the editor after its final flush. Metadata remains untouched, the current
+  /// body is snapshotted first, and the new [NotePage] is returned from the
+  /// committing transaction so callers do not need a racy follow-up read.
+  Future<NotePage> restorePageRevision({
     required String pageId,
     required String revisionId,
+    required int expectedContentVersion,
   }) async {
     await initialize();
     final db = await _database;
-    await db.transaction((txn) async {
-      await NotesSearchIndex.withPageBatch(txn, pageId, () async {
+    final restoredPage = await db.transaction<NotePage>((txn) async {
+      return NotesSearchIndex.withPageBatch(txn, pageId, () async {
         final pageRows = await txn.query(
           'note_pages',
           where: 'id = ? AND deleted_at IS NULL',
@@ -959,6 +1197,12 @@ class NotesRepository {
           throw StateError('الملاحظة المطلوب استعادتها غير موجودة.');
         }
         final page = NotePage.fromMap(pageRows.single);
+        if (page.contentVersion != expectedContentVersion) {
+          throw NoteContentConflictException(
+            expectedVersion: expectedContentVersion,
+            actualVersion: page.contentVersion,
+          );
+        }
         final revisionRows = await txn.query(
           'note_revisions',
           where: 'id = ? AND page_id = ?',
@@ -969,9 +1213,10 @@ class NotesRepository {
           throw StateError('النسخة السابقة غير موجودة.');
         }
         final revision = NoteRevision.fromMap(revisionRows.single);
-        if (revision.contentMd == page.contentMd) return;
+        if (revision.contentMd == page.contentMd) return page;
 
         await _captureMarkdownRevisionIfNeeded(txn, page, force: true);
+        final now = DateTime.now().toIso8601String();
         final changed = await txn.rawUpdate(
           '''
           UPDATE note_pages
@@ -980,22 +1225,39 @@ class NotesRepository {
               updated_at = ?
           WHERE id = ? AND deleted_at IS NULL AND content_version = ?
           ''',
-          [
-            revision.contentMd,
-            DateTime.now().toIso8601String(),
-            pageId,
-            page.contentVersion,
-          ],
+          [revision.contentMd, now, pageId, expectedContentVersion],
         );
         if (changed != 1) {
+          final latestRows = await txn.query(
+            'note_pages',
+            columns: ['content_version'],
+            where: 'id = ?',
+            whereArgs: [pageId],
+            limit: 1,
+          );
+          final actualVersion = latestRows.isEmpty
+              ? expectedContentVersion
+              : (latestRows.single['content_version'] as num?)?.toInt() ??
+                    expectedContentVersion;
           throw NoteContentConflictException(
-            expectedVersion: page.contentVersion,
-            actualVersion: page.contentVersion + 1,
+            expectedVersion: expectedContentVersion,
+            actualVersion: actualVersion,
           );
         }
+        final restoredRows = await txn.query(
+          'note_pages',
+          where: 'id = ?',
+          whereArgs: [pageId],
+          limit: 1,
+        );
+        if (restoredRows.isEmpty) {
+          throw StateError('الملاحظة المستعادة غير موجودة.');
+        }
+        return NotePage.fromMap(restoredRows.single);
       });
     });
     await NoteReferenceIndex.rebuildPage(db, pageId);
+    return restoredPage;
   }
 
   Future<void> _captureMarkdownRevisionIfNeeded(
@@ -1003,7 +1265,10 @@ class NotesRepository {
     NotePage page, {
     bool force = false,
   }) async {
-    if (page.contentMd.trim().isEmpty) return;
+    // Automatic autosaves intentionally omit blank source states. An
+    // explicit restore uses force=true and must snapshot even an empty body
+    // so the restore itself remains reversible.
+    if (page.contentMd.trim().isEmpty && !force) return;
 
     final latestRows = await txn.query(
       'note_revisions',
@@ -1323,58 +1588,36 @@ class NotesRepository {
       throw ArgumentError.value(pageId, 'pageId', 'معرّف الصفحة مطلوب.');
     }
 
-    await initialize();
-    final resolvedAttachmentPaths = <String, String>{};
-    for (final attachment in attachments) {
-      if (attachment.id.trim().isEmpty ||
-          attachment.pageId != normalizedPageId ||
-          attachment.fileName.trim().isEmpty ||
-          attachment.localPath.trim().isEmpty ||
-          !_markdownAttachmentIds(contentMd).contains(attachment.id)) {
-        throw ArgumentError(
-          'بيانات المرفق غير مكتملة أو لا يوجد مرجع له في Markdown.',
-        );
-      }
-      if (!NoteFileStore.isManagedPathForPage(
-        attachment.localPath,
-        normalizedPageId,
-      )) {
-        throw ArgumentError('مسار المرفق خارج مساحة تخزين الملاحظة.');
-      }
-      final existing = await _noteFileStore.resolveExistingManagedFile(
-        attachment.localPath,
-        pageId: normalizedPageId,
+    final saveSpan = NoteLogService.instance.beginSpan(
+      scope: 'notes.data.notes_repository',
+      operation: 'notes_markdown_content_save',
+      metadata: {
+        'text_length': contentMd.length,
+        'attachment_count': attachments.length,
+      },
+    );
+    try {
+      final initializeSpan = NoteLogService.instance.beginSpan(
+        scope: 'notes.data.notes_repository',
+        operation: 'notes_markdown_save_initialize',
+        parentTraceId: saveSpan.traceId,
       );
-      if (existing == null)
-        throw StateError('ملف المرفق غير موجود أو غير آمن.');
-      final previous = resolvedAttachmentPaths[attachment.id];
-      if (previous != null && previous != existing) {
-        throw StateError('تكرر معرّف المرفق بمسارين مختلفين.');
+      try {
+        await initialize(parentTraceId: saveSpan.traceId);
+        initializeSpan.succeed();
+      } catch (error, stackTrace) {
+        initializeSpan.fail(error, stackTrace);
+        rethrow;
       }
-      resolvedAttachmentPaths[attachment.id] = existing;
-    }
-    final db = await _database;
-    final savedPage = await db.transaction<NotePage>((txn) async {
-      return NotesSearchIndex.withPageBatch(txn, normalizedPageId, () async {
-        final pageRows = await txn.query(
-          'note_pages',
-          where: 'id = ? AND deleted_at IS NULL',
-          whereArgs: [normalizedPageId],
-          limit: 1,
-        );
-        if (pageRows.isEmpty) {
-          throw StateError('الملاحظة المطلوب حفظها غير موجودة.');
-        }
-        final current = NotePage.fromMap(pageRows.single);
-        final contentChanged = current.contentMd != contentMd;
-        if (contentChanged &&
-            current.contentVersion != expectedContentVersion) {
-          throw NoteContentConflictException(
-            expectedVersion: expectedContentVersion,
-            actualVersion: current.contentVersion,
-          );
-        }
 
+      final attachmentPreflightSpan = NoteLogService.instance.beginSpan(
+        scope: 'notes.data.notes_repository',
+        operation: 'notes_markdown_save_attachment_preflight',
+        parentTraceId: saveSpan.traceId,
+        metadata: {'attachment_count': attachments.length},
+      );
+      final resolvedAttachmentPaths = <String, String>{};
+      try {
         for (final attachment in attachments) {
           if (attachment.id.trim().isEmpty ||
               attachment.pageId != normalizedPageId ||
@@ -1385,106 +1628,236 @@ class NotesRepository {
               'بيانات المرفق غير مكتملة أو لا يوجد مرجع له في Markdown.',
             );
           }
-          final owners = await txn.query(
-            'note_attachments',
-            columns: ['page_id'],
-            where: 'id = ?',
-            whereArgs: [attachment.id],
-            limit: 1,
-          );
-          if (owners.isNotEmpty &&
-              owners.single['page_id']?.toString() != normalizedPageId) {
-            throw StateError('معرّف المرفق مرتبط بملاحظة أخرى.');
+          if (!NoteFileStore.isManagedPathForPage(
+            attachment.localPath,
+            normalizedPageId,
+          )) {
+            throw ArgumentError('مسار المرفق خارج مساحة تخزين الملاحظة.');
           }
-          await txn.insert('note_attachments', {
-            'id': attachment.id,
-            'page_id': normalizedPageId,
-            'file_name': attachment.fileName,
-            'mime_type': attachment.mimeType,
-            'local_path': resolvedAttachmentPaths[attachment.id]!,
-            'size_bytes': attachment.sizeBytes,
-            'checksum': attachment.checksum,
-            'created_at': attachment.createdAt.toIso8601String(),
-            'updated_at': DateTime.now().toIso8601String(),
-            'deleted_at': null,
-          }, conflictAlgorithm: ConflictAlgorithm.replace);
-        }
-
-        if (!contentChanged) return current;
-
-        await _captureMarkdownRevisionIfNeeded(txn, current);
-        final now = DateTime.now().toIso8601String();
-        final changed = await txn.rawUpdate(
-          '''
-          UPDATE note_pages
-          SET content_md = ?,
-              content_version = content_version + 1,
-              updated_at = ?
-          WHERE id = ?
-            AND deleted_at IS NULL
-            AND content_version = ?
-          ''',
-          [contentMd, now, normalizedPageId, expectedContentVersion],
-        );
-        if (changed != 1) {
-          final latestRows = await txn.query(
-            'note_pages',
-            columns: ['content_version'],
-            where: 'id = ?',
-            whereArgs: [normalizedPageId],
-            limit: 1,
+          final existing = await _noteFileStore.resolveExistingManagedFile(
+            attachment.localPath,
+            pageId: normalizedPageId,
           );
-          final actualVersion = latestRows.isEmpty
-              ? expectedContentVersion
-              : (latestRows.single['content_version'] as num?)?.toInt() ??
-                    expectedContentVersion;
-          throw NoteContentConflictException(
-            expectedVersion: expectedContentVersion,
-            actualVersion: actualVersion,
-          );
+          if (existing == null) {
+            throw StateError('ملف المرفق غير موجود أو غير آمن.');
+          }
+          final previous = resolvedAttachmentPaths[attachment.id];
+          if (previous != null && previous != existing) {
+            throw StateError('تكرر معرّف المرفق بمسارين مختلفين.');
+          }
+          resolvedAttachmentPaths[attachment.id] = existing;
         }
-
-        final savedRows = await txn.query(
-          'note_pages',
-          where: 'id = ?',
-          whereArgs: [normalizedPageId],
-          limit: 1,
+        attachmentPreflightSpan.succeed(
+          metadata: {
+            'resolved_attachment_count': resolvedAttachmentPaths.length,
+          },
         );
-        return NotePage.fromMap(savedRows.single);
-      });
-    });
-    await NoteReferenceIndex.rebuildPage(db, normalizedPageId);
-
-    // Reconcile only when the saved source has orphaned or soft-deleted
-    // attachment metadata. Normal typing should not repeatedly scan the page's
-    // entire media directory or every retained revision.
-    final attachmentRows = await db.query(
-      'note_attachments',
-      columns: ['id', 'deleted_at'],
-      where: 'page_id = ?',
-      whereArgs: [normalizedPageId],
-    );
-    final shouldReconcileAttachments = attachmentRows.any((row) {
-      final id = row['id']?.toString() ?? '';
-      if (id.isEmpty) return false;
-      final isReferenced = contentMd.contains('observant-attachment://' + id);
-      return !isReferenced || (isReferenced && row['deleted_at'] != null);
-    });
-    if (shouldReconcileAttachments) {
-      try {
-        await _attachmentCleanupService(db).reconcilePage(normalizedPageId);
       } catch (error, stackTrace) {
-        NoteLogService.instance.recordCaught(
-          scope: 'notes.data.note_attachment_cleanup',
-          event: 'post_save_reconciliation_failed',
-          level: 'warning',
-          message: 'Attachment retention reconciliation will be retried.',
-          error: error,
-          stackTrace: stackTrace,
-        );
+        attachmentPreflightSpan.fail(error, stackTrace);
+        rethrow;
       }
+
+      final db = await _database;
+      var contentChanged = false;
+      final transactionSpan = NoteLogService.instance.beginSpan(
+        scope: 'notes.data.notes_repository',
+        operation: 'notes_markdown_save_sql_transaction',
+        parentTraceId: saveSpan.traceId,
+      );
+      late final NotePage savedPage;
+      try {
+        savedPage = await db.transaction<NotePage>((txn) async {
+          return NotesSearchIndex.withPageBatch(
+            txn,
+            normalizedPageId,
+            () async {
+              final pageRows = await txn.query(
+                'note_pages',
+                where: 'id = ? AND deleted_at IS NULL',
+                whereArgs: [normalizedPageId],
+                limit: 1,
+              );
+              if (pageRows.isEmpty) {
+                throw StateError('الملاحظة المطلوب حفظها غير موجودة.');
+              }
+              final current = NotePage.fromMap(pageRows.single);
+              contentChanged = current.contentMd != contentMd;
+              if (contentChanged &&
+                  current.contentVersion != expectedContentVersion) {
+                throw NoteContentConflictException(
+                  expectedVersion: expectedContentVersion,
+                  actualVersion: current.contentVersion,
+                );
+              }
+
+              for (final attachment in attachments) {
+                if (attachment.id.trim().isEmpty ||
+                    attachment.pageId != normalizedPageId ||
+                    attachment.fileName.trim().isEmpty ||
+                    attachment.localPath.trim().isEmpty ||
+                    !_markdownAttachmentIds(contentMd)
+                        .contains(attachment.id)) {
+                  throw ArgumentError(
+                    'بيانات المرفق غير مكتملة أو لا يوجد مرجع له في Markdown.',
+                  );
+                }
+                final owners = await txn.query(
+                  'note_attachments',
+                  columns: ['page_id'],
+                  where: 'id = ?',
+                  whereArgs: [attachment.id],
+                  limit: 1,
+                );
+                if (owners.isNotEmpty &&
+                    owners.single['page_id']?.toString() != normalizedPageId) {
+                  throw StateError('معرّف المرفق مرتبط بملاحظة أخرى.');
+                }
+                await txn.insert('note_attachments', {
+                  'id': attachment.id,
+                  'page_id': normalizedPageId,
+                  'file_name': attachment.fileName,
+                  'mime_type': attachment.mimeType,
+                  'local_path': resolvedAttachmentPaths[attachment.id]!,
+                  'size_bytes': attachment.sizeBytes,
+                  'checksum': attachment.checksum,
+                  'created_at': attachment.createdAt.toIso8601String(),
+                  'updated_at': DateTime.now().toIso8601String(),
+                  'deleted_at': null,
+                }, conflictAlgorithm: ConflictAlgorithm.replace);
+              }
+
+              if (!contentChanged) return current;
+
+              await _captureMarkdownRevisionIfNeeded(txn, current);
+              final now = DateTime.now().toIso8601String();
+              final changed = await txn.rawUpdate(
+                '''
+                UPDATE note_pages
+                SET content_md = ?,
+                    content_version = content_version + 1,
+                    updated_at = ?
+                WHERE id = ?
+                  AND deleted_at IS NULL
+                  AND content_version = ?
+                ''',
+                [contentMd, now, normalizedPageId, expectedContentVersion],
+              );
+              if (changed != 1) {
+                final latestRows = await txn.query(
+                  'note_pages',
+                  columns: ['content_version'],
+                  where: 'id = ?',
+                  whereArgs: [normalizedPageId],
+                  limit: 1,
+                );
+                final actualVersion = latestRows.isEmpty
+                    ? expectedContentVersion
+                    : (latestRows.single['content_version'] as num?)?.toInt() ??
+                          expectedContentVersion;
+                throw NoteContentConflictException(
+                  expectedVersion: expectedContentVersion,
+                  actualVersion: actualVersion,
+                );
+              }
+
+              final savedRows = await txn.query(
+                'note_pages',
+                where: 'id = ?',
+                whereArgs: [normalizedPageId],
+                limit: 1,
+              );
+              return NotePage.fromMap(savedRows.single);
+            },
+            parentTraceId: transactionSpan.traceId,
+          );
+        });
+        transactionSpan.succeed(metadata: {'content_changed': contentChanged});
+      } catch (error, stackTrace) {
+        transactionSpan.fail(error, stackTrace);
+        rethrow;
+      }
+
+      final referenceIndexSpan = NoteLogService.instance.beginSpan(
+        scope: 'notes.data.notes_repository',
+        operation: 'notes_markdown_save_reference_index',
+        parentTraceId: saveSpan.traceId,
+      );
+      try {
+        final indexed = await NoteReferenceIndex.rebuildPage(
+          db,
+          normalizedPageId,
+          parentTraceId: referenceIndexSpan.traceId,
+        );
+        referenceIndexSpan.succeed(
+          metadata: {'reference_index_succeeded': indexed},
+        );
+      } catch (error, stackTrace) {
+        referenceIndexSpan.fail(error, stackTrace);
+        rethrow;
+      }
+
+      // Reconcile only when the saved source has orphaned or soft-deleted
+      // attachment metadata. Normal typing should not repeatedly scan the page's
+      // entire media directory or every retained revision.
+      final attachmentReconciliationSpan = NoteLogService.instance.beginSpan(
+        scope: 'notes.data.notes_repository',
+        operation: 'notes_markdown_save_attachment_reconciliation',
+        parentTraceId: saveSpan.traceId,
+      );
+      try {
+        final attachmentRows = await db.query(
+          'note_attachments',
+          columns: ['id', 'deleted_at'],
+          where: 'page_id = ?',
+          whereArgs: [normalizedPageId],
+        );
+        final shouldReconcileAttachments = attachmentRows.any((row) {
+          final id = row['id']?.toString() ?? '';
+          if (id.isEmpty) return false;
+          final isReferenced = contentMd.contains(
+            'observant-attachment://' + id,
+          );
+          return !isReferenced || (isReferenced && row['deleted_at'] != null);
+        });
+        var reconciliationFailed = false;
+        if (shouldReconcileAttachments) {
+          try {
+            await _attachmentCleanupService(db).reconcilePage(normalizedPageId);
+          } catch (error, stackTrace) {
+            reconciliationFailed = true;
+            NoteLogService.instance.recordCaught(
+              scope: 'notes.data.note_attachment_cleanup',
+              event: 'post_save_reconciliation_failed',
+              level: 'warning',
+              message: 'Attachment retention reconciliation will be retried.',
+              error: error,
+              stackTrace: stackTrace,
+            );
+          }
+        }
+        attachmentReconciliationSpan.succeed(
+          metadata: {
+            'attachment_row_count': attachmentRows.length,
+            'reconciliation_required': shouldReconcileAttachments,
+            'reconciliation_failed': reconciliationFailed,
+          },
+        );
+      } catch (error, stackTrace) {
+        attachmentReconciliationSpan.fail(error, stackTrace);
+        rethrow;
+      }
+
+      saveSpan.succeed(
+        metadata: {
+          'content_changed': contentChanged,
+          'attachment_count': attachments.length,
+        },
+      );
+      return savedPage;
+    } catch (error, stackTrace) {
+      saveSpan.fail(error, stackTrace);
+      rethrow;
     }
-    return savedPage;
   }
 
   /// Updates title and summary only; it never writes content_md.
@@ -1502,7 +1875,8 @@ class NotesRepository {
 
     await initialize();
     final db = await _database;
-    return db.transaction<NotePage>((txn) async {
+    var titleChanged = false;
+    final updatedPage = await db.transaction<NotePage>((txn) async {
       return NotesSearchIndex.withPageBatch(txn, normalizedPageId, () async {
         final rows = await txn.query(
           'note_pages',
@@ -1515,6 +1889,7 @@ class NotesRepository {
         }
 
         final current = NotePage.fromMap(rows.single);
+        titleChanged = current.title != normalizedTitle;
         if (current.title == normalizedTitle &&
             current.summary == normalizedSummary) {
           return current;
@@ -1543,6 +1918,8 @@ class NotesRepository {
         return NotePage.fromMap(updatedRows.single);
       });
     });
+    if (titleChanged) await NoteReferenceIndex.rebuildPending(db);
+    return updatedPage;
   }
 
   Future<NotePage?> getPageById(String pageId) async {
@@ -1903,6 +2280,7 @@ class NotesRepository {
     required Iterable<NotePagePropertyValue> properties,
   }) async {
     final db = await _database;
+    var aliasesChanged = false;
     await db.transaction((txn) async {
       final page = await _getPageOrThrow(txn, pageId);
       final currentRows = await txn.query(
@@ -1929,7 +2307,7 @@ class NotesRepository {
           .where((link) => link.targetType == 'obsidian_alias')
           .map((link) => link.targetId.toLowerCase())
           .toSet();
-      final aliasesChanged =
+      aliasesChanged =
           currentAliasIds.length != nextAliasIds.length ||
           !currentAliasIds.containsAll(nextAliasIds);
 
@@ -2017,7 +2395,6 @@ class NotesRepository {
         metadataChanged = true;
       }
 
-      if (aliasesChanged) {}
       if (metadataChanged) {
         final updatedAt = DateTime.now().toIso8601String();
         await txn.update(
@@ -2028,6 +2405,7 @@ class NotesRepository {
         );
       }
     });
+    if (aliasesChanged) await NoteReferenceIndex.rebuildPending(db);
   }
 
   /// Rebuilds Markdown-derived relationships and search projections.
@@ -2385,6 +2763,7 @@ class NotesRepository {
       await txn.delete('note_pages', where: 'id = ?', whereArgs: [pageId]);
     });
     await cleanup.drainCleanupQueue();
+    await NoteReferenceIndex.rebuildPending(db);
 
     // This marker remains for compatibility with the retired block editor's
     // old recovery artifacts. The Markdown editor creates no durable drafts.
@@ -2712,6 +3091,7 @@ class NotesRepository {
     if (!allowed.contains(column)) throw ArgumentError.value(column, 'column');
     final db = await _database;
     final serializedValue = value?.toIso8601String();
+    var referencesChanged = false;
     await db.transaction((txn) async {
       final rows = await txn.query(
         'note_pages',
@@ -2723,16 +3103,18 @@ class NotesRepository {
       if (rows.isEmpty) throw StateError('الصفحة المطلوبة غير موجودة.');
       // Archive/trash state is also organizational metadata. Do not rewrite
       // the note's last-content-edit timestamp when moving it between views.
-      await txn.update(
+      final changed = await txn.update(
         'note_pages',
         {column: serializedValue},
         where: 'id = ?',
         whereArgs: [pageId],
       );
+      referencesChanged = changed > 0;
 
       // Archive/trash/restore changes affect whether other pages can resolve
       // this page as an active Wiki Link or embed target.
     });
+    if (referencesChanged) await NoteReferenceIndex.rebuildPending(db);
   }
 
   Future<NoteCategory> _getCategoryOrThrow(
@@ -2787,4 +3169,21 @@ Map<String, dynamic> _decodeLinkMetadata(Object? rawValue) {
     // Malformed optional metadata must not prevent note access.
   }
   return <String, dynamic>{};
+}
+
+class _NotesDerivedIndexState {
+  bool libraryReady = false;
+  bool searchReady = false;
+  bool referenceReady = false;
+  bool cleanupQueueRecovered = false;
+  DateTime? searchEnsureRetryAfter;
+  DateTime? lastMaintenanceAt;
+  int maintenanceRunCount = 0;
+  Future<void>? setupTask;
+  Future<void>? maintenanceTask;
+
+  bool get coreReady =>
+      libraryReady &&
+      referenceReady &&
+      (searchReady || searchEnsureRetryAfter != null);
 }

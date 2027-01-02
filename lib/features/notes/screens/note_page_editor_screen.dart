@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/note_file_store.dart';
+import '../editor/host/note_editor_host.dart';
 import '../data/notes_repository.dart';
 import '../models/note_category.dart';
 import '../models/note_page.dart';
@@ -17,7 +18,12 @@ class NotePageEditorScreen extends StatelessWidget {
     this.initialBlockId,
     this.repository,
     this.fileStore,
-  });
+    this.editorHost,
+    this.editorHostFactory,
+  }) : assert(
+         editorHost == null || editorHostFactory == null,
+         'Provide either editorHost or editorHostFactory, not both.',
+       );
 
   final NoteCategory category;
   final NotePage? page;
@@ -25,6 +31,11 @@ class NotePageEditorScreen extends StatelessWidget {
   final String? initialBlockId;
   final NotesRepository? repository;
   final NoteFileStore? fileStore;
+
+  /// Optional host seam used by screen integration tests and compatibility
+  /// routes. Normal application routes use the build-time feature flag.
+  final NoteEditorHost? editorHost;
+  final NoteEditorHost Function()? editorHostFactory;
 
   @override
   Widget build(BuildContext context) => NoteMarkdownEditorScreen(
@@ -34,5 +45,7 @@ class NotePageEditorScreen extends StatelessWidget {
     initialBlockId: initialBlockId,
     repository: repository,
     fileStore: fileStore,
+    editorHost: editorHost,
+    editorHostFactory: editorHostFactory,
   );
 }

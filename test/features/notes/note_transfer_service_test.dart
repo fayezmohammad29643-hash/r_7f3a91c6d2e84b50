@@ -165,8 +165,7 @@ void main() {
         categoryId: NoteCategory.defaultJournalId,
         title: 'Portable metadata',
         summary: 'Metadata round trip',
-        propertiesJson:
-            '{"version":1,"aliases":["portable"],"properties":[{"name":"status","value":"ready"}],"tags":["export"]}',
+        propertiesJson: '{"version":1,"aliases":["portable"],"properties":[{"name":"status","value":"ready"}],"tags":["export"]}',
       );
       const createdAt = '2025-08-12T09:10:11.000Z';
       const updatedAt = '2026-02-13T14:15:16.000Z';
@@ -368,106 +367,97 @@ void main() {
       expect(await database.query('note_attachments'), hasLength(1));
     });
 
-    test(
-      'bundle import rejects missing attachment payloads before creating a page',
-      () async {
-        final manifest = utf8.encode(
-          jsonEncode({
-            'schema_version': 2,
-            'title': 'Missing attachment',
-            'attachments': <Map<String, Object?>>[],
-          }),
-        );
-        final content = utf8.encode(
-          '![missing](observant-attachment://missing-asset)',
-        );
-        final archive = Archive()
-          ..addFile(ArchiveFile('manifest.json', manifest.length, manifest))
-          ..addFile(ArchiveFile('content.md', content.length, content));
-        final bytes = ZipEncoder().encode(archive);
+    test('bundle import rejects missing attachment payloads before creating a page', () async {
+      final manifest = utf8.encode(
+        jsonEncode({
+          'schema_version': 2,
+          'title': 'Missing attachment',
+          'attachments': <Map<String, Object?>>[],
+        }),
+      );
+      final content = utf8.encode(
+        '![missing](observant-attachment://missing-asset)',
+      );
+      final archive = Archive()
+        ..addFile(ArchiveFile('manifest.json', manifest.length, manifest))
+        ..addFile(ArchiveFile('content.md', content.length, content));
+      final bytes = ZipEncoder().encode(archive);
 
-        await expectLater(
-          transfer.importBundle(
-            bytes: bytes,
-            categoryId: NoteCategory.defaultJournalId,
-          ),
-          throwsFormatException,
-        );
-        expect(
-          await repository.getPagesByCategory(
-            NoteCategory.defaultJournalId,
-            limit: null,
-          ),
-          isEmpty,
-        );
-        final pagesRoot = Directory(
-          temporaryDirectory.path + '/documents/notes/pages',
-        );
-        final remainingFiles = pagesRoot.existsSync()
-            ? await pagesRoot
-                  .list(recursive: true)
-                  .where((entity) => entity is File)
-                  .toList()
-            : <FileSystemEntity>[];
-        expect(remainingFiles, isEmpty);
-      },
-    );
+      await expectLater(
+        transfer.importBundle(
+          bytes: bytes,
+          categoryId: NoteCategory.defaultJournalId,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        await repository.getPagesByCategory(
+          NoteCategory.defaultJournalId,
+          limit: null,
+        ),
+        isEmpty,
+      );
+      final pagesRoot = Directory(
+        temporaryDirectory.path + '/documents/notes/pages',
+      );
+      final remainingFiles = pagesRoot.existsSync()
+          ? await pagesRoot
+                .list(recursive: true)
+                .where((entity) => entity is File)
+                .toList()
+          : <FileSystemEntity>[];
+      expect(remainingFiles, isEmpty);
+    });
 
-    test(
-      'bundle import preserves external URLs and reports that remote files are not downloaded',
-      () async {
-        const markdown = '[remote image](https://example.com/image.png)';
-        final manifest = utf8.encode(
-          jsonEncode({
-            'schema_version': 2,
-            'title': 'Remote reference',
-            'attachments': <Map<String, Object?>>[],
-          }),
-        );
-        final content = utf8.encode(markdown);
-        final archive = Archive()
-          ..addFile(ArchiveFile('manifest.json', manifest.length, manifest))
-          ..addFile(ArchiveFile('content.md', content.length, content));
-        final imported = await transfer.importBundle(
+    test('bundle import preserves external URLs and reports that remote files are not downloaded', () async {
+      const markdown = '[remote image](https://example.com/image.png)';
+      final manifest = utf8.encode(
+        jsonEncode({
+          'schema_version': 2,
+          'title': 'Remote reference',
+          'attachments': <Map<String, Object?>>[],
+        }),
+      );
+      final content = utf8.encode(markdown);
+      final archive = Archive()
+        ..addFile(ArchiveFile('manifest.json', manifest.length, manifest))
+        ..addFile(ArchiveFile('content.md', content.length, content));
+      final imported = await transfer.importBundle(
+        bytes: ZipEncoder().encode(archive),
+        categoryId: NoteCategory.defaultJournalId,
+      );
+      expect(imported.page.contentMd, markdown);
+      expect(imported.warnings, isNotEmpty);
+    });
+
+    test('bundle import rejects non-string note metadata', () async {
+      final manifest = utf8.encode(
+        jsonEncode({
+          'schema_version': 2,
+          'title': {'unexpected': 'map'},
+          'attachments': <Map<String, Object?>>[],
+        }),
+      );
+      final content = utf8.encode('# Invalid metadata');
+      final archive = Archive()
+        ..addFile(ArchiveFile('manifest.json', manifest.length, manifest))
+        ..addFile(ArchiveFile('content.md', content.length, content));
+
+      await expectLater(
+        transfer.importBundle(
           bytes: ZipEncoder().encode(archive),
           categoryId: NoteCategory.defaultJournalId,
-        );
-        expect(imported.page.contentMd, markdown);
-        expect(imported.warnings, isNotEmpty);
-      },
-    );
-
-    test(
-      'bundle import rejects non-string note metadata',
-      () async {
-        final manifest = utf8.encode(
-          jsonEncode({
-            'schema_version': 2,
-            'title': {'unexpected': 'map'},
-            'attachments': <Map<String, Object?>>[],
-          }),
-        );
-        final content = utf8.encode('# Invalid metadata');
-        final archive = Archive()
-          ..addFile(ArchiveFile('manifest.json', manifest.length, manifest))
-          ..addFile(ArchiveFile('content.md', content.length, content));
-
-        await expectLater(
-          transfer.importBundle(
-            bytes: ZipEncoder().encode(archive),
-            categoryId: NoteCategory.defaultJournalId,
-          ),
-          throwsFormatException,
-        );
-        expect(
-          await repository.getPagesByCategory(
-            NoteCategory.defaultJournalId,
-            limit: null,
-          ),
-          isEmpty,
-        );
-      },
-    );
+        ),
+        throwsFormatException,
+      );
+      expect(
+        await repository.getPagesByCategory(
+          NoteCategory.defaultJournalId,
+          limit: null,
+        ),
+        isEmpty,
+      );
+    });
 
     test(
       'bundle import rejects missing cover payloads before creating a page',
