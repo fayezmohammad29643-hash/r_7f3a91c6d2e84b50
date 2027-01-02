@@ -46,6 +46,8 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
     return int.tryParse(westernDigits);
   }
 
+  int _clamp(int value) => value.clamp(_minimum, _maximum).toInt();
+
   @override
   void initState() {
     super.initState();
@@ -75,7 +77,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
   }
 
   void _setControllerValue(int value) {
-    final text = _format(value.clamp(_minimum, _maximum));
+    final text = _format(_clamp(value));
     _controller.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -84,7 +86,7 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
 
   void _commitDraft() {
     final parsed = _parse(_controller.text);
-    final next = (parsed ?? widget.value).clamp(_minimum, _maximum);
+    final next = _clamp(parsed ?? widget.value);
     _setControllerValue(next);
     if (next != widget.value) widget.onChanged(next);
   }
@@ -94,16 +96,15 @@ class _QuranRepeatStepperState extends State<QuranRepeatStepper> {
     final parsed = _parse(rawValue);
     if (parsed == null) return;
 
-    final next = parsed.clamp(_minimum, _maximum);
+    final next = _clamp(parsed);
     if (next != parsed) _setControllerValue(next);
     if (next != widget.value) widget.onChanged(next);
   }
 
   void _changeBy(int delta) {
     HapticFeedback.selectionClick();
-    final current = (_parse(_controller.text) ?? widget.value)
-        .clamp(_minimum, _maximum);
-    final next = (current + delta).clamp(_minimum, _maximum);
+    final current = _clamp(_parse(_controller.text) ?? widget.value);
+    final next = _clamp(current + delta);
     FocusScope.of(context).unfocus();
     _setControllerValue(next);
     if (next != widget.value) widget.onChanged(next);
