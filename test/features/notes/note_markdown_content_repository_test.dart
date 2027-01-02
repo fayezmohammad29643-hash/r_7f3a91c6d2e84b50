@@ -179,6 +179,18 @@ void main() {
         expect(ftsBatchSucceeded.parentTraceId, transaction.traceId);
         expect(ftsBatchSucceeded.metadata['duration_us'], isA<num>());
 
+        final initializeSucceeded = emitted.singleWhere(
+          (entry) => entry.event == 'notes_repository_initialize_succeeded',
+        );
+        expect(initializeSucceeded.metadata['maintenance_ran'], isFalse);
+        expect(initializeSucceeded.metadata['initialization_skipped'], isTrue);
+        expect(
+          emitted.where(
+            (entry) => entry.event == 'notes_repository_maintenance_started',
+          ),
+          isEmpty,
+        );
+
         final saveSucceeded = emitted.singleWhere(
           (entry) => entry.event == 'notes_markdown_content_save_succeeded',
         );
