@@ -364,7 +364,8 @@ void main() {
         final host = hosts.single;
         await _waitUntil(
           tester,
-          () async => host.isReady &&
+          () async =>
+              host.isReady &&
               host.acceptedSnapshot?.document == fixture.page.contentMd,
           reason: 'The real Android WebView/MethodChannel did not initialize.',
         );
@@ -409,7 +410,11 @@ void main() {
         // CodeMirror History operations, each checked against the Dart mirror.
         for (var index = 0; index < 50; index++) {
           final result = await host.executeCommand(NoteEditorCommand.undo);
-          expect(result.applied, isTrue, reason: 'Undo $index was not applied.');
+          expect(
+            result.applied,
+            isTrue,
+            reason: 'Undo $index was not applied.',
+          );
           expect(
             result.synchronization,
             NoteEditorCommandSynchronization.complete,
@@ -419,7 +424,11 @@ void main() {
         expect(host.acceptedSnapshot?.document, historySource);
         for (var index = 0; index < 50; index++) {
           final result = await host.executeCommand(NoteEditorCommand.redo);
-          expect(result.applied, isTrue, reason: 'Redo $index was not applied.');
+          expect(
+            result.applied,
+            isTrue,
+            reason: 'Redo $index was not applied.',
+          );
           expect(
             result.synchronization,
             NoteEditorCommandSynchronization.complete,
@@ -464,19 +473,17 @@ void main() {
         final heldRevision = heldSnapshot['sequence'] as int;
         final changeResult = await driver.runJavaScriptReturningResult(
           'window.ObservantCodeMirror.replaceAll('
-          '${jsonEncode({
-                'query': 'range-alpha',
-                'replacement': 'snapshot-race',
-                'expectedRevision': heldRevision,
-              })});',
+          '${jsonEncode({'query': 'range-alpha', 'replacement': 'snapshot-race', 'expectedRevision': heldRevision})});',
         );
         expect(changeResult, anyOf(1, '1'));
         await _waitUntil(
           tester,
-          () async => (host.acceptedSnapshot?.revision ?? 0) > heldRevision &&
+          () async =>
+              (host.acceptedSnapshot?.revision ?? 0) > heldRevision &&
               (host.acceptedSnapshot?.document.contains('snapshot-race') ??
                   false),
-          reason: 'The post-Snapshot transaction did not reach the Dart mirror.',
+          reason:
+              'The post-Snapshot transaction did not reach the Dart mirror.',
         );
         driver.releaseHeldSnapshot();
         final reconciledSnapshot = await snapshotFuture;
@@ -508,11 +515,11 @@ void main() {
           for (var index = 0; index < overflowTokens.length; index++)
             <String, String>{
               'query': overflowTokens[index],
-              'replacement':
-                  'recovered-${index.toString().padLeft(3, '0')}',
+              'replacement': 'recovered-${index.toString().padLeft(3, '0')}',
             },
         ];
-        final overflowScript = '''
+        final overflowScript =
+            '''
           (() => {
             let expectedRevision = ${current.revision};
             const operations = ${jsonEncode(operations)};
@@ -548,7 +555,8 @@ void main() {
         ).join('\n');
         await _waitUntil(
           tester,
-          () async => host.isReady &&
+          () async =>
+              host.isReady &&
               host.acceptedSnapshot?.document == recoveredDocument,
           reason: 'Snapshot Recovery did not reconcile all 40 queued edits.',
           attempts: 300,
@@ -556,9 +564,8 @@ void main() {
         expect(driver.delayedAcknowledgementCalls, greaterThan(0));
         await _waitUntil(
           tester,
-          () async => driver.delayedAcknowledgementResults.any(
-            (accepted) => !accepted,
-          ),
+          () async =>
+              driver.delayedAcknowledgementResults.any((accepted) => !accepted),
           reason: 'The delayed pre-Snapshot ACK was not safely rejected.',
           attempts: 100,
         );
@@ -586,7 +593,8 @@ void main() {
         final reopenedHost = hosts.last;
         await _waitUntil(
           tester,
-          () async => reopenedHost.isReady &&
+          () async =>
+              reopenedHost.isReady &&
               reopenedHost.acceptedSnapshot?.document == recoveredDocument,
           reason: 'Fresh Android WebView did not reopen the exact SQLite text.',
         );
@@ -623,7 +631,6 @@ void main() {
     },
     skip: !Platform.isAndroid,
   );
-
 }
 
 Future<_P15Fixture> _createFixture(String suffix) async {
@@ -770,7 +777,6 @@ class _P15Fixture {
   final NotePage page;
 }
 
-
 class _BridgeControlledAndroidDriver implements NoteEditorWebViewDriver {
   _BridgeControlledAndroidDriver({required Key surfaceKey})
     : _delegate = AndroidNoteEditorWebViewDriver(surfaceKey: surfaceKey);
@@ -784,8 +790,7 @@ class _BridgeControlledAndroidDriver implements NoteEditorWebViewDriver {
   bool holdNextSnapshot = false;
   int delayedAcknowledgementCalls = 0;
   final List<bool> delayedAcknowledgementResults = <bool>[];
-  final List<Map<String, dynamic>> overflowMessages =
-      <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> overflowMessages = <Map<String, dynamic>>[];
 
   String? get heldSnapshot => _heldSnapshot;
 
@@ -842,8 +847,9 @@ class _BridgeControlledAndroidDriver implements NoteEditorWebViewDriver {
 
   @override
   Future<Object?> runJavaScriptReturningResult(String source) async {
-    final isAcknowledgement =
-        source.contains('acknowledgeChangeBatchWithDiagnostics(');
+    final isAcknowledgement = source.contains(
+      'acknowledgeChangeBatchWithDiagnostics(',
+    );
     if (isAcknowledgement && acknowledgementDelay > Duration.zero) {
       delayedAcknowledgementCalls++;
       await Future<void>.delayed(acknowledgementDelay);
@@ -878,3 +884,4 @@ class _BridgeControlledAndroidDriver implements NoteEditorWebViewDriver {
   @override
   Widget buildSurface() => _delegate.buildSurface();
 }
+Formatted 1 file (1 changed) in 0.02 seconds.
