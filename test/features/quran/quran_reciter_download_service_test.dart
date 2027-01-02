@@ -7,6 +7,36 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:observant/features/quran/models/quran_reciter_model.dart';
 
+
+class ControlledAudioHttpClient extends http.BaseClient {
+  final Completer<void> requestStarted = Completer<void>();
+  final StreamController<List<int>> audioStream =
+      StreamController<List<int>>();
+  bool _closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (!requestStarted.isCompleted) requestStarted.complete();
+    if (request.url.path.endsWith('.mp3')) {
+      return http.StreamedResponse(
+        audioStream.stream,
+        200,
+        contentLength: 12004,
+      );
+    }
+    return http.StreamedResponse(const Stream<List<int>>.empty(), 503);
+  }
+
+  @override
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    if (!audioStream.isClosed) {
+      audioStream.close();
+    }
+  }
+}
+
 void main() {
   late Directory temporaryDirectory;
 
@@ -279,6 +309,30 @@ void main() {
       expect(await service.isSurahDownloaded(reciter.id, 1), isTrue);
       expect(await service.isLocalTimingAvailable(reciter, 1), isFalse);
       pendingTiming.complete(http.Response('[]', 200));
+    });
+
+    test('cancels a full download after audio streaming has begun', () async {
+      final client = ControlledAudioHttpClient();
+      final service = QuranRecitersService.forTesting(
+        directoryProvider: () async => temporaryDirectory,
+        clientFactory: () => client,
+      );
+      final firstChunkWritten = Completer<void>();
+
+      final download = service.downloadFullQuran(
+        reciter: reciter,
+        onProgress: (_, __, ___) {},
+      );
+      await client.requestStarted.future.timeout(const Duration(seconds: 2));
+      client.audioStream.add(validMp3Bytes());
+      await firstChunkWritten.future.timeout(
+        const Duration(milliseconds: 20),
+        onTimeout: () {},
+      );
+
+      service.cancelFullQuranDownload(reciter.id);
+      expect(await download, isFalse);
+      expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
     });
 
 }
