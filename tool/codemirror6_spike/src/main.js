@@ -34,6 +34,7 @@ import {
   createDocumentChangeBatch,
   createDocumentChangeFilter,
   measureDocumentUtf8Bytes,
+  getDocumentChangeFailureCode,
 } from './transaction_flow.js';
 import { RevisionChangeOutbox } from './change_outbox.js';
 import { createSelectionMessage } from './selection_bridge.js';
@@ -175,6 +176,8 @@ function createChangeOutbox() {
       inFlightAgeMs: detail.inFlightAgeMs,
       lastSentRevision: detail.lastSentRevision,
       reason: detail.reason,
+      failureStage: detail.failureStage,
+      failureCode: detail.failureCode,
       documentId,
       sessionId,
     }),
@@ -1247,7 +1250,8 @@ function createEditorState(documentText) {
               baseRevision: revision,
               baseDocumentUtf8ByteLength: documentUtf8ByteLength,
             });
-          } catch {
+          } catch (error) {
+            const failureCode = getDocumentChangeFailureCode(error);
             // The state filter normally rejects invalid/oversized transactions.
             // If an invariant still fails after dispatch, block deltas and
             // recover from one authoritative snapshot rather than dropping it.
@@ -1261,7 +1265,10 @@ function createEditorState(documentText) {
                 documentUtf8ByteLength = Number.MAX_SAFE_INTEGER;
               }
               trackedDocument = update.state.doc;
-              changeOutbox.invalidate('invalid_batch', revision);
+              changeOutbox.invalidate('invalid_batch', revision, {
+                failureStage: 'change_batch_creation',
+                failureCode,
+              });
             } else {
               post({ type: 'error', code: 'protocol_mismatch' });
             }
@@ -1274,12 +1281,20 @@ function createEditorState(documentText) {
             delete document.documentElement.dataset.editorEditRejected;
 
             try {
-              changeOutbox.enqueue(batch.message);
+              const enqueued = changeOutbox.enqueue(batch.message);
+              if (enqueued !== true && !changeOutbox.stats.blocked) {
+                changeOutbox.invalidate('invalid_batch', revision, {
+                  failureStage: 'outbox_enqueue',
+                  failureCode: 'enqueue_rejected_without_overflow',
+                });
+              }
             } catch {
-              // Serialization/transport failure occurs after this transaction
-              // has already consumed its revision. Invalidate at that exact
-              // revision; never increment it a second time.
-              changeOutbox.invalidate('invalid_batch', revision);
+              // enqueue is downstream of ChangeBatch creation; preserve the
+              // already-consumed revision and never mislabel it as serialization.
+              changeOutbox.invalidate('invalid_batch', revision, {
+                failureStage: 'outbox_enqueue',
+                failureCode: 'enqueue_exception',
+              });
             }
           }
         }
