@@ -91,14 +91,21 @@ class NotesSearchIndex {
   static Future<T> withPageBatch<T>(
     DatabaseExecutor db,
     String pageId,
-    Future<T> Function() action,
-  ) async {
-    await _ensureBatchTable(db);
-    await db.insert('note_search_index_batch', {
-      'page_id': pageId,
-      'dirty': 0,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    Future<T> Function() action, {
+    int? parentTraceId,
+  }) async {
+    final batchSpan = NoteLogService.instance.beginSpan(
+      scope: 'notes.database.notes_search_index',
+      operation: 'notes_search_index_page_batch',
+      parentTraceId: parentTraceId,
+    );
+    var searchIndexRebuilt = false;
     try {
+      await _ensureBatchTable(db);
+      await db.insert('note_search_index_batch', {
+        'page_id': pageId,
+        'dirty': 0,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
       final result = await action();
       final rows = await db.query(
         'note_search_index_batch',
@@ -112,9 +119,28 @@ class NotesSearchIndex {
           ((rows.single['dirty'] as num?)?.toInt() ?? 0) != 0;
       if (dirty) {
         // This method never propagates an FTS failure into the content write.
-        await rebuildPage(db, pageId);
+        final rebuildSpan = NoteLogService.instance.beginSpan(
+          scope: 'notes.database.notes_search_index',
+          operation: 'notes_search_index_rebuild_page',
+          parentTraceId: batchSpan.traceId,
+        );
+        try {
+          searchIndexRebuilt = await rebuildPage(db, pageId);
+          rebuildSpan.succeed(
+            metadata: {'search_index_rebuilt': searchIndexRebuilt},
+          );
+        } catch (error, stackTrace) {
+          rebuildSpan.fail(error, stackTrace);
+          rethrow;
+        }
       }
+      batchSpan.succeed(
+        metadata: {'search_index_rebuilt': searchIndexRebuilt},
+      );
       return result;
+    } catch (error, stackTrace) {
+      batchSpan.fail(error, stackTrace);
+      rethrow;
     } finally {
       await db.delete(
         'note_search_index_batch',
