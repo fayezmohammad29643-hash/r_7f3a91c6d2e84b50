@@ -154,4 +154,26 @@ void main() {
       expect(await service.isSurahDownloaded(reciter.id, 1), isTrue);
     });
   });
+    test('cancels an active full-Quran download and cleans its state', () async {
+      final requestStarted = Completer<void>();
+      final response = Completer<http.Response>();
+      final service = await createService((request) async {
+        if (!requestStarted.isCompleted) requestStarted.complete();
+        return response.future;
+      });
+
+      final download = service.downloadFullQuran(
+        reciter: reciter,
+        onProgress: (_, __, ___) {},
+      );
+      await requestStarted.future.timeout(const Duration(seconds: 2));
+
+      service.cancelFullQuranDownload(reciter.id);
+      response.complete(http.Response.bytes(validMp3Bytes(), 200));
+
+      expect(await download, isFalse);
+      expect(service.getFullQuranProgress(reciter.id), isNull);
+      expect(await service.isSurahDownloaded(reciter.id, 1), isFalse);
+    });
+
 }
