@@ -189,10 +189,8 @@ class QuranRecitersService {
     return p.join(dir.path, '${surahPadded}_timing.json');
   }
 
-  Future<bool> isSurahDownloaded(int reciterId, int surahNumber) async {
-    if (surahNumber < 1 || surahNumber > 114) return false;
+  Future<bool> _isValidAudioFile(File file) async {
     try {
-      final file = File(await getLocalSurahPath(reciterId, surahNumber));
       if (!await file.exists() || await file.length() <= 10000) return false;
       return _hasMpegAudioFrame(file);
     } catch (_) {
@@ -200,17 +198,32 @@ class QuranRecitersService {
     }
   }
 
+  Future<bool> isSurahDownloaded(int reciterId, int surahNumber) async {
+    if (surahNumber < 1 || surahNumber > 114) return false;
+    return _isValidAudioFile(
+      File(await getLocalSurahPath(reciterId, surahNumber)),
+    );
+  }
+
   Future<bool> isFullQuranDownloaded(int reciterId) async {
+    final directory = await _getReciterDirectory(reciterId);
     for (var surah = 1; surah <= 114; surah++) {
-      if (!await isSurahDownloaded(reciterId, surah)) return false;
+      final name = surah.toString().padLeft(3, '0');
+      if (!await _isValidAudioFile(File(p.join(directory.path, '$name.mp3')))) {
+        return false;
+      }
     }
     return true;
   }
 
   Future<int> getDownloadedSurahsCount(int reciterId) async {
+    final directory = await _getReciterDirectory(reciterId);
     var count = 0;
     for (var surah = 1; surah <= 114; surah++) {
-      if (await isSurahDownloaded(reciterId, surah)) count++;
+      final name = surah.toString().padLeft(3, '0');
+      if (await _isValidAudioFile(File(p.join(directory.path, '$name.mp3')))) {
+        count++;
+      }
     }
     return count;
   }
