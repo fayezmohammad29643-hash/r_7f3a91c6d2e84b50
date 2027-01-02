@@ -2823,8 +2823,8 @@ class _MushafPageScreenState extends State<MushafPageScreen>
                   // Previous ayah is rightward in the right-to-left reading flow.
                   icon: SvgPicture.asset(
                     'assets/icons/quran_audio_next.svg',
-                    width: 24,
-                    height: 24,
+                    width: 20,
+                    height: 20,
                     colorFilter: ColorFilter.mode(
                       palette.primary,
                       BlendMode.srcIn,
