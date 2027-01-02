@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { isolateHistory } from '@codemirror/commands';
 import path from 'node:path';
 
 import { chromium } from 'playwright-core';
@@ -280,6 +281,7 @@ test('Runtime History: Emoji, ZWJ sequences, skin tones, and surrogate pairs rem
   await dispatch({
     changes: { from: 'A👩‍💻B'.length, insert: ' 🧑🏽‍🚀🚀' },
     userEvent: 'input.type',
+    effects: isolateHistory.of('full'),
   });
   const edited = (await snapshot()).document;
 
@@ -334,17 +336,21 @@ test('Runtime History: multiple Transactions in one ViewUpdate become one atomic
   const source = 'abcdef';
   await createFixture(source);
 
-  await dispatch(
-    {
+  const edited = await page.evaluate(() => {
+    const view = window.__runtimeHistory.view;
+    const first = view.state.update({
       changes: { from: 1, insert: 'X' },
       userEvent: 'input.type',
-    },
-    {
+    });
+    const second = first.state.update({
       changes: { from: 7, insert: 'Y' },
       userEvent: 'input.type',
-    },
-  );
-  const edited = (await snapshot()).document;
+    });
+    // Passing two sequential Transaction objects to a single EditorView
+    // update produces a ViewUpdate with transactions.length === 2.
+    view.dispatch(first, second);
+    return view.state.doc.toString();
+  });
   assert.equal(edited, 'aXbcdefY');
 
   let result = await snapshot();
